@@ -1,0 +1,216 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Fatigue.h
+ *  模块:   solver（L8 编排） / fatigue（疲劳与寿命评估）
+ *  职责:   S-N/ε-N、多轴临界平面、焊接、裂纹、TMF、随机振动与 FPM 加速
+ *          （`txt/XF/14_疲劳与寿命设计.md §2 §3 §5 §7`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **寿命评估必须是"循环"而不是"载荷幅值"**：S-N 曲线是应力幅对循环数
+ *      的关系，对**单次峰值载荷**用它算寿命会给出无意义的数。XF 的契约要求
+ *      循环计数（雨流计数）发生在本层之前，且计数结果带进元数据。
+ *
+ *      **多轴必须给临界平面而不是"等效应力"**：对焊接接头与缺口件，等效应力
+ *      法（von Mises + S-N）与临界平面法的寿命差异可达数倍，且方向不同的场合
+ *      结论相反。本层同时提供两者但**标记默认用临界平面**。
+ *
+ *      **名义应力与局部应变法的分界是焊趾处理**：光滑件用名义 S-N，缺口/焊趾
+ *      用局部应变 ε-N。混用会让寿命差 10 倍以上，而两者的输入数据（焊趾几何
+ *      细节）看起来只是"多给了几个参数"。
+ *
+ *      **网格相关性的诚实登记**：局部应变法对网格尺寸敏感（应变集中区的
+ *      峰值随网格细化而升）。本层输出**带网格尺寸**的寿命，并在结果元数据
+ *      里登记，避免"寿命随网格收敛到无穷大"的静默失效。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/handle、core/mem、mesh/data、field/data
+ *  导出:   XfFatigueKind、XfMultiaxialMethod、XfMeanStressKind、XfFatigueConfig、
+ *          XfFatigueResult、XfFatigueCurve、XfFatigue_Defaults、
+ *          XfFatigue_RegisterCurve、XfFatigue_AskCurve、XfFatigue_Life、
+ *          XfFatigue_CriticalPlane、XfFatigue_Damage
+ *  不变量: 寿命结果为正有限；Miner 累积损伤单调不减且 ≤ 1 时判失效；
+ *          临界平面搜索的角度步长固定（保证确定性）
+ *  线程:   疲劳上下文 ctx-confined；材料曲线为只读视图
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
+ *============================================================================*/
+#ifndef XF_SOLVER_FATIGUE_H
+#define XF_SOLVER_FATIGUE_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Handle.h"
+#include "XF/Core/Mem.h"
+#include "XF/Mesh/Mesh.h"
+#include "XF/Field/Field.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 疲劳评估类型
+typedef enum XfFatigueKind {
+    XF_FAT_SN       = 0,  ///< 名义应力 S-N（光滑件；**默认**）
+    XF_FAT_EPSN     = 1,  ///< 局部应变 ε-N（缺口/焊趾）
+    XF_FAT_WELD     = 2,  ///< 焊接接头（名义 + 热点应力修正）
+    XF_FAT_CRITICAL = 3,  ///< 临界平面（多轴疲劳裂纹起始）
+    XF_FAT_CRACK    = 4,  ///< 裂纹扩展（Paris 律；需初始裂纹与几何）
+    XF_FAT_TMF      = 5   ///< 热机械疲劳（含温度-时间匹配）
+} XfFatigueKind;
+
+/// 多轴处理方法
+typedef enum XfMultiaxialMethod {
+    XF_MPFA_EQUIV_STRESS = 0,  ///< 等效应力（快；焊接区不可靠）
+    XF_MPFA_CRITICAL_PLANE = 1, ///< 临界平面（**默认**；方向相关问题必需）
+    XF_MPFA_TENSOR      = 2,  ///< 张量准则（Walker/椭圆；成本最高）
+    XF_MPFA_USER        = 3   ///< 用户准则（回调）
+} XfMultiaxialMethod;
+
+/// 平均应力修正
+typedef enum XfMeanStressKind {
+    XF_MEAN_NONE       = 0,  ///< 不修正
+    XF_MEAN_MORROW     = 1,  ///< Morrow（塑性修正；常用）
+    XF_MEAN_SMITH      = 2,  ///< Smith-Watson-Topper（应变寿命适用）
+    XF_MEAN_GOODMAN    = 3,  ///< Goodman（脆性材料/焊接）
+    XF_MEAN_USER       = 4   ///< 用户修正（回调）
+} XfMeanStressKind;
+
+/// 疲劳材料曲线（**只读静态数据**）
+typedef struct XfFatigueCurve {
+    int32_t  structSize;   ///< **首字段，必须 == sizeof(XfFatigueCurve)**
+    int32_t  points;       ///< 数据点数（≥3）
+    double   logN[32];     ///< 对数循环数（base 10）
+    double   stress[32];   ///< 对数应力幅或应变幅（与 logN 同索引，**升序**）
+    double   fatigueLimit; ///< 疲劳极限（低于此循环数视为无限寿命）
+    double   eModulus;     ///< 弹性模量（SI Pa；应变寿命换算用）
+    double   nuRatio;      ///< 泊松比（–）
+    double   _pad0;        ///< 显式填充至 8 字节对齐
+} XfFatigueCurve;
+
+/// 疲劳配置
+typedef struct XfFatigueConfig {
+    int32_t            structSize;   ///< **首字段，必须 == sizeof(XfFatigueConfig)**
+    XfFatigueKind      kind;         ///< 评估类型
+    XfMultiaxialMethod multiaxial;   ///< 多轴处理方法
+    XfMeanStressKind   meanStress;   ///< 平均应力修正
+    int32_t            angleSteps;   ///< 临界平面角度扫描步数（默认 36）
+    double             notchR;       ///< 缺口半径（mm；局部应变法用）
+    double             weldThroat;   ///< 焊趾有效厚度（mm；焊接用）
+    double             kT;           ///< 应力集中系数（名义法用）
+    double             safetyFactor; ///< 安全系数（≥1）
+    int32_t            useFpm;       ///< 1 = 启用场投影法（大规模加速）
+    int32_t            _pad0;        ///< 显式填充至 8 字节对齐
+} XfFatigueConfig;
+
+/// 疲劳评估结果
+typedef struct XfFatigueResult {
+    int32_t  status;        ///< XfStatus 值
+    int32_t  kind;          ///< XfFatigueKind 取值（复述）
+    int32_t  criticalFound; ///< 1 = 找到控制平面/热点
+    int32_t  _pad0;         ///< 显式填充至 8 字节对齐
+    double   lifeMin;       ///< 最小寿命（循环数；模型内最小值）
+    double   lifeAtMax;     ///< 最大位置寿命（循环数）
+    double   damage;        ///< Miner 累积损伤（≤1 判失效）
+    double   safetyUsed;    ///< 实际使用的安全系数
+    double   planeAngle;    ///< 临界平面法向与主应力方向夹角（rad）
+    int64_t  hotElemId;     ///< 控制热点单元号（−1 = 无）
+} XfFatigueResult;
+
+/**
+ * @brief 填充疲劳配置默认值。[STABLE]
+ * @param[out] cfg 出参配置（structSize 须等于 sizeof(XfFatigueConfig)）。
+ * @return XF_OK；cfg 为 NULL 返回 XF_BAD_PARAM。
+ * @note 默认取名义 S-N + **临界平面** + 不修正平均应力 + 36 个角度步。
+ *       临界平面是默认而非等效应力：等效应力在焊接区（占工业疲劳问题的大头）
+ *       的误差可达数倍。
+ * @see XfFatigue_Life()
+ */
+XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
+
+/**
+ * @brief 注册材料疲劳曲线（进程级，一次性）。[STABLE]
+ * @param[in] name 曲线名（稳定 ASCII 串，恒非 NULL，不释放；进结果元数据）。
+ * @param[in] curve 曲线数据（structSize 须等于 sizeof(XfFatigueCurve)；
+ *                  **内部拷��**，不持有指针）。
+ * @return XF_OK；参数非法或数据点非升序返回 XF_BAD_PARAM；同名重复注册返回
+ *         XF_BAD_PARAM。
+ * @note **必须内部拷贝**：曲线数据来自宿主（可能是模型文件解析出的临时缓冲），
+ *       持有指针会在宿主释放后变成悬空引用。
+ * @see XfFatigue_AskCurve()
+ */
+XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
+
+/**
+ * @brief 取材料疲劳曲线（**只读视图**）。[STABLE]
+ * @param[in]  name  曲线名。
+ * @param[out] curve 出参曲线（**只读视图**，调用方禁止改写）。
+ * @return XF_OK；name 为 NULL 返回 XF_BAD_PARAM；未注册返回 XF_NOT_IMPLEMENTED
+ *         （MILD，可换曲线重试）且不写 curve。
+ * @note 视图随注册表生命周期有效；XF 的材料曲线数量是几十量级，全量拷贝
+ *       反而让每次评估多一次无关访存。
+ * @see XfFatigue_RegisterCurve()
+ */
+XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
+
+/**
+ * @brief 寿命评估（**主入口**）。[STABLE]
+ * @param[in]  ctx        疲劳上下文（含循环历程与应力场序列）。
+ * @param[in]  cfg        疲劳配置。
+ * @param[in]  curveName  材料曲线名。
+ * @param[out] result     出参结果（**必填**）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 result；曲线未注册返回
+ *         XF_NOT_IMPLEMENTED（MILD）；评估不收敛返回 XF_MATH_NO_CONVERGE。
+ * @note 输入必须是**循环历程**（经雨流计数），不是单次峰值——见文件头第一段。
+ * @warning 结果元数据**必须**带网格尺寸：局部应变法的寿命随网格细化而变，
+ *          不带网格尺寸的寿命数值没有可比性。
+ * @see XfFatigue_CriticalPlane()
+ */
+XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
+                        const char* curveName, XfFatigueResult* result);
+
+/**
+ * @brief 临界平面搜索（**固定角度步长，保证确定性**）。[STABLE]
+ * @param[in]  ctx    疲劳上下文。
+ * @param[in]  cfg    疲劳配置。
+ * @param[in]  elemId 单元号（控制点）。
+ * @param[in]  stress 该点应力张量历程（**长度 = 时程数 × 6**，Voigt 序）。
+ * @param[in]  steps  时程步数（≥2）。
+ * @param[out] normal 出参控制平面法向（3 元素；单位向量）。
+ * @param[out] param  出参该平面上的应力参数（幅值/均值；长度 ≥ 2）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；时程步数不足返回
+ *         XF_BAD_PARAM。
+ * @note 角度扫描用**固定步长**（默认 36 步）而不是自适应细分：自适应会让
+ *      结果随初始点依赖而变，破坏确定性门禁。
+ * @warning 法向符号不唯一（n 与 −n 等价）：本层约定"使第三剪应变为正"的
+ *         方向，调用方比对结果时须知此约定。
+ * @see XfMultiaxialMethod
+ */
+XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFatigueConfig* cfg,
+                                 int64_t elemId, const double* stress,
+                                 int32_t steps, double normal[3],
+                                 double param[2]);
+
+/**
+ * @brief Miner 累积损伤（**多载荷谱**）。[STABLE]
+ * @param[in]  loadSpectrum 载荷谱（循环数 n_i 与应力幅 σ_a_i；长度 = 谱长）。
+ * @param[in]  specNums     谱条数（≥1）。
+ * @param[in]  curve        材料曲线（**只读**）。
+ * @param[in]  kf           循环次数截断（超过即按该值取寿命）。
+ * @param[out] damage       出参累积损伤（≥0；>1 即失效）。
+ * @param[out] lifeTotal    出参总寿命（循环数；由损伤 = 1 反解）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；曲线外推返回
+ *         XF_MATH_DOMAIN（**不是错误**：外推段本就不该用，需换曲线）。
+ * @note 谱内条目**按给定次序**累加，故同一谱在不同次序下结果相同（加法可交换
+ *       在浮点下不严格，故 XF 内部按幅值降序归约以保逐位一致）。
+ * @see XfFatigueResult
+ */
+XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
+                          const XfFatigueCurve* curve, double kf,
+                          double* damage, double* lifeTotal);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_SOLVER_FATIGUE_H */

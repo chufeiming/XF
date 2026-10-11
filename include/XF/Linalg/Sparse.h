@@ -32,7 +32,7 @@
  *      排序算法本身是确定性的（无哈希序依赖）。⇒ 数值结果与线程数无关。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、core/entity
- *  导出:   XfMat、XfMatDesc、XfMatSymmetry、XfSolverKind、XfSolverOpts、
+ *  导出:   XfMatDesc、XfMatSymmetry、XfSolverKind、XfSolverOpts、
  *          XfSolveReport、XfMat_CreatePattern、XfMat_Data、XfMat_Assemble、
  *          XfMat_Zero、XfMat_Nnz、XfMat_Solve、XfMat_Factorize、XfMat_Destroy
  *  不变量: 模式建立后行指针/列索引不变；Assemble 不改变模式；行内列索引升序

@@ -34,7 +34,7 @@
  *      ⇒ 同一个输入 + 任意域数 ⇒ 逐位相同。设计理由见 `23 篇 §3`。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、mesh/data
- *  导出:   XfField、XfFieldSpec、XfValueKind、XfFieldLoc、XfField_Create、
+ *  导出:   XfFieldSpec、XfFieldLoc、XfField_Create、
  *          XfField_Data、XfField_AskSpec、XfField_DomainRange、
  *          XfField_HaloExchange、XfField_Clone、XfField_Norm、XfField_Destroy
  *  不变量: 场向量长度恒等于 DofMap 自由度总数；halo 交换后重叠区逐位一致

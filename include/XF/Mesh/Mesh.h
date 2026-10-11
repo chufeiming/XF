@@ -36,7 +36,7 @@
  *      后果是"单位搞错"类事故从运行期错误降为**建模型期错误**（可静态发现）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem
- *  导出:   XfMesh、XfDofMap、XfUnitSet、XfElemType、XfElemInfo、XfElemPoint、
+ *  导出:   XfUnitSet、XfElemType、XfElemInfo、XfElemPoint、
  *          XfMeshStat、XF_ELEM_MAX_NODE、XfElem_AskInfo、XfMesh_Create、
  *          XfMesh_Stats、XfMesh_Bounds、XfMesh_DofMap、XfDofMap_Count、
  *          XfMesh_AskFaceAdjacency、XfMesh_Destroy
