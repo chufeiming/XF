@@ -162,6 +162,72 @@ FL hourglass
 FL lockingElim
 FL midSurface
 FL layerDecomp
+# include/XF/Elem/Eval.h
+FN XfStatus XfElem_Resolve(XfElemType type, uint32_t need, XfArena* arena, XfElemPlan** plan);
+FN XfStatus XfElem_Evaluate(const XfElemPlan* plan, const XfElemGeom* g, const XfElemPoint* pt, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_Shape(const XfElemPlan* plan, const XfElemGeom* g, const XfElemPoint* pt, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_Stiffness(const XfElemPlan* plan, const XfElemGeom* g, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_InternalForce(const XfElemPlan* plan, const XfElemGeom* g, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_Mass(const XfElemPlan* plan, const XfElemGeom* g, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_Transport(const XfElemPlan* plan, const XfElemGeom* g, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_GaussCount(const XfElemGeom* g, int64_t* itemNums);
+FN XfStatus XfElem_GaussOutput(const XfElemPlan* plan, const XfElemGeom* g, XfArena* arena, XfEvalOut* out);
+FN XfStatus XfElem_NodalOutput(const XfElemPlan* plan, const XfElemGeom* g, XfArena* arena, XfEvalOut* out);
+EN XfEvalItem.XF_EVAL_ITEM_SHAPE     = 0
+EN XfEvalItem.///< 形函数值 + 梯度（shapeEval/shapeGrad，**必填**）
+    XF_EVAL_ITEM_STIFF     = 1
+EN XfEvalItem.///< 刚度矩阵（stiffness，**必填**）
+    XF_EVAL_ITEM_INT_FORCE = 2
+EN XfEvalItem.///< 内力向量（internalForce，**必填**）
+    XF_EVAL_ITEM_MASS      = 3
+EN XfEvalItem.///< 质量矩阵（mass，可空）
+    XF_EVAL_ITEM_DAMPING   = 4
+EN XfEvalItem.///< 阻尼矩阵（damping，可空）
+    XF_EVAL_ITEM_TRANSPORT = 5
+EN XfEvalItem.///< 输运项（transport，可空）
+    XF_EVAL_ITEM_MIDSURF   = 6
+EN XfEvalItem.///< 厚壳中面与厚度方向（midSurface，可空）
+    XF_EVAL_ITEM_HOURGLASS = 7
+EN XfEvalItem.///< 沙漏稳定化（hourglass，可空）
+    XF_EVAL_ITEM_LOCKING   = 8
+EN XfEvalItem.///< 锁定消除（lockingElim，可空）
+    XF_EVAL_ITEM_LAYER     = 9
+EN XfEvalItem.///< 层内分解（layerDecomp，可空）
+    XF_EVAL_ITEM_GAUSS_OUT = 10
+EN XfEvalItem.///< 积分点输出（gaussOutput，可空）
+    XF_EVAL_ITEM_NODAL_OUT = 11  ///< 节点级输出（nodalOutput，可空）
+FL structSize
+FL version
+FL nodeNums
+FL layerNums
+FL _pad0
+FL resolved
+FL missing
+FL vt
+FL shapeEval
+FL shapeGrad
+FL stiffness
+FL internalForce
+FL mass
+FL damping
+FL transport
+FL gaussOutput
+FL nodalOutput
+FL hourglass
+FL lockingElim
+FL midSurface
+FL layerDecomp
+FL structSize
+FL items
+FL produced
+FL gpIndex
+FL layer
+FL _pad0
+FL itemNums
+FL matCtx
+FL state
+FL field
+FL rho
 # include/XF/Field/Boundary.h
 FN XfStatus XfBoundary_Create(XfArena* arena, XfDofMap dofMap, XfBoundarySet* bset);
 FN XfStatus XfBoundary_Add(XfBoundarySet bset, const XfBoundarySpec* spec);
@@ -203,6 +269,49 @@ FL _pad0
 FL dir
 FL side
 FL hCoef
+# include/XF/Field/DofReorder.h
+FN XfStatus XfDofPerm_Build(XfArena* arena, const int64_t* perm, int64_t dofNums, XfDofPerm** out);
+FN XfStatus XfDofPerm_Verify(XfDofPerm* perm);
+FN XfStatus XfDofPerm_Map(const XfDofPerm* perm, int64_t oldDof, int64_t* newDof);
+FN XfStatus XfDofPerm_RemapList(const XfDofPerm* perm, const int64_t* idx, int64_t n, int64_t* out);
+FN XfStatus XfDofMap_RemapAsk(XfDofMap dofMap, int32_t* dofPerNode, int32_t* nodeNums, int64_t* dofNums);
+FN XfStatus XfDofPerm_Remap(XfArena* arena, const XfDofPerm* perm, XfDofMap src, XfDofMap* out);
+FN XfStatus XfDofSubset_Remap(XfArena* arena, const XfDofSubset* sub, XfDofMap src, XfDofMap* out);
+FN XfStatus XfDofSubset_Split(XfArena* arena, XfDofMap dofMap, int32_t kind, const int32_t* flags, XfDofSubset* primary, XfDofSubset* secondary);
+FN XfStatus XfDofSubset_Independent(XfArena* arena, XfDofMap dofMap, const int32_t* constrained, XfDofSubset* out);
+FN XfStatus XfDofSubset_ExtractField(XfArena* arena, XfField src, const XfDofSubset* sub, XfField* dst);
+FN XfStatus XfDofSubset_MergeField(XfArena* arena, XfField primary, const XfDofSubset* sub, XfField secondary, XfField* dst);
+FN XfStatus XfDofSubset_Weights(XfArena* arena, const XfDofSubset* target, const XfDofSubset* source, int64_t nnz, const int64_t* rowPtr, const int64_t* col, const double* val, XfDofWeights* out);
+FN XfStatus XfDofSubset_CheckSync(const XfFieldSpec* spec, const XfDofSubset* sub);
+EN XfDofSubsetKind.XF_DOF_SPLIT_ROW_OWNER  = 0
+EN XfDofSubsetKind.///< 按域归属切：并行直解的行归属（域连续性前提）
+    XF_DOF_SPLIT_SCHEMA     = 1
+EN XfDofSubsetKind.///< 按物理块切：结构块为副、流体块为主（Schur 补）
+    XF_DOF_SPLIT_CONSTRAINT = 2
+EN XfDofSubsetKind.///< 按约束切：被 SPC/MPC 固定者为副（Schur 补）
+    XF_DOF_SPLIT_OVERSET    = 3   ///< 按插值子网格切：宿主为主、重叠为副
+FL structSize
+FL version
+FL dofNums
+FL blockNums
+FL verified
+FL _pad0
+FL perm
+FL permInv
+FL structSize
+FL version
+FL kind
+FL _pad0
+FL srcNums
+FL dofNums
+FL forward
+FL inverse
+FL structSize
+FL _pad0
+FL rowNums
+FL rowPtr
+FL col
+FL val
 # include/XF/Field/Field.h
 FN XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec, XfField* field);
 FN XfStatus XfField_Data(XfField field, const void** data);
@@ -495,6 +604,282 @@ FL read
 FL write
 FL seek
 FL close
+# include/XF/Linalg/Backend.h
+FN XfStatus XfBackend_Register(const XfBackendDesc* desc);
+FN XfStatus XfBackend_Ask(const char* name, const XfBackendDesc** desc);
+FN XfStatus XfBackend_Catalog(XfBackendKind kind, const XfBackendDesc** entries, int32_t cap, int32_t* count);
+FN XfStatus XfBackend_LoadPlugin(const XfBackendPlugin* plugin, int32_t* acceptedNums);
+FN XfStatus XfBackend_Select(const XfBackendQuery* query, XfBackendDecision* decision);
+FN XfStatus XfBackend_NoteFallback(XfMat mat, const XfFallbackInfo* info);
+FN XfStatus XfBackend_AskFallback(XfMat mat, XfFallbackInfo* info);
+FN XfStatus XfBackend_SetFallbackPolicy(const XfFallbackPolicy* policy);
+FN XfStatus XfBackend_AskFallbackPolicy(XfFallbackPolicy* policy);
+EN XfBackendKind.XF_BACKEND_DIRECT    = 0
+EN XfBackendKind.///< 直解后端（多 frontal 超节点 LU / 对称 LDLᵀ）
+    XF_BACKEND_ITERATIVE = 1
+EN XfBackendKind.///< 迭代后端（PCG / GMRES / BiCGSTAB）
+    XF_BACKEND_PRECOND   = 2
+EN XfBackendKind.///< 预条件器后端（ILU / AMG，见 `Precond.h`）
+    XF_BACKEND_EIGEN     = 3
+EN XfBackendKind.///< 特征求解后端（见 `Eigen.h`）
+    XF_BACKEND_USER      = 4   ///< 插件式后端：经 `XfBackend_LoadPlugin` 登记
+EN XfFallbackReason.XF_FALLBACK_NONE        = 0
+EN XfFallbackReason.///< 未发生降级
+    XF_FALLBACK_MEMORY      = 1
+EN XfFallbackReason.///< 因子字节超 `memoryLimitBytes`：换迭代法
+    XF_FALLBACK_FILL        = 2
+EN XfFallbackReason.///< nnz(L) 超 `fillLimit`：换迭代法或换排序
+    XF_FALLBACK_SINGULAR    = 3
+EN XfFallbackReason.///< 直解遇零/近零主元：**通常是模型问题**（默认不降级）
+    XF_FALLBACK_NO_CONVERGE = 4
+EN XfFallbackReason.///< 直解后端自述不可用（如 frontal 不可分块）
+    XF_FALLBACK_ABI         = 5   ///< 后端 ABI 对账失败（插件式后端不可用）
+FL structSize
+FL symSupport
+FL krylovSupport
+FL needsSymbolic
+FL reuseNumeric
+FL blockRhs
+FL minRows
+FL maxRows
+FL maxFactorBytes
+FL structSize
+FL symmetry
+FL explicitDynamics
+FL illCondSuspect
+FL reuseSymbolic
+FL fallbackAllowed
+FL _pad0
+FL rowNums
+FL nnz
+FL memoryLimitBytes
+FL estFactorBytes
+FL structSize
+FL kind
+FL reason
+FL backendIndex
+FL fallbackRisk
+FL estFactorBytes
+FL estIterNums
+FL structSize
+FL reason
+FL fromSolverKind
+FL toSolverKind
+FL enforced
+FL _pad0
+FL estimatedBytes
+FL structSize
+FL enabled
+FL onMemory
+FL onFill
+FL onSingular
+FL reserveBytes
+FL _pad0
+FL structSize
+FL kind
+FL abiVersion
+FL solverKind
+FL name
+FL provider
+FL caps
+FL factorize
+FL solve
+FL estimateBytes
+FL release
+FL structSize
+FL abiVersion
+FL backendNums
+FL _pad0
+FL provider
+FL backends
+# include/XF/Linalg/Eigen.h
+FN XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen);
+FN XfStatus XfEigen_BuildShifted(XfArena* arena, XfMat mat, XfScalar sigmaRe, XfScalar sigmaIm, XfMat* shifted);
+FN XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted);
+FN XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen);
+FN XfStatus XfEigen_AskModes(const XfEigen* eigen, const XfEigenMode** modes, int32_t* count);
+FN XfStatus XfEigen_AskVectors(const XfEigen* eigen, const XfScalar** realVec, const XfScalar** imagVec, int64_t* rows);
+FN XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
+EN XfEigenKind.XF_EIGEN_NONE          = 0
+EN XfEigenKind.///< 不求解（占位；`opts.kind` 必填其余值）
+    XF_EIGEN_LANCZOS_SYM   = 1
+EN XfEigenKind.///< Lanczos + 三对角化：**对称默认**（结构/模态）
+    XF_EIGEN_BLOCK_LANCZOS = 2
+EN XfEigenKind.///< 块 Lanczos 子空间迭代：需要较多阶时
+    XF_EIGEN_LOBPCG        = 3
+EN XfEigenKind.///< LOBPCG：**无需分解**，内存受限时
+    XF_EIGEN_ARNOLDI       = 4
+EN XfEigenKind.///< Arnoldi + Hessenberg → 实 Schur（非对称）
+    XF_EIGEN_INVERSE_ITER  = 5
+EN XfEigenKind.///< 移位反迭代（谱变换；依赖外部移位分解）
+    XF_EIGEN_KRYLOV_SCHUR  = 6   ///< Krylov–Schur：谱区间（共振/临界转速）
+FL structSize
+FL kind
+FL howMany
+FL which
+FL blockSize
+FL reorth
+FL thickRestart
+FL maxIter
+FL normalize
+FL shiftInvert
+FL _pad0
+FL _pad1
+FL tol
+FL sigmaRe
+FL sigmaIm
+FL reLo
+FL reHi
+FL imLo
+FL imHi
+FL index
+FL isComplex
+FL re
+FL im
+FL residRel
+FL massNorm
+FL structSize
+FL requested
+FL converged
+FL reorthCount
+FL complexPairs
+FL iterations
+FL _pad0
+FL _pad1
+FL factorCalls
+FL factorReuse
+FL residRel
+# include/XF/Linalg/Oper.h
+FN XfStatus XfMat_SpMV(XfMat mat, XfField x, XfField y, XfScalar alpha, XfScalar beta);
+FN XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y);
+FN XfStatus XfMat_MulVecBlock(XfMat mat, const XfField* xBlock, int32_t blockNums, XfField* yBlock);
+FN XfStatus XfMat_SpMVBlock(XfMat mat, const XfField* xBlock, int32_t blockNums, XfField* yBlock, XfScalar alpha, XfScalar beta);
+FN XfStatus XfMat_SpMVTranspose(XfMat mat, XfField x, XfField y, XfScalar alpha, XfScalar beta);
+FN XfStatus XfMat_ProbeSymmetry(XfMat mat, XfScalar tol, XfSymmetryProbe* probe);
+FN XfStatus XfMat_CheckSymmetry(XfMat mat, XfScalar tol);
+FN XfStatus XfMat_SetRowOwner(XfMat mat, const int32_t* owner, int32_t domainNums);
+FN XfStatus XfMat_RowOwner(XfMat mat, int64_t row, int32_t* domain);
+FN XfStatus XfMat_AskDomainRange(XfMat mat, int32_t domain, int64_t* begin, int64_t* end);
+FN XfStatus XfVec_Axpy(XfScalar alpha, XfField y, XfField x);
+FN XfStatus XfVec_Scal(XfField x, XfScalar alpha);
+FN XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value);
+FL structSize
+FL declared
+FL observed
+FL agree
+FL sampleNums
+FL _pad0
+FL _pad1
+FL asymRel
+FL skewRel
+# include/XF/Linalg/Ordering.h
+FN XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind, const XfOrderingOpts* opts, XfOrdering* order);
+FN XfStatus XfOrder_AskPerm(const XfOrdering* order, const int32_t** perm, const int32_t** invPerm);
+FN XfStatus XfOrder_MapRow(const XfOrdering* order, int64_t row, int64_t* newRow);
+FN XfStatus XfOrder_Apply(const XfOrdering* order, XfMat mat);
+FN XfStatus XfOrder_AskStats(const XfOrdering* order, XfOrderStats* stats);
+FN XfStatus XfOrder_AskFingerprint(const XfOrdering* order, uint64_t* fingerprint);
+FN XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind, const XfOrderingOpts* opts, int64_t* estFactorNums, int64_t* estBandwidth);
+EN XfOrderingKind.XF_ORDER_NATURAL = 0
+EN XfOrderingKind.///< 自然序（不排序）：对照基线，用于量化排序收益
+    XF_ORDER_AMD     = 1
+EN XfOrderingKind.///< 近似最小度：**对称直解默认**（`04 篇 §5.1`）
+    XF_ORDER_AMDE    = 2
+EN XfOrderingKind.///< 带外部度权重的 AMD：已知分块/分区时的更优选择
+    XF_ORDER_COLAMD  = 3
+EN XfOrderingKind.///< 列近似最小度：**非对称直解默认**（LU 路径）
+    XF_ORDER_RCM     = 4
+EN XfOrderingKind.///< 反向柯西曼：带状/规则网格快速路径，规则网格下接近最优
+    XF_ORDER_ND      = 5
+EN XfOrderingKind.///< 嵌套剖分：二维最优，且同时给出并行分区结构
+    XF_ORDER_NDS     = 6
+EN XfOrderingKind.///< 嵌套剖分 + RCM：**二维直解默认**
+    XF_ORDER_METIS   = 7   ///< 外部 METIS 类排序：本层**不内置**，须宿主先注册后端
+FL structSize
+FL _pad0
+FL externalDeg
+FL externalDegNums
+FL _pad1
+FL coarsenRatio
+FL fillLimit
+FL deep
+FL _pad2
+FL structSize
+FL identity
+FL nnzInput
+FL nnzFactorEst
+FL bandwidth
+FL bandwidthNat
+FL fingerprint
+FL _pad0
+# include/XF/Linalg/Precond.h
+FN XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts, XfPrecond* pre);
+FN XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out);
+FN XfStatus XfPrecond_Refactor(const XfPrecond* pre, XfMat mat);
+FN XfStatus XfPrecond_AskMem(const XfPrecond* pre, XfPrecondMemModel* model);
+FN XfStatus XfPrecond_AskAmgConfig(const XfPrecond* pre, XfAmgConfig* cfg);
+FN XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts, XfPrecondMemModel* model);
+FN XfStatus XfPrecond_RegisterVtable(const XfPrecondVtable* vt);
+FN XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt);
+EN XfPrecondKind.XF_PRECOND_NONE    = 0
+EN XfPrecondKind.///< 不预条件（仅用于对照与残差核对）
+    XF_PRECOND_JACOBI  = 1
+EN XfPrecondKind.///< 对角：O(n) 存储，兜底用（**不会让迭代变慢**）
+    XF_PRECOND_ILU0    = 2
+EN XfPrecondKind.///< ILU(0)：无丢弃的不完全分解，显式动力学主路径
+    XF_PRECOND_ILUK    = 3
+EN XfPrecondKind.///< ILU(k)：每行最多保留 k 个填充（Craig–Rowe）
+    XF_PRECOND_ILUT    = 4
+EN XfPrecondKind.///< ILUT：幅值 + 双阈值丢弃，病态/多材料界面
+    XF_PRECOND_ILUB    = 5
+EN XfPrecondKind.///< 块 ILU：块内稠密，耦合界面（04 篇 G-04-4 待定项）
+    XF_PRECOND_IC      = 6
+EN XfPrecondKind.///< 不完全 Cholesky：对称 SPD 的低内存路径
+    XF_PRECOND_SA_AMG  = 7
+EN XfPrecondKind.///< 光滑聚合 AMG：**3D 默认主路径**（ADR-04-8）
+    XF_PRECOND_HM_AMG  = 8
+EN XfPrecondKind.///< 混合改进 AMG：各向异性更好，按需启用
+    XF_PRECOND_USER    = 9   ///< 用户 vtable：经 `XfPrecond_RegisterVtable` 注册
+FL structSize
+FL kind
+FL iluFill
+FL iluBlockSize
+FL iluDropL
+FL iluDropU
+FL amgTrunc
+FL amgMaxLevels
+FL amgCoarseNums
+FL amgSweep
+FL amgGMRESDepth
+FL reuseSymbolic
+FL memoryLimitBytes
+FL _pad0
+FL structSize
+FL coarseNums
+FL maxLevels
+FL nu1
+FL nu2
+FL cycNums
+FL gmresDepth
+FL truncFactor
+FL strongConn
+FL structSize
+FL levelNums
+FL estOnly
+FL _pad0
+FL valuesBytes
+FL indexBytes
+FL levelMetaBytes
+FL totalBytes
+FL structSize
+FL version
+FL kind
+FL _pad0
+FL build
+FL apply
+FL refactor
+FL memBytes
+FL release
 # include/XF/Linalg/Sparse.h
 FN XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc, XfMat* mat);
 FN XfStatus XfMat_Data(XfMat mat, void** data);
@@ -531,6 +916,7 @@ FL colIdxNums
 FL rowPtr
 FL colIdx
 FL domainNums
+FL rowOwner
 FL structSize
 FL kind
 FL iterativeMax
@@ -855,6 +1241,7 @@ FL resFrac
 # include/XF/Mesh/Mesh.h
 FN XfStatus XfElem_AskInfo(XfElemType type, XfElemInfo* info);
 FN XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords, int64_t elemNums, const int32_t* elems, XfMesh* mesh);
+FN XfStatus XfMesh_AskGen(XfMesh mesh, uint32_t* gen);
 FN XfStatus XfMesh_Stats(XfMesh mesh, XfMeshStat* stat);
 FN XfStatus XfMesh_Bounds(XfMesh mesh, double min[3], double max[3]);
 FN XfStatus XfMesh_DofMap(XfMesh mesh, int32_t fieldSet, XfDofMap* dofMap);
@@ -934,6 +1321,321 @@ FL edgeNums
 FL dofNums
 FL fixedDofNums
 FL linalgNums
+# include/XF/Mesh/Quality.h
+FN XfStatus XfQuality_Defaults(XfQualityThresholds* th);
+FN XfStatus XfMesh_ElemQuality(XfMesh mesh, const XfQualityThresholds* th, int64_t firstElem, int64_t cap, XfElemQuality* out, int64_t* got);
+FN XfStatus XfMesh_QualityStats(XfMesh mesh, const XfQualityThresholds* th, XfQualityStat* stat);
+FN XfStatus XfMesh_QualityHistogram(XfMesh mesh, int32_t metric, const XfQualityThresholds* th, XfQualityHist* hist);
+FN XfStatus XfMesh_QualityMask(XfMesh mesh, int32_t metric, int32_t grade, const XfQualityThresholds* th, XfQualityMask* mask);
+FN XfStatus XfMesh_AskNegativeJacobian(XfMesh mesh, int64_t firstElem, int64_t cap, XfBadJacobian* out, int64_t* got);
+EN XfQualityMetric.XF_METRIC_ASPECT      = 0
+EN XfQualityMetric.///< ①长宽比：理想 1.0，越大越差（族相关定义，见 §8.1①）
+    XF_METRIC_SKEW        = 1
+EN XfQualityMetric.///< ②扭曲度 [0
+EN XfQualityMetric.1]：0 = 理想形状，1 = 退化
+    XF_METRIC_WARP        = 2
+EN XfQualityMetric.///< ③翘曲度（四点不共面度；QUAD4 对它极敏感）
+    XF_METRIC_JACOBIAN_RATIO = 3
+EN XfQualityMetric.///< ④雅可比比：1 = 等容映射，越小越接近退化
+    XF_METRIC_RADIUS_RATIO   = 4
+EN XfQualityMetric.///< ⑤半径比 r_in/r_circ：1 = 球，越小越差（SLIVER 敏感）
+    XF_METRIC_THICKNESS      = 5
+EN XfQualityMetric.///< ⑥厚度/最短边（壳膜）或长径比（梁）
+    XF_METRIC_COUNT          = 6 ///< 指标总数（数组尺寸上限，不是合法指标值）
+EN XfQualityGrade.XF_QG_Q0     = 0
+EN XfQualityGrade.///< 好：正常求解
+    XF_QG_Q1     = 1
+EN XfQualityGrade.///< 可接受：正常求解 + XF_DIAG_NOTE
+    XF_QG_Q2     = 2
+EN XfQualityGrade.///< 差：XF_DIAG_WARNING（结果可信但精度存疑）
+    XF_QG_Q3     = 3
+EN XfQualityGrade.///< 危险：XF_DIAG_ERROR，**拒绝求解**，须先修复
+    XF_QG_Q4     = 4
+EN XfQualityGrade.///< 退化：零体积/负雅可比/节点重合，建网格期即被拒
+    XF_QG_COUNT  = 5   ///< 分级总数（数组尺寸上限，不是合法等级）
+FL structSize
+FL skewGood
+FL skewAccept
+FL skewPoor
+FL jacGood
+FL jacAccept
+FL jacPoor
+FL warpLimit
+FL aspectGood
+FL aspectAbort
+FL detAbsFloor
+FL radiusRatioMin
+FL aspect
+FL skew
+FL warp
+FL jacobianRatio
+FL minDetAbs
+FL maxDetAbs
+FL radiusRatio
+FL x
+FL grade
+FL _pad0
+FL elemNums
+FL gradeNums
+FL negativeJacNums
+FL sliverNums
+FL meanSkew
+FL maxAspect
+FL metric
+FL binNums
+FL belowLoNums
+FL aboveHiNums
+FL lo
+FL hi
+FL mean
+FL minVal
+FL maxVal
+FL counts
+FL structSize
+FL metric
+FL grade
+FL _pad0
+FL elemNums
+FL setNums
+FL bits
+FL elemId
+FL _pad0
+FL xi
+FL detAbs
+# include/XF/Mesh/Renumber.h
+FN XfStatus XfRenumber_Defaults(XfRenumberOpts* opts);
+FN XfStatus XfMesh_Renumber(XfMesh src, const XfRenumberOpts* opts, XfMesh* out, XfRenumberReport* report);
+FN XfStatus XfMesh_RenumberDof(XfDofMap src, const XfRenumberOpts* opts, XfDofMap* out, XfRenumberReport* report);
+FN XfStatus XfMesh_AskPermutation(XfMesh mesh, const int64_t** perm, const int64_t** permInv, int64_t* nums);
+FN XfStatus XfDofMap_AskPermutation(XfDofMap dofMap, const int64_t** perm, const int64_t** permInv, int64_t* nums);
+FN XfStatus XfMesh_AskProfile(XfMesh mesh, int64_t* bandwidth, int64_t* profile);
+FN XfStatus XfDofMap_AskDomainRange(XfDofMap dofMap, int32_t domainId, int64_t* begin, int64_t* count);
+FN XfStatus XfDofMap_AskProfile(XfDofMap dofMap, int64_t* bandwidth, int64_t* profile);
+EN XfOrderMethod.XF_ORDER_NATURAL = 0
+EN XfOrderMethod.///< 保持导入序（退化兜底/一次性检查，不优化任何目标）
+    XF_ORDER_AMD     = 1
+EN XfOrderMethod.///< 近似最小度（**对称模式主路径**，3D 默认）
+    XF_ORDER_COLAMD  = 2
+EN XfOrderMethod.///< 列近似最小度（非对称模式）
+    XF_ORDER_RCM     = 3
+EN XfOrderMethod.///< 反向 Cuthill–McKee（**优化带宽**；规则网格快速路径）
+    XF_ORDER_ND      = 4
+EN XfOrderMethod.///< 嵌套剖分（二维网格主路径，同时供分区粗分）
+    XF_ORDER_AUTO    = 5   ///< 自动：二维→ND；三维→AMD（多域时先用 ND 粗分区）
+EN XfRenumberTarget.XF_RENUM_NONE = 0
+EN XfRenumberTarget.///< 不重排（仅统计 profile）
+    XF_RENUM_NODE = 1
+EN XfRenumberTarget.///< 节点重编号（图 = 单元邻接的节点投影）
+    XF_RENUM_ELEM = 2
+EN XfRenumberTarget.///< 单元重编号（图 = 共面/共边的单元邻接）
+    XF_RENUM_DOF  = 3   ///< 自由度重编号（图 = 稀疏模式的对称模式）
+FL structSize
+FL method
+FL target
+FL domainNums
+FL domainContiguous
+FL bandLimit
+FL _pad0
+FL method
+FL domainNums
+FL itemNums
+FL movedItems
+FL bandwidthBefore
+FL bandwidthAfter
+FL profileBefore
+FL profileAfter
+FL bandwidthRatio
+FL fillBefore
+FL fillAfter
+FL orderSignature
+# include/XF/Mesh/Repair.h
+FN XfStatus XfRepair_Defaults(XfRepairOpts* opts);
+FN XfStatus XfMesh_Repair(XfMesh src, const XfRepairOpts* opts, XfMesh* repaired, XfRepairReport* report);
+FN XfStatus XfMesh_AskRepairLog(XfMesh mesh, const XfRepairLog** entries, int64_t* entryNums);
+FN XfStatus XfMesh_AskMergedNodes(XfMesh mesh, const int64_t** pairs, int64_t* pairNums);
+FN XfStatus XfMesh_AskPendingActions(XfMesh mesh, const XfRepairPending** items, int64_t* itemNums);
+FN XfStatus XfMesh_AskDegenerateElems(XfMesh mesh, int64_t firstElem, int64_t cap, XfRepairPending* out, int64_t* got);
+FN XfStatus XfMesh_AskNodeMap(XfMesh mesh, const int64_t** oldToNew, const int64_t** newToOld, int64_t* nums);
+FN XfStatus XfMesh_AskRegionId(XfMesh mesh, const int32_t** regionIds, int64_t* elemNums);
+EN XfRepairStep.XF_REPAIR_STEP_NONE      = 0
+EN XfRepairStep.///< 无步骤（占位值；0 不参与流水线）
+    XF_REPAIR_STEP_WELD      = 1
+EN XfRepairStep.///< ①重复节点合并（**改变节点集**）
+    XF_REPAIR_STEP_SEW       = 2
+EN XfRepairStep.///< ②自由边/重复面检测与缝合（**改变面表**）
+    XF_REPAIR_STEP_DEGEN     = 3
+EN XfRepairStep.///< ③退化单元处置（**改变单元集**）
+    XF_REPAIR_STEP_ORIENT    = 4
+EN XfRepairStep.///< ④面定向传播（**改变定向记录**）
+    XF_REPAIR_STEP_REGION    = 5
+EN XfRepairStep.///< ⑤连通域分析（**只产生标记**）
+    XF_REPAIR_STEP_QUALITY   = 6   ///< ⑥质量重算与分级（**只产生分级**）
+EN XfRepairAction.XF_REPAIR_ACT_NONE       = 0
+EN XfRepairAction.///< 无动作
+    XF_REPAIR_ACT_AUTO       = 1
+EN XfRepairAction.///< **已自动执行**（低风险：翻转、节点合并）
+    XF_REPAIR_ACT_REPORT     = 2
+EN XfRepairAction.///< **只报告未执行**（高风险：塌陷/删除/改族）
+    XF_REPAIR_ACT_REJECTED   = 3   ///< 已拒绝执行（opts->autoLowRisk 为 0 时的低风险动作）
+FL structSize
+FL weldTol
+FL runWeld
+FL runSew
+FL runDegenerate
+FL runRegions
+FL autoLowRisk
+FL maxLogNums
+FL step
+FL action
+FL targetNums
+FL _pad0
+FL measuredDelta
+FL elemId
+FL step
+FL kind
+FL metric
+FL value
+FL logTruncated
+FL pendingUserAction
+FL srcNodeNums
+FL srcElemNums
+FL outNodeNums
+FL mergedNodeNums
+FL mergedPairNums
+FL flippedElemNums
+FL freeEdgeNums
+FL zeroEdgeNums
+FL shortEdgeNums
+FL degenerateElemNums
+FL pendingElemNums
+FL regionNums
+FL logNums
+# include/XF/Mesh/Sew.h
+FN XfStatus XfSew_Defaults(XfSewOpts* opts);
+FN XfStatus XfMesh_Sew(XfMesh mesh, const XfSewOpts* opts, XfSewReport* report);
+FN XfStatus XfMesh_AskSewReport(XfMesh mesh, XfSewReport* report);
+FN XfStatus XfMesh_AskBoundaryFaces(XfMesh mesh, const int64_t** faces, int64_t* faceNums);
+FN XfStatus XfMesh_AskFreeEdges(XfMesh mesh, const int64_t** edges, int64_t* edgeNums);
+FN XfStatus XfMesh_AskFaceOrientation(XfMesh mesh, const int32_t** flags, int64_t* flagNums);
+FN XfStatus XfMesh_AskBrokenFaces(XfMesh mesh, const XfFaceBreak** breaks, int64_t* breakNums);
+EN XfSewBreakReason.XF_SEW_BREAK_NONE          = 0
+EN XfSewBreakReason.///< 无破面（清单为空时的占位值）
+    XF_SEW_BREAK_NOT_CONFORM   = 1
+EN XfSewBreakReason.///< 非协调：共面而节点集不一致（悬挂节点）
+    XF_SEW_BREAK_CRACK         = 2
+EN XfSewBreakReason.///< 缝隙：拓扑缝合成功但几何校验失败（§4.3）
+    XF_SEW_BREAK_DUPLICATE     = 3
+EN XfSewBreakReason.///< 重复面：同键反向出现两次（几何重合未共享节点）
+    XF_SEW_BREAK_ORIENTATION   = 4
+EN XfSewBreakReason.///< 定向冲突：奇环导致定向传播无法闭合（§4.4）
+    XF_SEW_BREAK_NON_MANIFOLD  = 5   ///< 非流形：同键出现 >2 次（**硬错误**，§4.2 步 5）
+FL faceId
+FL elemA
+FL elemB
+FL reason
+FL elemFaceA
+FL elemFaceB
+FL _pad0
+FL deviation
+FL structSize
+FL geometryCheck
+FL propagateOrientation
+FL faceTol
+FL angleTol
+FL maxBreakNums
+FL sewn
+FL orientationComplete
+FL breakTruncated
+FL faceNums
+FL interiorFaceNums
+FL boundaryFaceNums
+FL freeEdgeNums
+FL breakNums
+FL breakTotalNums
+FL flippedElemNums
+FL unorientedElemNums
+# include/XF/Mesh/Symmetry.h
+FN XfStatus XfSymm_Defaults(XfSymmProbeOpts* opts);
+FN XfStatus XfMesh_ProbeSymmetry(XfMesh mesh, const XfSymmProbeOpts* opts, const XfSymmCand** cands, int64_t* candNums);
+FN XfStatus XfMesh_VerifySymmetry(XfMesh mesh, const XfSymmCand* cand, const XfSymmVtable* vt, XfSymmBreak* breaks, int64_t cap, XfSymmVerifyReport* report);
+FN XfStatus XfMesh_AskSymmetryBreaks(XfMesh mesh, int32_t item, const XfSymmBreak** breaks, int64_t* nums);
+EN XfSymmKind.XF_SYMM_NONE         = 0
+EN XfSymmKind.///< 无（占位值；不是合法候选）
+    XF_SYMM_MIRROR       = 1
+EN XfSymmKind.///< 镜像（平面反射）：群阶 2，保留比例 1/2
+    XF_SYMM_ROT          = 2
+EN XfSymmKind.///< 旋转：绕轴转 `2π/order`，群阶 order
+    XF_SYMM_ROT_MIRROR   = 3   ///< 旋转+镜像（二面体群 D_order）：群阶 2·order
+EN XfSymmCheckItem.XF_SYMCHK_NONE       = 0
+EN XfSymmCheckItem.///< 无（占位值）
+    XF_SYMCHK_LOAD       = 1
+EN XfSymmCheckItem.///< ①载荷对称性（镜像载荷 = 法向反号、切向不变）
+    XF_SYMCHK_CONSTRAINT = 2
+EN XfSymmCheckItem.///< ②约束对称性（SPC 须成对镜像）
+    XF_SYMCHK_MATERIAL   = 3
+EN XfSymmCheckItem.///< ③材料/截面对称性（各向异性取向、层合板铺层）
+    XF_SYMCHK_CONTACT    = 4
+EN XfSymmCheckItem.///< ④接触对称性（螺接/过盈装配几乎总不对称）
+    XF_SYMCHK_POST       = 5
+EN XfSymmCheckItem.///< ⑤求解后验证（把 1/2 解镜像回全模型比对残差）
+    XF_SYMCHK_COUNT      = 6 ///< 校验项总数（数组尺寸上限，不是合法项）
+EN XfSymmParity.XF_SYMM_PARITY_UNVERIFIED = 0
+EN XfSymmParity.///< 未验证（L3 唯一可给出的值）
+    XF_SYMM_PARITY_EVEN        = 1
+EN XfSymmParity.///< 谱按奇偶分离 → 对称性杠杆成立
+    XF_SYMM_PARITY_ODD         = 2
+EN XfSymmParity.///< 谱按奇偶分离（反对称侧主导）
+    XF_SYMM_PARITY_MIXED       = 3  ///< 交错 → **杠杆不成立**，不得宣称加速比
+FL kind
+FL order
+FL point
+FL dir
+FL planeD
+FL _pad0
+FL xf
+FL matchRate
+FL maxDev
+FL matchedPairs
+FL totalNodes
+FL brokenNodes
+FL _pad0
+FL structSize
+FL matchRateMin
+FL maxDevTol
+FL maxCandidateNums
+FL includeRot
+FL includeComp
+FL _pad0
+FL entityId
+FL item
+FL kind
+FL _pad0
+FL deviation
+FL structSize
+FL checkLoad
+FL checkConstraint
+FL checkMaterial
+FL checkContact
+FL checkPost
+FL structSize
+FL geometryPass
+FL itemPass
+FL keepPermille
+FL parityState
+FL itemBreakNums
+FL totalBreakNums
+FL writtenBreakNums
+# include/XF/Mesh/Topology.h
+FN XfStatus XfMesh_ElemNodes(XfMesh mesh, int64_t elemId, XfArena* arena, const int32_t** out, int32_t* nodeNums);
+FN XfStatus XfMesh_ElemType(XfMesh mesh, int64_t elemId, XfElemType* type);
+FN XfStatus XfMesh_ElemFaces(XfMesh mesh, int64_t elemId, const int64_t** faces, int32_t* faceNums);
+FN XfStatus XfMesh_FaceNodes(XfMesh mesh, int64_t faceId, const int32_t** nodes, int32_t* nodeNums);
+FN XfStatus XfMesh_ElemEdges(XfMesh mesh, int64_t elemId, const int64_t** edges, int32_t* edgeNums);
+FN XfStatus XfMesh_EdgeNodes(XfMesh mesh, int64_t edgeId, const int32_t** nodes, int32_t* nodeNums);
+FN XfStatus XfMesh_AskEdgeAdjacency(XfMesh mesh, const int64_t** rowPtr, const int64_t** edgeElem, int64_t* edgeElemNums);
+FN XfStatus XfMesh_DomainNums(XfMesh mesh, int32_t* domainNums);
+FN XfStatus XfMesh_DomainElems(XfMesh mesh, int32_t domainId, const int64_t** elems, int64_t* elemNums);
+FN XfStatus XfMesh_DofRange(XfMesh mesh, XfDofMap dofMap, int32_t domainId, int64_t* begin, int64_t* count);
 # include/XF/Post/Derived.h
 FN XfStatus XfDerived_Register(const XfDerivedInfo* info, XfDerivedEvalFn eval);
 FN XfStatus XfDerived_AskInfo(const char* name, const XfDerivedInfo** info);

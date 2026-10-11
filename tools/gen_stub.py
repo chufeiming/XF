@@ -1,0 +1,940 @@
+#!/usr/bin/env python3
+#===============================================================================
+#  XF — 工业级 CAE 求解内核与引擎套件
+#------------------------------------------------------------------------------
+#  文件:   tools/gen_stub.py
+#  模块:   tools / build（G11 桩同步门禁 · 骨架期桩生成器）
+#  职责:   从公共头解析函数声明，为**尚无真实实现**的入口生成
+#          `return XF_NOT_IMPLEMENTED` 的桩；`--check` 反向校验桩与头同步
+#          （`txt/XF/00_总纲与架构设计.md §8`、`01 篇 §3`）
+#  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+#------------------------------------------------------------------------------
+#  说明:
+#      **为什么是生成器而不是几百个手写桩**：手写必然不一致、必然漏，而桩的
+#      一致性恰恰是本阶段唯一的安全属性——每个入口都必须恒返回
+#      XF_NOT_IMPLEMENTED 且不写出参。漏写一个桩，症状是**链接期的
+#      undefined reference**，而不是运行期的明确失败；漏写"某桩忘了加
+#      `(void)out;`"，症状是 `-Werror` 下的 unused-parameter。前者只在
+#      链接时暴露，后者只在某次旗串变化时暴露，两者都不是"当场看得见"。
+#      ⇒ 手写几百个桩的维护成本与它的失败模式不成比例，故本工具是
+#        **正式交付物**而非一次性脚本（裁定 D7）。
+#
+#      **零第三方依赖是硬要求**（`00 篇` 不变式 7）：只用标准库。门禁脚本
+#      本身一旦依赖第三方包，离线环境与最小容器里门禁就会**静默不注册**
+#      ——CI 显示"门禁通过"而其实一条都没跑，这是 XF 最在意的那类假绿。
+#
+#      **幂等是门禁能常驻的前提**：同一份头重复生成必须逐字节相同。故输出
+#      里不写时间戳、不写绝对路径、不依赖字典遍历顺序（全部显式排序），
+#      盒式头的「变更」行固定为生成器自身的版本号而非"今天"。
+#------------------------------------------------------------------------------
+#  依赖:   Python 3.9+ 标准库（argparse/re/pathlib/re/sys/dataclass）
+#  导出:   main()（CLI：--check / --root / --dry-run）
+#  不变量: ① 生成的桩恒返回 XF_NOT_IMPLEMENTED 且不写出参
+#          ② 重复运行产生逐字节相同的输出（幂等）
+#          ③ 零第三方依赖
+#  线程:   immutable（纯函数式生成，无共享可变状态）
+#------------------------------------------------------------------------------
+#  变更:
+#      2026-10-12  rev1  初版（裁定 D7：生成器 + `--check` 即 G11 门禁）
+#==============================================================================
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import sys
+from dataclasses import dataclass, field
+
+# ── 生成器自身版本（写入生成文件的盒式头「变更」行；不写时间戳以保幂等）──
+GEN_VERSION = "rev1"
+GEN_MARK = "tools/gen_stub.py"      # 盒式头「生成」行的识别标记
+STUB_MARK = "XF_STUB_GENERATED"     # 文件内哨兵：--check 区分"生成的桩"与"真实实现"
+
+# ── 层号表：与 tools/depscan.py 的 LAYERS 同源（层序是三处共同事实源）────
+LAYERS: dict[str, int] = {
+    "Core": 0, "Math": 1, "Linalg": 2, "Mesh": 3, "Field": 4, "Elem": 5,
+    "Material": 6, "Form": 7, "Solver": 8, "Post": 9, "Comp": 10,
+    "Runtime": 11, "IO": 12,
+}
+
+# ── 层中文名（写进盒式头「模块」字段，与各公共头自身的写法一致）──────────
+LAYER_CN: dict[str, str] = {
+    "Core": "底座", "Math": "数学内核", "Linalg": "线代",
+    "Mesh": "网格", "Field": "场", "Elem": "单元",
+    "Material": "材料", "Form": "弱形式", "Solver": "求解",
+    "Post": "后处理", "Comp": "组件", "Runtime": "运行时",
+    "IO": "数据交换",
+}
+
+# ── 头 → 桩文件的目录映射：**一律用头名**，不做任何特例。
+#    早期版本给 `Mesh/Mesh.h`、`Field/Field.h` 映射到既有的 `Data/` 目录，
+#    结果生成器**覆盖掉了手写的 `src/Mesh/Data/Stub.cpp`**（含 `XfElem_AskInfo`
+#    的真实单元族表）。路径特例是"看起来无害的复用"，代价是删掉一份真实实现。
+#    ⇒ 规则：**头名即目录名**，与 `02 篇 §3` 的镜像纪律一致。
+def module_dir(h) -> str:
+    return h.rel.stem
+
+# 公共函数名形态：`Xf` 前缀 + 模块前缀 + `_` + 动词（`01 篇 §4`）
+FUNC_NAME_RE = re.compile(r"^Xf[A-Za-z0-9_]*$")
+
+
+@dataclass
+class Param:
+    """一个形参。`name` 为空表示无名形参（如 `void*`），此时不生成 `(void)`。"""
+    name: str
+
+
+@dataclass
+class Decl:
+    """一个入口的声明 + 派生信息。"""
+    name: str
+    ret: str                 # 返回类型（归一化空白）
+    text: str                # 声明全文（无分号，已归一化空白），可直接作定义头
+    params: list = field(default_factory=list)
+    line: int = 0            # 1-based，声明首行号（供 --check 报错定位）
+    gap: str = ""            # 非空 = 公共头契约缺口，该入口无法生成桩
+
+    @property
+    def is_void(self) -> bool:
+        return self.ret.strip() == "void"
+
+    @property
+    def is_status(self) -> bool:
+        return self.ret.strip() == "XfStatus"
+
+
+# =============================================================================
+# 词法：剥注释 / 切语句
+# =============================================================================
+def strip_comments(text: str) -> str:
+    """剥掉注释，**保留换行与列宽**（同行内容替换为空格）。
+
+    ⚠ 保留列宽是刻意的：声明的行号与出错定位都依赖原文位置，改成删掉会让
+      所有行号漂移，门禁报错指向错误的行。
+    ⚠ 字符串/字符字面量内的 `//` 与 `/*` 不是注释（如路径 "a//b"）。故必须
+      先做字面量状态机，再做注释状态机——否则公共头里出现一个字面量路径就
+      会让后续整段声明被误吞。
+    """
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"' or c == "'":
+            quote = c
+            out.append(c)
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    out.append(text[i:i + 2])
+                    i += 2
+                    continue
+                out.append(text[i])
+                if text[i] == quote:
+                    i += 1
+                    break
+                if text[i] == "\n":       # 未闭合字面量：保守退出，不吞掉后文
+                    break
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i < n:
+                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
+                    out.append("  ")
+                    i += 2
+                    break
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def split_statements(code: str) -> list:
+    """切成顶层语句（括号/花括号深度均为 0 处以 `;` 或 `}` 断句）。
+
+    ⚠ `extern "C" {` 的花括号**不计入深度**：XF 公共头全部函数声明都在
+      `extern "C" {` 内，若把它当普通块，那些声明的深度恒为 1，一条都切
+      不出来——而症状是"生成 0 个桩且不报错"，即最恶劣的假绿。
+    ⚠ **函数定义没有结尾分号**（`void F() { ... }`）。只按 `;` 断句会把整个
+      .cpp 的所有函数粘成一条语句，于是"真实实现"一个都认不出来 ⇒ Core
+      全层被当成待桩、生成出与真实实现**重复**的桩，链接期才报 multiple
+      definition。故顶层 `}` 也是断点。
+    ⚠ 结构体成员声明（`int64_t nodeNums;`）处深度 > 0，天然被排除。
+    """
+    stmts: list = []
+    buf: list[str] = []
+    depth = 0
+    i, n = 0, len(code)
+    line = 1
+    cur_start = 1
+    at_stmt_start = True
+
+    def emit(end_line: int) -> None:
+        nonlocal buf
+        text = " ".join("".join(buf).split())
+        if text:
+            stmts.append((text, cur_start))
+        buf = []
+
+    while i < n:
+        c = code[i]
+        if c == "\n":
+            line += 1
+        if c == '"' or c == "'":
+            quote = c
+            buf.append(c)
+            i += 1
+            while i < n:
+                buf.append(code[i])
+                if code[i] == quote and code[i - 1] != "\\":
+                    i += 1
+                    break
+                if code[i] == "\n":
+                    break
+                i += 1
+            continue
+        # `extern "C" {` 整段跳过：该 `{` **不计入深度**（XF 公共头全部
+        # 函数声明都在其内，若计入则深度恒为 1，一条声明都切不出来）。
+        # ⚠ 这里**不能**再置"待跳一个 `{`"的标志：上面的正则已经把 `{` 吃掉
+        #   了，标志会**误吞第一个函数体的 `{`**，于是那条函数定义的签名
+        #   与函数体粘在一起、`statement_head` 切在函数体内的第一个 `{` 上。
+        #   症状极隐蔽：该文件的**其余**函数都能识别，唯独**每个文件的第一
+        #   个**函数被漏掉 ⇒ 生成器会给已真实实现的入口再出一份桩，链接期
+        #   才报 multiple definition。
+        if at_stmt_start and code.startswith('extern "C"', i):
+            m = re.match(r'extern\s+"C"\s*\{', code[i:])
+            if m:
+                i += m.end()
+                continue
+        if c == "{":
+            depth += 1
+            buf.append(c)
+            i += 1
+            at_stmt_start = True
+            continue
+        if c == "}":
+            depth -= 1 if depth else 0
+            buf.append(c)
+            i += 1
+            at_stmt_start = True
+            if depth <= 0:
+                emit(line)            # 函数定义 / 块结束即断点
+                cur_start = line
+            continue
+        if c == ";" and depth == 0:
+            emit(line)
+            buf = []
+            cur_start = line
+            at_stmt_start = True
+            i += 1
+            continue
+        if c == "#" and at_stmt_start:
+            # 预处理指令整行丢弃（include/define/macro），它们不是声明
+            while i < n and code[i] != "\n":
+                i += 1
+            continue
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1 if depth else 0
+        if not c.isspace():
+            at_stmt_start = False
+        buf.append(c)
+        i += 1
+    emit(line)
+    return stmts
+
+
+# =============================================================================
+# 解析：一个头 → 入口声明列表
+# =============================================================================
+def fnptr_typedef_names(code: str) -> set:
+    """本头内**函数指针 typedef** 的名字（`typedef ... (*XfXxxFn)(...)`）。
+
+    这些名字形态上与函数完全一样（`名字 + 形参表`），若不排除会把回调类型
+    当成要实现的入口，生成一个 `XfStreamReadFn(...)` 的**函数定义**——
+    症状是链接期 "cannot declare XfStreamReadFn to be a function"。"""
+    return set(re.findall(r"\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(", code))
+
+
+def split_params(argtext: str) -> list:
+    """按顶层逗号切形参（跳过嵌套括号与字面量内的逗号）。"""
+    out, buf, depth = [], [], 0
+    i, n = 0, len(argtext)
+    while i < n:
+        c = argtext[i]
+        if c in "\"'":
+            quote = c
+            buf.append(c)
+            i += 1
+            while i < n:
+                buf.append(argtext[i])
+                if argtext[i] == quote and argtext[i - 1] != "\\":
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c in "(<[":
+            depth += 1
+        elif c in ")>]":
+            depth -= 1
+        if c == "," and depth == 0:
+            out.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        buf.append(c)
+        i += 1
+    out.append("".join(buf))
+    return [s.strip() for s in out if s.strip()]
+
+
+def param_name(chunk: str) -> str:
+    """取一个形参的名字；无名形参返回空串。
+
+    覆盖 4 种 XF 真实出现的形态：
+      · `XfMesh* mesh`               → `mesh`
+      · `const double* coords`       → `coords`
+      · `double min[3]`（数组参数）  → `min`
+      · `const char* path`           → `path`
+    并对无名的 `void*` 返回空串——此时不能生成 `(void)void;`（编译不过）。
+    """
+    s = chunk.strip()
+    if not s or s == "void":
+        return ""
+    if s.endswith("..."):          # C 变参：`(void)__VA_ARGS__;` 不合法
+        return ""
+    m = re.search(r"\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(", s)   # 函数指针形参
+    if m:
+        return m.group(1)
+    s = re.sub(r"\[[^\]]*\]", " ", s)          # 去数组后缀，名字在它之前
+    s = re.sub(r"\s*=\s*[^,]+$", "", s)        # 去默认值
+    m = re.findall(r"[A-Za-z_]\w*", s)
+    return m[-1] if m else ""
+
+
+def find_outer_parens(text: str):
+    """返回 (左括号下标, 右括号下标, 深度0标志)：定位**声明名之后**的形参表。"""
+    depth = 0
+    open_idx = None
+    for i, c in enumerate(text):
+        if c == "(":
+            if depth == 0 and open_idx is None:
+                open_idx = i
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0 and open_idx is not None:
+                return open_idx, i
+    return None, None
+
+
+def parse_decls(text: str, opaque: set) -> tuple:
+    """解析一个公共头，返回 (`Decl` 列表, 契约缺口列表)。
+
+    缺口列表形如 `[(入口名, 原因)]`，是"公共头声明了但**无法实现**"的入口。
+    """
+    code = strip_comments(text)
+    fnptrs = fnptr_typedef_names(code)
+    decls: list = []
+    gaps: list = []
+    for stmt, line in split_statements(code):
+        s = stmt.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith(("typedef", "struct", "union", "enum", "namespace",
+                         "extern", "static", "using", "return", "goto")):
+            continue
+        if "(" not in s or "=" in s or "{" in s:
+            continue                      # 非函数：赋值/定义体/宏
+        open_i, close_i = find_outer_parens(s)
+        if open_i is None or close_i is None:
+            continue
+        if not s.endswith(")"):
+            continue                      # 声明必以 `)` 收尾（无 `;`）
+        head = s[:open_i]
+        m = re.search(r"([A-Za-z_]\w*)\s*$", head)
+        if not m:
+            continue
+        name = m.group(1)
+        if not FUNC_NAME_RE.match(name) or name in fnptrs:
+            continue
+        ret = head[: m.start()].strip()
+        if not ret:
+            continue
+        # 声明不得带存储类（`inline`/`static`/限定符）——XF 公共头全为纯声明
+        if re.search(r"\b(inline|static|extern|constexpr)\b", ret):
+            continue
+        params = split_params(s[open_i + 1:close_i])
+        reason = by_value_opaque(params, opaque)
+        if reason:
+            gaps.append((name, reason))
+        decls.append(Decl(
+            name=name,
+            ret=ret,
+            text=s,
+            params=[Param(param_name(p)) for p in params],
+            line=line,
+            gap=reason,
+        ))
+    return decls, gaps
+
+
+def opaque_types(texts: list) -> set:
+    """全仓**不透明类型**名（`typedef struct X X;` —— 只有前向声明、无体）。
+
+    这类类型按 XF 纪律只能经 `Xf*_*` 接口、以**指针**传递。"""
+    found: set = set()
+    for t in texts:
+        found |= set(re.findall(r"typedef\s+struct\s+(\w+)\s+\1\s*;", t))
+    return found
+
+
+def by_value_opaque(params: list, opaque: set) -> str:
+    """形参里是否出现"不透明类型**按值**传递"——那使该入口**无法定义**。
+
+    ⚠ 这是生成器必须自己发现、而不是硬编码名单的一类契约缺口：
+      `Linalg/Ordering.h` 的 `XfOrder_AskPerm(XfOrdering order, ...)` 把不透明
+      结构体按值传参，而 C++ 要求**定义**的参数类型完整。症状链极长：
+      头文件独立编译**通过**（声明允许不完整类型）→ 桩生成成功 →
+      编译桩时报 "has incomplete type"，错误文本完全不指明"是公共头按值传了
+      不透明类型"。故在此判掉并如实报出，桩里**不生成**这类入口。
+    """
+    for chunk in params:
+        s = chunk.strip()
+        if "*" in s or "(" in s or s == "void":
+            continue
+        # 最后一个标识符是**形参名**（`XfOrdering order`），类型在它**前一个**：
+        # 只看最后一个标识符会把形参名当类型，缺口一条也发现不了。
+        words = re.findall(r"[A-Za-z_]\w*", s)
+        if len(words) >= 2 and words[-2] in opaque:
+            return f"形参类型 {words[-2]} 是不透明类型却按值传递（无法定义）"
+    return ""
+
+
+# =============================================================================
+# 源侧：谁已经有真实实现
+# =============================================================================
+def is_generated(path: pathlib.Path) -> bool:
+    """生成文件自带哨兵行；据此把"生成的桩"与"真实实现"分开。"""
+    try:
+        head = path.read_text(encoding="utf-8")[:4000]
+    except (UnicodeDecodeError, OSError):
+        return False
+    return STUB_MARK in head
+
+
+def statement_head(stmt: str) -> str:
+    """取一条语句的"签名部分"：截掉函数体（顶层 `{` 及其后全部内容）。
+
+    ⚠ 必须截体：`split_statements` 只在顶层 `;` 处断句，而函数体内部的 `;`
+      都在花括号深度 1，故一个函数定义是**一整条**语句（含整个函数体）。
+      若不截体，`{` 会把定义误判成"块"而全部漏掉——症状是"真实实现 0 个"，
+      于是 Core 全层被当成待桩，重新生成出**与真实实现重复的桩**，链接期
+      报 multiple definition。"""
+    depth = 0
+    for i, ch in enumerate(stmt):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "{" and depth <= 0:
+            return stmt[:i].strip()
+    return stmt.strip()
+
+
+def defined_in(path: pathlib.Path) -> set:
+    """一个 .cpp 中定义的函数名集合（只认 XF 前缀，且排除调用点）。"""
+    try:
+        code = strip_comments(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, OSError):
+        return set()
+    code = "\n".join(ln for ln in code.splitlines()
+                     if not ln.lstrip().startswith("#"))
+    names: set = set()
+    for stmt, _ in split_statements(code):
+        head = statement_head(stmt)
+        if not head.endswith(")") or "(" not in head:
+            continue
+        open_i, close_i = find_outer_parens(head)
+        if open_i is None or close_i != len(head) - 1:
+            continue
+        m = re.search(r"([A-Za-z_]\w*)\s*$", head[:open_i])
+        if m and FUNC_NAME_RE.match(m.group(1)):
+            names.add(m.group(1))
+    return names
+
+
+def real_implementations(src: pathlib.Path) -> dict:
+    """扫 `src/**/*.cpp`（不含生成文件）→ {函数名: 定义文件相对路径}。"""
+    real: dict = {}
+    if not src.is_dir():
+        return real
+    for f in sorted(src.rglob("*.cpp")):
+        if is_generated(f):
+            continue
+        for name in defined_in(f):
+            real.setdefault(name, f.as_posix())
+    return real
+
+
+def generated_definitions(src: pathlib.Path) -> dict:
+    """扫 `src/**/*.cpp`（只取生成文件）→ {函数名: 生成文件相对路径}。"""
+    out: dict = {}
+    if not src.is_dir():
+        return out
+    for f in sorted(src.rglob("*.cpp")):
+        if not is_generated(f):
+            continue
+        for name in defined_in(f):
+            out.setdefault(name, f.as_posix())
+    return out
+
+
+# =============================================================================
+# 归属：一个入口属于哪个头 / 哪个 Stub.cpp
+# =============================================================================
+# =============================================================================
+# 渲染
+# =============================================================================
+def wrap_box_field(name: str, text: str, sep: str = " ", width: int = 98) -> list:
+    """渲染一个盒式头字段（`名称:` + 续行），按显示宽度折行。
+
+    ⚠ `sep` 必须显式给出：`导出` 字段用顿号 `、` 连接符号串，而 `、` 两侧
+      **没有空格**。若按空格切词，整串符号会变成"一个超长单词"，于是既不折行
+      又直接触发 lint L003 行宽判红（生成器自己的产物让门禁判红，是最坏的
+      交付形态——读者会怀疑门禁而不是怀疑生成器）。
+    ⚠ 中文按 **2 列**计宽：`lint.py` 的 L003 用 `len()` 计数（中文算 1 列），
+      而人工阅读与终端按列宽看，两者的余量必须同时留出，故折行按显示宽度算
+      ——宁可短一点，不可让门禁判红。"""
+    prefix = f" *  {name}:   "
+    cont = " *          "
+    lines: list = []
+    cur = prefix
+    toks = text.split(sep)
+    # 分隔符**贴回每个 token 末尾**：`str.split` 会把分隔符吃掉，直接拼 token
+    # 会得到 `XfStream_RegisterXfStream_Open` 这种连成一坨的导出清单——而它
+    # 仍然"看着像对"，是最难被发现的一类生成缺陷。贴末尾（而非贴下一个 token
+    # 开头）则保证折行后行首不会是孤立的顿号。
+    pieces = [tok + (sep if i < len(toks) - 1 else "")
+              for i, tok in enumerate(toks)]
+    for i, piece in enumerate(pieces):
+        joiner = "" if i == 0 or sep != " " else " "
+        cand = cur + joiner + piece
+        if i and disp_width(cand) > width:
+            lines.append(cur)
+            cur = cont + piece
+        else:
+            cur = cand
+    lines.append(cur)
+    return [ln.rstrip() for ln in lines]
+
+
+def disp_width(s: str) -> int:
+    """显示宽度：CJK 与全角标点按 2 列。"""
+    return sum(2 if ord(ch) > 0x2E7F else 1 for ch in s)
+
+
+def render_stub(h, stub_decls: list, entry_count: int) -> str:
+    """渲染一个头的桩文件全文（幂等：不含时间戳与绝对路径）。"""
+    layer_dir = h.rel.parts[0]
+    layer_cn = LAYER_CN[layer_dir]
+    moddir = module_dir(h)
+    inc_path = f"XF/{h.rel.as_posix()}"          # 编译期 include 路径
+    doc_path = f"include/{inc_path}"             # 盒式头「依赖」用的仓库路径
+
+    L: list = []
+    a = L.append
+    a("/*==============================================================================")
+    a(" *  XF — 工业级 CAE 求解内核与引擎套件")
+    a(" *------------------------------------------------------------------------------")
+    a(f" *  文件:   src/{layer_dir}/{moddir}/Stub.cpp")
+    a(f" *  模块:   {layer_dir.lower()}（L{h.layer} {layer_cn}） / "
+      f"{moddir.lower()}（桩实现）")
+    for ln in wrap_box_field(
+            "职责",
+            f"骨架期桩实现：实现 {h.rel.stem}.h 全部入口，恒返回 "
+            "XF_NOT_IMPLEMENTED 且不写出参"):
+        a(ln)
+    a(" *  版权:   Copyright (c) 2026 XF Project, Apache-2.0")
+    a(" *------------------------------------------------------------------------------")
+    a(" *  说明:")
+    for para in (
+        f"**本文件实现 {h.rel.stem}.h 的全部 {entry_count} 个入口**：公共头与"
+        "实现是**一份**契约，桩按头聚合，可让「头删了声明」这类漂移在 "
+        "`--check` 里当场暴露，而不是散落在几十个手写文件里等人对账。",
+        "**为什么是桩而不是「暂时返回 0」**：返回 XF_OK 并写出参（哪怕是全零）"
+        "会让并行开发期出现「编译过、测试过、结果错」的假绿灯——而这类假绿灯"
+        "往往在几十个批次之后才暴露，代价是整条时间线。故失败语义唯一："
+        "**恒返回 XF_NOT_IMPLEMENTED，一个出参都不写**。",
+        "**不写出参的理由**（两段式查询契约）：失败即「无此结果」，写 0 与"
+        "「结果为空」不可区分，调用方无从分辨。",
+    ):
+        for ln in wrap_para(para):
+            a(" *      " + ln)
+        a(" *")
+    a(" *------------------------------------------------------------------------------")
+    a(f" *  依赖:   {layer_dir.lower()}/{moddir.lower()}、core/diag"
+      f"（{doc_path}）")
+    for ln in wrap_box_field("导出", "、".join(d.name for d in stub_decls),
+                             sep="、"):
+        a(ln)
+    a(" *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**")
+    a(" *  线程:   immutable（桩期无状态）")
+    a(" *------------------------------------------------------------------------------")
+    a(" *  生成:   " + GEN_MARK + f"（自动生成，{GEN_VERSION}；**请勿手改**）")
+    a(" *          改动入口请改公共头后重跑生成器，或改生成器本身")
+    a(" *  变更:")
+    a(f" *      2026-10-12  {GEN_VERSION}  自动生成（覆盖 {entry_count} 个入口）")
+    a(" *============================================================================*/")
+
+    a(f"// {STUB_MARK} 1 —— 哨兵行：`gen_stub.py --check` 据本行区分"
+      "「生成的桩」与「真实实现」。**勿删**。")
+    a(f'#include "{inc_path}"')
+    a('#include "XF/Core/Diag.h"')
+    a("")
+    a("extern \"C\" {")
+    a("")
+
+    for d in stub_decls:
+        a(wrap_signature(d.text))
+        a("{")
+        for ln in wrap_casts(d):
+            a(ln)
+        if d.is_void:
+            # void 入口没有「状态码」可返回，桩期空操作是安全的：桩期无对象可
+            # 释放、无资源可提交（与既有母本 `XfMesh_Destroy` 的处理一致）。
+            a("    // void 入口：桩期无对象可释放，空操作")
+        else:
+            a(f"    return {stub_return(d)};")
+        a("}")
+        a("")
+
+    a("}  // extern \"C\"")
+    return "\n".join(L) + "\n"
+
+
+def wrap_para(text: str, width: int = 90) -> list:
+    """说明段折行：中文按 2 列计宽，**优先在空格处断**，超长单词才硬切。
+
+    ⚠ 不能纯按字符断：`XF_NOT_IMPLEMENTED` 这类标识符被切成两行虽在注释里
+      无害，但会让读者以为是两个不同的东西——门禁日志里尤其有害。"""
+    lines: list = []
+    cur = ""
+    for token in text.split(" "):
+        cand = cur + " " + token if cur else token
+        if disp_width(cand) <= width:
+            cur = cand
+            continue
+        if cur:
+            lines.append(cur)
+            cur = ""
+        while disp_width(token) > width:
+            lines.append(token[:width])
+            token = token[width:]
+        cur = token
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def wrap_casts(d: Decl) -> list:
+    """把每个形参的 `(void)name;` 按母本风格打包折行（≤110 列）。"""
+    items = [f"(void){p.name};" for p in d.params if p.name]
+    if not items:
+        return []
+    lines: list = []
+    cur = ""
+    for it in items:
+        cand = cur + " " + it if cur else it
+        if cur and len(cand) > 110:
+            lines.append("    " + cur)
+            cur = it
+        else:
+            cur = cand
+    lines.append("    " + cur)
+    return lines
+
+
+def stub_return(d: Decl) -> str:
+    """桩的返回值。**只有 XfStatus 入口能返回 XF_NOT_IMPLEMENTED**。
+
+    ⚠ 非 XfStatus 返回值不能硬套状态码（类型都不同，编译不过）。这些入口返回
+      **契约内的失败值**而不是"看起来成功"的值：判定型返回 0（假），文本型
+      返回显式哨兵串。理由与 `00 篇 §8` 同一：宁可给调用方一个可分辨的失败，
+      也不给一个能被误当成有效计算结果的数。"""
+    if d.is_status:
+        return "XF_NOT_IMPLEMENTED"
+    ret = d.ret.strip()
+    if ret.endswith("*"):
+        return '"NOT_IMPLEMENTED"'
+    return "0"
+
+
+def wrap_signature(text: str) -> str:
+    """按行宽上限折行签名，续行对齐到左括号后（与既有母本风格一致）。
+
+    ⚠ 折行必须发生在**顶层逗号**处：形参本身可能含嵌套括号（函数指针）或
+      数组维度（`const double axis[3]`），按字符硬折会切出语法上非法的签名。
+    ⚠ **收尾的 `)` 必须补回**。漏补的症状极隐蔽：文件仍能生成、能通过
+      `--check`（它只比对文本），却**编译不过**；更糟的是括号不平衡会让
+      下文若干个函数定义被解析成一条语句，于是 `--check` 反而报告
+      "缺失的实现"——**门禁指向的错误与真正的成因隔了好几层**。
+    """
+    if len(text) <= 110:
+        return text
+    open_i = text.index("(")
+    head = text[: open_i + 1]
+    indent = " " * len(head)
+    chunks = split_params(text[open_i + 1:-1])
+    lines, cur = [], head
+    for i, chunk in enumerate(chunks):
+        piece = chunk + ("," if i < len(chunks) - 1 else "")
+        cand = cur + ("" if i == 0 else " ") + piece
+        if i and len(cur) > len(indent) and len(cand) > 110:
+            lines.append(cur)
+            cur = indent + piece
+        else:
+            cur = cand
+    lines.append(cur)
+    return "\n".join(lines) + ")"
+
+
+# =============================================================================
+# 主流程
+# =============================================================================
+@dataclass
+class Header:
+    rel: pathlib.PurePosixPath
+    layer: int
+    decls: list
+    gaps: list = field(default_factory=list)
+
+
+def collect_headers(inc: pathlib.Path) -> list:
+    raw = {}
+    for f in sorted(inc.rglob("*.h")):
+        rel = f.relative_to(inc)
+        if rel.parts[0] not in LAYERS:
+            print(f"  gen_stub: 跳过 {rel.as_posix()}（层目录不在层号表内）",
+                  file=sys.stderr)
+            continue
+        raw[rel.as_posix()] = f.read_text(encoding="utf-8")
+    # 不透明类型要**跨头**判定：某个类型可能在本头只被按值使用、在另一头才有
+    # 完整定义。故先把全部公共头读完再统一算。
+    opaque = opaque_types(list(raw.values()))
+    headers = []
+    for rel, text in raw.items():
+        decls, gaps = parse_decls(text, opaque)
+        headers.append(Header(rel=pathlib.PurePosixPath(rel),
+                              layer=LAYERS[rel.split("/")[0]],
+                              decls=decls, gaps=gaps))
+    return headers
+
+
+def target_path(root: pathlib.Path, h: Header) -> pathlib.Path:
+    return root / "src" / h.rel.parts[0] / module_dir(h) / "Stub.cpp"
+
+
+def writable(path: pathlib.Path) -> bool:
+    """目标路径可写吗？——**已存在但不是本生成器产物时，一律拒绝覆盖**。
+
+    ⚠ 这条不是洁癖，是一次真实事故：早期版本把 `Mesh/Mesh.h` 映射到既有的
+      `src/Mesh/Data/Stub.cpp`，于是某次公共头新增入口后，生成器把那份
+      **手写**文件整体覆盖，`XfElem_AskInfo` 的真实单元族表（23 族编译期
+      常量）被静默删除。症状出现在很久之后：单元库/IO/后处理突然链接到桩。
+      ⇒ 规则：**生成器只刷新带自己哨兵的文件**；撞上手写文件时报错并停下，
+        绝不"顺手覆盖"。
+    """
+    return not path.exists() or is_generated(path)
+
+
+def render_all(root: pathlib.Path, headers: list) -> tuple:
+    """返回 ({目标路径: (文件全文, 桩入口名列表)}, 重复声明名集合, 冲突路径集)。
+
+    ⚠ 跨头去重是硬需求：同一入口被两个头各声明一次时，若两边都出桩，就是
+      链接期 "multiple definition"。去重规则是**按排序后的头序取首次**
+      （`headers` 已排序），故结果与文件系统遍历顺序无关，幂等成立。
+      重复本身也报出来——那通常是公共头的契约重叠，值得看见一次。"""
+    real = real_implementations(root / "src")
+    out: dict = {}
+    seen: set = set()
+    dupes: set = set()
+    conflicts: set = set()
+    for h in headers:
+        stubs: list = []
+        for d in h.decls:
+            if d.name in real or d.gap:
+                continue          # 契约缺口：无法定义，不生成桩（如实报出）
+            if d.name in seen:
+                dupes.add(d.name)
+                continue
+            seen.add(d.name)
+            stubs.append(d)
+        if not stubs:
+            continue
+        path = target_path(root, h)
+        if not writable(path):
+            conflicts.add(path)
+            continue
+        out[path] = (render_stub(h, stubs, len(h.decls)),
+                     [d.name for d in stubs])
+    return out, dupes, conflicts
+
+
+def report(root: pathlib.Path, headers: list) -> int:
+    """逐头打印「声明数 / 已有真实实现 / 待桩数 / 目标文件」（交付清单用）。
+
+    ⚠ 报告必须打印**扫描基数**：XF 有一条硬纪律——门禁输出基数为 0 时一律
+      判红，因为"什么都没检查却显示通过"是最恶劣的假绿（`24 篇 §8.2`）。"""
+    wanted, _, conflicts = render_all(root, headers)
+    real = real_implementations(root / "src")
+    files = 0
+    for h in headers:
+        done = [d for d in h.decls if d.name in real]
+        todo = [d for d in h.decls if d.name not in real]
+        path = target_path(root, h)
+        mark = "—" if not todo else path.relative_to(root).as_posix()
+        if todo:
+            files += 1
+            if not writable(path):
+                mark += "  ← 手写文件，生成器拒绝覆盖"
+        print(f"  {h.rel.as_posix():<34} 声明 {len(h.decls):>3} / "
+              f"真实 {len(done):>3} / 桩 {len(todo):>3}  → {mark}")
+    print(f"gen_stub --report: 公共头 {len(headers)} 个；"
+          f"待桩文件 {files} 个；真实实现 {len(real)} 个；"
+          f"覆盖冲突 {len(conflicts)} 个")
+    return 0 if headers else 1
+
+
+def run(root: pathlib.Path, check: bool, strict_gaps: bool = False) -> int:
+    inc = root / "include" / "XF"
+    if not inc.is_dir():
+        print(f"gen_stub: 公共头目录不存在：{inc}", file=sys.stderr)
+        return 2
+    headers = collect_headers(inc)
+    if not headers:
+        print("gen_stub: 公共头基数为 0 —— 未解析任何头（门禁假绿，判红）",
+              file=sys.stderr)
+        return 1
+
+    wanted, dupes, conflicts = render_all(root, headers)
+    declared = {d.name for h in headers for d in h.decls}
+    total_entries = sum(len(h.decls) for h in headers)
+    real = real_implementations(root / "src")
+    stubbed = sum(len(names) for _, names in wanted.values())
+
+    if not check:
+        changed, stale = 0, []
+        for path, (text, _) in sorted(wanted.items()):
+            old = path.read_text(encoding="utf-8") if path.exists() else None
+            if old != text:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8", newline="\n")
+                changed += 1
+                print(f"  写入 {path.relative_to(root).as_posix()}")
+        for f in sorted((root / "src").rglob("Stub.cpp")):
+            if is_generated(f) and f not in wanted:
+                stale.append(f)
+                f.unlink()
+                print(f"  删除 {f.relative_to(root).as_posix()}"
+                      "（对应的公共头已无待桩入口）")
+        for name in sorted(dupes):
+            print(f"  提示：{name} 被多个公共头声明，已按头序只生成一次")
+        for path in sorted(conflicts):
+            print(f"  拒绝覆盖 {path.relative_to(root).as_posix()}"
+                  "（已存在且非本生成器产物——手写文件不被覆盖）",
+                  file=sys.stderr)
+        print(f"gen_stub: 公共头 {len(headers)} 个 / 入口 {total_entries} 个"
+              f"；真实实现 {len(real)} 个 / 桩 {stubbed} 个；"
+              f"写入 {changed} 个、删除 {len(stale)} 个；"
+              f"覆盖冲突 {len(conflicts)} 个")
+        return 1 if conflicts else 0
+
+    # ── --check：桩与头不同步即判红；缺失与多余都要点名 ──────────────────
+    # ⚠ **两类问题必须分开**：
+    #   ① 桩同步问题（`sync_problems`）——G11 的判红项，责任方是本组；
+    #   ② 公共头契约缺口（`gaps`）——不透明类型按值传递，**永远无法定义**，
+    #      责任方是头文件组，修复路径与①完全不同。
+    #   两者混在同一个退出码里，G11 会因为一件本组无法修复的事长期红——而
+    #   **假红会让门禁被整体忽略**（`24 篇 §8`）。故默认②只告警并给出修复
+    #   方式，`--strict-gaps` 供项目负责人一键升级为判红。
+    sync_problems: list = []
+    gaps: list = []
+    generated = generated_definitions(root / "src")
+    have = set(real) | set(generated)
+    gap_names: set = set()
+    for h in headers:
+        for name, reason in h.gaps:
+            if name in have:
+                continue          # 已有实现，不是缺口
+            gap_names.add(name)
+            gaps.append(f"契约缺口 {name}（{h.rel.as_posix()}）：{reason}"
+                        " —— 公共头须改为按指针传递不透明类型")
+    for path, (text, names) in sorted(wanted.items()):
+        rel = path.relative_to(root).as_posix()
+        if not path.exists():
+            sync_problems.append(
+                f"缺失的桩文件 {rel}（本应含 {len(names)} 个入口的桩："
+                + "、".join(names) + "）")
+        elif path.read_text(encoding="utf-8") != text:
+            sync_problems.append(f"桩与头不同步 {rel}（公共头已变，请重跑生成器）")
+    for path in sorted(conflicts):
+        sync_problems.append(f"覆盖冲突 {path.relative_to(root).as_posix()}"
+                             "（目标已存在且非生成物；请改用手写实现或换目录名）")
+    for f in sorted((root / "src").rglob("Stub.cpp")):
+        if is_generated(f) and f not in wanted:
+            sync_problems.append(f"多余的桩 {f.relative_to(root).as_posix()}"
+                                 "（公共头已无待桩入口，本文件应删除）")
+    for name in sorted(set(generated) - declared - set(real)):
+        sync_problems.append(f"多余的桩函数 {name}（公共头已无该声明）")
+    for name in sorted(declared - have - gap_names):
+        sync_problems.append(
+            f"缺失的实现 {name}（公共头有声明、无真实实现、也无桩）")
+    for p in sync_problems:
+        print(f"  {p}")
+    for p in gaps:
+        print(f"  [告警·非判红项] {p}")
+    print(f"gen_stub --check: 公共头 {len(headers)} 个 / 入口 {total_entries} 个"
+          f"；真实实现 {len(real)} 个 / 桩 {stubbed} 个")
+    print(f"gen_stub --check: 桩同步问题 {len(sync_problems)} 处"
+          f"；公共头契约缺口 {len(gaps)} 处"
+          + ("（--strict-gaps：已按判红处理）" if strict_gaps else "（默认只告警）"))
+    if gaps and not strict_gaps:
+        print("  ⚠ 上述契约缺口是**公共头缺陷**（不透明类型按值传递 ⇒ 无法定义），"
+              "责任方是头文件组；", file=sys.stderr)
+        print("    修复方式：把形参改为指针传递。G11 只判「桩与头同步」，故不判红；"
+              "加 --strict-gaps 可将其一并判红。", file=sys.stderr)
+    return 1 if (sync_problems or (gaps and strict_gaps)) else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="XF G11：按公共头生成骨架期桩（恒返回 XF_NOT_IMPLEMENTED）")
+    ap.add_argument("--root", default=".", help="仓库根目录")
+    ap.add_argument("--check", action="store_true",
+                    help="只校验不写盘：桩与头不同步则返回非 0")
+    ap.add_argument("--report", action="store_true",
+                    help="逐头打印声明/真实实现/待桩清单（只读）")
+    ap.add_argument("--dry-run", action="store_true", help="等同 --check")
+    ap.add_argument("--strict-gaps", action="store_true",
+                    help="把「公共头契约缺口」也按判红处理（默认只告警）")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root).resolve()
+    if args.report:
+        inc = root / "include" / "XF"
+        headers = collect_headers(inc) if inc.is_dir() else []
+        return report(root, headers)
+    if args.dry_run:
+        args.check = True
+    return run(root, args.check, args.strict_gaps)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

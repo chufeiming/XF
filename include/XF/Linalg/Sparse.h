@@ -50,6 +50,20 @@
  *                           1e10 量级，int32 会溢出——溢出比不报更糟，故改为
  *                           明确标注其适用区间而非改类型，改类型会动 ABI 布局）。
  *                        ⚠ 上述均为**修正**而非新增能力，仍属 0.1.0 的 B2 批次。
+ *      2026-10-12  rev3  **末尾追加一个字段**（ABI 只增不改，本批次唯一获准修改）：
+ *                        `XfMatDesc.rowOwner`（行→域归属，追加在结构体末尾）。
+ *                        为何追加：①G-04-9 登记"无行→域归属入口"，而并行装配的
+ *                        纪律（域 d 只写 `rowOwner == d` 的行，`04 篇 §9.4`）
+ *                        在结构体与入口两处都无处落地；②本字段是 8 字节指针，
+ *                        追加在末尾**不占用** `valueKind` 之后的隐式 4 字节空洞，
+ *                        故既有字段的偏移量全部不变（仅 `sizeof` 由 64 变 72）。
+ *                        为何是"追加"而不是"改造"：`structSize` 首字段使按旧头
+ *                        编译的调用方在 `XfMat_CreatePattern` 入口即被
+ *                        XF_BAD_PARAM **大声拒绝**，而不是带着错位的描述符继续算。
+ *                        为何不改既有字段：`domainNums` 之后加 4 字节字段会复用
+ *                        隐式填充（G-04-6），本字段是 8 字节指针，不触发该问题。
+ *                        ⚠ 该追加需在**下一次 ABI 快照生成前**合入；快照一旦入库
+ *                        打 tag，再动 `XfMatDesc` 即为破坏性变更。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
 #define XF_LINALG_SPARSE_H
@@ -94,6 +108,10 @@ typedef struct XfMatDesc {
     const int64_t* rowPtr;      ///< 行指针（升序，长度 rowPtrNums）
     const int32_t* colIdx;      ///< 列索引（升序，长度 colIdxNums）
     int64_t       domainNums;   ///< 装配域数（用于确定性归约顺序）
+    const int32_t* rowOwner;    ///< 行→域归属（可空；长度 == rowNums，值 ∈ [0, domainNums)）。
+                                ///< **rev3 追加字段**：建模式时给出的初值，可随后经
+                                ///< `XfMat_SetRowOwner`（`Oper.h`）整体覆盖；为 NULL
+                                ///< 时按"全部属域 0"的单域退化情形处理。
 } XfMatDesc;
 
 /**
@@ -154,11 +172,22 @@ typedef struct XfSolverOpts {
     XfSolverKind   kind;           ///< 算法族
     int32_t        iterativeMax;   ///< 迭代法最大迭代数（直解法忽略）
     double         iterativeTol;   ///< 迭代收敛容差（默认 1e-8）
-    int32_t        fillLimit;      ///< 直解填充上限（0 = 不限；超限退回迭代法）
+    int32_t        fillLimit;      ///< 直解填充上限：**因子非零元数 nnz(L) 的绝对上限**
     int64_t        memoryLimitBytes; ///< 内存上限（0 = 不限；超限降级到迭代法）
     int32_t        reuseSymbolic;  ///< 1 = 复用符号分解（非线性迭代关键路径）
     int32_t        _pad0;          ///< 显式填充至 8 字节对齐
 } XfSolverOpts;
+
+/* `fillLimit` 的口径（B13 补写；原注释未定义单位 —— 22 篇台账 B-12）：
+ *
+ *   单位 = 因子 L 的非零元数 nnz(L) 的**绝对上限**（0 = 不限）。
+ *   选绝对值而非倍数：倍数基准受「对称矩阵只存一半」与 `valueKind` 影响，
+ *   跨配置不可比；绝对值与 `XfSolveReport.factorNums` 同口径，可直接对账。
+ *
+ *   ⚠ 本字段是 **int32**，而 3D 直解的因子 nnz 可达 1e10 量级。需大上限时
+ *     应改用 `Linalg/Ordering.h` 的 int64 版本（`XfOrderingOpts.fillLimit`），
+ *     否则本字段**先溢出**——溢出比不报更糟（会给出看似合理的正数）。
+ */
 
 /// 单次求解报告（**面向调参诊断，不是简单成功/失败**）[STABLE]
 typedef struct XfSolveReport {

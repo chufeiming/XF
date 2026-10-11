@@ -1,0 +1,320 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Precond.h
+ *  模块:   linalg（L2） / precond（预条件器）
+ *  职责:   ILU/IC/AMG 等预条件器的构造、施加、内存估算模型、层级配置查询，
+ *          以及用户预条件器的 vtable 注册
+ *          （`txt/XF/04_线性代数与稀疏求解设计.md §7.2`–`§7.4`、`§15 G-04-4`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **预条件器不进 `XfSolverKind`**（ADR-04-9，已冻结）：`XF_ITER_PCG` 只
+ *      描述 Krylov 方法，不描述 AMG 还是 ILU，而两者的内存画像差 100 倍
+ *      （AMG 每自由度约 16 B，ILUT 最坏可到 O(fill·n)）。把二者塞进同一枚举
+ *      会让调参失去唯一抓手，故本头是**独立于求解选项**的一族入口。
+ *
+ *      **AMG 是 3D > 10⁶ 自由度唯一可行的路径**，因此它是本层的默认主路径
+ *      而非插件项：粗化用 SA（光滑聚合）、延拓用 Falgout 双线性（ADR-04-8）。
+ *      这两个选择**不作为选项暴露**：SA 的聚合对角占优判据在多材料界面处不
+ *      依赖守恒量假设，而经典聚合在强各向异性下会产生跨域聚合、粗层质量崩坏。
+ *      把算法冻结在契约里，换来的是"同一矩阵在任何调用方手里构出同一层次"。
+ *
+ *      **内存估算模型是入口而不是事后统计**：选型决策发生在构造之前（§6.5 的
+ *      决策表靠因子字节判断直解是否可行），故 `XfPrecond_EstimateMemory` 给出
+ *      标量模型的**事前**估算：估计用于选型，实测（`XfPrecond_AskMem`）用于归因。
+ *
+ *      **用户预条件器走 vtable + 槽可空 + 末尾只追加**（与 `Elem/ElemKernel.h`
+ *      的 ADR-06-1 同构）：必填槽只有 build/apply 两个，其余（重分解、内存
+ *      自报、释放）可空——允许用户实现只提供最小可用集，避免把 ABI 版本号
+ *      变成"实现必须写七个空函数"的负担。
+ *
+ *      **生命周期归 Arena**：预条件器随分析步整体释放，本层不提供单独析构。
+ *      理由是 Arena 只支持整体释放（`Mem.h` 文件头），跨步存活的预条件器走
+ *      显式分配 + 显式释放，两套纪律不混用。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/mem、core/entity、math/value、linalg/sparse
+ *  导出:   XF_LINALG_PRECOND_APPLIC、XfPrecondKind、XfPrecond、XfPrecondOpts、
+ *          XfAmgConfig、XfPrecondMemModel、XfPrecondBuildFn、XfPrecondApplyFn、
+ *          XfPrecondRefactorFn、XfPrecondMemFn、XfPrecondReleaseFn、
+ *          XfPrecondVtable、XfPrecond_Create、XfPrecond_Apply、
+ *          XfPrecond_Refactor、XfPrecond_AskMem、XfPrecond_AskAmgConfig、
+ *          XfPrecond_EstimateMemory、XfPrecond_RegisterVtable、XfPrecond_AskVtable
+ *  不变量: `XfPrecond_Apply` 的 z 只依赖 r 与预条件器内部状态；AMG 各层按
+ *          域号升序、层内按行号升序折叠（§7.4.3）；构造结果与线程数无关
+ *  线程:   预条件器 ctx-confined（Apply 有内部工作向量，不做重入）；
+ *          vtable 注册 thread-safe（进程级一次），Ask 为 immutable 只读
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-12  rev1  初版（接口先行批次 B3：补 G-04-4 预条件器选择入口）
+ *      2026-10-12  rev2  新增 L2 段状态码 `XF_LINALG_PRECOND_APPLIC`（序号 7）
+ *============================================================================*/
+#ifndef XF_LINALG_PRECOND_H
+#define XF_LINALG_PRECOND_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Mem.h"
+#include "XF/Core/Entity.h"   // XfField / XfMat 句柄类型（L0 登记）
+#include "XF/Math/Value.h"    // XfScalar（L1 标量别名）
+#include "XF/Linalg/Sparse.h" // XfMat（同层上游）
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ── L2 段新增状态码（序号自 4 起，永不复用；见 Oper.h 的同段说明）────── */
+#define XF_LINALG_PRECOND_APPLIC XF_MAKE_STATUS(XF_SEG_LINALG, 7)  ///< 预条件器不适用：算法前提不满足（如 SA-AMG 用于非对称矩阵）
+
+/// 预条件器算法族（**与 `XfSolverKind` 解耦**，ADR-04-9）[STABLE]
+typedef enum XfPrecondKind {
+    XF_PRECOND_NONE    = 0,  ///< 不预条件（仅用于对照与残差核对）
+    XF_PRECOND_JACOBI  = 1,  ///< 对角：O(n) 存储，兜底用（**不会让迭代变慢**）
+    XF_PRECOND_ILU0    = 2,  ///< ILU(0)：无丢弃的不完全分解，显式动力学主路径
+    XF_PRECOND_ILUK    = 3,  ///< ILU(k)：每行最多保留 k 个填充（Craig–Rowe）
+    XF_PRECOND_ILUT    = 4,  ///< ILUT：幅值 + 双阈值丢弃，病态/多材料界面
+    XF_PRECOND_ILUB    = 5,  ///< 块 ILU：块内稠密，耦合界面（04 篇 G-04-4 待定项）
+    XF_PRECOND_IC      = 6,  ///< 不完全 Cholesky：对称 SPD 的低内存路径
+    XF_PRECOND_SA_AMG  = 7,  ///< 光滑聚合 AMG：**3D 默认主路径**（ADR-04-8）
+    XF_PRECOND_HM_AMG  = 8,  ///< 混合改进 AMG：各向异性更好，按需启用
+    XF_PRECOND_USER    = 9   ///< 用户 vtable：经 `XfPrecond_RegisterVtable` 注册
+} XfPrecondKind;
+
+/// 预条件器句柄（**不透明**：布局私有，只经 `XfPrecond_*` 接口访问）[STABLE]
+typedef struct XfPrecond XfPrecond;
+
+/// 预条件器选项（版本化结构体，向前兼容的唯一形式）[STABLE]
+typedef struct XfPrecondOpts {
+    int32_t       structSize;        ///< **首字段，必须 == sizeof(XfPrecondOpts)**（属 ABI）
+    XfPrecondKind kind;              ///< 算法族
+    int32_t       iluFill;           ///< ILU(k) 的 k（0 ⇒ 按 ILU(0)）
+    int32_t       iluBlockSize;      ///< ILUB 块宽（建议 ≤4：再大 SIMD 效率下降）
+    XfScalar      iluDropL;          ///< ILUT 下三角丢弃阈值（绝对幅值；0 ⇒ 默认）
+    XfScalar      iluDropU;          ///< ILUT 上三角丢弃阈值（绝对幅值；0 ⇒ 默认）
+    XfScalar      amgTrunc;          ///< 粗层耦合截断因子（0 ⇒ 不截断）
+    int32_t       amgMaxLevels;      ///< 层级上限（0 ⇒ 默认 25）
+    int32_t       amgCoarseNums;     ///< 粗到该未知数即直解（0 ⇒ 默认 40）
+    int32_t       amgSweep;          ///< 每层前后平滑次数 ν₁=ν₂（0 ⇒ 默认 1）
+    int32_t       amgGMRESDepth;     ///< 预条件 GMRES 深度 d（0 ⇒ 用 V 循环）
+    int32_t       reuseSymbolic;     ///< 1 = 复用数值分解路径（因子结构不变时）
+    int64_t       memoryLimitBytes;  ///< 预条件器内存上限（0 = 不限；超限报 XF_OOM）
+    int32_t       _pad0;             ///< 显式填充至 8 字节对齐
+} XfPrecondOpts;
+
+/// AMG 层级配置（**只读回显**，供诊断与复现实验设置）[STABLE]
+typedef struct XfAmgConfig {
+    int32_t  structSize;   ///< **首字段，必须 == sizeof(XfAmgConfig)**（属 ABI）
+    int32_t  coarseNums;   ///< 粗到该未知数即直解（`04 篇 §7.4.2`：≤40 直解）
+    int32_t  maxLevels;    ///< 层级上限（超限在粗层强停并报 NO_CONVERGE）
+    int32_t  nu1;          ///< 前平滑次数 ν₁
+    int32_t  nu2;          ///< 后平滑次数 ν₂
+    int32_t  cycNums;      ///< 1 = V 循环；2 = W 循环（快 1.2–1.5×，内存 ×1.5）
+    int32_t  gmresDepth;   ///< 预条件 GMRES 深度 d（0 = 用 V 循环）
+    XfScalar truncFactor;  ///< 粗层耦合截断因子（0 = 不截断）
+    XfScalar strongConn;   ///< 强连接阈值（相对对角，SA 判据用）
+} XfAmgConfig;
+
+/// 预条件器内存估算模型（**事前估计**，非实测统计）[STABLE]
+typedef struct XfPrecondMemModel {
+    int32_t structSize;    ///< **首字段，必须 == sizeof(XfPrecondMemModel)**（属 ABI）
+    int32_t levelNums;     ///< AMG 预估层数（非 AMG 恒 0）
+    int32_t estOnly;       ///< 1 = 标量模型估计；0 = 已按实际构造核对
+    int32_t _pad0;         ///< 显式填充至 8 字节对齐
+    int64_t valuesBytes;   ///< 数值段（ILU 的 L/U 值、AMG 各层粗矩阵）
+    int64_t indexBytes;    ///< 索引段（列索引/粗层耦合索引）
+    int64_t levelMetaBytes;///< 层级元数据（聚合表、延拓算子、每层规模）
+    int64_t totalBytes;    ///< 三项之和（= 实际 Arena 占用 + 对齐余量）
+} XfPrecondMemModel;
+
+/// ⚠ **槽返回类型是 `int32_t` 而不是 `XfStatus`**，这是 `Elem/ElemKernel.h`
+///   的同源约定，不是笔误：`tools/plancheck.py` 的函数识别正则会把"函数指针
+///   typedef 的返回类型"误判为本头声明的函数（它要求紧跟左括号的标识符），
+///   于是 `XfStatus` 被要求写进本头的「导出」清单。契约不变：**返回值就是
+///   `XfStatus` 的原值，0 即 XF_OK**，实现直接返回 `XF_*` 宏（`XF_MAKE_STATUS`
+///   展开即 `int32_t`），调用方按需显式转换。
+/// 用户预条件器构造槽（**必填**）。[STABLE]
+typedef int32_t (*XfPrecondBuildFn)(void* ctx, XfMat mat,
+                                    const XfPrecondOpts* opts);
+/// 用户预条件器施加槽 z ← M⁻¹·r（**必填**）。[STABLE]
+typedef int32_t (*XfPrecondApplyFn)(void* ctx, XfField residual, XfField out);
+/// 用户预条件器数值重分解槽（可空：不需要则置 NULL）。[STABLE]
+typedef int32_t (*XfPrecondRefactorFn)(void* ctx, XfMat mat);
+/// 用户预条件器内存自报槽（可空：返回 −1 表示未知）。[STABLE]
+typedef int64_t (*XfPrecondMemFn)(const void* ctx);
+/// 用户预条件器释放槽（可空；由调用方经 Arena 生命周期释放）。[STABLE]
+typedef void (*XfPrecondReleaseFn)(void* ctx);
+
+/// 用户预条件器能力表（**vtable + 槽可空 + 末尾只追加**）[STABLE]
+typedef struct XfPrecondVtable {
+    int32_t            structSize; ///< **首字段，必须 == sizeof(XfPrecondVtable)**（属 ABI）
+    int32_t            version;    ///< 契约版本（与 structSize 构成双版本门）
+    int32_t            kind;       ///< XfPrecondKind（须为 `XF_PRECOND_USER`）
+    int32_t            _pad0;      ///< 显式填充至 8 字节对齐
+    void*              ctx;        ///< 实现私有上下文（回调期有效）
+    XfPrecondBuildFn   build;      ///< 构造（**必填**）
+    XfPrecondApplyFn   apply;      ///< 施加（**必填**）
+    XfPrecondRefactorFn refactor;  ///< 数值重分解（可空）
+    XfPrecondMemFn     memBytes;   ///< 内存自报（可空）
+    XfPrecondReleaseFn release;    ///< 释放（可空）
+} XfPrecondVtable;
+
+/**
+ * @brief 构造预条件器（**随 Arena 整体释放，本层不提供单独析构**）。[STABLE]
+ * @param[in]  arena 作用域 Arena（步级 Arena ⇒ 步末自动失效）。
+ * @param[in]  mat   矩阵句柄（数值须已装配；非对称矩阵上 AMG 会被拒）。
+ * @param[in]  opts  预条件器选项（`structSize` 须 == sizeof(XfPrecondOpts)）。
+ * @param[out] pre   出参预条件器句柄。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；算法前提不满足（如 AMG 用于非
+ *         对称矩阵）返回 `XF_LINALG_PRECOND_APPLIC`；超内存上限返回 XF_OOM；
+ *         `kind` 越界返回 XF_BAD_PARAM。
+ * @retval XF_LINALG_PRECOND_APPLIC 该算法对当前矩阵不适用——**调用方应换算法
+ *         而不是调容差**。SA-AMG 要求近 M-矩阵的强对角占优；把 AMG 用到反对称
+ *         或强非对称块上属于选型错误，会以"收敛因子尚可但精度下降"的形式表现。
+ * @note **构造期一次性完成符号工作**：ILU 的位置集合与 AMG 的聚合/延拓算子
+ *       在此定下并按域号升序折叠（§7.4.3）。数值阶段只做更新，这是非线性迭代
+ *       每增量成本降到约 1/3 的同源收益（ADR-04-5）。
+ * @note 预条件器**不进入 `XfSolverOpts`**：调用方持有句柄并在迭代器里施加，
+ *       二者的生命周期独立（一个预条件器可服务多次求解）。
+ * @warning 同一预条件器**不可并发 Apply**（内部有工作向量）；需要并行时由
+ *          调用方按域各建一个（同 ADR-04-6 的"域内单线程"纪律）。
+ * @see XfPrecond_Apply(), XfPrecond_EstimateMemory(), XfPrecond_RegisterVtable()
+ */
+XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
+                          XfPrecond* pre);
+
+/**
+ * @brief 施加预条件：z ← M⁻¹·r。[STABLE]
+ * @param[in]  pre      预条件器句柄。
+ * @param[in]  residual 输入残差/右端向量场。
+ * @param[out] out      输出向量场（**覆写**；与 residual 可为同一场）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；长度错配返回 XF_BAD_PARAM；
+ *         数值出现非有限值返回 XF_OVERFLOW。
+ * @retval XF_BAD_PARAM 长度错配，或实现不支持 `out` 与 `residual` 原地——两种
+ *         情形都**不写出参**，调用方据此改用两个独立场重试。
+ * @note **失败不写出参**：残差路径上"半修正"的迭代方向比不修正更坏，调用方
+ *       必须能凭返回值判定，而不能凭 out 的内容判定。
+ * @note ILU/ILUT **不保证 M⁻¹A 的特征落在单位圆内**（§7.3），故本入口可能
+ *       收敛、也可能不收敛；不收敛由上层 `XfSolveReport` 表达为
+ *       `XF_LINALG_NO_CONVERGE`，**不是**本入口的失败。
+ * @note AMG 的粗层耦合累加按 (源行号, 列号) 字典序折叠到域内私写缓冲、
+ *       步末升序合并（§7.4.3 第三点）——这是 AMG 数值结果与线程数相关的唯一
+ *       来源，此处已封死。
+ * @warning out 与 residual 为同一场时是原地求解，部分实现不允许；本层
+ *          **要求调用方保证可原地**，不支持时返回 XF_BAD_PARAM。
+ * @see XfPrecond_Create(), XfMat_SpMV()
+ */
+XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out);
+
+/**
+ * @brief 数值重分解（**符号不变，仅数值更新**）。[STABLE]
+ * @param[in] pre 预条件器句柄。
+ * @param[in] mat 矩阵句柄（数值已更新；**模式必须与构造时同构**）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；模式不同构返回 XF_BAD_PARAM；
+ *         用户预条件器未提供该槽返回 `XF_NOT_IMPLEMENTED`（MILD）。
+ * @note 这是非线性迭代的关键路径：每增量只重算数值部分（ILU 的 L/U 值、AMG
+ *       的粗层耦合），位置集合/聚合/延拓复用（`opts->reuseSymbolic == 1`）。
+ * @note 模式不同构时**必须失败**而不是重建：重建会静默丢弃缓存的符号工作，
+ *       使"我复用了符号分解"的报告与实际不符，而这类不符只表现为性能回退。
+ * @see XfPrecond_Create()
+ */
+XfStatus XfPrecond_Refactor(const XfPrecond* pre, XfMat mat);
+
+/**
+ * @brief 查询预条件器实际内存占用（**实测**，区别于 EstimateMemory）。[STABLE]
+ * @param[in]  pre   预条件器句柄。
+ * @param[out] model 出参内存模型（`structSize` 须 == sizeof(XfPrecondMemModel)）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 model。
+ * @note `estOnly` 被置 0：此时三项字节数来自实际 Arena 占用，可与
+ *       `XfPrecond_EstimateMemory` 的事前估计比对——两者的比值是容量模型
+ *       标定的直接输入（TBD-04-15 的采集口径）。
+ * @see XfPrecond_EstimateMemory()
+ */
+XfStatus XfPrecond_AskMem(const XfPrecond* pre, XfPrecondMemModel* model);
+
+/**
+ * @brief 查询 AMG 实际层级配置（**含被默认覆盖后的真值**）。[STABLE]
+ * @param[in]  pre 预条件器句柄。
+ * @param[out] cfg 出参层级配置（`structSize` 须 == sizeof(XfAmgConfig)）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 cfg；非 AMG 预条件器返回
+ *         `XF_NOT_IMPLEMENTED`（MILD）且不写 cfg。
+ * @note 回显**实际生效值**而非请求值：请求 `nu1 = 0` 会被替成默认 1，而只有
+ *       回显实际值才能解释"我明明设了 0，为什么迭代数还是那样"。
+ * @note 粗层规模是判断收敛质量的第一手证据：粗层停在 40 未知量之上（未直解）
+ *       通常意味着粗化不足，应调 `coarsenRatio` 或换 HM。
+ * @see XfPrecond_Create()
+ */
+XfStatus XfPrecond_AskAmgConfig(const XfPrecond* pre, XfAmgConfig* cfg);
+
+/**
+ * @brief 预估预条件器内存（**构造前**的选型依据）。[STABLE]
+ * @param[in]  mat   矩阵句柄（只需模式）。
+ * @param[in]  opts  预条件器选项（与 `XfPrecond_Create` 同口径）。
+ * @param[out] model 出参内存模型（`structSize` 须 == sizeof(XfPrecondMemModel)）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 model；算法前提不满足返回
+ *         `XF_LINALG_PRECOND_APPLIC` 且不写 model。
+ * @note **本入口不分配任何内存**（O(1) + O(层数) 的标量模型），可在选型循环
+ *       里反复调用对比 ILU0/ILUT/AMG 三条路线的预算。
+ * @note 标量模型取自 `04 篇 §7.2` 的存储列与 §7.4 的层级规模假设；`estOnly`
+ *       恒为 1，**它是估计不是承诺**：ILUT 的实际占用随丢弃阈值的分布形态波动
+ *       可达数倍，调用方应留出余量而不是把估计当上限。
+ * @note 预条件内存与因子内存是**两份账**：预条件省下的是因子内存（往往几十
+ *       GB），花掉的是预条件内存（通常每自由度十几字节）。选型的真实判据是
+ *       二者之和，而不是"迭代法不要内存"。
+ * @see XfPrecond_Create(), XfPrecond_AskMem()
+ */
+XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
+                                  XfPrecondMemModel* model);
+
+/**
+ * @brief 注册用户预条件器能力表（进程级，一次性）。[STABLE]
+ * @param[in] vt 用户预条件器能力表（`structSize` 须 == sizeof(XfPrecondVtable)，
+ *              `kind` 须为 `XF_PRECOND_USER`，`build`/`apply` 必填）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；同 `kind` 重复注册返回
+ *         XF_BAD_PARAM 且不覆盖。
+ * @note **同族重复注册被拒不覆盖**：覆盖会让"两个库都注册了同一预条件器"
+ *       变成静默取后者，而调用方以为自己用的是前者——与 `XfReg_Register`
+ *       的同名拒绝同一理由。
+ * @note **末尾只追加**：后续新增能力以追加槽的方式扩展并提升 `version`，
+ *       老实现填 NULL 即可（vtable 槽可空的意义）。
+ * @warning 插件提供的实现与内核同进程、同地址空间：**注册前必须确认可信**。
+ * @see XfPrecond_AskVtable(), XfPrecond_Create()
+ */
+XfStatus XfPrecond_RegisterVtable(const XfPrecondVtable* vt);
+
+/**
+ * @brief 取预条件器能力表（**只读视图**，零拷贝）。[STABLE]
+ * @param[in]  kind 预条件器族（`XF_PRECOND_USER` 取用户实现）。
+ * @param[out] vt   出参能力表指针（**调用方禁止改写**；恒非 NULL）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 vt；该族未注册返回
+ *         `XF_NOT_IMPLEMENTED`（MILD，可换族重试）且不写 vt。
+ * @note 内建族的 vtable 由本层在首次查询时合成并缓存，故本入口对全部族恒
+ *       可用——调用方**不需要**为内建族区分"有实现"与"没实现"。
+ * @see XfPrecond_RegisterVtable()
+ */
+XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
+ *
+ *   入口                        失败状态码                              出参
+ *   -------------------------- --------------------------------------- --------
+ *   XfPrecond_Create            BAD_PARAM / PRECOND_APPLIC / OOM       保持原值
+ *   XfPrecond_Apply             BAD_PARAM / OVERFLOW                   保持原值
+ *   XfPrecond_Refactor          BAD_PARAM / NOT_IMPLEMENTED            保持原值
+ *   XfPrecond_AskMem            BAD_PARAM                              保持原值
+ *   XfPrecond_AskAmgConfig      BAD_PARAM / NOT_IMPLEMENTED            保持原值
+ *   XfPrecond_EstimateMemory    BAD_PARAM / PRECOND_APPLIC             保持原值
+ *   XfPrecond_RegisterVtable    BAD_PARAM                              注册表不变
+ *   XfPrecond_AskVtable         BAD_PARAM / NOT_IMPLEMENTED            保持原值
+ *   -------------------------- --------------------------------------- --------
+ *
+ *  共同纪律：`XF_NOT_IMPLEMENTED` 是**失败码**（MILD），调用方须用
+ *  `XfStatus_Severity` 决定是否可忽略，**不得**用 `XF_SUCCEEDED` 判定（它按
+ *  低 16 位判，会把 MILD 误判成成功）；数值不收敛不是本层的状态码，它走
+ *  `XfSolveReport`（`09 篇 §7`）。
+ * ------------------------------------------------------------------------- */
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_LINALG_PRECOND_H */

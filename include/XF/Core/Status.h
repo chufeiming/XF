@@ -140,6 +140,82 @@ typedef enum XfSeverity {
 #define XF_ELEM_NOT_SUPPORTED   XF_MAKE_STATUS(XF_SEG_ELEM, 3)    ///< 该单元族尚未实现此能力（MILD）
 
 /* ───────────────────────────────────────────────────────────────────────────
+ * 线代段（L2）B13 批次补充码（2026-10-12 由 B 组提交、项目负责人合流）
+ *
+ * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。
+ * ⚠ B 组在各自头内以条件编译守卫先给号，本段合流后自动失效
+ *   （双定义由 `tools/plancheck.py` P005 捕获）。
+ * ──────────────────────────────────────────────────────────────────────── */
+#define XF_LINALG_SHAPE            XF_MAKE_STATUS(XF_SEG_LINALG, 4)  ///< 矩阵形状/行归属不满足调用方前提
+#define XF_LINALG_ORDER_REJECT     XF_MAKE_STATUS(XF_SEG_LINALG, 5)  ///< 排序结果不满足前置条件（非方阵/空模式）
+#define XF_LINALG_FILL_EXCEED      XF_MAKE_STATUS(XF_SEG_LINALG, 6)  ///< 预估填充 nnz(L) 超上限（单位见 Ordering.h）
+#define XF_LINALG_PRECOND_APPLIC   XF_MAKE_STATUS(XF_SEG_LINALG, 7)  ///< 预条件器不适用于该矩阵（形状/对称性不符）
+#define XF_LINALG_NO_BACKEND       XF_MAKE_STATUS(XF_SEG_LINALG, 8)  ///< 无可用求解后端（未注册/全部不满足能力）
+#define XF_LINALG_BACKEND_CAP      XF_MAKE_STATUS(XF_SEG_LINALG, 9)  ///< 已注册后端不满足请求的能力约束
+#define XF_LINALG_EIGEN_REALITY    XF_MAKE_STATUS(XF_SEG_LINALG, 10) ///< 求得的特征值为实数但要求复数（或反之）
+#define XF_LINALG_EIGEN_BASIS      XF_MAKE_STATUS(XF_SEG_LINALG, 11) ///< 模态基不正交/未收敛到容差
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 网格段（L3）加工类补充码（2026-10-12 由 A 组提交、项目负责人合流）
+ *
+ * 序号 1–4 为 B2 冻结内容。5–10 为 B12 网格工具链批次补入：
+ *   5–6 由 `Mesh/Topology.h` 提出（未分区 / DOF 不同步）
+ *   7–9 由 `Mesh/{Sew,Renumber}.h` 提出（未缝合 / 非共形 / 定向奇环）
+ *  10    项目负责人裁定补入（对称性五项校验不通过）
+ * ⚠ 各头在提出时用了「条件编译守卫」先给码，本段合流后自动失效
+ *   （双定义风险由 `tools/plancheck.py` 的 P005 捕获）。
+ *   ⚠ 这条注记此前两度触发 plancheck 的 P001：注释里一旦出现预处理指令的
+ *   字面写法，门禁就判成「声明落在注释内」。门禁会扫到**关于它自己的说明
+ *   文字**——这正是 `24 篇 §8.2`「语义规则必须先剥注释」要防的那类问题，
+ *   在此由它自己表演了一遍。
+ * ──────────────────────────────────────────────────────────────────────── */
+#define XF_MESH_NOT_PARTITIONED      XF_MAKE_STATUS(XF_SEG_MESH, 5) ///< 网格未做域划分（补救：改用单域或先划分）
+#define XF_MESH_DOF_MISMATCH         XF_MAKE_STATUS(XF_SEG_MESH, 6) ///< DOF 布局与 dofMap 不同步（补救：重建映射）
+#define XF_MESH_NOT_SEWN             XF_MAKE_STATUS(XF_SEG_MESH, 7) ///< 未缝合即查询派生索引（先 `XfMesh_Sew`）
+#define XF_MESH_NOT_CONFORMING       XF_MAKE_STATUS(XF_SEG_MESH, 8) ///< 存在悬挂节点（缝合后仍有自由边/孤立点）
+#define XF_MESH_BAD_ORIENTATION      XF_MAKE_STATUS(XF_SEG_MESH, 9) ///< 定向传播遇奇环（法向不可全局一致）
+#define XF_MESH_SYMMETRY_BROKEN      XF_MAKE_STATUS(XF_SEG_MESH, 10) ///< 对称性五项全链路校验不通过（详见 `Symmetry.h`）
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 场与自由度段（L4）
+ *
+ * **由项目负责人统一分配（ADR-0018）**。理由：并行开发下多方各自占号会
+ * 撞号，而撞号是**静默故障**——两个不同语义的失败共享一个码，调用方
+ * 无法分辨该重试还是该放弃（比缺码更糟）。故本段序号由 `21 篇 ADR-0018`
+ * 的分配人统一发出，任何工作流**不得自行取号**，只能登记待分配语义。
+ *
+ * 粒度判据沿用数学段：**调用方能采取的不同动作**，而非穷举失败原因。
+ * ──────────────────────────────────────────────────────────────────────── */
+#define XF_FIELD_PERM_NOT_BIJECTIVE XF_MAKE_STATUS(XF_SEG_FIELD, 1) ///< 置换非双射（重复号/漏号）
+#define XF_FIELD_PERM_VERIFY_FAILED  XF_MAKE_STATUS(XF_SEG_FIELD, 2)  ///< 逆置换回读逐位比对不一致
+#define XF_FIELD_SUBSET_INVALID      XF_MAKE_STATUS(XF_SEG_FIELD, 3)  ///< 子集索引越界/非单调/重名
+#define XF_FIELD_RANK_MISMATCH       XF_MAKE_STATUS(XF_SEG_FIELD, 4)  ///< 提取后线性无关 DOF 计数与掩码预期不符
+#define XF_FIELD_DOFMAP_STALE        XF_MAKE_STATUS(XF_SEG_FIELD, 5)  ///< 场规格与子集/置换不同源（场与矩阵已错位）
+#define XF_FIELD_WEIGHT_ROW          XF_MAKE_STATUS(XF_SEG_FIELD, 6)  ///< 插值权重行和偏离 1 超容差
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 约束与接触段（L7）
+ *
+ * 同上，由项目负责人统一分配。`Form/Constraint.h` 与 `Form/Contact.h`
+ * 在并行情形下各自提出了序号，现合并到本段。
+ * ──────────────────────────────────────────────────────────────────────── */
+#define XF_CONSTRAINT_RANK_DEFICIENT XF_MAKE_STATUS(XF_SEG_FORM, 1) ///< 约束矩阵秩亏（约束冗余或互斥）
+#define XF_CONSTRAINT_CONFLICT       XF_MAKE_STATUS(XF_SEG_FORM, 2) ///< 约束相互矛盾（如同节点既 SPC 又 Dirichlet 异值）
+#define XF_CONTACT_PENETRATION       XF_MAKE_STATUS(XF_SEG_FORM, 3) ///< 穿透超限（超过容许比例）
+#define XF_CONTACT_CHATTER           XF_MAKE_STATUS(XF_SEG_FORM, 4) ///< 接触状态抖动（开闭/滑移粘着振荡）
+#define XF_CONTACT_FRICTION_STATE    XF_MAKE_STATUS(XF_SEG_FORM, 5) ///< 摩擦状态振荡（滑移符号反复变号）
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * 求解段（L8）
+ * ──────────────────────────────────────────────────────────────────────── */
+#define XF_SOLVER_NO_CONVERGE        XF_MAKE_STATUS(XF_SEG_SOLVER, 1) ///< 迭代达上限仍未满足准则（数值结果，非内核失败）
+                                       ///< 细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`）
+#define XF_SOLVER_STEP_CUTBACK_MAX   XF_MAKE_STATUS(XF_SEG_SOLVER, 2) ///< 步长二分达上限（无法再缩小）
+#define XF_SOLVER_SNAPBACK           XF_MAKE_STATUS(XF_SEG_SOLVER, 3) ///< 弧长法检测到 snap-back（需换弧长参数化）
+#define XF_SOLVER_ENERGY_DIVERGE     XF_MAKE_STATUS(XF_SEG_SOLVER, 4) ///< 能量平衡发散（数值结果不可信）
+#define XF_SOLVER_COUPLE_NOT_CONV    XF_MAKE_STATUS(XF_SEG_SOLVER, 5) ///< 耦合不收敛（位移-力相对变化或相位差超限）
+
+/* ───────────────────────────────────────────────────────────────────────────
  * 材料段（L6）
  * ──────────────────────────────────────────────────────────────────────── */
 #define XF_MATL_STATE_INVALID   XF_MAKE_STATUS(XF_SEG_MATERIAL, 1) ///< 本构状态量非法（硬化变量越界/非单调）

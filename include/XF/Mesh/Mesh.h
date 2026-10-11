@@ -38,7 +38,7 @@
  *  依赖:   core/status、core/handle、core/mem
  *  导出:   XfUnitSet、XfElemType、XfElemInfo、XfElemPoint、
  *          XfMeshStat、XF_ELEM_MAX_NODE、XfElem_AskInfo、XfMesh_Create、
- *          XfMesh_Stats、XfMesh_Bounds、XfMesh_DofMap、XfDofMap_Count、
+ *          XfMesh_AskGen、XfMesh_Stats、XfMesh_Bounds、XfMesh_DofMap、XfDofMap_Count、
  *          XfMesh_AskFaceAdjacency、XfMesh_Destroy
  *  不变量: 单元节点索引全部 < nodeNums；退化单元在建模期即被拒（XF_MESH_DEGENERATE）；
  *          XfMesh 一经 Create 拓扑结构只读（仅场量可变）
@@ -46,6 +46,13 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B2：接缝契约冻结）
+ *      2026-10-12  rev4  拓扑世代契约澄清：①`@warning` 改为"拓扑在单次分析步内 immutable，
+ *                        重排/缝合/修复产出**新句柄**而非原地修改"（初版措辞与
+ *                        `Renumber.h`/`Sew.h` 的建模期语义矛盾）；②新增 `XfMesh_AskGen`——
+ *                        零拷贝视图若无失效判据，跨重排使用会**静默悬空**（`01 篇 §8`
+ *                        明令禁止的失效形态）。补「导出」清单。
+ *                        ⚠ 这是**契约澄清**而非能力变更：它不新增能力，只把
+ *                          已经存在但未写明的失效规则写成可检测的形式。
  *      2026-10-11  rev2  **首次冻结前的缺陷修正**（ABI 快照尚未生成，成本最低）：
  *                        ① `XfElem_AskInfo` 的出参去掉 `const`——带 const 的出参
  *                           实现无法写入，调用方只会读到未初始化内存（编译级缺陷）；
@@ -190,11 +197,34 @@ typedef struct XfMeshStat {
  * @note **XF 不生成网格，只接收网格**。本入口是"网格从哪里来"的唯一答案：
  *       IO 读自有 XCM / 第三方网格文件，或测试/上层构造，都走这里。
  *       拓扑缝合、编号重排、分区在创建后由各自入口完成。
- * @warning 拓扑一经 Create 即 **immutable**；任何"改拓扑"的意图必须
- *          重建网格，而不是找修改入口——这是 XF 把拓扑与场量彻底分离的直接后果。
+ * @warning **拓扑在单次分析步内 immutable**；重排/缝合/修复属**建模期**操作，
+ *          产出**新的 `XfMesh` 句柄**，而非原地修改。
+ *          ⚠ 2026-10-12 rev4 澄清（此前措辞与 `Renumber.h`/`Sew.h` 矛盾）：
+ *            初版写的是"拓扑一经 Create 即 immutable，任何改拓扑的意图必须重建
+ *            网格"——字面上没错，但**没有说清"重建"产出的新句柄与旧视图的关系**，
+ *            导致零拷贝视图可能跨重排**静默悬空**。
+ *            现补足：①重排/缝合/修复一律产出新句柄；②用 `XfMesh_AskGen` 的世代号
+ *            判定视图是否失效。**静默悬空是本项目明令禁止的失效形态**
+ *            （见 `01 篇 §8`），故必须可检测。
  */
 XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords,
                        int64_t elemNums, const int32_t* elems, XfMesh* mesh);
+
+/**
+ * @brief 查询网格的**拓扑世代号**（零拷贝视图的有效期判据）。[STABLE]
+ * @param[in]  mesh 网格句柄。
+ * @param[out] gen  出参世代号（初建为 1，每次重排/缝合/修复产出新句柄后递增）。
+ * @return XF_OK；mesh/gen 为 NULL 返回 XF_BAD_PARAM。
+ * @note **为什么需要它**：`XfMesh_AskFaceAdjacency`、`XfMesh_ElemNodes` 等返回的是
+ *       内部数组的**零拷贝只读视图**。若调用方跨一次建模期操作（重排/缝合）继续
+ *       使用旧视图，而那些操作重建了内部数组，则视图**静默悬空**——
+ *       读到的是已释放或已改写的内存，且没有任何错误码。
+ *       ⇒ 本入口把这种失效变成**可检测**的：调用方记录 `gen`，
+ *       使用视图前比对，不一致即重取。
+ * @warning 本入口**只覆盖拓扑世代**。场的分片边界由域划分决定，
+ *          其失效判据是 `XfField_DomainRange` 的域号，不是本世代号。
+ */
+XfStatus XfMesh_AskGen(XfMesh mesh, uint32_t* gen);
 
 /**
  * @brief 查询网格规模统计。[STABLE]

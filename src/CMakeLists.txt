@@ -8,16 +8,26 @@
 #  版权:   Copyright (c) 2026 XF Project, Apache-2.0
 #------------------------------------------------------------------------------
 #  说明:
-#      **声明顺序即依赖顺序，且与 02 篇的层序图一一对应**：下面的每一行都
-#      是一个层。新增层必须同时改三处——本文件、`02 篇` 的层序图、
-#      `tools/depscan.py` 的层号表。三处不一致时 depscan 会判红，
-#      这是刻意的：层序是 XF 最核心的架构纪律，让它需要"改三处"才能生效
-#      反而是好事——它迫使改动者真正读过层序图。
+#      **声明顺序即依赖顺序，且与 02 篇的层序图一一对应**：下面的每一段都
+#      是一个层，严格按层号升序（L0→L12）排列。新增层必须同时改三处——
+#      本文件、`02 篇` 的层序图、`tools/depscan.py` 的层号表。三处不一致
+#      时 depscan 会判红，这是刻意的：层序是 XF 最核心的架构纪律，让它需要
+#      「改三处」才能生效反而是好事——它迫使改动者真正读过层序图。
 #
-#      **骨架期策略**：`xf_core` 是真实实现；接缝契约（mesh/field/linalg）
-#      目前只有桩实现，一律返回 XF_NOT_IMPLEMENTED（**绝不返回伪成功**，
-#      见 `00 篇 §8`）。桩实现集中在各自的 `Stub.cpp`，并在盒式头的「不变量」
-#      字段写明"该文件的每个入口恒返回 XF_NOT_IMPLEMENTED"。
+#      **一库一层，且层号用编译定义钉死**：每个库都带 `XF_LAYER=<层号>`。
+#      该宏当前无人消费，但它的价值在**未来**：`static_assert(XF_LAYER == 3)`
+#      一旦写错层号就是编译期报错，而不是等到 depscan 事后才发现。层序纪律
+#      应该是**编译期**约束，不能只靠一个事后扫描的脚本。
+#
+#      **骨架期策略**：`xf_core` 是真实实现；其余 12 层目前只有桩实现，一律
+#      返回 XF_NOT_IMPLEMENTED（**绝不返回伪成功**，见 `00 篇 §8`）。桩实现
+#      由 `tools/gen_stub.py` 按公共头生成（G11 门禁校验其与头同步），
+#      集中在各自的 `Stub.cpp`，并在盒式头的「不变量」字段写明
+#      「本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且不写出参」。
+#
+#      **桩文件不要手改**（文件内带 `XF_STUB_GENERATED` 哨兵行）：手改的内容
+#      会在下次生成时被覆盖，且 `--check` 立刻判红。要加桩请改公共头；要写
+#      真实实现请新建非 Stub.cpp 的文件（生成器**拒绝覆盖**手写文件）。
 #
 #      ⚠ 本文件（与 CMakeLists.txt / tests/CMakeLists.txt）**必须**用 `#`
 #        注释。早期版本误用了盒式头的 C 风格 `/* * */` 注释块，CMake 会把
@@ -38,26 +48,130 @@ xf_add_library(xf_core SOURCES
     Core/Service/Version.cpp
 )
 # Core 是**唯一**允许静态可变状态的层（诊断 Sink / 拓扑缓存），
-# 其余层的同名形态由 lint L013 判红。
-target_compile_definitions(xf_core PRIVATE XF_CORE_LAYER=0)
+# 其余层的同名形态由 lint L013 判红。XF_CORE_LAYER 与 XF_LAYER 同时给出：
+# 前者是本层的既有限定名，后者是 13 层统一形式。
+target_compile_definitions(xf_core PRIVATE XF_LAYER=0 XF_CORE_LAYER=0)
 
-# ── L2 Linalg / L3 Mesh / L4 Field：接缝契约，桩实现 ─────────────────────
-# ⚠ 声明顺序按**层号升序**（L2 < L3 < L4），不是按接缝的重要性。
-#   顺序即依赖顺序，读者从上往下读就得到一张隐式的依赖表。
+# ── L1 Math：容差 / 精确谓词 / 张量 / 积分 ────────────────────────────────
+xf_add_library(xf_math SOURCES
+    Math/Predicate/Stub.cpp
+    Math/Quadrature/Stub.cpp
+    Math/Tensor/Stub.cpp
+    Math/Value/Stub.cpp
+)
+target_link_libraries(xf_math PUBLIC xf_core)
+target_compile_definitions(xf_math PRIVATE XF_LAYER=1)
+
+# ── L2 Linalg：稠密 / 稀疏 / 排序 / 预条件 / 特征（本层不认 FEM 是硬纪律）──
 xf_add_library(xf_linalg SOURCES
     Linalg/Sparse/Stub.cpp
+    Linalg/Backend/Stub.cpp
+    Linalg/Eigen/Stub.cpp
+    Linalg/Oper/Stub.cpp
+    Linalg/Ordering/Stub.cpp
+    Linalg/Precond/Stub.cpp
 )
-target_link_libraries(xf_linalg PUBLIC xf_core)
+target_link_libraries(xf_linalg PUBLIC xf_math xf_core)
 target_compile_definitions(xf_linalg PRIVATE XF_LAYER=2)
 
+# ── L3 Mesh：数据模型 / 拓扑 / 缝合 / 修复 / 编号 / 质量 / 对称化 ─────────
 xf_add_library(xf_mesh SOURCES
     Mesh/Data/Stub.cpp
+    Mesh/Mesh/Stub.cpp
+    Mesh/Quality/Stub.cpp
+    Mesh/Renumber/Stub.cpp
+    Mesh/Repair/Stub.cpp
+    Mesh/Sew/Stub.cpp
+    Mesh/Symmetry/Stub.cpp
+    Mesh/Topology/Stub.cpp
 )
-target_link_libraries(xf_mesh PUBLIC xf_core)
+target_link_libraries(xf_mesh PUBLIC xf_math xf_core)
 target_compile_definitions(xf_mesh PRIVATE XF_LAYER=3)
 
+# ── L4 Field：场量描述 / DOF 映射 / 边界条件 ─────────────────────────────
 xf_add_library(xf_field SOURCES
     Field/Data/Stub.cpp
+    Field/Boundary/Stub.cpp
+    Field/DofReorder/Stub.cpp
 )
-target_link_libraries(xf_field PUBLIC xf_core)
+target_link_libraries(xf_field PUBLIC xf_mesh xf_core)
 target_compile_definitions(xf_field PRIVATE XF_LAYER=4)
+
+# ── L5 Elem：单元族 / 形函数 / 积分点 / 雅可比 ───────────────────────────
+xf_add_library(xf_elem SOURCES
+    Elem/ElemKernel/Stub.cpp
+    Elem/Eval/Stub.cpp
+)
+target_link_libraries(xf_elem PUBLIC xf_mesh xf_core)
+target_compile_definitions(xf_elem PRIVATE XF_LAYER=5)
+
+# ── L6 Material：本构内核 ────────────────────────────────────────────────
+xf_add_library(xf_material SOURCES
+    Material/MaterialModel/Stub.cpp
+    Material/Damage/Stub.cpp
+    Material/Hyperelastic/Stub.cpp
+    Material/Plasticity/Stub.cpp
+    Material/Viscoelastic/Stub.cpp
+)
+target_link_libraries(xf_material PUBLIC xf_math xf_mesh xf_core)
+target_compile_definitions(xf_material PRIVATE XF_LAYER=6)
+
+# ── L7 Form：弱形式 / 装配 / 约束 / 载荷 / 接触 ──────────────────────────
+xf_add_library(xf_form SOURCES
+    Form/Assembly/Stub.cpp
+    Form/Constraint/Stub.cpp
+    Form/Contact/Stub.cpp
+    Form/Load/Stub.cpp
+)
+target_link_libraries(xf_form PUBLIC xf_linalg xf_mesh xf_field xf_core)
+target_compile_definitions(xf_form PRIVATE XF_LAYER=7)
+
+# ── L8 Solver：静力·非线性·屈曲·模态·瞬态·显式·热·流·耦合·优化·疲劳 ──────
+xf_add_library(xf_solver SOURCES
+    Solver/Analysis/Stub.cpp
+    Solver/Convergence/Stub.cpp
+    Solver/Coupled/Stub.cpp
+    Solver/Explicit/Stub.cpp
+    Solver/Fatigue/Stub.cpp
+    Solver/Fluid/Stub.cpp
+    Solver/Heat/Stub.cpp
+    Solver/Nonlinear/Stub.cpp
+    Solver/Optimization/Stub.cpp
+    Solver/Spectral/Stub.cpp
+    Solver/Transient/Stub.cpp
+)
+target_link_libraries(xf_solver PUBLIC xf_linalg xf_mesh xf_field xf_core)
+target_compile_definitions(xf_solver PRIVATE XF_LAYER=8)
+
+# ── L9 Post：结果模型 / 场量派生 / 提取 ─────────────────────────────────
+xf_add_library(xf_post SOURCES
+    Post/Result/Stub.cpp
+    Post/Derived/Stub.cpp
+)
+target_link_libraries(xf_post PUBLIC xf_math xf_mesh xf_field xf_core)
+target_compile_definitions(xf_post PRIVATE XF_LAYER=9)
+
+# ── L10 Comp：注册表 / 工厂 / 插件 / 能力协商 ────────────────────────────
+xf_add_library(xf_comp SOURCES
+    Comp/Registry/Stub.cpp
+)
+target_link_libraries(xf_comp PUBLIC xf_core)
+target_compile_definitions(xf_comp PRIVATE XF_LAYER=10)
+
+# ── L11 Runtime：会话 / 任务池 / 并行域 / 分布式 / 检查点 ─────────────────
+xf_add_library(xf_runtime SOURCES
+    Runtime/Session/Stub.cpp
+    Runtime/Domain/Stub.cpp
+)
+target_link_libraries(xf_runtime PUBLIC xf_field xf_solver xf_core)
+target_compile_definitions(xf_runtime PRIVATE XF_LAYER=11)
+
+# ── L12 IO：网格 / 模型 / 结果的读写与格式适配 ───────────────────────────
+xf_add_library(xf_io SOURCES
+    IO/Stream/Stub.cpp
+    IO/MeshIO/Stub.cpp
+    IO/ModelIO/Stub.cpp
+    IO/ResultIO/Stub.cpp
+)
+target_link_libraries(xf_io PUBLIC xf_mesh xf_field xf_solver xf_post xf_core)
+target_compile_definitions(xf_io PRIVATE XF_LAYER=12)

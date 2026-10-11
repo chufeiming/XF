@@ -43,9 +43,19 @@ if(Python3_FOUND)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/abi.py --check --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_plancheck
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/plancheck.py --root ${CMAKE_SOURCE_DIR})
-    set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck PROPERTIES TIMEOUT 300)
+    # G11 桩同步门禁：桩必须与公共头逐字节一致（`tools/gen_stub.py --check`）。
+    # ⚠ 它与 G9「幽灵 API」是同一问题的两个方向：G9 判"头有声明、src 无实现"，
+    #   G11 判"桩已生成但**过期**"——头删了/改了声明而桩没跟上。后者若无人
+    #   管，桩会静默保留已删除的入口（多余定义）或漏掉新增的入口（undefined
+    #   reference），而两者都要等到链接失败才暴露。
+    add_test(NAME gate_stubcheck
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_stub.py
+                     --check --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
+                         PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
-        "XF: 未找到 Python3 解释器，门禁（lint/depscan/abi）不会注册为 CTest 用例。"
-        "这**不会**让构建失败，但意味着本地少了三道门禁——请在 CI 中补齐。")
+        "XF: 未找到 Python3 解释器，门禁（lint/depscan/abi/plancheck/stubcheck）"
+        "不会注册为 CTest 用例。这**不会**让构建失败，但意味着本地少了五道门禁"
+        "——请在 CI 中补齐。")
 endif()

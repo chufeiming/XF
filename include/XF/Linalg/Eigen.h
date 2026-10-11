@@ -1,0 +1,298 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Eigen.h
+ *  模块:   linalg（L2） / eigen（大规模特征值求解）
+ *  职责:   对称/非对称特征求解、谱区间与移位求逆、模态正交化与质量归一化、
+ *          收敛与残差报告
+ *          （`txt/XF/04_线性代数与稀疏求解设计.md §8`、`§15 G-04-8`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **本层补的是"大规模"这一半**：L1 的 `Math/Tensor.h` 已有 3×3 稠密对称
+ *      特征值（`XfEigen_Symmetric3`），但模态、屈曲、共振需要的是 10⁵–10⁷ 阶
+ *      稀疏矩阵的若干阶特征对，密度法在这里不可用（O(n³)）。两者的前缀相同是
+ *      有意的（L1 的稠密、L2 的稀疏），函数名不重叠，链接期无歧义。
+ *
+ *      **移位求逆不得有私有分解器**：`04 篇 §8.3` 的移位反迭代每次迭代都要解
+ *      一个线性方程组，若本层自己持一套分解，就等于绕过 `XfMat_Factorize` 的
+ *      符号/数值分离缓存（ADR-04-5）与降级路径（`Sparse.h` 的 `fallback` 位），
+ *      在大模型上直接丢掉那个 3× 的单增量收益。故本头只提供
+ *      `XfEigen_BuildShifted`（产出**普通** `XfMat`）与 `XfEigen_AttachFactor`
+ *      （接收调用方已经 `XfMat_Factorize` 过的矩阵），**分解归本层之外的求解路径**。
+ *
+ *      **初值必须确定性**：移位反迭代的初值若用随机向量，特征向量的符号与相位
+ *      随机，而 ± 是等价解没问题，**逐位不同的非等价小分量**会在模态叠加时被
+ *      放大（`04 篇 §8.3`）。本头把初值固定为 `x₀ = D⁻¹·1`（归一到 2-范数 1），
+ *      禁止 RNG——这是与排序同源的一条确定性纪律。
+ *
+ *      **报告面向调参而不是面向成功/失败**：收敛特征值数、残差、重正交次数、
+ *      分解复用率四项缺一不可。只报"成功/失败"会让"收敛了 12 阶但残差 1e-6"
+ *      这类半可用结果无法被发现——而它在模态分析里正是频率算错的起点。
+ *
+ *      **谱区间与移位是同一条路**：共振/临界转速要的是 σ 附近的一段谱
+ *      （Krylov–Schur），静力屈曲要的也是 σ 附近（移位反迭代）。故本头把
+ *      区间四元组放在选项里，由方法各自消费，而不是设两套入口。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/mem、core/entity、math/value、linalg/sparse
+ *  导出:   XF_LINALG_EIGEN_REALITY、XF_LINALG_EIGEN_BASIS、XfEigenKind、
+ *          XF_EIGEN_WHICH_、XF_EIGEN_REORTH_、XfEigen、XfEigenOpts、XfEigenMode、
+ *          XfEigenReport、XfEigen_Create、XfEigen_BuildShifted、
+ *          XfEigen_AttachFactor、XfEigen_Solve、XfEigen_AskModes、
+ *          XfEigen_AskVectors、XfEigen_AskReport
+ *  不变量: 同一 (矩阵, 质量矩阵, opts) 的收敛特征对**逐位相同**且与线程数无关；
+ *          每个返回特征对的相对残差 ≤ `opts.tol`；重正交后子空间正交性
+ *          ≥ 1e-12；移位求逆的线性求解次数等于 `factorCalls`
+ *  线程:   XfEigen 句柄 ctx-confined（内部持 Krylov 基与工作向量）；
+ *          Ask* 为只读视图，可在求解完成后并发读取
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-12  rev1  初版（接口先行批次 B3：补 G-04-8 大规模特征求解入口）
+ *      2026-10-12  rev2  新增 L2 段状态码 `XF_LINALG_EIGEN_REALITY`(10)、
+ *                        `XF_LINALG_EIGEN_BASIS`(11)
+ *============================================================================*/
+#ifndef XF_LINALG_EIGEN_H
+#define XF_LINALG_EIGEN_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Mem.h"
+#include "XF/Core/Entity.h"   // XfMat 句柄类型（L0 登记）
+#include "XF/Math/Value.h"    // XfScalar（L1 标量别名）
+#include "XF/Linalg/Sparse.h" // XfMat / XfSolverOpts（同层上游）
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ── L2 段新增状态码（序号自 4 起，永不复用；见 Oper.h 的同段说明）────── */
+#define XF_LINALG_EIGEN_REALITY XF_MAKE_STATUS(XF_SEG_LINALG, 10)  ///< 实 Schur 未收敛出完整复共轭对，无法实化
+#define XF_LINALG_EIGEN_BASIS   XF_MAKE_STATUS(XF_SEG_LINALG, 11)  ///< 子空间正交化失效：重正交后基向量仍近似相关
+
+/// 特征求解算法族 [STABLE]
+typedef enum XfEigenKind {
+    XF_EIGEN_NONE          = 0,  ///< 不求解（占位；`opts.kind` 必填其余值）
+    XF_EIGEN_LANCZOS_SYM   = 1,  ///< Lanczos + 三对角化：**对称默认**（结构/模态）
+    XF_EIGEN_BLOCK_LANCZOS = 2,  ///< 块 Lanczos 子空间迭代：需要较多阶时
+    XF_EIGEN_LOBPCG        = 3,  ///< LOBPCG：**无需分解**，内存受限时
+    XF_EIGEN_ARNOLDI       = 4,  ///< Arnoldi + Hessenberg → 实 Schur（非对称）
+    XF_EIGEN_INVERSE_ITER  = 5,  ///< 移位反迭代（谱变换；依赖外部移位分解）
+    XF_EIGEN_KRYLOV_SCHUR  = 6   ///< Krylov–Schur：谱区间（共振/临界转速）
+} XfEigenKind;
+
+/// 取谱侧（对应 Lanczos/Arnoldi 中的 which，字符编码以便进元数据）[STABLE]
+#define XF_EIGEN_WHICH_SMALL 'S'  ///< 取 σ 附近谱区间的**小端**（最小特征值侧）
+#define XF_EIGEN_WHICH_LARGE 'L'  ///< 取 **L** 端（最大特征值侧，如屈曲）
+#define XF_EIGEN_WHICH_ALL   'A'  ///< 取谱**区间内全部**（Krylov–Schur 的用法）
+
+/// 重正交策略（Lanczos 伪迹修正的对症手段，`04 篇 §8.2`）[STABLE]
+#define XF_EIGEN_REORTH_NONE 0  ///< 不重正交：m ≤ 32 且容差极紧时才可
+#define XF_EIGEN_REORTH_FULL 1  ///< 完全重正交：m ≤ 200 的默认（代价 O(n·m²)）
+#define XF_EIGEN_REORTH_PART 2  ///< 选择性重正交：厚重启时的默认
+
+/// 特征求解器句柄（**不透明**：布局私有，只经 `XfEigen_*` 接口访问）[STABLE]
+typedef struct XfEigen XfEigen;
+
+/// 特征求解选项（版本化结构体，向前兼容的唯一形式）[STABLE]
+typedef struct XfEigenOpts {
+    int32_t       structSize;   ///< **首字段，必须 == sizeof(XfEigenOpts)**（属 ABI）
+    XfEigenKind   kind;         ///< 算法族
+    int32_t       howMany;      ///< 需要特征对个数（对称 = 最小阶数；非对称 = 每侧）
+    int32_t       which;        ///< XF_EIGEN_WHICH_SMALL / _LARGE / _ALL
+    int32_t       blockSize;    ///< 块宽（0 = 自动 b = max(8, ceil(k/8))）
+    int32_t       reorth;       ///< XF_EIGEN_REORTH_*（0 = 由实现按 m 选）
+    int32_t       thickRestart; ///< 1 = 厚重启 + 伪迹修正（m > 200 时必选）
+    int32_t       maxIter;      ///< Krylov 最大迭代数（0 = 默认 3000）
+    int32_t       normalize;    ///< 1 = 质量归一化（对 B 正交，模态分析默认）
+    int32_t       shiftInvert;  ///< 1 = 移位求逆：每步经 `XfMat_Solve` 解 (A-σI)
+    int32_t       _pad0;        ///< 显式填充至 8 字节对齐
+    int32_t       _pad1;        ///< 显式填充至 8 字节对齐
+    XfScalar      tol;          ///< 相对残差容差（默认 1e-10，§8.4 判据）
+    XfScalar      sigmaRe;      ///< 移位 σ 实部（`shiftInvert` 或 Schur 用）
+    XfScalar      sigmaIm;      ///< 移位 σ 虚部
+    XfScalar      reLo;         ///< 谱区间实部下界
+    XfScalar      reHi;         ///< 谱区间实部上界
+    XfScalar      imLo;         ///< 谱区间虚部下界
+    XfScalar      imHi;         ///< 谱区间虚部上界
+} XfEigenOpts;
+
+/// 单个特征对（**按谱序升序**，对称问题的 `im` 恒 0）[STABLE]
+typedef struct XfEigenMode {
+    int32_t  index;     ///< 谱序下标（0 起）
+    int32_t  isComplex; ///< 1 = 复共轭对（`im != 0`）
+    XfScalar re;        ///< 特征值实部
+    XfScalar im;        ///< 特征值虚部（实问题恒 0）
+    XfScalar residRel;  ///< 相对残差 ‖Ax − λx‖/(|λ|·‖x‖)（判据 ≤ `opts.tol`）
+    XfScalar massNorm;  ///< 质量模态范数 xᵀBx（`normalize == 1` 时恒 1）
+} XfEigenMode;
+
+/// 特征求解报告（**面向调参**：四项指标缺一不可）[STABLE]
+typedef struct XfEigenReport {
+    int32_t  structSize;    ///< **首字段，必须 == sizeof(XfEigenReport)**（属 ABI）
+    int32_t  requested;     ///< 请求的特征对数
+    int32_t  converged;     ///< 收敛的特征对数（可能 < requested）
+    int32_t  reorthCount;   ///< 触发重正交的次数（> 0 说明正交性已在丢失）
+    int32_t  complexPairs;  ///< 实化的复共轭对数（非对称路径）
+    int32_t  iterations;    ///< Krylov 迭代步数
+    int32_t  _pad0;         ///< 显式填充至 8 字节对齐
+    int32_t  _pad1;         ///< 显式填充至 8 字节对齐
+    int64_t  factorCalls;   ///< 移位求解触发的 `XfMat_Solve` 次数
+    int64_t  factorReuse;   ///< 其中复用既有符号分解的次数（**分解复用率的分母分子**）
+    XfScalar residRel;      ///< 最差相对残差（全部特征对的最大值）
+} XfEigenReport;
+
+/**
+ * @brief 创建特征求解器（**随 Arena 整体释放**）。[STABLE]
+ * @param[in]  arena 作用域 Arena（步级 Arena ⇒ 步末自动失效）。
+ * @param[in]  opts  求解选项（`structSize` 须 == sizeof(XfEigenOpts)）。
+ * @param[out] eigen 出参求解器句柄。
+ * @return XF_OK；参数非法（含 `kind` 为 `XF_EIGEN_NONE`、区间非法）返回
+ *         XF_BAD_PARAM 且不写 eigen；Arena 不足返回 XF_OOM。
+ * @retval XF_OOM Krylov 基与工作向量超出 Arena 配额——**调 Arena 提示值或改用
+ *         LOBPCG**（无需完整 Krylov 基），而不是减 `howMany`：后者会让调用方
+ *         以为"要 20 阶"却只拿到 12 阶。
+ * @note 选项里的 `which`/`sigma`/`区间` 只在**建求解器时**读取一次：Krylov
+ *       迭代的中途改谱区间会让已展开的子空间失去意义，故本层不提供运行期改写。
+ * @note `reorth == 0` 时由实现按 m 选：`m <= 200` 取完全重正交，更大取厚重启 +
+ *       选择性重正交（`04 篇 §8.2`）。写死一种会在另一端明显吃亏：完全不重正交
+ *       的 Lanczos 在 m 较大时会产生**伪迹特征值**——一个不存在的频率出现在谱里。
+ * @see XfEigen_Solve()
+ */
+XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen);
+
+/**
+ * @brief 构造移位矩阵 A − σI（**产出普通 `XfMat`，供调用方分解**）。[STABLE]
+ * @param[in]  arena    作用域 Arena（随它整体释放 ⇒ 步级 Arena）。
+ * @param[in]  mat      原矩阵句柄（模式与数值须已就绪）。
+ * @param[in]  sigmaRe  σ 实部。
+ * @param[in]  sigmaIm  σ 虚部（0 = 实移位）。
+ * @param[out] shifted 出参移位矩阵（阶数、模式与原矩阵同构）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 shifted；分配失败返回 XF_OOM。
+ * @note **这是本层唯一产生分解对象的入口，而它不分解**：产出的是普通稀疏矩阵，
+ *       调用方随后经 `XfMat_Factorize` / `XfMat_Solve` 处理。这样做的收益是
+ *       移位求逆与直解路径共用同一套符号分解缓存、降级策略与内存上限
+ *       （ADR-04-5、§6.6），而不是在特征求解里藏一套不受管的分解器。
+ * @note 实移位（`sigmaIm == 0`）时输出继承原矩阵的对称性声明；复移位时强制按
+ *       **一般矩阵**建（复数的 (A-σI) 仍是实矩阵，但其共轭结构不再是普通对称性
+ *       能表达的），否则 LDLᵀ 路径会给出错误的对称假设。
+ * @note σ 落在谱附近时 `A − σI` 可能病态甚至奇异：奇异是**合法结果**，由
+ *       `XfMat_Factorize` 报 `XF_LINALG_SINGULAR`，调用方据此调整 σ 后重试。
+ * @see XfMat_Factorize(), XfEigen_AttachFactor()
+ */
+XfStatus XfEigen_BuildShifted(XfArena* arena, XfMat mat,
+                              XfScalar sigmaRe, XfScalar sigmaIm,
+                              XfMat* shifted);
+
+/**
+ * @brief 挂接已分解的移位矩阵（**本层不持有任何私有分解器**）。[STABLE]
+ * @param[in] eigen   特征求解器句柄。
+ * @param[in] shifted 已由 `XfMat_Factorize` 分解的移位矩阵（阶数须匹配）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；移位矩阵阶数不匹配返回
+ *         XF_BAD_PARAM；`shiftInvert == 0` 时返回 XF_BAD_PARAM。
+ * @note **契约**：本层的每次移位求逆都经 `XfMat_Solve` 在**调用方给的矩阵**上
+ *       进行，并据此累加报告里的 `factorCalls` / `factorReuse`。若实现绕过这条
+ *       路径自行分解，分解复用率指标会恒为 0，而调用方以为自己在复用符号分解
+ *       （这类"报告与实际不符"的缺陷只表现为性能回退，极难定位）。
+ * @note 挂接的是**引用**：矩阵的分解有效期由调用方保证，销毁或重分解前不得
+ *       让本层继续用它。
+ * @see XfEigen_BuildShifted(), XfMat_Factorize()
+ */
+XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted);
+
+/**
+ * @brief 求解特征对。[STABLE]
+ * @param[in] a     问题矩阵 A（数值须已装配）。
+ * @param[in] mass  质量/内积矩阵 B（**可空** = 标准特征问题 A x = λx）。
+ * @param[in] eigen 特征求解器句柄。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；Krylov 未达容差返回
+ *         `XF_LINALG_NO_CONVERGE`（**这是可诊断的数值结果，不是崩溃**）；实
+ *         Schur 无法实化返回 `XF_LINALG_EIGEN_REALITY`；重正交后子空间仍近似
+ *         相关返回 `XF_LINALG_EIGEN_BASIS`；移位分解奇异返回
+ *         `XF_LINALG_SINGULAR`；非有限值返回 XF_OVERFLOW。
+ * @retval XF_LINALG_EIGEN_BASIS 完全重正交后基向量仍近似相关——**调大块宽或
+ *         换算法，而不是放宽容差**：这条失败意味着 Krylov 子空间本身已退化，
+ *         后续得到的特征对全部不可信。
+ * @note **不收敛时仍返回已收敛的那部分特征对**（`converged < requested`）：静力
+ *       屈曲与共振分析里"算出 8 阶够用了"是常态，把已算出的结果丢掉才是浪费。
+ *       调用方**必须**读 `XfEigen_AskReport` 的 `converged` 而不是只看返回码。
+ * @note **模态正交化与质量归一化在此完成**：`normalize == 1` 时特征向量按 B-内积
+ *       正交归一（模态叠加与参与因子计算的前提）；`normalize == 0` 时按欧氏范数
+ *       归一。`massNorm` 回显实际值，调用方可据此判断归一是否真的生效。
+ * @warning 广义问题（B 非空）时 B 必须可逆且正定，否则正交化没有意义；
+ *          本层**不做 B 的正定性检查**（成本与分解同阶），只把结果反映在
+ *          `massNorm` 上——它明显偏离 1 时就是 B 有问题的信号。
+ * @see XfEigen_AskModes(), XfEigen_AskVectors()
+ */
+XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen);
+
+/**
+ * @brief 取特征值列表（**零拷贝只读视图**，按谱序升序）。[STABLE]
+ * @param[in]  eigen 特征求解器句柄（已 `XfEigen_Solve`）。
+ * @param[out] modes  出参特征对数组（**内核只读**；禁止改写；未求解时为 NULL）。
+ * @param[out] count 出参个数（可空）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 modes；尚未求解时返回
+ *         XF_BAD_PARAM 且不写 modes（**不是**空数组——两者语义不同）。
+ * @note 视图随求解器释放而失效；调用方若要跨步持有须自行拷贝。
+ * @see XfEigen_Solve(), XfEigen_AskReport()
+ */
+XfStatus XfEigen_AskModes(const XfEigen* eigen, const XfEigenMode** modes, int32_t* count);
+
+/**
+ * @brief 取特征向量矩阵（**零拷贝只读视图**，列主序）。[STABLE]
+ * @param[in]  eigen   特征求解器句柄（已 `XfEigen_Solve`）。
+ * @param[out] realVec 出参实部矩阵（长度 `rows * count`，**列主序**，即
+ *                     `vec[row + count*k]` = 第 k 个特征向量实部；可空）。
+ * @param[out] imagVec 出参虚部矩阵（同布局；实问题恒全 0；可空）。
+ * @param[out] rows    出参行数（= 矩阵阶数；可空）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不出参；尚未求解时返回
+ *         XF_BAD_PARAM 且不出参。
+ * @note **列主序不是随意选的**：特征向量在块 Lanczos 中天然按列成组产生，列主序
+ *       避免了转置拷贝，也与 `rows * count` 的连续布局配合 BLAS-3 的批量写出。
+ * @note 复共轭对只返回**一半**（`realVec`/`imagVec` 的第 k 列，`isComplex == 1`），
+ *       另一半由共轭关系隐含给出——存储两半会让内存与写出时间翻倍而无收益。
+ * @see XfEigen_AskModes()
+ */
+XfStatus XfEigen_AskVectors(const XfEigen* eigen, const XfScalar** realVec,
+                            const XfScalar** imagVec, int64_t* rows);
+
+/**
+ * @brief 取求解报告（收敛数、残差、重正交次数、分解复用率）。[STABLE]
+ * @param[in]  eigen  特征求解器句柄。
+ * @param[out] report 出参报告（`structSize` 须 == sizeof(XfEigenReport)）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 report；尚未求解返回
+ *         XF_BAD_PARAM 且不写 report。
+ * @note **四项指标各有各的用处，缺一不可**：`converged` 判"够不够"；
+ *       `residRel` 判"准不准"（> 1e-6 时频率已经不可信）；`reorthCount` 判
+ *       "正交性是否在丢"（持续增长说明 m 或块宽该调了）；`factorReuse /
+ *       factorCalls` 判"分解有没有真的复用"（比值 0 说明 §8.3 的复用链路断了）。
+ * @note 报告在**每次 `XfEigen_Solve` 后覆盖**，不累加；需要多次运行的对比须由
+ *       调用方自行保存。
+ * @see XfEigen_Solve()
+ */
+XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
+ *
+ *   入口                      失败状态码                                 出参
+ *   ------------------------ ------------------------------------------ --------
+ *   XfEigen_Create            BAD_PARAM / OOM                            保持原值
+ *   XfEigen_BuildShifted      BAD_PARAM / OOM                            保持原值
+ *   XfEigen_AttachFactor      BAD_PARAM                                  挂接不变
+ *   XfEigen_Solve             BAD_PARAM / LINALG_NO_CONVERGE /           保持原值
+ *                             LINALG_EIGEN_REALITY / EIGEN_BASIS /
+ *                             LINALG_SINGULAR / OVERFLOW
+ *   XfEigen_AskModes          BAD_PARAM                                  保持原值
+ *   XfEigen_AskVectors        BAD_PARAM                                  保持原值
+ *   XfEigen_AskReport         BAD_PARAM                                  保持原值
+ *   ------------------------ ------------------------------------------ --------
+ *
+ *  共同纪律：`XF_LINALG_NO_CONVERGE` 是**可诊断的数值结果**（`Sparse.h` 的
+ *  @return 已冻结该措辞），不是崩溃——但它仍**不写出参**：已收敛的特征对通过
+ *  `XfEigen_AskModes` + 报告里的 `converged` 读取，而不是从失败的求解里取。
+ * ------------------------------------------------------------------------- */
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_LINALG_EIGEN_H */
