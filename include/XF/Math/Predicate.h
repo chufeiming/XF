@@ -27,13 +27,19 @@
  *------------------------------------------------------------------------------
  *  依赖:   core/status
  *  导出:   XfPred_Orient2D、XfPred_Orient3D、XfPred_InCircle、XfPred_InSphere、
- *          XfPred_Coplanar3D
+ *          XfPred_Coplanar3D、XfPred_VolumeSign、XfPred_Orient3DArray、
+ *          XfPred_SelfTest
  *  不变量: 出参符号恒为 -1/0/+1 之一；任一输入点含非有限值返回 XF_BAD_PARAM
  *          且不写符号；所有路径零堆分配（第三层除外）
  *  线程:   immutable（纯函数，仅栈上工作区；无共享状态）
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B3：L1 数值契约）
+ *      2026-10-11  rev2  补 `XfPred_VolumeSign`（四面体有向体积，契约缺口
+ *                        B-07 的单元有效性判据落点）、`XfPred_Orient3DArray`
+ *                        （面缝合批量定向）与 `XfPred_SelfTest`（谓词族自检，
+ *                        `16 篇` 的可验证性要求）；为既有入口补 `@retval`
+ *                        与 `@see`，使 Doxygen 标签顺序全族一致
  *============================================================================*/
 #ifndef XF_MATH_PREDICATE_H
 #define XF_MATH_PREDICATE_H
@@ -46,6 +52,11 @@ extern "C" {
 
 /// expansion 长度上限（双精度个数）：覆盖 orient/inSphere 的静态最坏情况
 #define XF_PRED_EXPANSION_MAX 192
+
+/// 谓词符号常量（**与出参取值一致**，供调用方写自解释的分支）
+#define XF_PRED_NEG (-1)  ///< 负侧（顺时针 / 另一侧 / 圆外）
+#define XF_PRED_ZERO (0)  ///< 精确零（**精确结论**，不是"接近零"）
+#define XF_PRED_POS (1)   ///< 正侧（逆时针 / 法向侧 / 圆内）
 
 /**
  * @brief 二维定向谓词（精确）：三点的绕向。[STABLE]
@@ -116,6 +127,52 @@ XfStatus XfPred_InSphere(const double a[3], const double b[3],
 XfStatus XfPred_Coplanar3D(const double a[3], const double b[3],
                            const double c[3], const double d[3],
                            double tolDist, int32_t* sign, double* devMax);
+
+/**
+ * @brief 四面体有向体积（**符号即定向**）。[STABLE]
+ * @param[in]  a,b,c,d 四个点（各 3 元素，SI 米）。
+ * @param[out] vol6  出参**六倍有向体积**（SI m³；正 = 正定向）。
+ * @param[out] hMin  出参最小高宽比（–；1 = 正四面体，0 = 退化）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参。
+ * @retval vol6 = 0            四点共面，单元退化（`XF_MESH_DEGENERATE`）。
+ * @retval hMin < tol.jacobian 体积非零但形状退化（细长四面体），装配可用但精度差。
+ * @note **判定退化必须用本入口而不是浮点 det**：细长四面体的浮点 det 在近退化
+ *       时符号随机，而"随机地剔除或保留单元"会让同一模型在不同节点上自由度不同
+ *       （契约缺口 B-07 的落点）。
+ * @see XfPred_Orient3D()
+ */
+XfStatus XfPred_VolumeSign(const double a[3], const double b[3],
+                           const double c[3], const double d[3], double* vol6,
+                           double* hMin);
+
+/**
+ * @brief 批量定向（**面缝合用**：按三角形升序给绕向）。[STABLE]
+ * @param[in]  pts   点坐标数组（`3 * pointNums`，SI 米，行主序）。
+ * @param[in]  tris  三角形连接（`3 * triNums`，int32，**升序且节点号不重复**）。
+ * @param[in]  triNums 三角形数（≥1）。
+ * @param[out] signs 出参绕向数组（长度 ≥ triNums，元素取 XF_PRED_*）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 signs。
+ * @note 输出**逐三角形按输入顺序**：缝合的对角点判定依赖这个次序，
+ *       改变它会让同一网格在两次运行里缝出不同的对角线。
+ * @warning 本入口**不做三角形合法性检查**：退化的三节点三角形返回 0，
+ *          调用方须自行按面容差拒收。
+ * @see XfPred_Orient2D()
+ */
+XfStatus XfPred_Orient3DArray(const double* pts, const int32_t* tris,
+                              int32_t triNums, int32_t* signs);
+
+/**
+ * @brief 谓词族自检（**构造对抗样例，验证精确性**）。**[INTERNAL]**
+ * @param[in]  seed 自检样例种子（同一 seed 必得同一组样例，保证可复现）。
+ * @param[out] bad  出参失败用例数（恒 0；非 0 即实现有缺陷）。
+ * @param[out] maxElen 出参最长 expansion 长度（观测自适应层的实际深度）。
+ * @return XF_OK；bad > 0 时返回 XF_INVALID_DATA。
+ * @note 样例覆盖"近退化 + 大长宽比 + 量级悬殊"三类，这是精确谓词最容易
+ *       退化成浮点直算的区间（`03 篇 §4.3`）。
+ * @warning [INTERNAL]：门禁与回归使用；自检失败的谓词不得进入求解路径。
+ * @see XfPred_Orient3D()
+ */
+XfStatus XfPred_SelfTest(int64_t seed, int32_t* bad, int32_t* maxElen);
 
 #ifdef __cplusplus
 } /* extern "C" */

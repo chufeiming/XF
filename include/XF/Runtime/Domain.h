@@ -25,9 +25,10 @@
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、core/entity、core/thread,
  *          field/data
- *  导出:   XfCommRecord、XfHaloPackFn、XfHaloCommVtable、XfDomainLayout、
- *          XfDomain_Plan、XfDomain_AskRange、XfDomain_Exchange、
- *          XfDomain_Reduce、XfDomain_AskComm
+ *  导出:   XfCommRecord、XfHaloPackFn、XfCommPostFn、XfCommWaitFn、
+ *          XfCommBarrierFn、XfHaloCommVtable、XfDomainLayout、XfDomain_Plan、
+ *          XfDomain_AskRange、XfDomain_Exchange、XfDomain_Reduce、
+ *          XfDomain_AskComm
  *  不变量: 分块覆盖全域且不重叠；同一分块在相同输入下恒定（与线程数无关）；
  *          归约按域号升序（禁用并行归约树）
  *  线程:   布局 immutable；同一域的数据段由所属线程独占写
@@ -65,20 +66,48 @@ typedef int32_t (*XfHaloPackFn)(void* ctx, const XfField field,
                                 int64_t* recNums);
 
 /**
+ * @brief 通信器投递（**投递与等待分离**，允许批量非阻塞发送）。[STABLE]
+ * @param[in] ctx  通信上下文。
+ * @param[in] recs 定长记录数组（长度 = nums）。
+ * @param[in] nums 记录数（≥0；0 = 空投递）。
+ * @return XF_OK；通信失败返回对应 IO 段状态码。
+ */
+typedef int32_t (*XfCommPostFn)(void* ctx, const XfCommRecord* recs,
+                                int64_t nums);
+
+/**
+ * @brief 通信器等待（**收集对端记录**）。[STABLE]
+ * @param[in]  ctx  通信上下文。
+ * @param[out] recs 目标缓冲（长度 ≥ cap）。
+ * @param[in]  cap  缓冲容量（元素个数）。
+ * @param[out] got  出参实际收到的记录数（可空）。
+ * @return XF_OK；通信失败返回对应 IO 段状态码。
+ * @note 收到数超出容量时返回 `XF_OVERFLOW` 且仍写 `got`，调用方据此扩容。
+ */
+typedef int32_t (*XfCommWaitFn)(void* ctx, XfCommRecord* recs, int64_t cap,
+                                int64_t* got);
+
+/**
+ * @brief 通信器栅栏（**同步点**）。[STABLE]
+ * @param[in] ctx 通信上下文。
+ * @return XF_OK；通信失败返回对应 IO 段状态码。
+ */
+typedef int32_t (*XfCommBarrierFn)(void* ctx);
+
+/**
  * @brief halo 交换通信器能力表（**ABI：只在末尾追加**）。[STABLE]
  * @note 结构体成员用 `///<` 尾随注释。通信器由宿主注入（单机退化为内存
  *       直传，分布式替换为 MPI/RMA 实现而不动内核）。
  */
 typedef struct XfHaloCommVtable {
-    int32_t      structSize;  ///< **首字段，必须 == sizeof(XfHaloCommVtable)**
-    int32_t      rank;        ///< 本域在通信组中的序号
-    int32_t      ranks;       ///< 通信组规模（= 域数）
-    int32_t      blockBytes;  ///< 单次通信的字节上限（0 = 无上限）
-    void*        ctx;         ///< 通信上下文（宿主私有，回调期有效）
-    int32_t (*post)(void* ctx, const XfCommRecord* recs, int64_t nums);
-    int32_t (*wait)(void* ctx, XfCommRecord* recs, int64_t cap,
-                    int64_t* got);
-    int32_t (*barrier)(void* ctx);
+    int32_t          structSize;  ///< **首字段，必须 == sizeof(XfHaloCommVtable)**
+    int32_t          rank;        ///< 本域在通信组中的序号
+    int32_t          ranks;       ///< 通信组规模（= 域数）
+    int32_t          blockBytes;  ///< 单次通信的字节上限（0 = 无上限）
+    void*            ctx;         ///< 通信上下文（宿主私有，回调期有效）
+    XfCommPostFn     post;        ///< 投递（非阻塞）
+    XfCommWaitFn     wait;        ///< 等待（阻塞）
+    XfCommBarrierFn  barrier;     ///< 栅栏（同步点）
 } XfHaloCommVtable;
 
 /// 域分块布局
@@ -156,6 +185,26 @@ XfStatus XfDomain_Reduce(const double* partials, int32_t domainNums,
  * @see XfDomain_Exchange()
  */
 XfStatus XfDomain_AskComm(int32_t domain, const XfHaloCommVtable** comm);
+
+/* ---------------------------------------------------------------------------
+ * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
+ *
+ *   入口                 失败状态码                  出参
+ *   -------------------- --------------------------- --------------------
+   XfDomain_Plan        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfDomain_AskRange    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfDomain_Exchange    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfDomain_Reduce      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfDomain_AskComm     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+ *   -------------------- --------------------------- --------------------
+ *
+ * 共同纪律（对全表成立，不再逐行重复）：
+ *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
+ *   · XF_NOT_IMPLEMENTED 是**失败码**（MILD），调用方须用 XfStatus_Severity
+ *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
+ *   · 数值上"算不出来"（不收敛）**不是状态码**：走 XfStepOutcome +
+ *     XfConvergeFault（`09 篇 §7`），本表的码一律表达"内核没把活干完"。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

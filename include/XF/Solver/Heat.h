@@ -156,6 +156,26 @@ XfStatus XfHeat_ViewFactor(void* ctx, const int64_t* faces, int32_t count,
  */
 XfStatus XfHeat_AskTemperature(void* ctx, int64_t stepId, XfField* temp);
 
+/* ---------------------------------------------------------------------------
+ * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
+ *
+ *   入口                 失败状态码                  出参
+ *   -------------------- --------------------------- --------------------
+   XfHeat_Defaults      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfHeat_AskEnthalpy   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfHeat_Step          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfHeat_ViewFactor    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfHeat_AskTemperature XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+ *   -------------------- --------------------------- --------------------
+ *
+ * 共同纪律（对全表成立，不再逐行重复）：
+ *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
+ *   · XF_NOT_IMPLEMENTED 是**失败码**（MILD），调用方须用 XfStatus_Severity
+ *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
+ *   · 数值上"算不出来"（不收敛）**不是状态码**：走 XfStepOutcome +
+ *     XfConvergeFault（`09 篇 §7`），本表的码一律表达"内核没把活干完"。
+ * ------------------------------------------------------------------------- */
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

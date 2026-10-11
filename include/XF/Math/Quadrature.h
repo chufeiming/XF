@@ -29,7 +29,8 @@
  *  依赖:   core/status、math/value
  *  导出:   XfQuadFillFn、XfQuadIntegrandFn、XfQuad_Gauss、
  *          XfQuad_GaussOver、XfQuad_NewtonCotes、XfQuad_SimpsonAdaptive、
- *          XfQuad_Register、XfQuad_Ask
+ *          XfQuad_GaussTriangle、XfQuad_GaussTet、XfQuad_Integrate、
+ *          XfQuad_Register、XfQuad_Ask、XfQuad_AskCount
  *  不变量: 1D Gauss 权重之和恒为 2（误差 ≤ 4eps）；张量积节点逐位对称；
  *          注册表按名字升序查找，**同名重复注册被拒**
  *  线程:   immutable（生成入口纯函数；注册为进程级一次性行为，须在求解前完成）
@@ -152,6 +153,60 @@ XfStatus XfQuad_Register(const char* name, XfQuadFillFn fn);
  * @see XfQuad_Register()
  */
 XfStatus XfQuad_Ask(const char* name, XfQuadFillFn* fn);
+
+/**
+ * @brief 三角形求积规则（**对称规则的坐标表**）。[STABLE]
+ * @param[in]  n     规则点数（1..7；2/3/4/6 为对称规则）。
+ * @param[out] nodes 出参节点（长度 ≥ 2n；**重心坐标** a,b，c = 1−a−b）。
+ * @param[out] wts   出参权重（长度 ≥ n；和恒为 1）。
+ * @return XF_OK；n 不属对称规则集合返回 XF_BAD_PARAM 且不写出参。
+ * @note 重心坐标是三角单元求积的**唯一标准表示**；用直角坐标存会引入
+ *       额外舍入，在细长三角形上放大。
+ * @see XfQuad_GaussOver()
+ */
+XfStatus XfQuad_GaussTriangle(int32_t n, double* nodes, double* wts);
+
+/**
+ * @brief 四面体求积规则（**对称规则的坐标表**）。[STABLE]
+ * @param[in]  n     规则点数（1..4）。
+ * @param[out] nodes 出参节点（长度 ≥ 4n；**重心坐标** a,b,c，d = 1−a−b−c）。
+ * @param[out] wts   出参权重（长度 ≥ n；和恒为 1）。
+ * @return XF_OK；n 不属 {1,2,3,4} 返回 XF_BAD_PARAM 且不写出参。
+ * @note 4 点规则是**一阶精度**而 8 点高阶规则代价大：四面体的雅可比比
+ *       三角形更敏感，实践中 4 点常已足够，但**精度随网格畸变急剧下降**，
+ *       故本入口把选择权交给单元族而不是替它决定。
+ * @see XfQuad_GaussTriangle()
+ */
+XfStatus XfQuad_GaussTet(int32_t n, double* nodes, double* wts);
+
+/**
+ * @brief 一维定次积分（**不做自适应**）。[STABLE]
+ * @param[in]  fn   被积函数（实现须无分配、无副作用）。
+ * @param[in]  ctx  回调上下文，回调期有效。
+ * @param[in]  a    区间下界。
+ * @param[in]  b    区间上界。
+ * @param[in]  n    求积点数（1..XF_QUAD_MAX_NODE）。
+ * @param[out] out  出参积分值。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 out；被积函数返回非有限值
+ *         返回 XF_OVERFLOW 且仍写 out。
+ * @note 与自适应 Simpson 的选择判据：**已知光滑度用定次**（省掉每次调用的
+ *       函数调用计数与递归），**未知用自适应**（省掉阶数选择）。
+ * @see XfQuad_SimpsonAdaptive()
+ */
+XfStatus XfQuad_Integrate(XfQuadIntegrandFn fn, void* ctx, double a, double b,
+                          int32_t n, double* out);
+
+/**
+ * @brief 取注册规则的点数上限（**编排期查表**）。[STABLE]
+ * @param[in]  name 规则名。
+ * @param[out] maxPts 出参该规则的点数上限。
+ * @return XF_OK；name 为 NULL 返回 XF_BAD_PARAM；未注册返回
+ *         XF_NOT_IMPLEMENTED（MILD）且不写 maxPts。
+ * @note 单元族需要它来预分配求积缓冲；把上限写死在单元族里会让换规则
+ *       变成改单元代码。
+ * @see XfQuad_Ask()
+ */
+XfStatus XfQuad_AskCount(const char* name, int32_t* maxPts);
 
 #ifdef __cplusplus
 } /* extern "C" */

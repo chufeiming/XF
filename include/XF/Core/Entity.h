@@ -33,7 +33,7 @@
  *  导出:   XfMesh、XfDofMap、XfField、XfBoundarySet、XfMat、XfConstraint、
  *          XfContact、XfMatl、XfAssembly、XfLoad、XfStep、XfAnalysis、XfSolver、
  *          XfOverset、XfCosiLink、XfResult、XfDerived、XfSession、XfJob、
- *          XfCheckpoint、XfElemKernel、XfValueKind
+ *          XfCheckpoint、XfStreamHandle、XfElemKernel、XfValueKind
  *  不变量: 每个类型在本头**恰好声明一次**；全部为 `uint64_t` 句柄，无布局
  *  线程:   immutable（纯类型声明）
  *------------------------------------------------------------------------------
@@ -127,6 +127,10 @@ typedef XfHandle XfSession;
 typedef XfHandle XfJob;
 /// 检查点句柄（**不透明**：创建于 `Runtime/Session.h`）
 typedef XfHandle XfCheckpoint;
+
+/* ── L12 IO ─────────────────────────────────────────────────────────────── */
+/// 流句柄（**不透明**：创建于 `IO/Stream.h`；实际 I/O 由宿主回调承担）
+typedef XfHandle XfStreamHandle;
 
 #ifdef __cplusplus
 } /* extern "C" */

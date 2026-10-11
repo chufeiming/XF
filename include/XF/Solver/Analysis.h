@@ -217,6 +217,28 @@ XfStatus XfRamp_Eval(const XfStepSpec* spec, double tau, double* lam,
  */
 void XfAnalysis_Destroy(XfAnalysis* ana);
 
+/* ---------------------------------------------------------------------------
+ * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
+ *
+ *   入口                 失败状态码                  出参
+ *   -------------------- --------------------------- --------------------
+   XfAnalysis_Create    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfAnalysis_AddStep   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfAnalysis_RunStep   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfAnalysis_AskStep   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfStep_AskSpec       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfStep_Restart       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfRamp_Eval          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+ *   -------------------- --------------------------- --------------------
+ *
+ * 共同纪律（对全表成立，不再逐行重复）：
+ *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
+ *   · XF_NOT_IMPLEMENTED 是**失败码**（MILD），调用方须用 XfStatus_Severity
+ *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
+ *   · 数值上"算不出来"（不收敛）**不是状态码**：走 XfStepOutcome +
+ *     XfConvergeFault（`09 篇 §7`），本表的码一律表达"内核没把活干完"。
+ * ------------------------------------------------------------------------- */
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

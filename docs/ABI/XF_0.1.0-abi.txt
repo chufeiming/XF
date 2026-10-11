@@ -1,3 +1,49 @@
+# include/XF/Comp/Registry.h
+FN XfStatus XfReg_Register(XfRegKind kind, const char* name, const char* provider, const void* handle, int32_t version);
+FN XfStatus XfReg_Find(XfRegKind kind, const char* name, const XfRegEntry** entry);
+FN XfStatus XfReg_Catalog(int32_t kind, const XfRegEntry** entries, int32_t cap, int32_t* count);
+FN XfStatus XfReg_LoadPlugin(const char* path, const char** provider, int32_t* compNums);
+FN XfStatus XfReg_Subscribe(XfEventKind kind, XfEventFn fn, void* ctx);
+FN XfStatus XfReg_Emit(const XfEventRecord* rec);
+FN XfStatus XfReg_Count(int32_t* total, int32_t* plugin);
+FN int32_t XfReg_Abi(void);
+EN XfRegKind.XF_REG_ELEMENT   = 0
+EN XfRegKind.///< 单元族（`Elem/ElemKernel.h` 注册）
+    XF_REG_MATERIAL  = 1
+EN XfRegKind.///< 本构（`Material/MaterialModel.h` 注册）
+    XF_REG_YIELD     = 2
+EN XfRegKind.///< 屈服面（`Material/Plasticity.h` 注册）
+    XF_REG_DERIVED   = 3
+EN XfRegKind.///< 派生量（`Post/Derived.h` 注册）
+    XF_REG_QUAD      = 4
+EN XfRegKind.///< 积分规则（`Math/Quadrature.h` 注册）
+    XF_REG_LINALG    = 5
+EN XfRegKind.///< 线性求解后端（可替换直解/迭代实现）
+    XF_REG_POST      = 6
+EN XfRegKind.///< 后处理扩展
+    XF_REG_PLUGOUT   = 7   ///< 插件自有组件（XF 不解释其语义）
+EN XfEventKind.XF_EVENT_PROGRESS = 0
+EN XfEventKind.///< 进度（步/增量推进）
+    XF_EVENT_STEP_DONE = 1
+EN XfEventKind.///< 步完成（携带 XfStepOutcome）
+    XF_EVENT_DIAG     = 2
+EN XfEventKind.///< 诊断（转发的警告/错误）
+    XF_EVENT_PLUGIN   = 3
+EN XfEventKind.///< 插件加载/卸载
+    XF_EVENT_CANCEL   = 4   ///< 取消请求（订阅者只能观察，不能直接停机）
+FL kind
+FL abiVersion
+FL version
+FL _pad0
+FL name
+FL provider
+FL handle
+FL kind
+FL segment
+FL stepId
+FL iter
+FL _pad0
+FL text
 # include/XF/Core/Diag.h
 FN int32_t XfDiag_FillText(char* buf, int32_t cap, const char* fmt, ...);
 FN XfStatus XfDiag_SetSink(XfDiagSink sink, void* ctx);
@@ -22,6 +68,14 @@ FL step
 FL line
 FL _pad
 FL text
+# include/XF/Core/Entity.h
+EN XfValueKind.XF_VALUE_F64  = 0
+EN XfValueKind.///< 双精度（结构/热的主力）
+    XF_VALUE_F32  = 1
+EN XfValueKind.///< 单精度（显式大网格主路径：2× 带宽与缓存优势）
+    XF_VALUE_I32  = 2
+EN XfValueKind.///< 32 位整型（连接/编号/状态量）
+    XF_VALUE_BOOL = 3   ///< 布尔（接触激活掩码/单元失效掩码）
 # include/XF/Core/Handle.h
 FN const char* XfHandle_Text(XfHandle h);
 # include/XF/Core/Mem.h
@@ -76,6 +130,79 @@ FL pinCore
 FL balancedChunks
 FL numaAware
 FL _pad0
+# include/XF/Elem/ElemKernel.h
+FN XfStatus XfElem_Register(const XfElemVtable* vt);
+FN XfStatus XfElem_AskVtable(XfElemType type, const XfElemVtable** vt);
+FN XfStatus XfElem_CheckCaps(const XfElemType* types, int32_t typeNums, uint32_t need, uint32_t* missing);
+FL nodeNums
+FL dofPerNode
+FL dim
+FL layerNums
+FL _pad0
+FL gp
+FL thick
+FL dir
+FL bits
+FL structSize
+FL type
+FL version
+FL _pad0
+FL info
+FL caps
+FL shapeEval
+FL shapeGrad
+FL stiffness
+FL internalForce
+FL mass
+FL damping
+FL transport
+FL gaussOutput
+FL nodalOutput
+FL hourglass
+FL lockingElim
+FL midSurface
+FL layerDecomp
+# include/XF/Field/Boundary.h
+FN XfStatus XfBoundary_Create(XfArena* arena, XfDofMap dofMap, XfBoundarySet* bset);
+FN XfStatus XfBoundary_Add(XfBoundarySet bset, const XfBoundarySpec* spec);
+FN XfStatus XfBoundary_AskSpec(XfBoundarySet bset, int64_t index, XfBoundarySpec* spec);
+FN XfStatus XfBoundary_Symmetry(XfBoundarySet bset, XfBoundarySymKind kind, const int64_t* srcIds, const int64_t* dstIds, int32_t count, const double axis[3], int64_t* pairNums);
+FN void XfBoundary_Destroy(XfBoundarySet* bset);
+EN XfBoundaryKind.XF_BC_DIRICHLET = 0
+EN XfBoundaryKind.///< 给定值（位移/温度/压力/浓度）
+    XF_BC_NEUMANN  = 1
+EN XfBoundaryKind.///< 给定通量/牵引（自然边界）
+    XF_BC_ROBIN    = 2
+EN XfBoundaryKind.///< 对流条件（传热系数 + 环境温度/速度）
+    XF_BC_SYMMETRY = 3
+EN XfBoundaryKind.///< 对称面（零通量，等价 Neumann 但须显式声明）
+    XF_BC_ANTI     = 4
+EN XfBoundaryKind.///< 反对称（法向 Dirichlet、其余 Neumann）
+    XF_BC_RADIATE  = 5
+EN XfBoundaryKind.///< 辐射（角依赖，见 `Solver/Heat.h`）
+    XF_BC_FARFIELD = 6   ///< 远场（特征/阻抗条件，供声学与 CFD 外边界）
+EN XfBoundarySymKind.XF_SYM_PERIODIC    = 0
+EN XfBoundarySymKind.///< 周期（平移/旋转）
+    XF_SYM_MIRROR      = 1
+EN XfBoundarySymKind.///< 镜像（对称面）
+    XF_SYM_ANTIMIRROR  = 2
+EN XfBoundarySymKind.///< 反镜像（反对称）
+    XF_SYM_CYCLIC_AXIS = 3   ///< 轴循环（旋转机械）
+FL structSize
+FL useField
+FL dofId
+FL _pad0
+FL value
+FL field
+FL structSize
+FL kind
+FL dofMask
+FL ids
+FL count
+FL _pad0
+FL dir
+FL side
+FL hCoef
 # include/XF/Field/Field.h
 FN XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec, XfField* field);
 FN XfStatus XfField_Data(XfField field, const void** data);
@@ -85,13 +212,6 @@ FN XfStatus XfField_HaloExchange(XfField field, void* comm, void* execFn);
 FN XfStatus XfField_Clone(XfArena* arena, XfField src, XfField* dst);
 FN XfStatus XfField_Norm(XfField field, int32_t order, double* value);
 FN void XfField_Destroy(XfField field);
-EN XfFieldKind.XF_FIELD_F64 = 0
-EN XfFieldKind.///< 双精度标量场（结构/热的主力）
-    XF_FIELD_F32 = 1
-EN XfFieldKind.///< 单精度标量场（显式大网格主路径，2× 带宽与缓存优势）
-    XF_FIELD_I32 = 2
-EN XfFieldKind.///< 32 位整型场（连接/编号/状态量）
-    XF_FIELD_BOOL = 3  ///< 布尔场（接触激活掩码/单元失效掩码）
 EN XfFieldLoc.XF_LOC_NODE = 0
 EN XfFieldLoc.///< 节点插值（位移/温度/速度）：按节点自由度编号
     XF_LOC_CENT = 1
@@ -106,6 +226,275 @@ FL domainNums
 FL haloWidth
 FL _pad0
 FL dofMap
+# include/XF/Form/Assembly.h
+FN XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc, XfAssembly** asmb);
+FN XfStatus XfAssembly_Attach(XfAssembly* asmb, XfMat mat);
+FN XfStatus XfAssembly_RowOwner(XfAssembly* asmb, int64_t* rowBegin, int64_t* rowCount, int32_t domain);
+FN XfStatus XfAssembly_ElemNodes(XfAssembly* asmb, int64_t elemId, const int32_t** nodes, int32_t* nodeNums);
+FN XfStatus XfAssembly_DomainElems(XfAssembly* asmb, int32_t domain, const int64_t** elems, int64_t* elemNums);
+FN XfStatus XfAssembly_BeginDomain(XfAssembly* asmb, int32_t domain);
+FN XfStatus XfAssembly_Apply(XfAssembly* asmb, int32_t domain);
+FN XfStatus XfAssembly_EndDomain(XfAssembly* asmb, int32_t domain);
+FN void XfAssembly_Destroy(XfAssembly* asmb);
+FL structSize
+FL symmetry
+FL rowNums
+FL domainNums
+FL balanceHint
+FL mesh
+FL _pad0
+# include/XF/Form/Constraint.h
+FN XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc, XfConstraint** con);
+FN XfStatus XfConstraint_AddSpc(XfConstraint* con, int64_t dofId, double value);
+FN XfStatus XfConstraint_AddLinearMpc(XfConstraint* con, const int64_t* dofs, const double* coef, double rhs, int32_t count);
+FN XfStatus XfConstraint_AddRigidRegion(XfConstraint* con, const int64_t* nodes, int32_t count, XfRbeType type);
+FN XfStatus XfConstraint_AddConnector(XfConstraint* con, int64_t nodeA, int64_t nodeB, const double axis[3], int32_t dofMask, double stiff);
+FN XfStatus XfConstraint_ChooseMethod(XfConstraint* con, int64_t slaveCount, double condPivotMax, XfConstraintMethod* method, double* rebuildRate);
+FN XfStatus XfConstraint_Apply(XfConstraint* con, void* asmb, XfConstraintMethod method);
+FN XfStatus XfConstraint_AskReaction(XfConstraint* con, int64_t dofId, double* r);
+FN void XfConstraint_Destroy(XfConstraint* con);
+EN XfConstraintKind.XF_CON_SPC        = 0
+EN XfConstraintKind.///< 单点约束（自由度固定到给定值）
+    XF_CON_DPC        = 1
+EN XfConstraintKind.///< 位移约束（按方向约束，可给刚体运动量）
+    XF_CON_MPC_LINEAR = 2
+EN XfConstraintKind.///< 一般线性多点头约束 `T·u = c`
+    XF_CON_MPC_RIGID  = 3
+EN XfConstraintKind.///< 刚性域（一组节点共享刚体运动）
+    XF_CON_MPC_RBE    = 4
+EN XfConstraintKind.///< 刚性梁单元式连接（RBE1/2/3）
+    XF_CON_CONNECTOR  = 5   ///< 连接器（螺栓/焊缝/弹簧/铰接）
+EN XfRbeType.XF_RBE1 = 0
+EN XfRbeType.///< 刚性：主节点全自由度带动从节点全部自由度
+    XF_RBE2 = 1
+EN XfRbeType.///< 刚性：仅转动耦合（保留从节点平动自由）
+    XF_RBE3 = 2   ///< 刚性：加权（分布权重可给）
+EN XfConstraintMethod.XF_CONMETHOD_DIRECT_ROW = 0
+EN XfConstraintMethod.///< 直接稀疏行：把 MPC 系数行并入系统矩阵
+    XF_CONMETHOD_STATIC_COND   = 1
+EN XfConstraintMethod.///< 静力凝聚：消掉从自由度再回代（**默认**）
+    XF_CONMETHOD_PENALTY       = 2   ///< 罚：仅在凝聚不可行时使用（不精确）
+FL structSize
+FL dofNums
+FL dofMap
+FL reserveHint
+FL _pad0
+# include/XF/Form/Contact.h
+FN XfStatus XfContact_AddPair(XfContact* con, const int64_t* masterFace, int32_t masterNums, const int64_t* slaveFace, int32_t slaveNums);
+FN XfStatus XfContact_DeriveStiffness(const XfContactStiffnessHint* hint, double* kn, double* kt);
+FN XfStatus XfContact_Prepare(XfContact* con, const XfContactOpts* opts, int64_t* cand, int64_t* pairs);
+FN XfStatus XfContact_Assemble(XfContact* con, const XfContactOpts* opts, int32_t dom);
+FN XfStatus XfContact_StateScan(XfContact* con, double* flipRate, int32_t* illegal);
+FN XfStatus XfContact_AskStats(XfContact* con, int64_t* pairNums, int64_t* candNums, double* meanPres, double* areaAct);
+FN XfStatus XfContact_Create(XfArena* arena, const XfContactOpts* opts, XfContact** con);
+FN void XfContact_Destroy(XfContact* con);
+EN XfContactStatus.XF_CONTACT_OPEN        = 0
+EN XfContactStatus.///< 无接触
+    XF_CONTACT_CLOSED_SLIP = 1
+EN XfContactStatus.///< 闭合且滑移（法向罚 + 库仑切向）
+    XF_CONTACT_STICK       = 2
+EN XfContactStatus.///< 闭合且粘着（法向罚 + **切向弹性**）
+    XF_CONTACT_SEPARATED   = 3
+EN XfContactStatus.///< 刚分离（保留切向历史）
+    XF_CONTACT_QUARANTINE  = 4   ///< 已隔离（状态机异常；力被削弱，不中断）
+EN XfContactAlg.XF_CONTACT_ALG_SYMMETRIC_PENALTY  = 0
+EN XfContactAlg.///< **默认**：对称罚（保持 SPD）
+    XF_CONTACT_ALG_ASYM_PENALTY       = 1
+EN XfContactAlg.///< 非对称罚（面-面）
+    XF_CONTACT_ALG_AUGMENTED_LAGRANGE = 2
+EN XfContactAlg.///< 增广拉格朗日（推荐乘子路径）
+    XF_CONTACT_ALG_LAGRANGE           = 3
+EN XfContactAlg.///< 纯乘子
+    XF_CONTACT_ALG_MORTAR             = 4   ///< Mortar（规划中）
+EN XfFrictionKind.XF_FRICTION_REGULARIZED = 0
+EN XfFrictionKind.///< **默认**：正则化 Coulomb（无 chatter）
+    XF_FRICTION_COULOMB     = 1
+EN XfFrictionKind.///< 硬 Coulomb（可能 chatter）
+    XF_FRICTION_TANAKA      = 2
+EN XfFrictionKind.///< 粘塑性摩擦
+    XF_FRICTION_DP          = 3
+EN XfFrictionKind.///< 压力/方向相关
+    XF_FRICTION_ANISO       = 4
+EN XfFrictionKind.///< 各向异性摩擦
+    XF_FRICTION_USER        = 5   ///< 用户摩擦（vtable 回调）
+FL lambdaNormal
+FL slipU
+FL lastNormal
+FL slipDistance
+FL state
+FL flipNums
+FL _pad0
+FL structSize
+FL alg
+FL friction
+FL mu
+FL vRegRatio
+FL cHunt
+FL knScale
+FL ktScale
+FL gapTolRatio
+FL hystRatio
+FL maxCandidates
+FL youngSlave
+FL youngMaster
+FL charLength
+FL charStiff
+# include/XF/Form/Load.h
+FN XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad** load);
+FN XfStatus XfLoad_AddConcentrated(XfLoad* load, int64_t node, const double force[3], const double moment[3], double spreadRadius);
+FN XfStatus XfLoad_AddDistributed(XfLoad* load, const int64_t* ref, int32_t count, const double body[3]);
+FN XfStatus XfLoad_AddPressure(XfLoad* load, const int64_t* faces, int32_t count, double press, const double offset[3]);
+FN XfStatus XfLoad_AddThermal(XfLoad* load, const int64_t* ids, int32_t count, double value, int32_t isFlux);
+FN XfStatus XfLoad_AddGravity(XfLoad* load, const int64_t* bodies, int32_t count, const double dir[3], double mag);
+FN XfStatus XfLoad_AddInertia(XfLoad* load, const int64_t* bodies, int32_t count, const double accel[3], int32_t gravity);
+FN XfStatus XfLoad_AddCentrifugal(XfLoad* load, const int64_t* bodies, int32_t count, const double axis[3], double omega, const double origin[3]);
+FN XfStatus XfLoad_AddPrestress(XfLoad* load, int32_t kind, const double value[6], int64_t from);
+FN XfStatus XfLoad_Resultant(XfLoad* load, double factor, XfLoadResultant* res);
+FN void XfLoad_Destroy(XfLoad* load);
+EN XfLoadKind.XF_LOAD_CONCENTRATED  = 0
+EN XfLoadKind.///< 集中力/力矩（节点）
+    XF_LOAD_DISTRIBUTED   = 1
+EN XfLoadKind.///< 分布体力（单元；恒定矢量或按边插值）
+    XF_LOAD_PRESSURE      = 2
+EN XfLoadKind.///< 面压力（法向为内法线；可带侧向偏置）
+    XF_LOAD_THERMAL       = 3
+EN XfLoadKind.///< 温度/热流（面传导与节点温度源）
+    XF_LOAD_GRAVITY       = 4
+EN XfLoadKind.///< 重力（体力；方向与大小分离给）
+    XF_LOAD_INERTIA       = 5
+EN XfLoadKind.///< 惯性力（体力；由质量与加速度导出）
+    XF_LOAD_CENTRIFUGAL   = 6
+EN XfLoadKind.///< 离心力（绕轴；∝ 转速²）
+    XF_LOAD_PRESTRESS     = 7   ///< 预应力（**进初始应力场**，不是外力向量）
+FL ids
+FL count
+FL _pad0
+FL structSize
+FL kind
+FL ref
+FL scale
+FL moment
+FL rampScale
+FL _pad1
+FL force
+FL moment
+FL scalar
+FL itemNums
+FL _pad0
+# include/XF/IO/MeshIO.h
+FN XfStatus XfMeshIO_Defaults(XfMeshIoLimits* limits);
+FN XfStatus XfMeshIO_Write(XfStreamHandle stream, XfMesh mesh, XfMeshFormat format, XfMeshUnitTag unitTag, XfMeshIoStat* stat);
+FN XfStatus XfMeshIO_Read(XfArena* arena, XfStreamHandle stream, XfMeshFormat format, const XfMeshIoLimits* limits, XfMesh* mesh);
+FN XfStatus XfMeshIO_AskStat(XfMeshIoStat* stat);
+EN XfMeshFormat.XF_MESHIO_XCM     = 0
+EN XfMeshFormat.///< XF 自有二进制（**工作格式**：无损、可并行写）
+    XF_MESHIO_VTK_LEGACY = 1
+EN XfMeshFormat.///< VTK legacy（.vtk）
+    XF_MESHIO_VTU     = 2
+EN XfMeshFormat.///< VTK XML 非结构化（.vtu）
+    XF_MESHIO_XT      = 3   ///< XF 文本（调试与交换用；**不保精度**）
+EN XfMeshUnitTag.XF_MESHUNIT_M      = 0
+EN XfMeshUnitTag.///< 米（SI）
+    XF_MESHUNIT_MM     = 1
+EN XfMeshUnitTag.///< 毫米（机械 CAE 事实标准）
+    XF_MESHUNIT_CM     = 2
+EN XfMeshUnitTag.///< 厘米
+    XF_MESHUNIT_IN     = 3   ///< 英寸
+FL structSize
+FL maxNodes
+FL maxElems
+FL maxElemNode
+FL maxFaces
+FL maxBytes
+FL _pad0
+FL nodes
+FL elems
+FL faces
+FL bytes
+FL format
+FL unitTag
+FL domains
+FL _pad0
+# include/XF/IO/ModelIO.h
+FN XfStatus XfModelIO_Defaults(XfModelIoLimits* limits);
+FN XfStatus XfModelIO_Write(XfStreamHandle stream, XfAnalysis ana, XfMesh mesh, XfModelFormat format, XfModelIoStat* stat);
+FN XfStatus XfModelIO_Read(XfArena* arena, XfStreamHandle stream, XfMesh mesh, XfModelFormat format, const XfModelIoLimits* limits, XfAnalysis* ana);
+FN XfStatus XfModelIO_AskStat(XfModelIoStat* stat);
+EN XfModelFormat.XF_MODELIO_XFM  = 0
+EN XfModelFormat.///< XF 模型（二进制，**工作格式**：无损）
+    XF_MODELIO_XFT  = 1
+EN XfModelFormat.///< XF 模型文本（调试、版本对比用）
+    XF_MODELIO_JSON = 2   ///< JSON（宿主集成用；双精度按十进制文本保精度）
+FL structSize
+FL maxItems
+FL maxCards
+FL maxSteps
+FL maxNestDepth
+FL _pad0
+FL bytes
+FL format
+FL matlCards
+FL bcs
+FL loads
+FL constraints
+FL steps
+FL _pad0
+# include/XF/IO/ResultIO.h
+FN XfStatus XfResultIO_Defaults(XfResultIoOpts* opts);
+FN XfStatus XfResultIO_Open(XfStreamHandle stream, XfResult res, const XfResultIoOpts* opts, XfHandle* writer);
+FN XfStatus XfResultIO_WriteStep(XfHandle writer, XfResult res, int64_t index, XfField* fields, int32_t count);
+FN XfStatus XfResultIO_Close(XfHandle writer, XfResultIoStat* stat);
+FN XfStatus XfResultIO_AskStat(XfResultIoStat* stat);
+EN XfResultFormat.XF_RESIO_XCR  = 0
+EN XfResultFormat.///< XF 自有（**归档/工作格式**：无损、可随机访问）
+    XF_RESIO_VTK  = 1
+EN XfResultFormat.///< VTK（交换格式：ParaView/CFD-Post 直读）
+    XF_RESIO_HDF5 = 2
+EN XfResultFormat.///< HDF5（交换格式：大结果生态）
+    XF_RESIO_TEXT = 3   ///< ASCII（调试与人工检查；**大结果禁用**）
+EN XfResultStoreKind.XF_STORE_F64 = 0
+EN XfResultStoreKind.///< 双精度（默认；体积大一倍）
+    XF_STORE_F32 = 1   ///< 单精度 + 逐块校验和（**大结果推荐**）
+FL structSize
+FL format
+FL store
+FL compress
+FL asyncWrite
+FL filterThresh
+FL unitScale
+FL writeMeta
+FL _pad0
+FL bytes
+FL steps
+FL items
+FL format
+FL filtered
+FL checksumBad
+FL _pad0
+# include/XF/IO/Stream.h
+FN XfStatus XfStream_Register(const XfStreamVtable* vt);
+FN XfStatus XfStream_Open(const char* path, XfStreamOp op, XfStreamHandle* stream);
+FN XfStatus XfStream_Read(XfStreamHandle stream, void* buf, int64_t size, int64_t* got);
+FN XfStatus XfStream_Write(XfStreamHandle stream, const void* buf, int64_t size, int64_t* put);
+FN XfStatus XfStream_Seek(XfStreamHandle stream, int64_t off, int32_t whence, int64_t* pos);
+FN XfStatus XfStream_Tell(XfStreamHandle stream, int64_t* pos);
+FN XfStatus XfStream_Close(XfStreamHandle stream);
+FN XfStatus XfStream_AskLimits(XfStreamLimits* limits);
+FN XfStatus XfStream_SetLimits(const XfStreamLimits* limits);
+EN XfStreamOp.XF_STREAM_READ  = 0
+EN XfStreamOp.///< 只读
+    XF_STREAM_WRITE = 1   ///< 只写（**截断**）
+FL structSize
+FL maxInstances
+FL maxDepth
+FL maxBytes
+FL maxExpand
+FL _pad0
+FL structSize
+FL read
+FL write
+FL seek
+FL close
 # include/XF/Linalg/Sparse.h
 FN XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc, XfMat* mat);
 FN XfStatus XfMat_Data(XfMat mat, void** data);
@@ -158,6 +547,311 @@ FL residRelative
 FL factorBytes
 FL factorNums
 FL _pad0
+# include/XF/Material/Damage.h
+FN XfStatus XfDamage_Defaults(XfDamageParams* p);
+FN XfStatus XfDamage_Drive(const XfDamageParams* p, const XfMatlPoint* pt, const double sig[6], const XfDamageState* st, double* drive);
+FN XfStatus XfDamage_Evolve(const XfDamageParams* p, double drive, double dt, XfDamageState* st, double* eff);
+FN XfStatus XfDamage_Register(XfDamageKind kind, XfDamageDriveFn drive, XfDamageEvolveFn evolve);
+FN XfStatus XfDamage_Ask(XfDamageKind kind, XfDamageDriveFn* drive, XfDamageEvolveFn* evolve);
+EN XfDamageKind.XF_DAMAGE_SCALAR_ISOTROPIC = 0
+EN XfDamageKind.///< 各向同性标量损伤（最常用）
+    XF_DAMAGE_TENSOR_KRON       = 1
+EN XfDamageKind.///< Kronecker 型张量损伤（主拉应变驱动）
+    XF_DAMAGE_MULTIAXIAL         = 2
+EN XfDamageKind.///< 多轴（等效拉应力 + 交互）
+    XF_DAMAGE_J2_PLASTIC         = 3
+EN XfDamageKind.///< 与塑性耦合（Gurson 型孔隙率）
+    XF_DAMAGE_COHESIVE           = 4
+EN XfDamageKind.///< 内聚面损伤（牵引-分离 law）
+    XF_DAMAGE_USER               = 5   ///< 用户损伤（回调）
+EN XfDamageDriveKind.XF_DAMAGE_DRIVE_STRESS = 0
+EN XfDamageDriveKind.///< 名义/有效应力阈值（应力型；瞬态级）
+    XF_DAMAGE_DRIVE_ENERGY = 1
+EN XfDamageDriveKind.///< 历史耗散能阈值（能量型；**历史级**）
+    XF_DAMAGE_DRIVE_STRAIN = 2
+EN XfDamageDriveKind.///< 等效拉应变阈值（准脆；瞬态级）
+    XF_DAMAGE_DRIVE_TRACTION = 3 ///< 界面牵引（内聚；瞬态级）
+FL structSize
+FL kind
+FL drive
+FL threshold
+FL softening
+FL fractureEn
+FL dMax
+FL _pad0
+FL d
+FL wOut
+FL dPrev
+FL failed
+FL _pad0
+# include/XF/Material/Hyperelastic.h
+FN XfStatus XfHyper_Defaults(XfHyperParams* p);
+FN XfStatus XfHyper_Energy(const XfHyperParams* p, const double f[3][3], const XfHyperState* st, double* w);
+FN XfStatus XfHyper_Stress(const XfHyperParams* p, const double f[3][3], const XfHyperState* st, double pk1[3][3], double cmat[6][6]);
+FN XfStatus XfHyper_Register(XfStrainEnergyKind kind, XfHyperEnergyFn energy, XfHyperStressFn stress);
+FN XfStatus XfHyper_Ask(XfStrainEnergyKind kind, XfHyperEnergyFn* energy, XfHyperStressFn* stress);
+EN XfStrainEnergyKind.XF_HYPER_STVK       = 0
+EN XfStrainEnergyKind.///< St. Venant-Kirchhoff（各向同性线性化超弹）
+    XF_HYPER_MOONEY     = 1
+EN XfStrainEnergyKind.///< Mooney-Rivlin（不可压橡胶首选）
+    XF_HYPER_NEO_HOOKEAN = 2
+EN XfStrainEnergyKind.///< Neo-Hookean（不可压橡胶基线）
+    XF_HYPER_ARRUDA     = 3
+EN XfStrainEnergyKind.///< Arruda-Boyce（可拉伸 8 项，应变硬化更准）
+    XF_HYPER_NEEL       = 4
+EN XfStrainEnergyKind.///< Néel（超弹性 + 压敏性，生物软组织）
+    XF_HYPER_USER       = 5   ///< 用户应变能（回调）
+FL structSize
+FL energy
+FL c1
+FL c2
+FL bulk
+FL muRed
+FL muVec
+FL _pad0
+FL j
+FL meanLogJ
+FL isIncompressible
+FL _pad0
+# include/XF/Material/MaterialModel.h
+FN XfStatus XfMatl_Register(const XfMatlVtable* vt, const char* name);
+FN XfStatus XfMatl_AskVtable(const char* name, const XfMatlVtable** vt);
+FN XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl** mat);
+FN XfStatus XfMatl_Evaluate(XfMatl mat, XfMatlCtx* ctx, const XfMatlPoint* pt, const XfMatlState* in, XfMatlState* out, double sig[6]);
+FN XfStatus XfMatl_Tangent(XfMatl mat, XfMatlCtx* ctx, const XfMatlPoint* pt, const XfMatlState* st, double c[6][6]);
+FN XfStatus XfMatl_InitState(XfMatl mat, XfMatlCtx* ctx, const XfMatlPoint* pt, XfMatlState* st);
+FN XfStatus XfMatl_CommitState(XfMatl mat, XfMatlState* st, double dt);
+FN XfStatus XfMatl_EnergyCheck(XfMatl mat, XfMatlCtx* ctx, const XfMatlState* st, double dt, double* wIn, double* wOut, double* resid);
+FN void XfMatl_Destroy(XfMatl* mat);
+EN XfMatlKind.XF_MATL_ELASTIC       = 0
+EN XfMatlKind.///< 线性/各向同性弹性（无状态）
+    XF_MATL_ORTHO_ELASTIC = 1
+EN XfMatlKind.///< 正交各向异性弹性（无状态）
+    XF_MATL_PLASTIC       = 2
+EN XfMatlKind.///< 弹塑性（见 `Material/Plasticity.h`）
+    XF_MATL_HYPERELASTIC  = 3
+EN XfMatlKind.///< 超弹性（见 `Material/Hyperelastic.h`）
+    XF_MATL_VISCOELASTIC  = 4
+EN XfMatlKind.///< 粘弹性（见 `Material/Viscoelastic.h`）
+    XF_MATL_DAMAGE        = 5
+EN XfMatlKind.///< 损伤力学（见 `Material/Damage.h`）
+    XF_MATL_CREEP         = 6
+EN XfMatlKind.///< 蠕变/粘塑性（历史状态）
+    XF_MATL_THERMAL       = 7
+EN XfMatlKind.///< 热传导输运（流体/组分材料）
+    XF_MATL_USER          = 8   ///< 用户材料（第三方 vtable）
+EN XfMatlPersistClass.XF_MATL_PERSIST_EPHEMERAL = 0
+EN XfMatlPersistClass.///< 瞬态：由当前增量纯函数重算，**不存**
+    XF_MATL_PERSIST_STEP      = 1
+EN XfMatlPersistClass.///< 步级：跨增量存活，步末随 Arena 复位
+    XF_MATL_PERSIST_HISTORY   = 2  ///< 历史级：跨分析步存活，独立 Arena 常驻
+FL x
+FL f
+FL t
+FL dt
+FL speed
+FL threadPt
+FL layer
+FL n
+FL unit
+FL name
+FL v
+FL n
+FL flags
+FL desc
+FL pointNums
+FL structSize
+FL kind
+FL data
+FL count
+FL _pad0
+FL name
+FL param
+FL paramNums
+FL unitTol
+FL pointId
+FL domainId
+FL structSize
+FL kind
+FL stateCap
+FL persistClass
+FL _pad0
+FL stateDesc
+FL initState
+FL stress
+FL tangent
+FL commitState
+FL energyDensity
+FL rollbackState
+FL diagnose
+# include/XF/Material/Plasticity.h
+FN XfStatus XfPlastic_Defaults(XfPlasticParams* p);
+FN XfStatus XfPlastic_Yield(const XfPlasticParams* p, const double sig[6], const XfPlasticState* st, double* fy, double grad[6]);
+FN XfStatus XfPlastic_ReturnMap(const XfPlasticParams* p, const double sigTr[6], const double cElastic[6][6], XfPlasticState* st, double sigOut[6], double cTangent[6][6]);
+FN XfStatus XfPlastic_Register(XfYieldKind kind, XfPlasticYieldFn yield, XfPlasticFlowFn flow, XfPlasticHardenFn harden);
+FN XfStatus XfPlastic_Ask(XfYieldKind kind, XfPlasticYieldFn* yield, XfPlasticFlowFn* flow, XfPlasticHardenFn* harden);
+EN XfYieldKind.XF_YIELD_J2         = 0
+EN XfYieldKind.///< von Mises（各向同性，σ_eq 比屈服应力）
+    XF_YIELD_TRESCA     = 1
+EN XfYieldKind.///< 最大剪应力（主应力排序，角点 ⇒ 不光滑）
+    XF_YIELD_HILL48     = 2
+EN XfYieldKind.///< Hill48（各向异性二次型）
+    XF_YIELD_HILL49     = 3
+EN XfYieldKind.///< Hill49（含压力敏感项，适合岩土）
+    XF_YIELD_MOHRCOLUMB = 4
+EN XfYieldKind.///< Mohr-Coulomb（摩擦型，锥面 + 张拉截断）
+    XF_YIELD_DRUCKER_PRAGER = 5
+EN XfYieldKind.///< 广义剪切强度（岩土常用，Hill49 退化形）
+    XF_YIELD_GURSON      = 6
+EN XfYieldKind.///< Gurson（孔隙率，延性断裂）
+    XF_YIELD_JOHNSON_COOK = 7
+EN XfYieldKind.///< Johnson-Cook（率相关 + 热软化，显式冲击）
+    XF_YIELD_USER        = 8   ///< 用户屈服面（vtable 回调）
+EN XfFlowRule.XF_FLOW_ASSOCIATED   = 0
+EN XfFlowRule.///< 关联流动（塑性位能一致 ⇒ 数值更稳）
+    XF_FLOW_NONASSOC     = 1
+EN XfFlowRule.///< 非关联（带剪胀角；岩土必需）
+    XF_FLOW_USER         = 2   ///< 用户流动法则（回调）
+EN XfHardeningKind.XF_HARD_NONE       = 0
+EN XfHardeningKind.///< 理想塑性（屈服面不移动）
+    XF_HARD_ISOTROPIC  = 1
+EN XfHardeningKind.///< 各向同性硬化（屈服面等向膨胀）
+    XF_HARD_KINEMATIC  = 2
+EN XfHardeningKind.///< 运动硬化（背应力；Bauschinger 效应）
+    XF_HARD_COMBINED   = 3   ///< 随动 + 各向同性（工业塑性默认）
+EN XfReturnKind.XF_RETURN_BACKWARD_EULER = 0
+EN XfReturnKind.///< 隐式（**默认**；率无关，一致）
+    XF_RETURN_FORWARD_EXPLICIT = 1
+EN XfReturnKind.///< 显式（软化/损伤段唯一可用；步长相关）
+    XF_RETURN_USER              = 2  ///< 用户返回映射（回调）
+FL structSize
+FL yield
+FL flow
+FL hardening
+FL ret
+FL sigmaY
+FL kHard
+FL gammaHard
+FL betaBack
+FL nHard
+FL dotRefStrain
+FL meltTemp
+FL _pad0
+FL eqPlasticStrain
+FL backStress
+FL hardeningStress
+FL damageLike
+# include/XF/Material/Viscoelastic.h
+FN XfStatus XfVisco_Defaults(XfViscoParams* p);
+FN XfStatus XfVisco_Update(const XfViscoParams* p, const double rate[6], double dt, XfViscoState* st, double sigV[6]);
+FN XfStatus XfVisco_Modulus(const XfViscoParams* p, double freq, double* eStore, double* eLoss);
+FN XfStatus XfVisco_Register(XfViscoKind kind, XfViscoUpdateFn update);
+FN XfStatus XfVisco_Ask(XfViscoKind kind, XfViscoUpdateFn* update);
+EN XfViscoKind.XF_VISCO_MAXWELL    = 0
+EN XfViscoKind.///< 单臂 Maxwell（最简；可用性差但可解析验证）
+    XF_VISCO_GN         = 1
+EN XfViscoKind.///< 广义 Maxwell（Prony 系；**默认**）
+    XF_VISCO_PRONY_SERIES = 2
+EN XfViscoKind.///< Prony 级数（与 GN 同构，显式写出）
+    XF_VISCO_BURGERS    = 3
+EN XfViscoKind.///< 弹簧 + Kelvin 体（蠕变有瞬时弹性 + 延迟）
+    XF_VISCO_POTTS      = 4
+EN XfViscoKind.///< 分数导（Poynting-Thomson；宽频标定）
+    XF_VISCO_USER       = 5   ///< 用户粘弹（回调）
+FL tau
+FL weight
+FL structSize
+FL kind
+FL eInf
+FL e0
+FL termNums
+FL _pad0
+FL term
+FL q
+FL aged
+FL _pad0
+# include/XF/Math/Predicate.h
+FN XfStatus XfPred_Orient2D(const double a[2], const double b[2], const double c[2], int32_t* sign);
+FN XfStatus XfPred_Orient3D(const double a[3], const double b[3], const double c[3], const double d[3], int32_t* sign);
+FN XfStatus XfPred_InCircle(const double a[2], const double b[2], const double c[2], const double d[2], int32_t* inside);
+FN XfStatus XfPred_InSphere(const double a[3], const double b[3], const double c[3], const double d[3], const double e[3], int32_t* inside);
+FN XfStatus XfPred_Coplanar3D(const double a[3], const double b[3], const double c[3], const double d[3], double tolDist, int32_t* sign, double* devMax);
+FN XfStatus XfPred_VolumeSign(const double a[3], const double b[3], const double c[3], const double d[3], double* vol6, double* hMin);
+FN XfStatus XfPred_Orient3DArray(const double* pts, const int32_t* tris, int32_t triNums, int32_t* signs);
+FN XfStatus XfPred_SelfTest(int64_t seed, int32_t* bad, int32_t* maxElen);
+# include/XF/Math/Quadrature.h
+FN XfStatus XfQuad_Gauss(int32_t n, double* nodes, double* wts);
+FN XfStatus XfQuad_GaussOver( int32_t dim, int32_t n, double* nodes, double* wts, int32_t* count);
+FN XfStatus XfQuad_NewtonCotes(int32_t nSub, int32_t order, double* nodes, double* wts, int32_t* count);
+FN XfStatus XfQuad_SimpsonAdaptive(XfQuadIntegrandFn fn, void* ctx, double a, double b, double tol, double* out);
+FN XfStatus XfQuad_Register(const char* name, XfQuadFillFn fn);
+FN XfStatus XfQuad_Ask(const char* name, XfQuadFillFn* fn);
+FN XfStatus XfQuad_GaussTriangle(int32_t n, double* nodes, double* wts);
+FN XfStatus XfQuad_GaussTet(int32_t n, double* nodes, double* wts);
+FN XfStatus XfQuad_Integrate(XfQuadIntegrandFn fn, void* ctx, double a, double b, int32_t n, double* out);
+FN XfStatus XfQuad_AskCount(const char* name, int32_t* maxPts);
+# include/XF/Math/Tensor.h
+FN XfStatus XfTensor_Contract33(const XfMat3* a, const XfMat3* b, XfScalar* out);
+FN XfStatus XfTensor_Product33(const XfMat3* a, const XfMat3* b, XfMat3* out);
+FN XfStatus XfTensor_Deviatoric(const XfMat3* s, XfMat3* out);
+FN XfStatus XfTensor_I1(const XfMat3* s, XfScalar* out);
+FN XfStatus XfTensor_I2(const XfMat3* s, XfScalar* out);
+FN XfStatus XfTensor_I3(const XfMat3* s, XfScalar* out);
+FN XfStatus XfTensor_J2(const XfMat3* s, XfScalar* out);
+FN XfStatus XfTensor_EquivalentStress(const XfMat3* s, XfScalar* out);
+FN XfStatus XfTensor_VoigtToTensor6(const double v[6], XfMat3* out);
+FN XfStatus XfTensor_TensorToVoigt6(const XfMat3* s, double v[6]);
+FN XfStatus XfEigen_Symmetric3(const XfMat3* a, XfScalar val[3], XfMat3* vec, XfScalar* rep);
+FN XfStatus XfEigen_Symmetric3Fast(const XfMat3* a, XfScalar val[3]);
+FN XfStatus XfQuat_Mul(const XfQuat* a, const XfQuat* b, XfQuat* out);
+FN XfStatus XfQuat_Normalize(XfQuat* q);
+FN XfStatus XfQuat_ToRot3(const XfQuat* q, XfRot3* r);
+FN XfStatus XfRot3_ToQuat(const XfRot3* r, XfQuat* q);
+FN XfStatus XfQuat_FromAxisAngle(const double axis[3], double angle, XfQuat* q);
+# include/XF/Math/Value.h
+FN int32_t XfScalar_IsFinite(double v);
+FN XfStatus XfTol_Defaults(XfTolSet* tol);
+FN XfStatus XfTol_Resolve(const XfTolSet* tol, double charLen, double* out);
+FN XfStatus XfTol_LocalScale(const double* elemScale, int32_t n, double fallback, double* out);
+FN XfStatus XfTol_Derive(const XfTolSet* parent, double charLen, XfTolSet* out);
+FN XfStatus XfUnit_Convert(int32_t from, int32_t to, int32_t dim, double value, double* out);
+EN XfUnitDim.XF_UNITDIM_LENGTH     = 0
+EN XfUnitDim.///< 长度（SI m）
+    XF_UNITDIM_MASS       = 1
+EN XfUnitDim.///< 质量（SI kg）
+    XF_UNITDIM_TIME       = 2
+EN XfUnitDim.///< 时间（SI s）
+    XF_UNITDIM_FORCE      = 3
+EN XfUnitDim.///< 力（SI N）
+    XF_UNITDIM_STRESS     = 4
+EN XfUnitDim.///< 应力/压力（SI Pa）
+    XF_UNITDIM_ENERGY     = 5
+EN XfUnitDim.///< 能量（SI J）
+    XF_UNITDIM_TEMPERATURE = 6
+EN XfUnitDim.///< 温度（SI K；**仿射换算**，含 273.15 偏移）
+    XF_UNITDIM_DENSITY    = 7
+EN XfUnitDim.///< 密度（SI kg/m³）
+    XF_UNITDIM_VELOCITY   = 8   ///< 速度（SI m/s）
+FL v
+FL v
+FL m
+FL m
+FL m
+FL w
+FL x
+FL y
+FL z
+FL m
+FL lo
+FL hi
+FL model
+FL relModel
+FL pos
+FL edge
+FL face
+FL angle
+FL jacobian
+FL resFrac
 # include/XF/Mesh/Mesh.h
 FN XfStatus XfElem_AskInfo(XfElemType type, XfElemInfo* info);
 FN XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords, int64_t elemNums, const int32_t* elems, XfMesh* mesh);
@@ -240,6 +934,825 @@ FL edgeNums
 FL dofNums
 FL fixedDofNums
 FL linalgNums
+# include/XF/Post/Derived.h
+FN XfStatus XfDerived_Register(const XfDerivedInfo* info, XfDerivedEvalFn eval);
+FN XfStatus XfDerived_AskInfo(const char* name, const XfDerivedInfo** info);
+FN XfStatus XfDerived_Evaluate(void* ctx, const char* name, const XfDerivedSpec* spec, double* out);
+FN XfStatus XfDerived_Catalog(const char** names, int32_t cap, int32_t* count);
+FN void XfDerived_Destroy(XfDerived* derived);
+EN XfInterpMode.XF_INTERP_NONE       = 0
+EN XfInterpMode.///< **未声明**（求值入口据此拒绝）
+    XF_INTERP_GP         = 1
+EN XfInterpMode.///< 积分点原值（不外插；峰值最真但不便绘图）
+    XF_INTERP_NODAL_EXT  = 2
+EN XfInterpMode.///< 节点外插（**可超调，峰值可能偏高**）
+    XF_INTERP_NODAL_AVG  = 3
+EN XfInterpMode.///< 节点平均（面积/体积加权）
+    XF_INTERP_CELL       = 4   ///< 单元中心（体单元恒等映射）
+EN XfAveraging.XF_AVE_NONE          = 0
+EN XfAveraging.///< **未声明**
+    XF_AVE_PLAIN         = 1
+EN XfAveraging.///< 算术平均（简单但偏向中心）
+    XF_AVE_AREA          = 2
+EN XfAveraging.///< 面积加权
+    XF_AVE_VOLUME        = 3
+EN XfAveraging.///< 体积加权
+    XF_AVE_EDGE_MID      = 4
+EN XfAveraging.///< 边中点法（二次单元更平滑）
+    XF_AVE_IGAUSS_WEIGHT = 5   ///< 积分点权加权（最贴合有限元含义）
+EN XfThicknessDir.XF_THICK_NONE      = 0
+EN XfThicknessDir.///< **未声明**
+    XF_THICK_EXCLUDE   = 1
+EN XfThicknessDir.///< 不含厚度方向（只算中面）
+    XF_THICK_INCLUDE   = 2
+EN XfThicknessDir.///< 含厚度方向（跨层积分）
+    XF_THICK_TOP_BOT    = 3   ///< 分别取上/下表面（输出两份）
+EN XfTimeSel.XF_TIME_NONE        = 0
+EN XfTimeSel.///< **未声明**
+    XF_TIME_LAST        = 1
+EN XfTimeSel.///< 末步
+    XF_TIME_PEAK        = 2
+EN XfTimeSel.///< 峰值步（按何量取峰值须在名字里说明）
+    XF_TIME_RANGE_INTEG = 3
+EN XfTimeSel.///< 区间积分（循环历程评估）
+    XF_TIME_RANGE_AVG   = 4   ///< 区间平均
+FL structSize
+FL interpMode
+FL averaging
+FL thicknessDir
+FL timeSel
+FL timeLo
+FL timeHi
+FL itemNums
+FL _pad0
+FL structSize
+FL itemNums
+FL loc
+FL allowThick
+FL allowTime
+FL name
+FL unit
+FL formula
+# include/XF/Post/Result.h
+FN XfStatus XfResult_Create(XfArena* arena, XfMesh mesh, const XfResultMeta* meta, XfResult* res);
+FN XfStatus XfResult_AddStep(XfResult* res, const XfResultStep* step);
+FN XfStatus XfResult_AskMeta(XfResult* res, XfResultMeta* meta);
+FN XfStatus XfResult_AskStep(XfResult* res, int64_t index, XfResultStep* step);
+FN XfStatus XfResult_EnergyCheck(XfResult* res, int64_t index, XfEnergyCheck* chk);
+FN XfStatus XfResult_AskExtreme(XfResult* res, int64_t index, const char* name, int32_t kind, XfExtreme* ext);
+FN void XfResult_Destroy(XfResult* res);
+FL stepId
+FL incId
+FL tau
+FL time
+FL outcome
+FL fallback
+FL _pad0
+FL structSize
+FL analysisKind
+FL elementKind
+FL elemOrder
+FL domainNums
+FL linalgKind
+FL matlCount
+FL tolModel
+FL unitScale
+FL charLength
+FL abiVersion
+FL _pad1
+FL xfVersion
+FL buildId
+FL inputDigest
+FL workIn
+FL strainEn
+FL kineticEn
+FL plasticEn
+FL contactEn
+FL hgEn
+FL relResid
+FL passed
+FL _pad0
+FL kind
+FL itemNums
+FL elemId
+FL _pad0
+FL dofId
+FL value
+FL pos
+FL reduced
+# include/XF/Runtime/Domain.h
+FN XfStatus XfDomain_Plan(int64_t totalItems, int32_t domainNums, XfDomainLayout* layout);
+FN XfStatus XfDomain_AskRange(const XfDomainLayout* layout, int32_t domain, int64_t* begin, int64_t* count);
+FN XfStatus XfDomain_Exchange(const XfDomainLayout* layout, XfField field, const XfHaloCommVtable* comm, XfHaloPackFn pack);
+FN XfStatus XfDomain_Reduce(const double* partials, int32_t domainNums, double* total);
+FN XfStatus XfDomain_AskComm(int32_t domain, const XfHaloCommVtable** comm);
+FL dofId
+FL domainSrc
+FL domainDst
+FL stride
+FL _pad0
+FL value
+FL structSize
+FL rank
+FL ranks
+FL blockBytes
+FL post
+FL wait
+FL barrier
+FL structSize
+FL domainNums
+FL totalItems
+FL itemBegin
+FL itemCount
+FL haloWidth
+FL balanced
+# include/XF/Runtime/Session.h
+FN XfStatus XfSession_Create(const XfSessionCfg* cfg, XfSession* sess);
+FN XfStatus XfSession_RegisterJob(XfSession* sess, XfAnalysis ana, const XfJobCfg* cfg, XfJob* job);
+FN XfStatus XfSession_RunJob(XfSession* sess, XfJob* job, XfStepResult* result);
+FN XfStatus XfSession_SaveCheckpoint(XfSession* sess, XfJob* job, const char* path, XfCheckpointInfo* info);
+FN XfStatus XfSession_AskCheckpoint(XfSession* sess, const char* path, XfCheckpointInfo* info);
+FN XfStatus XfSession_Restart(XfSession* sess, XfJob* job, const char* path);
+FN void XfSession_Destroy(XfSession* sess);
+FN void XfCheckpoint_Destroy(XfCheckpoint* chk);
+FL structSize
+FL parallel
+FL sessionName
+FL memQuotaBytes
+FL checkpointOn
+FL _pad0
+FL structSize
+FL stepFrom
+FL stepTo
+FL checkpointStep
+FL _pad0
+FL jobName
+FL structSize
+FL abiVersion
+FL domainNums
+FL threadNums
+FL stepId
+FL incId
+FL bytes
+FL _pad0
+FL digest
+# include/XF/Solver/Analysis.h
+FN XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana);
+FN XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep** step);
+FN XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result);
+FN XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep** step);
+FN XfStatus XfStep_AskSpec(XfStep* step, XfStepSpec* spec);
+FN XfStatus XfStep_Restart(XfStep* step, int64_t incId);
+FN XfStatus XfRamp_Eval(const XfStepSpec* spec, double tau, double* lam, double* dlam);
+FN void XfAnalysis_Destroy(XfAnalysis* ana);
+EN XfStepKind.XF_STEPKIND_STATIC      = 0
+EN XfStepKind.///< 静力（λ 驱动，无时间量）
+    XF_STEPKIND_TRANSIENT   = 1
+EN XfStepKind.///< 瞬态（含隐式与显式；见 Transient.h）
+    XF_STEPKIND_MODAL       = 2
+EN XfStepKind.///< 模态/屈曲/频响（见 Spectral.h）
+    XF_STEPKIND_HEAT        = 3
+EN XfStepKind.///< 瞬态热（见 Heat.h）
+    XF_STEPKIND_FLUID       = 4
+EN XfStepKind.///< 流体（见 Fluid.h）
+    XF_STEPKIND_COUPLED     = 5
+EN XfStepKind.///< 多物理场耦合（见 Coupled.h）
+    XF_STEPKIND_OPTIMIZE    = 6
+EN XfStepKind.///< 优化迭代（见 Optimization.h）
+    XF_STEPKIND_FATIGUE     = 7   ///< 疲劳评估（见 Fatigue.h）
+EN XfRampKind.XF_RAMP_CONST  = 0
+EN XfRampKind.///< λ(τ)=1（自重等恒定载荷）
+    XF_RAMP_LINEAR = 1
+EN XfRampKind.///< λ(τ)=τ（**默认**；线性静力最常用）
+    XF_RAMP_STEP   = 2
+EN XfRampKind.///< λ(τ)=1（τ>0）；冲击初值/预紧
+    XF_RAMP_EXP    = 3
+EN XfRampKind.///< λ(τ)=exp(ατ)−1（按 α 归一；指数硬化预设）
+    XF_RAMP_SIN    = 4
+EN XfRampKind.///< λ(τ)=sin(πτ/2)（缓启动，抑制起步冲击）
+    XF_RAMP_SMOOTH = 5
+EN XfRampKind.///< λ(τ)=3τ²−2τ³（二阶时间导数连续）
+    XF_RAMP_TABLE  = 6
+EN XfRampKind.///< 用户表线性插值（实测载荷历程）
+    XF_RAMP_USER   = 7   ///< 宿主回调（**禁止在回调内分配**）
+FL structSize
+FL kind
+FL ramp
+FL tauEnd
+FL incInitial
+FL incMin
+FL incMax
+FL maxCutback
+FL stepTime
+FL rampTable
+FL tablePairs
+FL _pad0
+FL outcome
+FL stepId
+FL incCount
+FL cutbackTotal
+FL tau
+FL time
+FL converged
+FL _pad0
+FL structSize
+FL mesh
+FL domainNums
+FL stepReserve
+FL _pad0
+FL parallel
+# include/XF/Solver/Convergence.h
+FN XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);
+FN XfStatus XfSolver_NextAction(const XfConvergeFault* fault, XfConvergeAction* action, char* hint);
+FN int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap);
+EN XfStepOutcome.XF_STEP_CONTINUE        = 0
+EN XfStepOutcome.///< 继续下一增量（正常路径）
+    XF_STEP_CONVERGED       = 1
+EN XfStepOutcome.///< 本增量已收敛并提交
+    XF_STEP_CUTBACK         = 2
+EN XfStepOutcome.///< 本增量被切割等待重试（**不是失败**）
+    XF_STEP_POSTFAILURE     = 3
+EN XfStepOutcome.///< 进入失效后弧长段
+    XF_STEP_TERM_MAXCUTBACK = 4
+EN XfStepOutcome.///< 切割次数耗尽 → 步**合法终止**
+    XF_STEP_TERM_TOLERANCE  = 5
+EN XfStepOutcome.///< 达工程终止判据（力位移曲线平台）
+    XF_STEP_TERM_MININC     = 6
+EN XfStepOutcome.///< 增量已降到下限 → 合法终止
+    XF_STEP_TERM_NOSOLUTION = 7   ///< 未达目标（宿主中断）→ 合法终止
+EN XfConvergeFaultCode.XF_CONV_F_NONE              = 0
+EN XfConvergeFaultCode.///< 无（调用方不填）
+    XF_CONV_F_FORCE_RESIDUAL    = 1
+EN XfConvergeFaultCode.///< 力残差类未达标
+    XF_CONV_F_DISP_CORRECTION   = 2
+EN XfConvergeFaultCode.///< 位移修正类未达标
+    XF_CONV_F_ENERGY            = 3
+EN XfConvergeFaultCode.///< 能量类未达标
+    XF_CONV_F_CONTACT_STATE     = 4
+EN XfConvergeFaultCode.///< 接触状态变化超限
+    XF_CONV_F_CONTACT_CHURN     = 5
+EN XfConvergeFaultCode.///< 接触面反复开合（**专用类别**）
+    XF_CONV_F_SLIP              = 6
+EN XfConvergeFaultCode.///< 摩擦滑移不收敛（切向残差主导）
+    XF_CONV_F_TANGENT_SINGULAR  = 7
+EN XfConvergeFaultCode.///< 切线近奇异（漏约束/薄壁/软化）
+    XF_CONV_F_LINE_SEARCH       = 8
+EN XfConvergeFaultCode.///< 线搜索失败（所有步长均不满足 Armijo）
+    XF_CONV_F_ARCLEN            = 9
+EN XfConvergeFaultCode.///< 弧长法约束交叉点求解失败
+    XF_CONV_F_SNAPBACK          = 10
+EN XfConvergeFaultCode.///< 检测到 snap-back（控制量反向）
+    XF_CONV_F_NEGATIVE_JACOBIAN = 11
+EN XfConvergeFaultCode.///< 单元雅可比非正（畸变/翻折）
+    XF_CONV_F_PLASTIC_REMAP     = 12
+EN XfConvergeFaultCode.///< 本构返回映射失败（材料层上溯）
+    XF_CONV_F_ITER_LIMIT        = 13
+EN XfConvergeFaultCode.///< 迭代耗尽（无单一准则突出超标）
+    XF_CONV_F_DISPLACEMENT_CTRL = 14  ///< 位移控制自由度切线刚度非正
+EN XfContactFaultMode.XF_CMODE_NONE              = 0
+EN XfContactFaultMode.///< 与接触无关
+    XF_CMODE_OPEN_CLOSE        = 1
+EN XfContactFaultMode.///< 开闭反复切换（churn）
+    XF_CMODE_SLIP              = 2
+EN XfContactFaultMode.///< 滑移方向反复（摩擦锥边缘）
+    XF_CMODE_TIE_OVERCONSTRAIN = 3
+EN XfContactFaultMode.///< 绑定过约束（面-面 tie 面积归零/穿透）
+    XF_CMODE_PENETRATION       = 4
+EN XfContactFaultMode.///< 穿透超限（罚刚度不足）
+    XF_CMODE_NO_TRANSFER       = 5   ///< 无接触力传递（刚体分离，罚过软）
+EN XfConvergeAction.XF_ACT_NONE               = 0
+EN XfConvergeAction.///< 无建议
+    XF_ACT_REDUCE_STEP        = 1
+EN XfConvergeAction.///< 减小该步的初始增量
+    XF_ACT_REDUCE_TOLERANCE   = 2
+EN XfConvergeAction.///< 放宽某类容差（建议值见文字补充）
+    XF_ACT_ENABLE_LINE_SEARCH = 3
+EN XfConvergeAction.///< 开启线搜索
+    XF_ACT_SWITCH_LINALG      = 4
+EN XfConvergeAction.///< 换线性求解器族（直解↔迭代）
+    XF_ACT_RELAX_CONTACT      = 5
+EN XfConvergeAction.///< 调整罚刚度/接触搜索/摩擦正则
+    XF_ACT_USE_DISP_CONTROL   = 6
+EN XfConvergeAction.///< 改用位移控制
+    XF_ACT_USE_ARCLEN         = 7
+EN XfConvergeAction.///< 改用弧长法
+    XF_ACT_REVIEW_CONSTRAINT  = 8
+EN XfConvergeAction.///< 检查约束/MPC/接触对定义
+    XF_ACT_REVIEW_MATERIAL    = 9
+EN XfConvergeAction.///< 检查材料曲线（单调性/软化段）
+    XF_ACT_REVIEW_MESH        = 10
+EN XfConvergeAction.///< 检查网格（畸变/加密热点）
+    XF_ACT_REVIEW_LOADING     = 11
+EN XfConvergeAction.///< 检查载荷施加方式（集中力尖峰）
+    XF_ACT_FIX_MODEL          = 12  ///< 模型非法必须改（不可用参数绕过）
+FL dofId
+FL domain
+FL comp
+FL elemId
+FL gpId
+FL structSize
+FL code
+FL contactMode
+FL action
+FL stepId
+FL incId
+FL tryNums
+FL iterNums
+FL maxIterNums
+FL cutbackCount
+FL residRatio
+FL residTolerance
+FL incSize
+FL dominantDof
+FL dominantDofNums
+FL elementMinJac
+FL contactPairNums
+FL actionHint
+# include/XF/Solver/Coupled.h
+FN XfStatus XfOverset_Defaults(XfOversetCfg* cfg);
+FN XfStatus XfCosi_Defaults(XfCosiCfg* cfg);
+FN XfStatus XfCoupled_Defaults(XfCoupledConfig* cfg);
+FN XfStatus XfOverset_Create(XfArena* arena, XfMesh bgMesh, XfMesh fgMesh, const XfOversetCfg* cfg, XfOverset* ov);
+FN XfStatus XfCosi_Create(const XfCosiCfg* cfg, XfCosiLink* link);
+FN XfStatus XfCosi_Exchange(XfCosiLink link, double t, const XfField xfOut, XfField xfIn);
+FN XfStatus XfCoupled_Solve(void* ctx, const XfCoupledConfig* cfg, XfBlockSolveFn solve, XfField* fields);
+FN XfStatus XfCoupled_AskBlock(void* ctx, int32_t row, int32_t col, XfBlockDesc* block);
+FN void XfOverset_Destroy(XfOverset* ov);
+FN void XfCosi_Destroy(XfCosiLink* link);
+EN XfCouplingKind.XF_CPL_SEQ_WEAK   = 0
+EN XfCouplingKind.///< 弱耦合（步序内顺序解、各自内收敛；**默认**）
+    XF_CPL_STRONG     = 1
+EN XfCouplingKind.///< 强耦合（牛顿步内同时解全部子方程）
+    XF_CPL_EXPLICIT   = 2
+EN XfCouplingKind.///< 显式耦合（上一步值代入；只用于弱刚性耦合）
+    XF_CPL_SEMI_IMPLICIT = 3 ///< 半隐式（刚性项隐式、非刚性项显式）
+EN XfCosiMasterKind.XF_COSI_XF_MASTER = 0
+EN XfCosiMasterKind.///< XF 为主（XF 决定推进与步长）
+    XF_COSI_XF_SLAVE  = 1   ///< XF 为从（外部主控决定步长）
+FL structSize
+FL blockRow
+FL blockCol
+FL symmetry
+FL dofNums
+FL mat
+FL structSize
+FL bgMeshDofs
+FL fgMeshDofs
+FL holeCut
+FL orthoCorrect
+FL rBlendRatio
+FL maxSearchDist
+FL structSize
+FL master
+FL fmuPath
+FL instanceName
+FL guid
+FL exchangeIn
+FL exchangeOut
+FL rtFactor
+FL structSize
+FL kind
+FL fieldNums
+FL subIter
+FL relaxFactor
+FL convResid
+FL overset
+FL oversetOn
+FL cosiOn
+FL cosi
+FL _pad0
+FL linalgOpts
+# include/XF/Solver/Explicit.h
+FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
+FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
+FN XfStatus XfExplicit_ApplyMassScaling(void* ctx, const XfExplicitConfig* cfg, double dtTarget, double* ratio);
+FN XfStatus XfExplicit_Step(void* ctx, const XfExplicitConfig* cfg, double time);
+FN XfStatus XfExplicit_AskStat(void* ctx, XfExplicitStat* stat);
+EN XfHourglassKind.XF_HG_NONE_VISCOUS = 0
+EN XfHourglassKind.///< 无（**仅当单元族无零能模态时合法**）
+    XF_HG_VISCOUS      = 1
+EN XfHourglassKind.///< 粘性稳定化（**默认**；便宜、耗散真实能量）
+    XF_HG_BBAR         = 2
+EN XfHourglassKind.///< B-bar/矩阵均值（几何法；耗散小，实现复杂）
+    XF_HG_BROYDEN      = 3
+EN XfHourglassKind.///< Broyden 法（几何法；1 点积分专用）
+    XF_HG_STIFFENING   = 4   ///< 硬化法（关键字式；最鲁棒，最费内存）
+EN XfExplicitContactAlg.XF_EXCONTACT_PENALTY = 0
+EN XfExplicitContactAlg.///< 罚（**默认**；显式步下唯一实用选项）
+    XF_EXCONTACT_TIE     = 1
+EN XfExplicitContactAlg.///< 永久绑定（无状态机、无开关）
+    XF_EXCONTACT_LAG      = 2   ///< 拉格朗日（时间步敏感，显式下少用）
+FL structSize
+FL dt
+FL dtMin
+FL dtScale
+FL massScaleMax
+FL hourglass
+FL hgAlpha
+FL contactAlg
+FL penLimit
+FL contactOn
+FL _pad0
+FL linalgOpts
+FL dtCritical
+FL dtActual
+FL massRatio
+FL massAdded
+FL hgEnergy
+FL internalEn
+FL kineticEn
+FL steps
+FL maxPenRatio
+FL _pad0
+# include/XF/Solver/Fatigue.h
+FN XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
+FN XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
+FN XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
+FN XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg, const char* curveName, XfFatigueResult* result);
+FN XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFatigueConfig* cfg, int64_t elemId, const double* stress, int32_t steps, double normal[3], double param[2]);
+FN XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums, const XfFatigueCurve* curve, double kf, double* damage, double* lifeTotal);
+EN XfFatigueKind.XF_FAT_SN       = 0
+EN XfFatigueKind.///< 名义应力 S-N（光滑件；**默认**）
+    XF_FAT_EPSN     = 1
+EN XfFatigueKind.///< 局部应变 ε-N（缺口/焊趾）
+    XF_FAT_WELD     = 2
+EN XfFatigueKind.///< 焊接接头（名义 + 热点应力修正）
+    XF_FAT_CRITICAL = 3
+EN XfFatigueKind.///< 临界平面（多轴疲劳裂纹起始）
+    XF_FAT_CRACK    = 4
+EN XfFatigueKind.///< 裂纹扩展（Paris 律；需初始裂纹与几何）
+    XF_FAT_TMF      = 5   ///< 热机械疲劳（含温度-时间匹配）
+EN XfMultiaxialMethod.XF_MPFA_EQUIV_STRESS = 0
+EN XfMultiaxialMethod.///< 等效应力（快；焊接区不可靠）
+    XF_MPFA_CRITICAL_PLANE = 1
+EN XfMultiaxialMethod.///< 临界平面（**默认**；方向相关问题必需）
+    XF_MPFA_TENSOR      = 2
+EN XfMultiaxialMethod.///< 张量准则（Walker/椭圆；成本最高）
+    XF_MPFA_USER        = 3   ///< 用户准则（回调）
+EN XfMeanStressKind.XF_MEAN_NONE       = 0
+EN XfMeanStressKind.///< 不修正
+    XF_MEAN_MORROW     = 1
+EN XfMeanStressKind.///< Morrow（塑性修正；常用）
+    XF_MEAN_SMITH      = 2
+EN XfMeanStressKind.///< Smith-Watson-Topper（应变寿命适用）
+    XF_MEAN_GOODMAN    = 3
+EN XfMeanStressKind.///< Goodman（脆性材料/焊接）
+    XF_MEAN_USER       = 4   ///< 用户修正（回调）
+FL structSize
+FL points
+FL logN
+FL stress
+FL fatigueLimit
+FL eModulus
+FL nuRatio
+FL _pad0
+FL structSize
+FL kind
+FL multiaxial
+FL meanStress
+FL angleSteps
+FL notchR
+FL weldThroat
+FL kT
+FL safetyFactor
+FL useFpm
+FL _pad0
+FL status
+FL kind
+FL criticalFound
+FL _pad0
+FL lifeMin
+FL lifeAtMax
+FL damage
+FL safetyUsed
+FL planeAngle
+FL hotElemId
+# include/XF/Solver/Fluid.h
+FN XfStatus XfFluid_RegisterTurbulence(const XfTurbulenceVtable* vt);
+FN XfStatus XfFluid_AskTurbulence(XfTurbulenceKind kind, const XfTurbulenceVtable** vt);
+FN XfStatus XfFluid_Defaults(XfFvConfig* cfg);
+FN XfStatus XfFluid_BuildCells(void* ctx, const XfFvConfig* cfg, XfFvCell* cells, int64_t* cellNums);
+FN XfStatus XfFluid_Solve(void* ctx, const XfFvConfig* cfg, int32_t steps);
+FN XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid, int32_t* outerUsed, int32_t* converged);
+EN XfFluidModel.XF_FLUID_INCOMPRESSIBLE = 0
+EN XfFluidModel.///< 不可压（**默认**；密度常数）
+    XF_FLUID_WEAK_COMPRESS = 1
+EN XfFluidModel.///< 弱可压（低马赫，密度随压力线性）
+    XF_FLUID_COMPRESSIBLE   = 2  ///< 可压（理想气体 + 温度耦合）
+EN XfPressureCoupling.XF_PC_SIMPLE   = 0
+EN XfPressureCoupling.///< SIMPLE（原始；需较多迭代）
+    XF_PC_SIMPLEC  = 1
+EN XfPressureCoupling.///< SIMPLEC（**默认**；压力-速度耦合改进）
+    XF_PC_PISO     = 2
+EN XfPressureCoupling.///< PISO（涡量修正；瞬态与强曲率首选）
+    XF_PC_ROSSI   = 3   ///< 旋流压力修正（旋转域专用）
+EN XfTurbulenceKind.XF_TURB_LAMINAR = 0
+EN XfTurbulenceKind.///< 层流（基准与校核用）
+    XF_TURB_STD_KE  = 1
+EN XfTurbulenceKind.///< 标准 k-ε（自由流强，工程默认）
+    XF_TURB_RNG_KE  = 2
+EN XfTurbulenceKind.///< 重整化群 k-ε（近壁与旋转流更好）
+    XF_TURB_KW_SST  = 3
+EN XfTurbulenceKind.///< k-ω SST（边界层与分离预测好）
+    XF_TURB_KW      = 4
+EN XfTurbulenceKind.///< k-ω（近壁好，自由流差）
+    XF_TURB_LES     = 5
+EN XfTurbulenceKind.///< 大涡模拟（需网格尺度模型，高成本）
+    XF_TURB_USER    = 6   ///< 用户湍流模型（vtable 回调）
+EN XfMultiphaseKind.XF_MP_SINGLE       = 0
+EN XfMultiphaseKind.///< 单相（**默认**）
+    XF_MP_VOF          = 1
+EN XfMultiphaseKind.///< 流体体积分数（界面捕获式多相）
+    XF_MP_MIXED        = 2
+EN XfMultiphaseKind.///< 混合多相（均相模型）
+    XF_MP_EULERIAN     = 3
+EN XfMultiphaseKind.///< 欧拉多相（相间滑移速度方程）
+    XF_MP_DPM          = 4   ///< 离散相/拉格朗日颗粒（见 `10 篇`）
+FL vol
+FL centroid
+FL normal
+FL faceArea
+FL gradMag
+FL cellType
+FL neighbors
+FL adj
+FL structSize
+FL kind
+FL nEq
+FL eddyVisc
+FL nearWall
+FL structSize
+FL model
+FL coupling
+FL turb
+FL multiphase
+FL compNums
+FL energyOn
+FL gravOn
+FL density
+FL bulkModul
+FL gravity
+FL relaxU
+FL relaxP
+FL isoNums
+FL outerIter
+FL _pad0
+FL linalgOpts
+# include/XF/Solver/Heat.h
+FN XfStatus XfHeat_Defaults(XfHeatConfig* cfg);
+FN XfStatus XfHeat_AskEnthalpy(void* ctx, XfField x, XfField h);
+FN XfStatus XfHeat_Step(void* ctx, const XfHeatConfig* cfg, double time);
+FN XfStatus XfHeat_ViewFactor(void* ctx, const int64_t* faces, int32_t count, double* view);
+FN XfStatus XfHeat_AskTemperature(void* ctx, int64_t stepId, XfField* temp);
+EN XfHeatScheme.XF_HEAT_BE = 0
+EN XfHeatScheme.///< 后向欧拉（一阶；**有相变时的默认**）
+    XF_HEAT_CN = 1   ///< Crank-Nicolson（二阶；**无相变时默认**）
+EN XfPhaseKind.XF_PHASE_NONE      = 0
+EN XfPhaseKind.///< 无相变（纯导热）
+    XF_PHASE_MELT      = 1
+EN XfPhaseKind.///< 熔化（固→液，**吸热**）
+    XF_PHASE_FREEZE    = 2
+EN XfPhaseKind.///< 凝固（液→固，放热）
+    XF_PHASE_SUBLIM    = 3
+EN XfPhaseKind.///< 升华/凝华
+    XF_PHASE_USER      = 4   ///< 用户相变律（回调给出等效比热曲线）
+FL structSize
+FL sigma
+FL emissSurf
+FL emissEnv
+FL tempEnv
+FL on
+FL _pad0
+FL structSize
+FL scheme
+FL phase
+FL dt
+FL dtMin
+FL tempInit
+FL latent
+FL phaseLo
+FL phaseHi
+FL radiation
+FL buoyancyOn
+FL _pad0
+FL linalgOpts
+# include/XF/Solver/Nonlinear.h
+FN XfStatus XfNewton_Defaults(XfNewtonConfig* cfg);
+FN XfStatus XfNewton_Solve(void* ctx, const XfNewtonConfig* cfg, XfField x, XfNewtonReport* report);
+FN XfStatus XfNewton_AskReport(void* ctx, XfNewtonReport* report);
+FN XfStatus XfNewton_DetectSnapback(const double* ctrlSeq, int32_t count, int32_t* snapPos, int32_t* reversed);
+EN XfTrajKind.XF_TRAJ_TIME_CONTROL      = 0
+EN XfTrajKind.///< 时间控制（默认；只能过单调加载段）
+    XF_TRAJ_DISP_CONTROL      = 1
+EN XfTrajKind.///< 位移控制（可过极值点；控制自由度须单一）
+    XF_TRAJ_FORCE_CONTROL     = 2
+EN XfTrajKind.///< 力控制（单自由度体系）
+    XF_TRAJ_ARCLEN            = 3   ///< 弧长法（球面/平面；唯一可靠过极限点）
+FL structSize
+FL dtMin
+FL dtMax
+FL cutFactor
+FL growFactor
+FL growLimit
+FL targetIter
+FL _pad0
+FL structSize
+FL enabled
+FL armijo
+FL shrink
+FL maxTries
+FL _pad0
+FL structSize
+FL sphere
+FL arcLen0
+FL arcLenMin
+FL arcLenMax
+FL maxIterCross
+FL _pad0
+FL structSize
+FL traj
+FL maxIter
+FL forceTol
+FL dispTol
+FL energyTol
+FL controlDof
+FL incr
+FL lineSearch
+FL arcLen
+FL linalgOpts
+FL outcome
+FL iterNums
+FL lineTries
+FL lineFallback
+FL cutbackNums
+FL _pad0
+FL forceRatio
+FL dispRatio
+FL energyRatio
+FL incSize
+FL arcLen
+# include/XF/Solver/Optimization.h
+FN XfStatus XfOpt_Defaults(XfOptConfig* cfg);
+FN XfStatus XfOpt_Solve(void* ctx, const XfOptConfig* cfg, XfOptResult* result);
+FN XfStatus XfOpt_AskResult(void* ctx, XfOptResult* result);
+FN XfStatus XfOpt_AskSens(void* ctx, int32_t constrId, double* grad);
+FN XfStatus XfSurrogate_Build(void* ctx, XfSurrogateKind kind, const double* sampleX, const double* sampleY, int32_t nums, int32_t respNums);
+FN XfStatus XfSurrogate_Predict(void* ctx, const double* x, double* pred, double* unc);
+EN XfOptKind.XF_OPT_TOPOLOGY = 0
+EN XfOptKind.///< 拓扑优化（SIMP；密度场为设计变量）
+    XF_OPT_SIZE     = 1
+EN XfOptKind.///< 尺寸优化（杆件截面/板厚为设计变量）
+    XF_OPT_SHAPE    = 2
+EN XfOptKind.///< 形状优化（节点坐标为设计变量）
+    XF_OPT_THICK    = 3
+EN XfOptKind.///< 加筋/壁厚优化（成形类问题）
+    XF_OPT_PARAM    = 4   ///< 参数辨识（材料/边界参数反演）
+EN XfSensMethod.XF_SENS_ADJOINT   = 0
+EN XfSensMethod.///< 伴随法（**默认**；一次求解得全部梯度）
+    XF_SENS_FD        = 1
+EN XfSensMethod.///< 前向差分（校核用）
+    XF_SENS_COMPLEX   = 2
+EN XfSensMethod.///< 复步法（复数变量、无需伴随实现）
+    XF_SENS_ENHANCED  = 3   ///< 增强伴随法（矩阵不变时复用分解）
+EN XfSurrogateKind.XF_SURRO_NONE   = 0
+EN XfSurrogateKind.///< 无（直接用真实模型）
+    XF_SURRO_RBF    = 1
+EN XfSurrogateKind.///< 径向基函数（少样本光滑插值）
+    XF_SURRO_POD    = 2
+EN XfSurrogateKind.///< 本征正交分解（降阶；需要快照集）
+    XF_SURRO_GPR    = 3
+EN XfSurrogateKind.///< 高斯过程（给不确定区间；样本要多）
+    XF_SURRO_NN     = 4   ///< 神经网络（表达力强，外推不可靠）
+FL structSize
+FL radius
+FL beta
+FL eta
+FL useMidplane
+FL _pad0
+FL structSize
+FL kind
+FL value
+FL weight
+FL active
+FL _pad0
+FL name
+FL structSize
+FL kind
+FL sens
+FL designNums
+FL constrNums
+FL maxIter
+FL moveLimit
+FL convTol
+FL filter
+FL surrogate
+FL sampleNums
+FL _pad0
+FL linalgOpts
+FL status
+FL iters
+FL evals
+FL feasible
+FL _pad0
+FL objective
+FL objHist
+FL violMax
+FL volFrac
+FL costFinal
+# include/XF/Solver/Spectral.h
+FN XfStatus XfSpectral_Defaults(XfModalConfig* cfg);
+FN XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg, XfSpectralReport* report);
+FN XfStatus XfSpectral_AskReport(void* ctx, XfSpectralReport* report);
+FN XfStatus XfSpectral_TakeMode(void* ctx, int32_t modeId, XfModalMode* mode);
+FN XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg, XfField loadFreq, double* respVec);
+EN XfSpectralKind.XF_SPEC_MODAL       = 0
+EN XfSpectralKind.///< 模态（无阻尼/比例阻尼；**默认**）
+    XF_SPEC_BUCKLING    = 1
+EN XfSpectralKind.///< 线性屈曲（特征屈曲因子）
+    XF_SPEC_HARMONIC    = 2
+EN XfSpectralKind.///< 谐响应（单频或扫频）
+    XF_SPEC_TRANSIENT_R = 3
+EN XfSpectralKind.///< 瞬态响应（模态叠加；须给阻尼与时间历程）
+    XF_SPEC_RANDOM      = 4   ///< 随机振动（功率谱密度输入 → 均方响应）
+EN XfMassNorm.XF_MASSNORM_MASS   = 0
+EN XfMassNorm.///< 质量归一（**默认**；参与因子有物理量纲意义）
+    XF_MASSNORM_UNIT   = 1
+EN XfMassNorm.///< 单位归一（最大分量 = 1；便于对比形状）
+    XF_MASSNORM_STIFF  = 2   ///< 刚度归一（φᵀKφ = 1；模态应力能量归一）
+FL structSize
+FL kind
+FL norm
+FL modeNums
+FL batchSize
+FL shiftFreq
+FL freqLo
+FL freqHi
+FL freqPts
+FL zetaRatio
+FL loadScale
+FL _pad0
+FL linalgOpts
+FL modeId
+FL freq
+FL freqHz
+FL dampRatio
+FL mass
+FL participation
+FL shape
+FL status
+FL kind
+FL modeNums
+FL iterTotal
+FL fallback
+FL factorBytes
+FL _pad0
+FL freqLoFound
+FL freqHiFound
+# include/XF/Solver/Transient.h
+FN XfStatus XfTransient_Defaults(XfNewmarkConfig* cfg);
+FN XfStatus XfTransient_Step(void* ctx, const XfNewmarkConfig* cfg, double time, int32_t* stepInfo);
+FN XfStatus XfTransient_AskEnergy(void* ctx, XfEnergyBalance* eb);
+FN XfStatus XfTransient_ApplyDamping(void* ctx, const XfNewmarkConfig* cfg, XfMat stiffness, XfMat mass, XfMat* damp);
+FN XfStatus XfRayleigh_Fit(double freq1, double zeta1, double freq2, double zeta2, double* alpha, double* beta);
+FN XfStatus XfTransient_AskResidual(void* ctx, double* resid, double* massAddRatio, int32_t* stepsUsed, int32_t* converged);
+FN XfStatus XfTransient_NumericalDamping(void* ctx, int32_t* on, double* wNum);
+EN XfNewmarkKind.XF_NEWMARK_AVERAGE_ACCEL = 0
+EN XfNewmarkKind.///< 平均加速度（β=1/4
+EN XfNewmarkKind.γ=1/2；**默认，无阻尼**）
+    XF_NEWMARK_LINEAR_ACCEL = 1
+EN XfNewmarkKind.///< 线性加速度（β=1/8
+EN XfNewmarkKind.γ=1/2；条件稳定）
+    XF_NEWMARK_GENERAL      = 2   ///< 通用（由 beta/gamma 给定；须 γ ≥ β/2）
+EN XfDampingKind.XF_DAMP_NONE     = 0
+EN XfDampingKind.///< 无阻尼（模态/自由振动）
+    XF_DAMP_RAYLEIGH = 1
+EN XfDampingKind.///< Rayleigh（α·M + β·K；**默认**，两点标定）
+    XF_DAMP_MODAL    = 2
+EN XfDampingKind.///< 模态阻尼（各阶独立给 ζ；实物标定首选）
+    XF_DAMP_NUMERIC  = 3   ///< 数值阻尼（**非物理**；必须登记，见文件头第四段）
+FL structSize
+FL newmark
+FL damping
+FL dt
+FL dtMin
+FL dtMax
+FL beta
+FL gamma
+FL rayleighA
+FL rayleighB
+FL modalZeta
+FL modalZetaHi
+FL useNewmarkChol
+FL _pad0
+FL linalgOpts
+FL workIn
+FL strainEn
+FL kineticEn
+FL dampWork
+FL residual
+FL relResid
+FL steps
+FL _pad0
 # include/XF/XF.h
 FN void XfVersion_Ask(int* major, int* minor, int* patch);
 FN int32_t XfAbi_Version(void);

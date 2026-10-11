@@ -208,11 +208,18 @@ txt/XF/          ★ 设计事实源（00–24 共 25 篇）
 
 ## 9. 当前状态（诚实登记）
 
-- **版本** `0.1.0`（接口先行批次 **B1** Core 契约 + **B2** 接缝契约 已冻结，rev2 已修复交叉审查发现的 6 类缺陷）
-- **公共头** 9 个（Core 5 + Mesh/Field/Linalg 3 + 伞头 1），59 个导出符号
+- **版本** `0.1.0`（接口先行批次 **B1–B11 全部冻结**）
+- **公共头** **45 个 / ABI 快照 1759 条**（`docs/ABI/XF_0.1.0-abi.txt`）
+  —— 覆盖 L0 Core(6) / L1 Math(4) / L2 Linalg(1) / L3 Mesh(1) / L4 Field(2) /
+  L5 Elem(1) / L6 Material(5) / L7 Form(4) / L8 Solver(11) / L9 Post(2) /
+  L10 Comp(1) / L11 Runtime(2) / L12 IO(4)
+- **全部 45 个头独立通过** `-Wall -Wextra -Werror -fsyntax-only`（FAIL=0）
 - **真实实现** L0 Core 全层 + `XfElem_AskInfo` 单元族静态表（23 族）
-- **桩实现** Mesh/Field/Linalg 其余入口返回 `XF_NOT_IMPLEMENTED`（**绝不伪成功**）
-- **测试** `Unit/Core` 单套件 7 用例，覆盖全部负路径
+- **桩实现** Mesh/Field/Linalg 其余入口返回 `XF_NOT_IMPLEMENTED`（**绝不伪成功**）；
+  B3–B11 新增头的桩实现随实现批落地
+- **测试** `Unit/Core` 单套件 67 断言，覆盖全部负路径
+- **门禁** `ctest` **5/5 全绿**（unit_core + lint + depscan + abi + plancheck）
+- **构建实测** WSL Ubuntu-26.04：dev / release / asan 三构型**零告警零错误**
 - **功能覆盖进度** 见 [`18 篇`](txt/XF/18_功能覆盖矩阵.md)（**唯一事实源**）
 
 ### 9.1 已知未修项

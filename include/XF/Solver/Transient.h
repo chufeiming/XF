@@ -27,7 +27,9 @@
  *  依赖:   core/status、core/mem、mesh/data、field/data、linalg/sparse、
  *          solver/converge
  *  导出:   XfNewmarkKind、XfDampingKind、XfNewmarkConfig、XfEnergyBalance、
- *          XfTransient_Defaults、XfTransient_Step、XfTransient_AskEnergy
+ *          XfTransient_Defaults、XfTransient_Step、XfTransient_ApplyDamping、
+ *          XfRayleigh_Fit、XfTransient_AskEnergy、XfTransient_AskResidual、
+ *          XfTransient_NumericalDamping
  *  不变量: 平均加速度参数恒满足 γ ≥ β/2（否则高频发散）；每步的能量账
  *          内功 − 外功 − 应变能 − 动能 − 阻尼功 = 残差，残差相对量级可查
  *  线程:   求解上下文 ctx-confined；能量账随上下文存活
@@ -133,6 +135,68 @@ XfStatus XfTransient_Step(void* ctx, const XfNewmarkConfig* cfg, double time,
  * @see XfStepOutcome
  */
 XfStatus XfTransient_AskEnergy(void* ctx, XfEnergyBalance* eb);
+
+/**
+ * @brief 装配阻尼矩阵（Rayleigh / 比例 / 模态）。**[STABLE]**
+ * @param[in]  ctx      求解上下文。
+ * @param[in]  cfg      瞬态配置。
+ * @param[in]  stiffness 刚度矩阵（可空；`XF_DAMP_RAYLEIGH` 必填）。
+ * @param[in]  mass     质量矩阵（可空；模态阻尼与 Rayleigh 必填之一）。
+ * @param[out] damp     出参阻尼矩阵（行主序；长度 = 阶数平方）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 damp；所需矩阵缺失返回
+ *         XF_BAD_PARAM。
+ * @retval XF_DAMP_RAYLEIGH  C = α·M + β·K，**两点标定**（给定两个模态的频率与阻尼）。
+ * @retval XF_DAMP_MODAL     C 按各阶 ζ 构造（实物标定首选）。
+ * @retval XF_DAMP_NUMERIC   C 含非物理项，**必须在结果元数据登记**。
+ * @note 阻尼矩阵**不对称耦合**问题：显式近似下 FSI 的附加质量项只在速度侧，
+ *       整块按对称存储会得到"看起来收敛但耦合耗散偏大"的结果。
+ * @see XfRayleigh_Fit()
+ */
+XfStatus XfTransient_ApplyDamping(void* ctx, const XfNewmarkConfig* cfg,
+                                  XfMat stiffness, XfMat mass, XfMat* damp);
+
+/**
+ * @brief Rayleigh 两点标定（**由目标频率与阻尼反解 α、β**）。[STABLE]
+ * @param[in]  freq1  标定点 1 频率（Hz；>0）。
+ * @param[in]  zeta1  标定点 1 阻尼比（–；>0）。
+ * @param[in]  freq2  标定点 2 频率（Hz；> freq1）。
+ * @param[in]  zeta2  标定点 2 阻尼比（–；>0）。
+ * @param[out] alpha  出参质量比例系数 α（1/s）。
+ * @param[out] beta   出参刚度比例系数 β（s）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；两点同频返回
+ *         XF_BAD_PARAM（**方程奇异**：同频无法区分两个系数）。
+ * @note 两点必须**分得开**：典型取 1 阶与 10 阶，间距太近会让 α、β 的
+ *       相对误差放大到几十个百分点。
+ * @see XfTransient_ApplyDamping()
+ */
+XfStatus XfRayleigh_Fit(double freq1, double zeta1, double freq2, double zeta2,
+                        double* alpha, double* beta);
+
+/**
+ * @brief 取残差与迭代统计（**调参诊断**）。**[INTERNAL]**
+ * @param[in]  ctx       求解上下文。
+ * @param[out] resid     出参末步残差范数（外力/内力差；SI N 或按场族）。
+ * @param[out] massAddRatio 出参附加质量比（显式路径的质量缩放；隐式恒 0）。
+ * @param[out] stepsUsed 出参实际步数。
+ * @param[out] converged 出参末步是否收敛（1/0）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参。
+ * @warning [INTERNAL]：统计随上下文存活，下一步求解即被覆盖。
+ * @see XfTransient_Step()
+ */
+XfStatus XfTransient_AskResidual(void* ctx, double* resid, double* massAddRatio,
+                                 int32_t* stepsUsed, int32_t* converged);
+
+/**
+ * @brief 查询数值阻尼是否启用及其耗散量。**[INTERNAL]**
+ * @param[in]  ctx    求解上下文。
+ * @param[out] on     出参是否启用数值阻尼（1/0）。
+ * @param[out] wNum   出参数值耗散功（SI J；启用时才有意义）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参。
+ * @note 这是"结果里有多少能量是假的"的**唯一核查入口**：启用数值阻尼时，
+ *       该耗散必须能从总能量账里单独扣出来。
+ * @see XfEnergyBalance
+ */
+XfStatus XfTransient_NumericalDamping(void* ctx, int32_t* on, double* wNum);
 
 #ifdef __cplusplus
 } /* extern "C" */
