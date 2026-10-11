@@ -26,7 +26,8 @@
  *  依赖:   core/status、math/value
  *  导出:   XfTensor_Contract33、XfTensor_Product33、XfTensor_Deviatoric、
  *          XfTensor_I1、XfTensor_I2、XfTensor_I3、XfTensor_J2、
- *          XfTensor_VoigtToTensor6、XfTensor_TensorToVoigt6、XfEigen_Symmetric3、
+ *          XfTensor_EquivalentStress、XfTensor_VoigtToTensor6、
+ *          XfTensor_TensorToVoigt6、XfEigen_Symmetric3、
  *          XfEigen_Symmetric3Fast、XfQuat_Mul、XfQuat_Normalize、XfQuat_ToRot3、
  *          XfRot3_ToQuat、XfQuat_FromAxisAngle
  *  不变量: Voigt↔张量往返恒等于原值（同坐标下）；特征值按降序且特征向量

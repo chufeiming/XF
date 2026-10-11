@@ -1,0 +1,176 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Spectral.h
+ *  模块:   solver（L8 编排） / spectral（模态·屈曲·频响与谱分析）
+ *  职责:   模态求解、屈曲特征值、谐/瞬态/随机频响与谱结果约定
+ *          （`txt/XF/04_线性代数与稀疏求解设计.md §8`、`txt/XF/15_后处理与结果模型设计.md`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **模态是"部分特征值 + 对应特征向量"，不是全谱**：工业模态分析关心
+ *      低阶，自研 Lanczos/Arnoldi 的默认目标就是前 N 阶。全谱求解在三维
+ *      上是 O(n²) 的输出量，而 99% 的分析用不到高频段。
+ *
+ *      **质量归一化口径必须显式**：归一方式不同的两组振型之间不可比较，
+ *      而"参与因子"又依赖归一方式。故归一口径进配置且进结果元数据。
+ *
+ *      **屈曲用同一套特征求解器但不同问题**：线性屈曲特征值问题
+ *      `(K + λK_G)φ = 0` 的谱**不是** K⁻¹K_G 的全部谱，只在正定 K 下才
+ *      等价于其最大特征值——这个前提必须在契约里写死。
+ *
+ *      **模态结果占用大内存**：百万自由度 100 阶振型约 1.6 GB。故本层按
+ *      阶数分批求、按批写出，而不是先全求再统一存。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/handle、core/mem、mesh/data、field/data、
+ *          linalg/sparse
+ *  导出:   XfSpectralKind、XfMassNorm、XfModalConfig、XfModalMode、
+ *          XfSpectralReport、XfSpectral_Defaults、XfSpectral_Solve、
+ *          XfSpectral_AskReport、XfSpectral_TakeMode、XfSpectral_FreqResponse
+ *  不变量: 振型按质量矩阵正交（质量归一化后 ∫φᵢφⱼρ=δij）；特征值按升序输出；
+ *          屈曲特征值为正才有物理意义（负值 = 机构/约束不足）
+ *  线程:   求解上下文 ctx-confined；已取出的振型为只读视图
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
+ *============================================================================*/
+#ifndef XF_SOLVER_SPECTRAL_H
+#define XF_SOLVER_SPECTRAL_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Handle.h"
+#include "XF/Core/Mem.h"
+#include "XF/Mesh/Mesh.h"
+#include "XF/Field/Field.h"
+#include "XF/Linalg/Sparse.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 谱分析类型
+typedef enum XfSpectralKind {
+    XF_SPEC_MODAL       = 0,  ///< 模态（无阻尼/比例阻尼；**默认**）
+    XF_SPEC_BUCKLING    = 1,  ///< 线性屈曲（特征屈曲因子）
+    XF_SPEC_HARMONIC    = 2,  ///< 谐响应（单频或扫频）
+    XF_SPEC_TRANSIENT_R = 3,  ///< 瞬态响应（模态叠加；须给阻尼与时间历程）
+    XF_SPEC_RANDOM      = 4   ///< 随机振动（功率谱密度输入 → 均方响应）
+} XfSpectralKind;
+
+/// 振型质量归一化口径
+typedef enum XfMassNorm {
+    XF_MASSNORM_MASS   = 0,  ///< 质量归一（**默认**；参与因子有物理量纲意义）
+    XF_MASSNORM_UNIT   = 1,  ///< 单位归一（最大分量 = 1；便于对比形状）
+    XF_MASSNORM_STIFF  = 2   ///< 刚度归一（φᵀKφ = 1；模态应力能量归一）
+} XfMassNorm;
+
+/// 谱分析配置
+typedef struct XfModalConfig {
+    int32_t        structSize;   ///< **首字段，必须 == sizeof(XfModalConfig)**
+    XfSpectralKind kind;         ///< 分析类型
+    XfMassNorm     norm;         ///< 质量归一化口径
+    int32_t        modeNums;     ///< 求解阶数（≥1；分批求解以控内存）
+    int32_t        batchSize;    ///< 每批阶数（0 = 全部一次性；内存大时必设）
+    double         shiftFreq;    ///< 移位频率（Hz；Shift-Invert 用）
+    double         freqLo;       ///< 扫频下界（Hz）
+    double         freqHi;       ///< 扫频上界（Hz）
+    int32_t        freqPts;      ///< 扫频点数
+    double         zetaRatio;    ///< 阻尼比（–；模态/频响用）
+    double         loadScale;   ///< 动力载荷幅值标度
+    int32_t        _pad0;        ///< 显式填充至 8 字节对齐
+    const XfSolverOpts* linalgOpts; ///< 线性求解选项（可空 ⇒ 内核默认）
+} XfModalConfig;
+
+/// 单阶振型（**只读视图**）
+typedef struct XfModalMode {
+    int32_t  modeId;      ///< 阶号（0 起）
+    double   freq;        ///< 圆频率（rad/s）
+    double   freqHz;      ///< 频率（Hz）
+    double   dampRatio;   ///< 阻尼比（–；模态求解给出估计值）
+    double   mass;        ///< 广义质量（SI kg；单位归一时为 1）
+    double   participation[3]; ///< 方向参与因子（[3]，按质量归一口径）
+    const XfField* shape; ///< 振型场（**只读**，随求解上下文销毁而失效）
+} XfModalMode;
+
+/// 谱分析报告
+typedef struct XfSpectralReport {
+    int32_t  status;       ///< XfStatus 值
+    int32_t  kind;         ///< XfSpectralKind 取值（复述，便于报告自足）
+    int32_t  modeNums;     ///< 实际求得的阶数
+    int32_t  iterTotal;    ///< 总迭代次数
+    int32_t  fallback;     ///< 1 = 曾降级（直解→迭代）
+    int64_t  factorBytes;  ///< 分解因子占用字节
+    int32_t  _pad0;        ///< 显式填充至 8 字节对齐
+    double   freqLoFound;  ///< 最低频率（Hz；-1 = 未求得）
+    double   freqHiFound;  ///< 最高频率（Hz；-1 = 未求得）
+} XfSpectralReport;
+
+/**
+ * @brief 填充谱分析配置默认值。[STABLE]
+ * @param[out] cfg 出参配置（structSize 须等于 sizeof(XfModalConfig)）。
+ * @return XF_OK；cfg 为 NULL 返回 XF_BAD_PARAM。
+ * @note 默认取模态 + 质量归一 + 10 阶 + 10 阶一批。**分批不是默认成 0**：
+ *       百万自由度一次性求 100 阶的峰值内存约 1.6 GB，批量是可调的代价。
+ * @see XfSpectral_Solve()
+ */
+XfStatus XfSpectral_Defaults(XfModalConfig* cfg);
+
+/**
+ * @brief 执行谱分析（模态/屈曲/频响的统一入口）。[STABLE]
+ * @param[in]  ctx    求解上下文（**含质量矩阵与边界约束**）。
+ * @param[in]  cfg    谱分析配置。
+ * @param[out] report 出参报告（可空）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；质量矩阵缺秩（约束不足）返回
+ *         `XF_LINALG_SINGULAR`；迭代未达容差返回 `XF_LINALG_NO_CONVERGE`。
+ * @note 振型**暂存在求解上下文的内部批次缓冲**，须用
+ *       `XfSpectral_TakeMode` 拷走；不要长期持有上下文指针。
+ * @warning 屈曲分析要求刚度矩阵**正定**：零或负刚度会使特征值失去意义，
+ *          此时返回奇异而不是继续算。
+ * @see XfSpectral_TakeMode()
+ */
+XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg,
+                          XfSpectralReport* report);
+
+/**
+ * @brief 取谱分析报告。**[INTERNAL]**
+ * @param[in]  ctx    求解上下文。
+ * @param[out] report 出参报告（值拷贝）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；尚未分析返回 XF_NOT_IMPLEMENTED
+ *         （MILD）且不写 report。
+ * @see XfSpectral_Solve()
+ */
+XfStatus XfSpectral_AskReport(void* ctx, XfSpectralReport* report);
+
+/**
+ * @brief 取单阶振型（**值拷贝**，调用方持有独立数据）。[STABLE]
+ * @param[in]  ctx   求解上下文。
+ * @param[in]  modeId 阶号（0 起）。
+ * @param[out] mode  出参振型（含 `shape` 场的只读指针）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；阶号越界返回 XF_BAD_PARAM。
+ * @note `mode->shape` 是**内核内部只读视图**：不分配、不拷贝，零成本；
+ *       随上下文销毁失效。调用方禁止改写。
+ * @warning 若上下文被销毁而视图仍被持有，读到的是悬空指针——这是零拷贝视图
+ *          的固有代价，由门禁与单测（释放后再读即崩）看守。
+ * @see XfSpectral_Solve()
+ */
+XfStatus XfSpectral_TakeMode(void* ctx, int32_t modeId, XfModalMode* mode);
+
+/**
+ * @brief 频响/扫频求解（**薄封装：设置激励后复用谱求解**）。[STABLE]
+ * @param[in]  ctx      求解上下文。
+ * @param[in]  cfg      谱分析配置（`kind` 须为频响类）。
+ * @param[in]  loadFreq 动力载荷场（与求解自由度等长）。
+ * @param[out] respVec  出参响应（长度 = freqPts × 3；可空）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；配置类型不匹配返回 XF_BAD_PARAM。
+ * @note 幅值/相位口径（实部虚部、单位、与输入标度的关系）进结果元数据，
+ *       见 `Post/Result.h`；本函数只保证"与配置口径一致"。
+ * @see XfModalConfig
+ */
+XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
+                                 XfField loadFreq, double* respVec);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_SOLVER_SPECTRAL_H */

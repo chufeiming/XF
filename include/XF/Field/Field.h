@@ -34,7 +34,7 @@
  *      ⇒ 同一个输入 + 任意域数 ⇒ 逐位相同。设计理由见 `23 篇 §3`。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、mesh/data
- *  导出:   XfField、XfFieldSpec、XfFieldKind、XfFieldLoc、XfField_Create、
+ *  导出:   XfField、XfFieldSpec、XfValueKind、XfFieldLoc、XfField_Create、
  *          XfField_Data、XfField_AskSpec、XfField_DomainRange、
  *          XfField_HaloExchange、XfField_Clone、XfField_Norm、XfField_Destroy
  *  不变量: 场向量长度恒等于 DofMap 自由度总数；halo 交换后重叠区逐位一致
@@ -56,22 +56,16 @@
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
 #include "XF/Core/Mem.h"
+#include "XF/Core/Entity.h"
 #include "XF/Mesh/Mesh.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/// 场句柄（**不透明**：布局私有，只经 XF_Field_* 接口访问）[STABLE]
-typedef XfHandle XfField;
+// `XfField` 的类型声明在 XF/Core/Entity.h（L0 登记），此处不重复
 
-/// 场的数据类型 [STABLE]
-typedef enum XfFieldKind {
-    XF_FIELD_F64 = 0,  ///< 双精度标量场（结构/热的主力）
-    XF_FIELD_F32 = 1,  ///< 单精度标量场（显式大网格主路径，2× 带宽与缓存优势）
-    XF_FIELD_I32 = 2,  ///< 32 位整型场（连接/编号/状态量）
-    XF_FIELD_BOOL = 3  ///< 布尔场（接触激活掩码/单元失效掩码）
-} XfFieldKind;
+/// 场的数据类型 = L0 的 `XfValueKind`（存储概念，L0 登记，见 `Core/Entity.h`）
 
 /// 场量的挂载位置 [STABLE]
 typedef enum XfFieldLoc {
@@ -84,7 +78,7 @@ typedef enum XfFieldLoc {
 typedef struct XfFieldSpec {
     int32_t     structSize;    ///< **首字段，必须 == sizeof(XfFieldSpec)**（属 ABI）
     XfFieldLoc  loc;           ///< 挂载位置
-    XfFieldKind kind;          ///< 数据类型
+    XfValueKind kind;          ///< 数据类型
     int32_t     components;    ///< 每自由度分量数（标量场=1；速度=3；应力=6）
     int64_t     dofNums;       ///< 自由度总数（= XfDofMap_Count 的输出）
     int32_t     domainNums;    ///< 域数（并行分片数）

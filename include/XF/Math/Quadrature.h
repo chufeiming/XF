@@ -21,6 +21,10 @@
  *
  *      **Newton-Cotes 仅用于结果校验与一维路径积分**，不进刚度矩阵：
  *      高阶 NC 的 Runge 现象与负权重会在静力步里放大成"网格加密后结果更差"。
+ *
+ *      **生成器返回 int32_t 而非 XfStatus**：二者是同一类型（`Status.h` 声明
+ *      `XfStatus` 即 int32），生成器是跨插件 ABI 面上的函数指针，用基础整型
+ *      可让非 C++ 绑定层不必了解 XF 类型体系即可实现；返回值的语义不变。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、math/value
  *  导出:   XfQuadFillFn、XfQuadIntegrandFn、XfQuad_Gauss、
@@ -56,7 +60,7 @@ extern "C" {
  *       逐单元调用；需要分配的规则应在注册时预先物化。
  * @see XfQuad_Register()
  */
-typedef XfStatus (*XfQuadFillFn)(int32_t n, double* nodes, double* wts);
+typedef int32_t (*XfQuadFillFn)(int32_t n, double* nodes, double* wts);
 
 /**
  * @brief 被积函数（供自适应积分与一维提取使用）。[STABLE]
@@ -92,8 +96,8 @@ XfStatus XfQuad_Gauss(int32_t n, double* nodes, double* wts);
  *       判定——上限判错的后果是写穿调用方缓冲，那是不可能被测试发现的崩溃。
  * @see XfQuad_Gauss()
  */
-XfStatus XfQuad_GaussOver(int32_t dim, int32_t n, double* nodes, double* wts,
-                          int32_t* count);
+XfStatus XfQuad_GaussOver(
+    int32_t dim, int32_t n, double* nodes, double* wts, int32_t* count);
 
 /**
  * @brief 生成复合 Newton-Cotes 规则（闭式梯形/Simpson/Boole 的复合形式）。[STABLE]

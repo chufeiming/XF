@@ -68,7 +68,8 @@
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
-#include "XF/Core/Mem.h"    // XfArena（网格元数据在其上分配）——盒式头「依赖」写了，
+#include "XF/Core/Mem.h"
+#include "XF/Core/Entity.h"    // XfArena（网格元数据在其上分配）——盒式头「依赖」写了，
                             // 这里就**必须**真的 include；否则 `XfMesh_Create` 的
                             // 声明处报「XfArena was not declared」，而错误行号指向
                             // 形参表，离真正的成因隔着一个 #include。
@@ -77,11 +78,7 @@
 extern "C" {
 #endif
 
-/// 网格句柄（**不透明**：布局私有，只经 XF_Mesh_* 接口访问）[STABLE]
-typedef XfHandle XfMesh;
-
-/// 自由度映射句柄（**不透明**：布局私有，只经 XfDofMap_* 接口访问）[STABLE]
-typedef XfHandle XfDofMap;
+// `XfMesh` / `XfDofMap` 的类型声明在 `XF/Core/Entity.h`（L0 登记），此处不重复
 
 /// 单位制（内部计算恒为 SI；本枚举只描述**输入数据**的声明单位）[STABLE]
 typedef enum XfUnitSet {

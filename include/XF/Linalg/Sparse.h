@@ -31,7 +31,7 @@
  *      单元号的固定排序决定。直解中的填充（fill-in）由排序算法决定，
  *      排序算法本身是确定性的（无哈希序依赖）。⇒ 数值结果与线程数无关。
  *------------------------------------------------------------------------------
- *  依赖:   core/status、core/handle、core/mem、field/data
+ *  依赖:   core/status、core/handle、core/mem、core/entity
  *  导出:   XfMat、XfMatDesc、XfMatSymmetry、XfSolverKind、XfSolverOpts、
  *          XfSolveReport、XfMat_CreatePattern、XfMat_Data、XfMat_Assemble、
  *          XfMat_Zero、XfMat_Nnz、XfMat_Solve、XfMat_Factorize、XfMat_Destroy
@@ -57,14 +57,13 @@
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
 #include "XF/Core/Mem.h"
-#include "XF/Field/Field.h"
+#include "XF/Core/Entity.h"   // XfField 句柄类型（L0 登记，见 Entity.h 文件头）
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/// 稀疏矩阵句柄（**不透明**：布局私有，只经 XF_Mat_* 接口访问）[STABLE]
-typedef XfHandle XfMat;
+// `XfMat` 的类型声明在 XF/Core/Entity.h（L0 登记），此处不重复
 
 /// 矩阵对称性（由**调用方**声明，本层只做抽样校验）[STABLE]
 typedef enum XfMatSymmetry {
@@ -88,7 +87,7 @@ typedef enum XfSolverKind {
 typedef struct XfMatDesc {
     int32_t       structSize;   ///< **首字段，必须 == sizeof(XfMatDesc)**（属 ABI）
     XfMatSymmetry symmetry;     ///< 对称性声明
-    XfFieldKind   valueKind;    ///< 数值类型（F64 为主；F32 仅显式大网格）
+    XfValueKind   valueKind;    ///< 数值类型（F64 为主；F32 仅显式大网格）
     int64_t       rowNums;      ///< 矩阵阶数
     int64_t       rowPtrNums;   ///< **rowPtr 数组长度**（= rowNums+1）
     int64_t       colIdxNums;   ///< 列索引总数

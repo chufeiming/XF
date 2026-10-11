@@ -55,7 +55,17 @@ INCLUDE_RE = re.compile(r'#\s*include\s*"XF/([A-Za-z0-9_/]+)\.h"')
 
 
 def layer_of(rel: str) -> int | None:
-    parts = pathlib.PurePosixPath(rel).parts
+    """由相对路径取层号。⚠ **必须剥掉 `include/XF/` 与 `src/` 两级前缀**。
+
+    第五次假绿（2026-10-11）：第一版直接拿 `XF/Core/Diag.h` 去查 LAYERS，
+    取 `parts[0] == 'XF'` ⇒ 恒为 None ⇒ **一个文件都没扫过**，却输出
+    "扫描 0 文件，发现 0 处"并**返回 0（通过）**。
+    形态最恶劣：它既没有报错，也没有红色，只是**什么都没检查**。
+    ⇒ 对策（纪律已写入 `24 篇 §8.2`）：
+      ① 门禁必须报告**扫描基数**，且基数为 0 时一律判红；
+      ② 路径解析必须剥到模块根，解析失败要**可区分**于"该层不存在"。
+    """
+    parts = [p for p in pathlib.PurePosixPath(rel).parts if p not in ("include", "XF", "src")]
     if not parts:
         return None
     return LAYERS.get(parts[0])
@@ -119,6 +129,13 @@ def run(root: pathlib.Path) -> int:
     for x in findings:
         print(f"  {x}")
     print(f"depscan: 扫描 {scanned} 文件，发现 {len(findings)} 处")
+    # ⚠ **扫描基数为 0 必须判红**：此时门禁没有检查任何东西却要显示"通过"，
+    #   是最恶劣的假绿（见 `layer_of` 的说明）。给出明确的失败原因，
+    #   而不是让读者误以为"仓库很干净"。
+    if scanned == 0:
+        print("depscan: 扫描基数为 0 —— 门禁未检查任何文件（路径解析错误？）",
+              file=sys.stderr)
+        return 1
     return 1 if findings else 0
 
 
