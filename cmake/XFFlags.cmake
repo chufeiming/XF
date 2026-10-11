@@ -62,6 +62,15 @@ function(xf_apply_common_flags)
     # -ffp-contract=off 关闭 FMA 合并：FMA 的合并会改变舍入，且**是否合并
     # 取决于编译器**，是"同一份源码在不同编译版本下结果不同"的常见来源。
 
+    # ⚠ **不要手写 `-flto=thin`**：那是 clang 专有旗串，GCC 直接报
+    #   `unrecognized argument to '-flto=' option: 'thin'`。
+    #   LTO 由 `CMAKE_INTERPROCEDURAL_OPTIMIZATION` 驱动，让 CMake 按编译器
+    #   选对旗串（GCC → `-flto`，Clang/MSVC → 各自的 thin/PGO 形式）。
+    #   这条在 `release` 预设首次构建时被抓到——**`dev` 构型永远发现不了它**，
+    #   因为 LTO 只在 release 生效 ⇒ 记入 `16 篇`：
+    #   **每个预设都要至少构建过一次**，否则它等于没有测试。
+    #   （`release` 是 G6 性能门禁的唯一有效构型，它构建失败 = 门禁失效。）
+
     if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
         add_compile_options(-fno-omit-frame-pointer)  # perf 剖析需要
     endif()
@@ -73,10 +82,6 @@ function(xf_apply_common_flags)
         # 分派**，不用 -march=native 自动向量化（自动向量化对稀疏 gather/scatter
         # 几乎无收益，却把发布物的可移植性换掉了）。
         add_compile_options(-msse2)
-    endif()
-
-    if(CMAKE_BUILD_TYPE STREQUAL "Release" AND XF_LTO)
-        add_compile_options(-flto=thin)
     endif()
 endfunction()
 

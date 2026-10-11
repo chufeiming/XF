@@ -80,6 +80,27 @@ foreach(_dir include src tests tools docs txt)
     endif()
 endforeach()
 
+# ── 构建标识注入：让 XfBuild_Ask() 报得出构型与编译器 ─────────────────────
+# ⚠ 这一段曾整个缺失，表现为快照工具打印 `XF 0.1.0 [unknown unknown]`。
+#   它本身不导致失败，但**破坏可追溯性**：结果文件要能回答"这是哪次构建、
+#   哪个工具链产出的"。可追溯性缺失属 `24 篇 §3` 的失效类型。
+#   ⚠ 时间戳**刻意不注入**（构建可复现要求，`01 篇 §10`）。
+set(XF_BUILD_TYPE_STR "${CMAKE_BUILD_TYPE}")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    set(XF_BUILD_COMPILER_STR "GNU ${CMAKE_CXX_COMPILER_VERSION}")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(XF_BUILD_COMPILER_STR "Clang ${CMAKE_CXX_COMPILER_VERSION}")
+elseif(MSVC)
+    set(XF_BUILD_COMPILER_STR "MSVC ${CMAKE_CXX_COMPILER_VERSION}")
+else()
+    set(XF_BUILD_COMPILER_STR "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+endif()
+add_compile_definitions(
+    XF_BUILD_TYPE="${XF_BUILD_TYPE_STR}"
+    XF_BUILD_COMPILER="${XF_BUILD_COMPILER_STR}"
+    # 消毒器亦属构型的一部分，必须进构建标识
+    XF_BUILD_SANITIZE="${XF_SANITIZE}")
+
 # ── 目标注册表：末尾统一施加纪律，杜绝"忘了给新模块加旗串" ─────────────────
 set(XF_TARGETS "" CACHE INTERNAL "XF 已注册的全部目标")
 set(XF_SANITIZE "" CACHE STRING "消毒器：address|undefined|thread|fuzz（空=关闭）")
