@@ -1,0 +1,222 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Sparse.h
+ *  模块:   linalg（L2） / sparse（稀疏矩阵与直解契约）
+ *  职责:   稀疏矩阵存储、装配模式、直接法与迭代法的跨层契约
+ *          （`txt/XF/04_线性代数与稀疏求解设计.md`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **L2 不认 FEM，这是硬纪律**：本层的接口里没有"节点""单元""自由度"，
+ *      只有行/列/值。它只依赖 `XfField`（向量）与自己的矩阵格式。
+ *      价值有三：①单元/材料/装配的改动打不到求解器；②求解器可被独立
+ *      基准与替换（MUMPS/PaStiX 兼容的接口，未来可换后端而不动上层）；
+ *      ③YALMIP/Modelica 类外部调用方也能直接用本层做自定义离散。
+ *
+ *      **两遍装配是唯一合法的矩阵构造路径**：先 `XfMat_CreatePattern`
+ *      （只算行指针与列索引，不放数值），再 `XfMat_Assemble`（只填数值）。
+ *      原因在 `04 篇 §2.2`：单遍装配要么按上界预分配（典型浪费 30–60%
+ *      内存，GA 的直接瓶颈），要么逐行 realloc（碎片 + 拷贝）。
+ *      两遍法把"模式"与"数值"分离，模式一旦建立，**整个分析步复用**——
+ *      非线性迭代的每一增量都只是重填数值。
+ *
+ *      **对称性只由调用方声明，不由本层推断**：`XfMatSymmetry` 决定直解器
+ *      只存下三角还是全矩阵。声明错（把非对称矩阵标成对称）会得到**看起来
+ *      合理但错误**的结果，故本层在 `XfMat_Solve` 前做一次**代价可忽略的
+ *      随机向量对称性抽查**（O(nnz)，1e-3 抽样）并在偏差超阈值时报
+ *      XF_LINALG_ILL_COND。这是 XF 对"用户可以犯这个错"的显式防御。
+ *
+ *      **确定性**：矩阵非零元顺序由**装配顺序**决定，而装配顺序由域号与
+ *      单元号的固定排序决定。直解中的填充（fill-in）由排序算法决定，
+ *      排序算法本身是确定性的（无哈希序依赖）。⇒ 数值结果与线程数无关。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/handle、core/mem、field/data
+ *  导出:   XfMat、XfMatDesc、XfMatSymmetry、XfSolverKind、XfSolverOpts、
+ *          XfSolveReport、XfMat_CreatePattern、XfMat_Data、XfMat_Assemble、
+ *          XfMat_Zero、XfMat_Nnz、XfMat_Solve、XfMat_Factorize、XfMat_Destroy
+ *  不变量: 模式建立后行指针/列索引不变；Assemble 不改变模式；行内列索引升序
+ *  线程:   单个矩阵 ctx-confined；不同矩阵可被不同线程并发求解
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-11  rev1  初版（接口先行批次 B2：接缝契约冻结）
+ *      2026-10-11  rev2  **首次冻结前的缺陷修正**（ABI 快照尚未生成，成本最低）：
+ *                        ① 补 `XfMat_Data` 声明——`XfMat_CreatePattern` 的 @note
+ *                           引用它却从未声明，属幽灵 API；装配的批量填值快路径
+ *                           （千万自由度下唯一可接受的方式）需要它；
+ *                        ② 「导出」清单补 `XfMat_Zero` 与 `XfMat_Data`；
+ *                        ③ `factorNums` 的口径在 @note 中明确为 **int32 且仅在
+ *                           fill 未超 `fillLimit` 时有意义**（3D 因子非零元数可达
+ *                           1e10 量级，int32 会溢出——溢出比不报更糟，故改为
+ *                           明确标注其适用区间而非改类型，改类型会动 ABI 布局）。
+ *                        ⚠ 上述均为**修正**而非新增能力，仍属 0.1.0 的 B2 批次。
+ *============================================================================*/
+#ifndef XF_LINALG_SPARSE_H
+#define XF_LINALG_SPARSE_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Handle.h"
+#include "XF/Core/Mem.h"
+#include "XF/Field/Field.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 稀疏矩阵句柄（**不透明**：布局私有，只经 XF_Mat_* 接口访问）[STABLE]
+typedef XfHandle XfMat;
+
+/// 矩阵对称性（由**调用方**声明，本层只做抽样校验）[STABLE]
+typedef enum XfMatSymmetry {
+    XF_MAT_GENERAL    = 0,  ///< 一般矩阵（耗尽显式动力学、非对称耦合块）
+    XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半
+    XF_MAT_SKEW       = 2,  ///< 反对称（陀螺项）
+    XF_MAT_INDICATED  = 3   ///< 指示矩阵（由行指针/列索引指示，值恒 1）
+} XfMatSymmetry;
+
+/// 求解算法族 [STABLE]
+typedef enum XfSolverKind {
+    XF_DIRECT_LU      = 0,  ///< 多frontal 直接法（超节点 LU）——大规模稀疏主力
+    XF_DIRECT_LDLT    = 1,  ///< 对称 LDL^T（无 pivot，SPD 专用，比 LU 快 ~30%）
+    XF_ITER_PCG       = 2,  ///< 预条件共轭梯度（SPD，内存 O(nnz)，可超内存）
+    XF_ITER_GMRES     = 3,  ///< 预条件 GMRES（非对称，ILU(k) 预条件）
+    XF_ITER_BICGSTAB  = 4,  ///< 预条件双共轭稳定法（流固弱耦合常用）
+    XF_ITER_CG_HYPER = 5   ///< Krylov–Schur 谱区间求解（复特征，模态分析）
+} XfSolverKind;
+
+/// 稀疏矩阵描述（建模式契约）[STABLE]
+typedef struct XfMatDesc {
+    int32_t       structSize;   ///< **首字段，必须 == sizeof(XfMatDesc)**（属 ABI）
+    XfMatSymmetry symmetry;     ///< 对称性声明
+    XfFieldKind   valueKind;    ///< 数值类型（F64 为主；F32 仅显式大网格）
+    int64_t       rowNums;      ///< 矩阵阶数
+    int64_t       rowPtrNums;   ///< **rowPtr 数组长度**（= rowNums+1）
+    int64_t       colIdxNums;   ///< 列索引总数
+    const int64_t* rowPtr;      ///< 行指针（升序，长度 rowPtrNums）
+    const int32_t* colIdx;      ///< 列索引（升序，长度 colIdxNums）
+    int64_t       domainNums;   ///< 装配域数（用于确定性归约顺序）
+} XfMatDesc;
+
+/**
+ * @brief 按既有模式创建稀疏矩阵。[STABLE]
+ * @param[in]  arena Arena 作用域（矩阵随步释放则用步级 Arena）。
+ * @param[in]  desc  矩阵描述（structSize 须等于 sizeof(XfMatDesc)）。
+ * @param[out] mat   出参矩阵句柄。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；rowPtr 末项不等于 rowNums 返回
+ *         XF_BAD_PARAM（**这是最常见的模式构造错误，必须在入口拦**）。
+ * @note 数值数组由本层按 colIdxNums 分配并置零；调用方随后用 XfMat_Assemble
+ *       填值，或直接经 XfMat_Data 取写指针批量填充。
+ */
+XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc,
+                             XfMat* mat);
+
+/**
+ * @brief 取矩阵数值段（**可写零拷贝视图**）。[STABLE]
+ * @param[in]  mat  矩阵句柄。
+ * @param[out] data 出参数值指针（元素按 `desc.valueKind` 解释；对称矩阵
+ *                  **只含下三角/对角**部分，长度 = `colIdxNums`）。
+ * @return XF_OK；mat/data 为 NULL 返回 XF_BAD_PARAM。
+ * @note 视图随矩阵销毁而失效。装配的批量填值快路径经此进入——
+ *       逐元素经 `XfMat_Assemble` 写入在千万自由度下不可接受。
+ * @warning 调用方**只可写自己域内的行**；跨域写是数据竞争。
+ *          正确做法是按域分块、各域只写自己的行区间
+ *          （行归属由 `XfMatDesc.domainNums` 与配套的域分配入口给出）。
+ */
+XfStatus XfMat_Data(XfMat mat, void** data);
+
+/**
+ * @brief 装配数值（向已有模式叠加，**模式不变**）。[STABLE]
+ * @param[in] mat    矩阵句柄。
+ * @param[in] domain 装配域号（0 .. domainNums-1）。
+ * @return XF_OK；域号越界返回 XF_BAD_PARAM。
+ * @note 叠加而非覆盖：非线性迭代每增量的装配是"加"到上一轮残差上。
+ *       调用方若要清零，调用 `XfMat_Zero`。
+ */
+XfStatus XfMat_Assemble(XfMat mat, int32_t domain);
+
+/**
+ * @brief 矩阵数值清零（**模式保留**）。[STABLE]
+ * @param[in] mat 矩阵句柄。
+ * @return XF_OK；mat 非法返回 XF_BAD_PARAM。
+ */
+XfStatus XfMat_Zero(XfMat mat);
+
+/**
+ * @brief 取矩阵非零元计数。[STABLE]
+ * @param[in]  mat 矩阵句柄。
+ * @param[out] nnz 出参非零元数（对称矩阵按**存储的一半**计）。
+ * @return XF_OK；mat/nnz 为 NULL 返回 XF_BAD_PARAM。
+ */
+XfStatus XfMat_Nnz(XfMat mat, int64_t* nnz);
+
+/// 求解选项（版本化结构体，向前兼容的唯一形式）[STABLE]
+typedef struct XfSolverOpts {
+    int32_t        structSize;     ///< **首字段，必须 == sizeof(XfSolverOpts)**（属 ABI）
+    XfSolverKind   kind;           ///< 算法族
+    int32_t        iterativeMax;   ///< 迭代法最大迭代数（直解法忽略）
+    double         iterativeTol;   ///< 迭代收敛容差（默认 1e-8）
+    int32_t        fillLimit;      ///< 直解填充上限（0 = 不限；超限退回迭代法）
+    int64_t        memoryLimitBytes; ///< 内存上限（0 = 不限；超限降级到迭代法）
+    int32_t        reuseSymbolic;  ///< 1 = 复用符号分解（非线性迭代关键路径）
+    int32_t        _pad0;          ///< 显式填充至 8 字节对齐
+} XfSolverOpts;
+
+/// 单次求解报告（**面向调参诊断，不是简单成功/失败**）[STABLE]
+typedef struct XfSolveReport {
+    int32_t status;         ///< 复用的 XfStatus 值
+    int32_t iterNums;       ///< 实际迭代/分解次数（直解法为 1）
+    int32_t fallback;       ///< 1 = 曾降级（直解→迭代）；0 = 按原选项完成
+    double  residNorm;      ///< 最终残差 2-范数（迭代法有意义；直解为 0）
+    double  residRelative;  ///< 相对残差 ||b-ax||/||b||
+    int64_t factorBytes;    ///< 分解因子占用字节（内存归因主指标）
+    int32_t factorNums;     ///< 分解后的非零元数（填充量观测）
+    ///  ⚠ **int32，且仅在填充未超 `fillLimit` 时有意义**：3D 直解的因子非零元数
+    ///  可达 1e10 量级，超出即溢出。溢出比"不报"更糟（会给出看似合理的正数），
+    ///  故此处不改类型（改类型会动 ABI 布局），而是把适用区间写死在契约里：
+    ///  `fillLimit` 生效时一律以 `factorBytes` 为准。
+    int32_t _pad0;          ///< 显式填充至 8 字节对齐
+} XfSolveReport;
+
+/**
+ * @brief 求解线性方程组 A x = b。[STABLE]
+ * @param[in]  mat    矩阵句柄（数值须已装配完成）。
+ * @param[in]  rhs    右端场（实向量）。
+ * @param[out] x      解场（实向量；长度须等于矩阵阶数）。
+ * @param[in]  opts   求解选项（structSize 须等于 sizeof(XfSolverOpts)）。
+ * @param[out] report 求解报告（可空）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；迭代未达容差返回
+ *         XF_LINALG_NO_CONVERGE（**这是可诊断的数值结果，不是崩溃**）。
+ * @note **求解失败绝不清零解向量**：XF 的"绝不返回部分正确结果"纪律要求
+ *       失败时 x 保持调用方原值，避免上层误用"半解"继续算（这类 bug 在
+ *       非线性迭代里会以"收敛到错误答案"的形式出现，极难定位）。
+ * @warning 若 `opts.memoryLimitBytes` 触发降级，report->fallback 被置 1；
+ *         调用方**必须**在结果不可信时检查该位——降级的结果在物理上
+ *         通常仍可用（迭代法也收敛），但精度不同。
+ */
+XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x,
+                     const XfSolverOpts* opts, XfSolveReport* report);
+
+/**
+ * @brief 预分解并缓存因子（供 `reuseSymbolic` 路径多次求解）。[STABLE]
+ * @param[in]  mat  矩阵句柄。
+ * @param[in]  opts 求解选项。
+ * @param[out] report 分解报告（可空）。
+ * @return XF_OK；内存超限返回 XF_OOM（**不静默降级**，由调用方决定）。
+ * @note 非线性迭代的标准用法：①首增量 Factorize；②后续每增量 Assemble 后
+ *       直接 Factorize（符号分解已缓存，只做数值分解）→ 单增量成本降至
+ *       约 1/3。这是 XF 相对 Abaqus 默认流程的性能杠杆之一。
+ */
+XfStatus XfMat_Factorize(XfMat mat, const XfSolverOpts* opts,
+                         XfSolveReport* report);
+
+/**
+ * @brief 销毁矩阵（随 Arena 时亦可交由 Arena 整体释放）。[STABLE]
+ * @param[in] mat 矩阵句柄；空句柄为无操作。
+ */
+void XfMat_Destroy(XfMat mat);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_LINALG_SPARSE_H */

@@ -1,0 +1,185 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Field.h
+ *  模块:   field（L4） / data（场量与自由度映射）
+ *  职责:   场量描述、自由度映射契约与并行 halo 交换
+ *          （`txt/XF/05_网格与离散化设计.md §6`、`txt/XF/23_确定性与并行模型.md §4`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **场是 XF 的"一等公民"，一切求解状态都是场**：自由度值、单元求值量、
+ *      材料状态、载荷、结果，全部挂在 XfField 上。理由：①它让"解"与"矩阵"
+ *      解耦——稀疏求解器只认向量不认识 FEM；②它让并行成为纯数据布局问题
+ *      （域=场分片，halo=交换模板）；③它让增量求解、亚步循环、映射插值
+ *      （co-simulation）都变成"场的运算"而非特殊分支。
+ *
+ *      **三种位置（Location）**——本头最重要的分类决策：
+ *      · NODE  节点插值（位移、温度、速度）：场向量按节点自由度编号
+ *      · GP    积分点（应力、应变、塑性应变率）：**不在场向量里**，而是在
+ *               单元求值时临时还原（理由见下）
+ *      · CENT 单元中心（CFD 单元量：压力中心值、消化率）：每单元 1 个或 k 个
+ *      把 GP 排除在场向量之外是关键决策：千万单元 × 8 积分点 × 12 应力分量
+ *      的双精度是 **7.7 GB**，而瞬态动力学要存**每一输出步**的历史应力
+ *      （Bauschinger 效应必需）。若 GP 进场向量，历史量与工作集的内存同阶，
+ *      且每次增量的读写带宽会把求解器拖垮。改法：GP 只在**当前步**驻留于
+ *      单元求值缓存，需要历史时才由后处理按需提取。
+ *
+ *      **场向量是一段裸数据 + 一张表（table-driven）**：dtype、元素数、
+ *      分片偏移、halo 索引全在一张 `XfFieldSpec` 里。这样 L2 稀疏求解器
+ *      只认 `XfField` 的数据段，**不认 FEM 的任何概念**，从而彻底解耦。
+ *
+ *      **确定性保证的落点**：halo 交换在**每个时间步/增量的固定位置**发生，
+ *      且交换内容是**打包后的定长记录**（而非指针），交换顺序按域号升序。
+ *      ⇒ 同一个输入 + 任意域数 ⇒ 逐位相同。设计理由见 `23 篇 §3`。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/handle、core/mem、mesh/data
+ *  导出:   XfField、XfFieldSpec、XfFieldKind、XfFieldLoc、XfField_Create、
+ *          XfField_Data、XfField_AskSpec、XfField_DomainRange、
+ *          XfField_HaloExchange、XfField_Clone、XfField_Norm、XfField_Destroy
+ *  不变量: 场向量长度恒等于 DofMap 自由度总数；halo 交换后重叠区逐位一致
+ *  线程:   拓扑与分片 immutable；数据段由所属域独占写，相邻域可并发读
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-11  rev1  初版（接口先行批次 B2：接缝契约冻结）
+ *      2026-10-11  rev2  **首次冻结前的缺陷修正**：①「导出」清单原列有
+ *                        `XfField_Scalar` / `XfField_Pack` 两个**从未声明**的
+ *                        符号（幽灵 API），改为实际存在的 `XfField_AskSpec` /
+ *                        `XfField_DomainRange`；②守卫名按路径派生改为
+ *                        `XF_FIELD_FIELD_H`（原 `XF_FIELD_DATA_H` 不符合
+ *                        `01 篇 §11.1`，会被门禁 L006 判红）。
+ *                        ⚠ 均为**修正**而非新增能力，仍属 0.1.0 的 B2 批次。
+ *============================================================================*/
+#ifndef XF_FIELD_FIELD_H
+#define XF_FIELD_FIELD_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Handle.h"
+#include "XF/Core/Mem.h"
+#include "XF/Mesh/Mesh.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 场句柄（**不透明**：布局私有，只经 XF_Field_* 接口访问）[STABLE]
+typedef XfHandle XfField;
+
+/// 场的数据类型 [STABLE]
+typedef enum XfFieldKind {
+    XF_FIELD_F64 = 0,  ///< 双精度标量场（结构/热的主力）
+    XF_FIELD_F32 = 1,  ///< 单精度标量场（显式大网格主路径，2× 带宽与缓存优势）
+    XF_FIELD_I32 = 2,  ///< 32 位整型场（连接/编号/状态量）
+    XF_FIELD_BOOL = 3  ///< 布尔场（接触激活掩码/单元失效掩码）
+} XfFieldKind;
+
+/// 场量的挂载位置 [STABLE]
+typedef enum XfFieldLoc {
+    XF_LOC_NODE = 0,  ///< 节点插值（位移/温度/速度）：按节点自由度编号
+    XF_LOC_CENT = 1,  ///< 单元中心（CFD 混合未知量）：每单元若干分量
+    XF_LOC_GP   = 2   ///< 积分点（应力/应变）：**不常驻场向量**，见文件头说明
+} XfFieldLoc;
+
+/// 场描述（建场契约，table-driven）[STABLE]
+typedef struct XfFieldSpec {
+    int32_t     structSize;    ///< **首字段，必须 == sizeof(XfFieldSpec)**（属 ABI）
+    XfFieldLoc  loc;           ///< 挂载位置
+    XfFieldKind kind;          ///< 数据类型
+    int32_t     components;    ///< 每自由度分量数（标量场=1；速度=3；应力=6）
+    int64_t     dofNums;       ///< 自由度总数（= XfDofMap_Count 的输出）
+    int32_t     domainNums;    ///< 域数（并行分片数）
+    int32_t     haloWidth;     ///< halo 宽度（重入次数，通常 0 或 1）
+    int32_t     _pad0;         ///< 显式填充至 8 字节对齐
+    XfDofMap    dofMap;        ///< 关联自由度映射（须与 dofNums 一致）
+} XfFieldSpec;
+
+/**
+ * @brief 创建场（按规格分配分片数据段）。[STABLE]
+ * @param[in]  arena Arena 作用域（场随分析步分配则用步级 Arena）。
+ * @param[in]  spec  场规格（structSize 须等于 sizeof(XfFieldSpec)）。
+ * @param[out] field 出参场句柄。
+ * @return XF_OK；arena/field 为 NULL 或 spec 非法返回 XF_BAD_PARAM；
+ *         内存不足返回 XF_OOM。
+ * @note **场随 Arena 走**：整个分析步内的临时场用步级 Arena 一次性回收；
+ *       需跨步存活的场（历史结果）由 Result 层用独立 Arena 持有。
+ */
+XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec,
+                        XfField* field);
+
+/**
+ * @brief 取场的数据段（**零拷贝只读视图**）。[STABLE]
+ * @param[in]  field 场句柄。
+ * @param[out] data  出参数据指针（元素按 `kind` 解释）。
+ * @return XF_OK；field/data 为 NULL 返回 XF_BAD_PARAM。
+ * @note 视图随场销毁而失效。求解热路径大量经此取数，**不得**在循环内反复
+ *       调用（每次都要过判码）——正确用法是循环外取一次指针。
+ */
+XfStatus XfField_Data(XfField field, const void** data);
+
+/**
+ * @brief 取场的规格副本。[STABLE]
+ * @param[in]  field 场句柄。
+ * @param[out] spec  出参规格。
+ * @return XF_OK；field/spec 为 NULL 返回 XF_BAD_PARAM。
+ */
+XfStatus XfField_AskSpec(XfField field, XfFieldSpec* spec);
+
+/**
+ * @brief 场域（仅本域持有的连续片段，**可写**）。[STABLE]
+ * @param[in]  field   场句柄。
+ * @param[in]  domainId 域号（0 .. domainNums-1）。
+ * @param[out] begin   出参起始自由度下标（可空）。
+ * @param[out] count   出参分量个数（可空）。
+ * @return XF_OK；域号越界返回 XF_BAD_PARAM。
+ * @note [begin, begin+count) 是该域的**独占写**区；halo 宽度的重叠区在
+ *       此段**之外**，只能经 XfField_HaloExchange 更新。
+ */
+XfStatus XfField_DomainRange(XfField field, int32_t domainId, int64_t* begin,
+                             int64_t* count);
+
+/**
+ * @brief halo 交换（打包→邻域通信→解包，**顺序按域号升序以保确定性**）。[STABLE]
+ * @param[in] field   场句柄。
+ * @param[in] comm    通信器（NULL 表示单域无操作）。
+ * @param[in] execFn  执行器（与 comm 二选一；两者皆 NULL 视作单域）。
+ * @return XF_OK；通信未完成返回 XF_INVALID_DATA（**这会破坏确定性**，属错误）。
+ * @note 交换内容是**定长记录**（每个重入自由度的固定分量数），故交换顺序
+ *       不影响结果——这是"确定性"能够在通信存在时仍然成立的前提。
+ *       详见 `23 篇 §3.2`。
+ */
+XfStatus XfField_HaloExchange(XfField field, void* comm, void* execFn);
+
+/**
+ * @brief 场克隆（同规格新分配，内容复制）。[STABLE]
+ * @param[in]  arena 目标 Arena。
+ * @param[in]  src   源场。
+ * @param[out] dst   出参新场。
+ * @return XF_OK；arena/dst 为 NULL 或 src 非法返回 XF_BAD_PARAM。
+ * @note 增量求解的"上一个收敛解"即用本入口产生——它必须是**显式克隆**
+ *       而非视图，否则下一步会覆盖掉回滚所需的基线。
+ */
+XfStatus XfField_Clone(XfArena* arena, XfField src, XfField* dst);
+
+/**
+ * @brief 场范数（**按固定分块顺序归约**，保证跨线程一致）。[STABLE]
+ * @param[in]  field 场句柄。
+ * @param[in]  order 范数类型（0 = L1；1 = L2）。
+ * @param[out] value 出参范数值。
+ * @return XF_OK；field/value 为 NULL 或 order 越界返回 XF_BAD_PARAM。
+ * @note L2 归约按域号升序、分片内按自由度升序，**不使用并行归约树**——
+ *       归约树随线程数改变加法次序，结果就不确定了。代价是本函数串行化，
+ *       故调用点应在热路径之外（收敛判据等）。
+ */
+XfStatus XfField_Norm(XfField field, int32_t order, double* value);
+
+/**
+ * @brief 销毁场句柄（引用计数归零时释放数据段）。[STABLE]
+ * @param[in] field 场句柄；空句柄为无操作。
+ */
+void XfField_Destroy(XfField field);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_FIELD_FIELD_H */

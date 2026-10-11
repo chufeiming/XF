@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+#===============================================================================
+#  XF — 工业级 CAE 求解内核与引擎套件
+#------------------------------------------------------------------------------
+#  文件:   tools/depscan.py
+#  模块:   tools / gate（G4 依赖方向）
+#  职责:   校验"依赖只向下"、目录扇出阈值与 include/src 镜像
+#          （`txt/XF/02_分层架构与数据流.md §3`）
+#  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+#------------------------------------------------------------------------------
+#  说明:
+#      **XF 架构的第一纪律就是依赖只向下**，故它是**唯一一条"看起来只是
+#      约束、实际防住整类架构腐化"的门禁**。XK 与 XF 的经验是：一旦某层
+#      开始向上 include，此后半年里所有层序讨论都变成徒劳——因为现实已经
+#      不是讨论中的那个形状了。
+#
+#      **层号表的唯一事实源是本文件的 `LAYERS`，不是 include 目录名**。
+#      目录名可以与层号解耦（如 `Linalg/Sparse` 属 L2），靠目录名推断层号
+#      在有子目录时会出错。这也是它与 `src/CMakeLists.txt` 必须同步的原因——
+#      三处（层序图 / CMakeLists / 本表）改齐了才算生效。
+#
+#      **规则号与 `lint.py` 的编号空间独立**：`D001`–`D006` 属本工具，
+#      与 lint 的 `L001`–`L014` 无对应关系（见 `01 篇` 的说明）。
+#===============================================================================
+from __future__ import annotations
+
+import argparse
+import collections
+import pathlib
+import re
+import sys
+
+# ── 层号表（唯一事实源；与 src/CMakeLists.txt、txt/XF/02 篇三层同步）──────
+LAYERS: dict[str, int] = {
+    "Core": 0,
+    "Math": 1,
+    "Linalg": 2,
+    "Mesh": 3,
+    "Field": 4,
+    "Elem": 5,
+    "Material": 6,
+    "Form": 7,
+    "Solver": 8,
+    "Post": 9,
+    "Comp": 10,
+    "Runtime": 11,
+    "IO": 12,
+}
+
+# 目录扇出阈值（`02 篇 §4`）：软阈告警，硬阈判红
+FANOUT_SOFT = 12
+FANOUT_HARD = 20
+
+INCLUDE_RE = re.compile(r'#\s*include\s*"XF/([A-Za-z0-9_/]+)\.h"')
+
+
+def layer_of(rel: str) -> int | None:
+    parts = pathlib.PurePosixPath(rel).parts
+    if not parts:
+        return None
+    return LAYERS.get(parts[0])
+
+
+def run(root: pathlib.Path) -> int:
+    findings: list[str] = []
+    scanned = 0
+
+    for base in (root / "include" / "XF", root / "src"):
+        if not base.is_dir():
+            continue
+        for f in sorted(base.rglob("*")):
+            if f.suffix not in (".h", ".cpp"):
+                continue
+            rel = f.relative_to(root).as_posix()
+            parts = pathlib.PurePosixPath(rel).parts
+            own = layer_of("/".join(parts[1:])) if parts[0] == "include" else layer_of("/".join(parts))
+            if own is None:
+                continue
+            scanned += 1
+            try:
+                text = f.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            for m in INCLUDE_RE.finditer(text):
+                dep = m.group(1)
+                dparts = pathlib.PurePosixPath(dep).parts
+                dlayer = LAYERS.get(dparts[0])
+                if dlayer is None:
+                    continue
+                if dlayer > own:
+                    ln = text[: m.start()].count("\n") + 1
+                    findings.append(
+                        f"D001 {rel}:{ln}: 依赖向上（{dep} 属 L{dlayer} > 本文件 L{own}）")
+
+    # ── 目录扇出 ─────────────────────────────────────────────────────────
+    for base in (root / "src", root / "include" / "XF"):
+        if not base.is_dir():
+            continue
+        for d in sorted(p for p in base.rglob("*") if p.is_dir()):
+            n = sum(1 for p in d.iterdir() if p.suffix in (".h", ".cpp"))
+            if n > FANOUT_HARD:
+                findings.append(f"D002 {d.relative_to(root).as_posix()}: 文件数 {n} > 硬阈 {FANOUT_HARD}")
+            elif n > FANOUT_SOFT:
+                findings.append(f"D003 {d.relative_to(root).as_posix()}: 文件数 {n} > 软阈 {FANOUT_SOFT}")
+
+    # ── include/src 镜像（公共头必须有一处实现或桩）─────────────────────
+    inc = root / "include" / "XF"
+    src = root / "src"
+    if inc.is_dir() and src.is_dir():
+        for h in sorted(inc.rglob("*.h")):
+            rel = h.relative_to(inc)
+            stem = rel.stem.lower()
+            has_impl = any(p.stem.lower().startswith(stem) for p in src.rglob("*.cpp"))
+            has_stub = any("stub" in p.name.lower() for p in src.rglob("*.cpp"))
+            if not has_impl and not has_stub:
+                findings.append(
+                    f"D004 include/XF/{rel.as_posix()}: 公共头无对应实现，也未见桩（幽灵 API 风险）")
+
+    for x in findings:
+        print(f"  {x}")
+    print(f"depscan: 扫描 {scanned} 文件，发现 {len(findings)} 处")
+    return 1 if findings else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="XF G4 依赖方向检查")
+    ap.add_argument("--root", default=".")
+    args = ap.parse_args()
+    return run(pathlib.Path(args.root).resolve())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

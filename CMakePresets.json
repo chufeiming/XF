@@ -1,0 +1,139 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Dev",
+        "XF_BUILD_TESTS": "ON",
+        "XF_BUILD_BENCH": "ON",
+        "XF_BUILD_SNAPSHOT": "ON",
+        "XF_WITH_GTEST": "OFF",
+        "XF_SANITIZE": ""
+      }
+    },
+    {
+      "name": "dev",
+      "inherits": "base",
+      "displayName": "dev（默认日常构型；-O1 + 断言全开）",
+      "description": "落 build/dev/。显式清空 XF_SANITIZE：CMake 缓存会保留上一次 asan/ubsan/tsan 写入的值，切回 dev 时不清空则编译仍带消毒器旗串，而链接阶段找不到 libasan，表现为 'cannot find -lasan'——这正是 XK 记录过的假象。binaryDir 按构型分离，避免 dev 与 release 抢同一棵缓存。",
+      "cacheVariables": {
+        "XF_SANITIZE": ""
+      }
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "displayName": "debug（-O0 -g；调试构型）",
+      "description": "落 build/debug/，独立目录。断言全开且保留完整符号，供 gdb/lldb 使用。注意：debug 构型的耗时不是性能数据。",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "XF_SANITIZE": ""
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "displayName": "release（-O3 + LTO；G6 性能门禁的唯一有效构型）",
+      "description": "落 build/release/。XF_SANITIZE 必须为空的另一个理由：消毒器会引入 2-20 倍的开销与插桩扰动，任何在消毒器下测出的耗时都不能进基准基线。",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "XF_SANITIZE": "",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
+        "XF_LTO": "ON"
+      }
+    },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "displayName": "asan（地址消毒；G7 内存安全门禁）",
+      "description": "落 build/asan/。**仅 Linux 可用**：MSYS2/UCRT64 的 mingw-w64 不提供 libasan，MSVC 无等价物——Windows 本机请改用 WSL 或 CI 的 ubuntu。配置期 XFSanitize 会自检旗串是否真的落到编译命令，没落到直接 FATAL_ERROR（防假绿）。",
+      "cacheVariables": {
+        "XF_SANITIZE": "address"
+      }
+    },
+    {
+      "name": "ubsan",
+      "inherits": "base",
+      "displayName": "ubsan（未定义行为；L7 并发与 UB 门禁）",
+      "description": "落 build/ubsan/。覆盖 shift/整数除零/vla-bound/null 等全套 UB 检查。",
+      "cacheVariables": {
+        "XF_SANITIZE": "undefined"
+      }
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "displayName": "tsan（线程消毒；G9 确定性门禁的支撑门禁）",
+      "description": "落 build/tsan/。XF 的并行域是自研的，TSan 是并发正确性的必过门禁——工业 CAE 普遍缺失这一层。",
+      "cacheVariables": {
+        "XF_SANITIZE": "thread"
+      }
+    },
+    {
+      "name": "fuzz",
+      "inherits": "base",
+      "displayName": "fuzz（libFuzzer + ASan）",
+      "description": "落 build/fuzz/。**仅 clang 可用**（libFuzzer 是 clang 内置，gcc 无等价物）。gcc/MSVC 下请改用 asan 预设跑种子集。",
+      "cacheVariables": {
+        "XF_SANITIZE": "fuzz",
+        "XF_BUILD_TESTS": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev" },
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "ubsan", "configurePreset": "ubsan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "fuzz", "configurePreset": "fuzz" }
+  ],
+  "testPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "output": { "outputOnFailure": true, "shortProgress": false },
+      "execution": { "noTestsAction": "error", "stopOnFailure": false }
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:check_initialization_order=1:halt_on_error=1:abort_on_error=1"
+      }
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "TSAN_OPTIONS": "halt_on_error=0:second_deadlock_stack=1:history_size=7"
+      }
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+# include/XF/Core/Diag.h
+FN int32_t XfDiag_FillText(char* buf, int32_t cap, const char* fmt, ...);
+FN XfStatus XfDiag_SetSink(XfDiagSink sink, void* ctx);
+FN XfStatus XfDiag_Report(XfDiagLevel level, int32_t segment, int32_t why, int64_t step, int32_t line, const char* text);
+FN const char* XfDiag_Text(void);
+FN XfStatus XfDiag_Count(int32_t* fatal, int32_t* serious, int32_t* warning);
+FN XfStatus XfDiag_ResetCount(void);
+FN void XfDiag_AssertFail(const char* file, int32_t line, const char* expr, XfStatus code);
+EN XfDiagLevel.XF_DIAG_INFO    = 0
+EN XfDiagLevel.///< 信息：正常进度与里程碑
+    XF_DIAG_NOTE    = 1
+EN XfDiagLevel.///< 注意：可忽略的降级或近失稳提示
+    XF_DIAG_WARNING = 2
+EN XfDiagLevel.///< 警告：结果可信但模型有瑕疵（单元畸变、迭代接近上限）
+    XF_DIAG_ERROR   = 3
+EN XfDiagLevel.///< 错误：本次分析结果不可用，但内核状态仍完好
+    XF_DIAG_FATAL   = 4    ///< 致命：内核状态不可信，Analysis 须丢弃重建
+FL level
+FL segment
+FL why
+FL step
+FL line
+FL _pad
+FL text
+# include/XF/Core/Handle.h
+FN const char* XfHandle_Text(XfHandle h);
+# include/XF/Core/Mem.h
+FN XfStatus XfMem_SetHost(const XfMemHost* host);
+FN XfStatus XfMem_Alloc(size_t size, void** out);
+FN void XfMem_Free(void* p);
+FN XfStatus XfMem_Stats(size_t* liveBytes, size_t* peakBytes, uint64_t* allocNums);
+FN XfStatus XfArena_Create(size_t hintBytes, XfArena** arena);
+FN void XfArena_Destroy(XfArena* arena);
+FN XfStatus XfArena_Alloc(XfArena* arena, size_t size, void** out);
+FN XfStatus XfArena_Calloc(XfArena* arena, size_t size, void** out);
+FN XfStatus XfArena_Reset(XfArena* arena);
+FN XfStatus XfArena_Stat(const XfArena* arena, XfArenaStat* stat);
+FN XfStatus XfMem_ResetPeak(void);
+FN XfStatus XfMemHost_Count(uint64_t* allocCalls, uint64_t* freeCalls);
+FL alloc
+FL free
+FL capacity
+FL used
+FL peak
+FL allocNums
+FL blockNums
+# include/XF/Core/Status.h
+FN int32_t XfStatus_Segment(XfStatus st);
+FN int32_t XfStatus_Number(XfStatus st);
+FN XfSeverity XfStatus_Severity(XfStatus st);
+FN const char* XfStatus_Text(XfStatus st);
+FN const char* XfStatus_SegmentText(int32_t segment);
+EN XfSeverity.XF_SEV_NONE    = 0
+EN XfSeverity.///< 无错误（仅 XF_OK 使用）
+    XF_SEV_MILD    = 1
+EN XfSeverity.///< 可忽略的降级：如近似求值回退、格式回退到兼容模式
+    XF_SEV_SERIOUS = 2
+EN XfSeverity.///< 操作失败：数据未产生，模型状态完好可重试（默认级别）
+    XF_SEV_FATAL   = 3    ///< 内核状态不可信：须丢弃该 Analysis 重建（如 OOM、模型损坏）
+# include/XF/Core/Thread.h
+FN XfStatus XfThread_Spawn(XfThreadFn fn, void* ctx, XfThread** out);
+FN XfStatus XfThread_Join(XfThread* thread);
+FN XfStatus XfHw_Get(XfHwTopology* topo);
+FN XfStatus XfParallel_Defaults(XfParallelConfig* cfg);
+FN XfStatus XfPool_Create(const XfParallelConfig* cfg, XfPool** pool);
+FN XfStatus XfPool_ForEach(const XfPool* pool, XfThreadFn fn, void* ctx, int32_t domainNum, int32_t domainId);
+FN void XfPool_Destroy(XfPool* pool);
+FL socketNums
+FL corePerSocket
+FL threadPerCore
+FL cacheLine
+FL numaNodeNums
+FL structSize
+FL threadNums
+FL pinCore
+FL balancedChunks
+FL numaAware
+FL _pad0
+# include/XF/Field/Field.h
+FN XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec, XfField* field);
+FN XfStatus XfField_Data(XfField field, const void** data);
+FN XfStatus XfField_AskSpec(XfField field, XfFieldSpec* spec);
+FN XfStatus XfField_DomainRange(XfField field, int32_t domainId, int64_t* begin, int64_t* count);
+FN XfStatus XfField_HaloExchange(XfField field, void* comm, void* execFn);
+FN XfStatus XfField_Clone(XfArena* arena, XfField src, XfField* dst);
+FN XfStatus XfField_Norm(XfField field, int32_t order, double* value);
+FN void XfField_Destroy(XfField field);
+EN XfFieldKind.XF_FIELD_F64 = 0
+EN XfFieldKind.///< 双精度标量场（结构/热的主力）
+    XF_FIELD_F32 = 1
+EN XfFieldKind.///< 单精度标量场（显式大网格主路径，2× 带宽与缓存优势）
+    XF_FIELD_I32 = 2
+EN XfFieldKind.///< 32 位整型场（连接/编号/状态量）
+    XF_FIELD_BOOL = 3  ///< 布尔场（接触激活掩码/单元失效掩码）
+EN XfFieldLoc.XF_LOC_NODE = 0
+EN XfFieldLoc.///< 节点插值（位移/温度/速度）：按节点自由度编号
+    XF_LOC_CENT = 1
+EN XfFieldLoc.///< 单元中心（CFD 混合未知量）：每单元若干分量
+    XF_LOC_GP   = 2   ///< 积分点（应力/应变）：**不常驻场向量**，见文件头说明
+FL structSize
+FL loc
+FL kind
+FL components
+FL dofNums
+FL domainNums
+FL haloWidth
+FL _pad0
+FL dofMap
+# include/XF/Linalg/Sparse.h
+FN XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc, XfMat* mat);
+FN XfStatus XfMat_Data(XfMat mat, void** data);
+FN XfStatus XfMat_Assemble(XfMat mat, int32_t domain);
+FN XfStatus XfMat_Zero(XfMat mat);
+FN XfStatus XfMat_Nnz(XfMat mat, int64_t* nnz);
+FN XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts, XfSolveReport* report);
+FN XfStatus XfMat_Factorize(XfMat mat, const XfSolverOpts* opts, XfSolveReport* report);
+FN void XfMat_Destroy(XfMat mat);
+EN XfMatSymmetry.XF_MAT_GENERAL    = 0
+EN XfMatSymmetry.///< 一般矩阵（耗尽显式动力学、非对称耦合块）
+    XF_MAT_SYMMETRIC  = 1
+EN XfMatSymmetry.///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半
+    XF_MAT_SKEW       = 2
+EN XfMatSymmetry.///< 反对称（陀螺项）
+    XF_MAT_INDICATED  = 3   ///< 指示矩阵（由行指针/列索引指示，值恒 1）
+EN XfSolverKind.XF_DIRECT_LU      = 0
+EN XfSolverKind.///< 多frontal 直接法（超节点 LU）——大规模稀疏主力
+    XF_DIRECT_LDLT    = 1
+EN XfSolverKind.///< 对称 LDL^T（无 pivot，SPD 专用，比 LU 快 ~30%）
+    XF_ITER_PCG       = 2
+EN XfSolverKind.///< 预条件共轭梯度（SPD，内存 O(nnz)，可超内存）
+    XF_ITER_GMRES     = 3
+EN XfSolverKind.///< 预条件 GMRES（非对称，ILU(k) 预条件）
+    XF_ITER_BICGSTAB  = 4
+EN XfSolverKind.///< 预条件双共轭稳定法（流固弱耦合常用）
+    XF_ITER_CG_HYPER = 5   ///< Krylov–Schur 谱区间求解（复特征，模态分析）
+FL structSize
+FL symmetry
+FL valueKind
+FL rowNums
+FL rowPtrNums
+FL colIdxNums
+FL rowPtr
+FL colIdx
+FL domainNums
+FL structSize
+FL kind
+FL iterativeMax
+FL iterativeTol
+FL fillLimit
+FL memoryLimitBytes
+FL reuseSymbolic
+FL _pad0
+FL status
+FL iterNums
+FL fallback
+FL residNorm
+FL residRelative
+FL factorBytes
+FL factorNums
+FL _pad0
+# include/XF/Mesh/Mesh.h
+FN XfStatus XfElem_AskInfo(XfElemType type, XfElemInfo* info);
+FN XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords, int64_t elemNums, const int32_t* elems, XfMesh* mesh);
+FN XfStatus XfMesh_Stats(XfMesh mesh, XfMeshStat* stat);
+FN XfStatus XfMesh_Bounds(XfMesh mesh, double min[3], double max[3]);
+FN XfStatus XfMesh_DofMap(XfMesh mesh, int32_t fieldSet, XfDofMap* dofMap);
+FN XfStatus XfDofMap_Count(XfDofMap dofMap, int64_t* n);
+FN void XfMesh_Destroy(XfMesh mesh);
+FN XfStatus XfMesh_AskFaceAdjacency(XfMesh mesh, const int64_t** rowPtr, const int64_t** faceElem, int64_t* faceElemNums);
+EN XfUnitSet.XF_UNIT_SI       = 0
+EN XfUnitSet.///< m kg s K（XF 内部原生单位）
+    XF_UNIT_MM_MKG_S = 1
+EN XfUnitSet.///< mm kg s K（机械 CAE 事实标准）
+    XF_UNIT_M_KG_MS  = 2
+EN XfUnitSet.///< m  kg  ms K（显式动力学常用）
+    XF_UNIT_INCH_LBF = 3   ///< in lbf s F（英制）
+EN XfElemType.XF_ELEM_POINT     = 0
+EN XfElemType.///< 点（质量点/热容节点）
+    XF_ELEM_LINE      = 1
+EN XfElemType.///< 杆/梁/桁架（二节点，1D）
+    XF_ELEM_TRI2      = 2
+EN XfElemType.///< 二节点三角形（常用于接触面/流体面）
+    XF_ELEM_TRI3      = 3
+EN XfElemType.///< 三节点三角形
+    XF_ELEM_QUAD4     = 4
+EN XfElemType.///< 四节点四边形
+    XF_ELEM_QUAD8     = 5
+EN XfElemType.///< 八节点二次四边形
+    XF_ELEM_TET4      = 6
+EN XfElemType.///< 四节点四面体
+    XF_ELEM_TET10     = 7
+EN XfElemType.///< 十节点二次四面体
+    XF_ELEM_HEX8      = 8
+EN XfElemType.///< 八节点六面体
+    XF_ELEM_HEX20     = 9
+EN XfElemType.///< 二十节点二次六面体
+    XF_ELEM_PENTA6    = 10
+EN XfElemType.///< 六节点五面体
+    XF_ELEM_PENTA15   = 11
+EN XfElemType.///< 十五节点二次五面体
+    XF_ELEM_PYRAM5    = 12
+EN XfElemType.///< 五节点金字塔
+    XF_ELEM_WEDGE6    = 13
+EN XfElemType.///< 六节点楔形
+    XF_ELEM_WEDGE15   = 14
+EN XfElemType.///< 十五节点二次楔形
+    XF_ELEM_SHELL3    = 15
+EN XfElemType.///< 三节点壳/膜（1D 厚度离散）
+    XF_ELEM_SHELL4    = 16
+EN XfElemType.///< 四节点壳/膜
+    XF_ELEM_SHELL6    = 17
+EN XfElemType.///< 六节点二次壳
+    XF_ELEM_SHELL8    = 18
+EN XfElemType.///< 八节点二次壳
+    XF_ELEM_VOICE8    = 19
+EN XfElemType.///< 八节点六面体声单元（声固耦合）
+    XF_ELEM_LAYER4    = 20
+EN XfElemType.///< 四节点叠层单元（复合壳/超单元）
+    XF_ELEM_PENTA6L   = 21
+EN XfElemType.///< 六节点楔形，**层状**（层间可分裂）
+    XF_ELEM_HEX8L     = 22  ///< 八节点六面体，**层状**（层间可分裂）
+FL elemType
+FL nodeNums
+FL dim
+FL isSolid
+FL isLayered
+FL isShell
+FL order
+FL gpNums
+FL name
+FL xi
+FL x
+FL jacobian
+FL dNdx
+FL N
+FL nodeNums
+FL elemNums
+FL faceNums
+FL edgeNums
+FL dofNums
+FL fixedDofNums
+FL linalgNums
+# include/XF/XF.h
+FN void XfVersion_Ask(int* major, int* minor, int* patch);
+FN int32_t XfAbi_Version(void);
+FN const char* XfBuild_Ask(void);
