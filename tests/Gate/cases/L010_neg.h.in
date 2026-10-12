@@ -1,0 +1,2 @@
+/* 公共头：缺 @brief */
+int32_t XfGate_L010_Neg(int32_t n);

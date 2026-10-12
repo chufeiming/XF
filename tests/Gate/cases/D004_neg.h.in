@@ -1,0 +1,4 @@
+/* 反例：公共头声明了入口，src 侧既无同名实现也无任何桩文件 */
+typedef struct XfGateGhost XfGateGhost;
+
+int XfGate_Ghost_Ask(int n);

@@ -1,0 +1,7 @@
+/* 正例：私有头带 XF_..._H 守卫 */
+#ifndef XF_GATE_PRIV_H
+#define XF_GATE_PRIV_H
+
+int P003_PrivPos(void);
+
+#endif

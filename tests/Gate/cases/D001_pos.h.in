@@ -1,0 +1,4 @@
+/* 正例：L1 数学层依赖 L0 底座，方向向下 */
+#include "XF/Core/Status.h"
+
+int D001_Pos(void);

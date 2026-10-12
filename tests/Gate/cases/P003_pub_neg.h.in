@@ -1,0 +1,7 @@
+/* 反例：公共头的守卫名未按路径派生（应为 XF_MATH_THING_H） */
+#ifndef XF_CORE_MEM_H
+#define XF_CORE_MEM_H
+
+int P003_PubNeg(void);
+
+#endif

@@ -1,0 +1,5 @@
+/* 反例配套：src 侧放一个与公共头不同名、且文件名不含 stub 的实现 */
+int D004_Unrelated(void)
+{
+    return 0;
+}

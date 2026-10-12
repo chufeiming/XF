@@ -1,0 +1,13 @@
+int L005_Exempt(int n)
+{
+    // XF_BOUNDARY_CATCH: 宿主线程构造失败会抛异常，必须接住并转成状态码。
+    try
+    {
+        return n + 1;
+    }
+    // XF_BOUNDARY_CATCH: 同上；接住后返回错误码而不是让进程 terminate。
+    catch (...)
+    {
+        return -1;
+    }
+}

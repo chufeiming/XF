@@ -1,0 +1,12 @@
+// 正例（词边界回归）：这一行里含有子串 "try {"，但它是
+// `typedef enum XfMatSymmetry {` —— Symme|try { 连成关键词。
+// XF 首版用子串匹配判定，把这行判成了“使用 try”，是记录在案的假红。
+typedef enum XfMatSymmetry
+{
+    XF_MAT_SYM = 0
+} XfMatSymmetry;
+
+int L005_Pos(int n)
+{
+    return n + static_cast<int>(XF_MAT_SYM);
+}

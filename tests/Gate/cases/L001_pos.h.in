@@ -1,0 +1,7 @@
+#include <cstdio>
+
+int L001_Pos(void)
+{
+    std::printf("%d\n", 1);
+    return 0;
+}

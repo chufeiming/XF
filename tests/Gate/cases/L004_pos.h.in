@@ -1,0 +1,6 @@
+int L004_Pos(int n)
+{
+    int buf[16];
+    buf[0] = n;
+    return buf[0];
+}

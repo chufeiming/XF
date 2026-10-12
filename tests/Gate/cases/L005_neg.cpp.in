@@ -1,0 +1,11 @@
+int L005_Neg(int n)
+{
+    try
+    {
+        return n + 1;
+    }
+    catch (...)
+    {
+        return -1;
+    }
+}

@@ -1,0 +1,4 @@
+/* 正例：公共头有同名实现 */
+typedef struct XfGateReal XfGateReal;
+
+int XfGateReal_Ask(int n);

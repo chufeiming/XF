@@ -32,6 +32,86 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_core CACHE INTERNAL "" FORCE)
 add_test(NAME unit_core COMMAND xf_tests_core)
 set_tests_properties(unit_core PROPERTIES TIMEOUT 120)
 
+
+# ── T2 数值验证：解析基准集 + 数值原语自检 ─────────────────────────────────
+# 这两个目标**不链接任何 XF 库**：解析解基准不依赖任何实现（裁定 D11），
+# 这样 E/F/G 三组的实现在并行改动时不会让验证底座跟着红。它们只用标准库。
+# ⚠ 两个文件各自提供 `int main()`，**必须各自成目标**——合成一个目标会在链接期
+#   报 `multiple definition of 'main'`。这不是配置问题，两个 `main` 都合法。
+foreach(_pair "analytic;TestNumericAnalytic" "convergence;TestNumericConvergence")
+    list(GET _pair 0 _s)
+    list(GET _pair 1 _src)
+    add_executable(xf_tests_numeric_${_s} Numeric/${_src}.cpp)
+    target_include_directories(xf_tests_numeric_${_s} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}          # "Framework/..." 形式（L001 白名单前缀）
+        ${CMAKE_CURRENT_SOURCE_DIR}/Numeric) # "Framework/Analytic.h" 形式
+    set(XF_TARGETS ${XF_TARGETS} xf_tests_numeric_${_s} CACHE INTERNAL "" FORCE)
+    add_test(NAME numeric_${_s} COMMAND xf_tests_numeric_${_s})
+    set_tests_properties(numeric_${_s} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# ── G12 门禁反例测试集：每条规则一条反例 + 一条正例 ─────────────────────────
+# ⚠ **沙箱必须落在 `${CMAKE_BINARY_DIR}` 而不是本目录**：lint.py 的 L005 对路径含
+#   `/tests/` 的文件整条豁免（测试层允许异常），沙箱若在 tests/ 下，L005 的反例
+#   会因豁免而永远抓不到 —— 一条「永远绿的规则」被登记成「已验证」。测试内另有
+#   一条前置断言守住这一点。
+set(XF_GATE_SANDBOX "${CMAKE_BINARY_DIR}/xf_gate_sandbox")
+
+# 目录骨架在**配置期**建好：测试运行期只写/删文件，不做目录创建
+# （`file(MAKE_DIRECTORY)` 可移植，而运行期建目录在 Windows 上需要非标准头，
+#   而 lint 的 L001 白名单并不放行它们）。
+set(XF_GATE_LAYOUT
+    lint/L001_neg/src                 lint/L001_pos/src
+    lint/L003_neg/src                 lint/L003_pos/src
+    lint/L004_neg/src                 lint/L004_pos/src
+    lint/L005_neg/src                 lint/L005_pos/src
+    lint/L005_exempt/src
+    lint/L008_neg/src                 lint/L008_pos/src
+    lint/L013_neg/src/Math            lint/L013_pos/src/Math
+    lint/L010_neg/include/XF          lint/L010_pos/include/XF
+    depscan/D001_neg/src/Math         depscan/D001_pos/src/Math
+    depscan/D002_neg/src/Linalg       depscan/D002_pos/src/Linalg
+    depscan/D003_neg/src/Linalg       depscan/D003_pos/src/Linalg
+    depscan/D004_neg/include/XF/Math  depscan/D004_neg/src/Math
+    depscan/D004_pos/include/XF/Math  depscan/D004_pos/src/Math
+    plancheck/P001_neg/src            plancheck/P001_pos/src
+    plancheck/P002_neg/src            plancheck/P002_pos/src
+    plancheck/P003_priv_neg/src/Math  plancheck/P003_priv_pos/src/Math
+    plancheck/P003_pub_neg/include/XF/Math plancheck/P003_pub_pos/include/XF/Math
+    plancheck/P004_neg/src            plancheck/P004_pos/src
+    plancheck/P005_neg/src            plancheck/P005_pos/src
+    plancheck/P006_neg/src            plancheck/P006_pos/src)
+foreach(_p IN LISTS XF_GATE_LAYOUT)
+    file(MAKE_DIRECTORY "${XF_GATE_SANDBOX}/${_p}")
+endforeach()
+
+add_executable(xf_tests_gate_gatecases Gate/TestGateCounterexamples.cpp)
+target_include_directories(xf_tests_gate_gatecases PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}            # "Framework/Assert.h" 形式（lint L001 白名单前缀）
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework) # "Assert.h" 形式
+set(XF_TARGETS ${XF_TARGETS} xf_tests_gate_gatecases CACHE INTERNAL "" FORCE)
+
+# 本套件要**调用** Python 跑三个门禁脚本，故需要解释器路径。与下方门禁块各自
+# 独立 find_package：重复调用是无害的，且这样本节自成一体、不依赖后文顺序。
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    target_compile_definitions(xf_tests_gate_gatecases PRIVATE
+        XF_GATE_PY="${Python3_EXECUTABLE}"
+        XF_GATE_TOOLS="${CMAKE_SOURCE_DIR}/tools"
+        XF_GATE_SANDBOX="${XF_GATE_SANDBOX}"
+        XF_GATE_CASES="${CMAKE_CURRENT_SOURCE_DIR}/Gate/cases")
+    add_test(NAME gate_counterexamples COMMAND xf_tests_gate_gatecases)
+    set_tests_properties(gate_counterexamples PROPERTIES TIMEOUT 300)
+else()
+    # ⚠ **如实登记为"未注册"，不静默跳过**（`24 篇 §8.3`：SKIP ≠ PASS）。
+    #   没有解释器 ⇒ 每条门禁规则的"是否真能抓违规"都无从证明。
+    message(WARNING
+        "XF: 未找到 Python3 解释器，门禁反例测试集（gate_counterexamples）"
+        "不会注册为 CTest 用例。这**不会**让构建失败，但意味着 L001-L014 / "
+        "D001-D004 / P001-P006 中除本文件已跑的其余规则处于"
+        "「未验证」状态——请在 CI 中补齐。")
+endif()
+
 # ── 门禁：把设计文档里承诺的门禁变成构建系统里的真实目标 ──────────────
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

@@ -1,0 +1,5 @@
+int L008_Neg(int n)
+{
+    XF_ASSERT(true, "恒真断言：无论 n 是多少都通过，等于没断言");
+    return n;
+}

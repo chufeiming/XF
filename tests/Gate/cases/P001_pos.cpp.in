@@ -1,0 +1,4 @@
+/**
+ * @brief 好例子：块在声明前闭合。[STABLE]
+ */
+int P001_Pos(void);

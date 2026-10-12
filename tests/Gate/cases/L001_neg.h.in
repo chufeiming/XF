@@ -1,0 +1,6 @@
+#include "boost/version.hpp"
+
+int L001_Neg(void)
+{
+    return 0;
+}

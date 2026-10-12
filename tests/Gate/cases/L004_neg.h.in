@@ -1,0 +1,7 @@
+int L004_Neg(int n)
+{
+    int* p = new int[n];
+    p[0] = n;
+    delete[] p;
+    return n;
+}

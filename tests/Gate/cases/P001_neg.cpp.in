@@ -1,0 +1,5 @@
+/**
+ * @brief 坏例子：Doxygen 块忘了闭合。[STABLE]
+typedef int XfGateAlias;
+ */
+int P001_Neg(void);

@@ -1,0 +1,7 @@
+/* 正例：公共头守卫名严格按路径派生 */
+#ifndef XF_MATH_THING_H
+#define XF_MATH_THING_H
+
+int P003_PubPos(void);
+
+#endif

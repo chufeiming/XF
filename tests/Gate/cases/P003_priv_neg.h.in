@@ -1,0 +1,2 @@
+/* 反例：私有头（不在 include/ 下）缺少 #ifndef XF_..._H 守卫 */
+int P003_PrivNeg(void);

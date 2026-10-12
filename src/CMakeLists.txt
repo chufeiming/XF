@@ -53,6 +53,19 @@ xf_add_library(xf_core SOURCES
 target_compile_definitions(xf_core PRIVATE XF_LAYER=0 XF_CORE_LAYER=0)
 
 # ── L1 Math：容差 / 精确谓词 / 张量 / 积分 ────────────────────────────────
+# 实现文件按 **头目录镜像** 放置（`Math/<头名>/<头名>.cpp`），与 `gen_stub.py`
+# 的布局约定一致 —— 否则同一头会同时存在「真实实现」与「生成桩」两份定义，
+# 链接期报重复符号。
+#
+# 当前落地状态（**如实登记**，见 `22 篇` 实现批次台账）：
+#   · L1 四个头（Predicate / Tensor / Value / Quadrature）—— ⚠ **首批实现未达标**。
+#     四个实现文件或编译不过（未用函数 / 类型不匹配 / `-Wpedantic` 冲突），
+#     或虽能编译但与 `__int128` 精确算术对拍不符（W1-O800 批次实测：
+#     精确谓词初版有 3 处符号/精确性缺陷，由单元测试与对拍探针抓出并修正，
+#     448 断言全绿；但该实现随后被并发写入覆盖，未能进入本树）。
+#     ⇒ 暂由 `gen_stub.py` 重新生成桩，行为诚实（恒返回 XF_NOT_IMPLEMENTED）。
+#     这是"实现未达标就不进构建"的具体形态：宁可保持桩，也不让一个
+#     编译不过或未验证的文件挂在 SOURCES 上。
 xf_add_library(xf_math SOURCES
     Math/Predicate/Stub.cpp
     Math/Quadrature/Stub.cpp

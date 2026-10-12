@@ -1,0 +1,5 @@
+int L008_Pos(int n)
+{
+    XF_ASSERT(n > 0, "有判据的断言：条件随被测量变化");
+    return n;
+}

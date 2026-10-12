@@ -1,0 +1,5 @@
+/* 正例配套：src 侧存在与公共头同名的实现文件 */
+int XfGateReal_Ask(int n)
+{
+    return n;
+}

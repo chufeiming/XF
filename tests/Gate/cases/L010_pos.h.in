@@ -1,0 +1,7 @@
+/* 公共头：@brief 齐全 */
+/**
+ * @brief 返回输入值加一。[STABLE]
+ * @param[in] n  输入值。
+ * @return n+1。
+ */
+int32_t XfGate_L010_Pos(int32_t n);

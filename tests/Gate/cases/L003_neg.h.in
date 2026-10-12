@@ -1,0 +1,4 @@
+// 下面这一行的长度被刻意做到超过 120 列的硬上限：它是一段没有任何语法意义的
+// 说明文字，长度纯粹是为了越过 lint.py check_line_width 判定的 120 字符硬限，
+// 从而让 L003 报出行宽超限；这条断言若失效，说明行宽检查根本没在工作。
+int L003_Neg(void) { return 0; }  // XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX

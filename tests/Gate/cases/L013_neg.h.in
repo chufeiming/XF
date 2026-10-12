@@ -1,0 +1,3 @@
+int L013_Neg(void);
+
+static int g_counter = 0;

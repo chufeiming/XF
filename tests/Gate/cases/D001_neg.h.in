@@ -1,0 +1,4 @@
+/* 反例：L1 数学层向上 include L8 求解层 */
+#include "XF/Solver/Analysis.h"
+
+int D001_Neg(void);
