@@ -387,7 +387,7 @@ XfStatus XfQuad_NewtonCotes(int32_t nSub, int32_t order, double* nodes,
             wts[b + 1] += 32.0 * c;
             wts[b + 2] += 12.0 * c;
             wts[b + 3] += 32.0 * c;
-            wts[b + 4] += 14.0 * c;
+            wts[b + 4] += 7.0 * c;   // Boole: 7,32,12,32,7
         }
     }
     if (count != nullptr) {

@@ -193,7 +193,10 @@ int32_t tridiagQL(const double a[3][3], double val[3], double vec[3][3])
             for (mm = l; mm < 2; ++mm) {
                 const double dd = std::fabs(d[mm]) + std::fabs(d[mm + 1]);
                 if (std::fabs(e[mm]) + dd == dd) {
-                    e[mm] = 0.0;
+                    // deflated: this off-diagonal is negligible. BREAK is
+                    // essential -- continuing would iterate on an already
+                    // diagonal block and divide by a zero off-diagonal.
+                    break;
                 }
             }
             if (mm != l) {
