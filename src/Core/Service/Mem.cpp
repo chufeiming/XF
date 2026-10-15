@@ -54,6 +54,12 @@ inline size_t RoundUp(size_t v)
     return (v + (kAlign - 1)) & ~(kAlign - 1);
 }
 
+/// constexpr 版的向上取整（供编译期常量使用，见 `kBlockHeaderPad`）
+constexpr size_t RoundUpConst(size_t v)
+{
+    return (v + (kAlign - 1)) & ~(kAlign - 1);
+}
+
 // ── 宿主分配器注入 ──────────────────────────────────────────────────────
 std::atomic<void*>   g_hostAlloc{nullptr};
 std::atomic<void*>   g_hostFree{nullptr};
@@ -131,12 +137,32 @@ void NoteAlloc(size_t size)
 
 }  // namespace
 
-/// Arena 块（64 字节对齐的头 + 载荷）
+/// Arena 块（**块头 + 载荷**；载荷起点 = `RoundUp(sizeof(XfArenaBlock))`）
+///
+/// ⚠ **块头必须被跳过**。初版写 `blk->used = 0`，于是 `ArenaTryAlloc` 的
+///   `off = RoundUp(a->head->used)` 从 0 起算，第一次分配返回的地址**就是块头**，
+///   调用方把数据写进去即把 `{next, capacity, used}` 覆盖成数据位；下一次分配
+///   拿被污染的 `capacity/used` 算出巨大偏移，返回**野指针**。
+///
+///   该缺陷的表现极具欺骗性（见 `docs/DEFECTS/D-01`）：
+///   · 孤立探针里每次分配都落在**全新块的 offset 0**，永远读到干净块头 ⇒
+///     "Arena 单独可用"看似排除了嫌疑，**实际正是伪装源**；
+///   · 真实路径里 `capacity` 被清 0，判定 `off + size > capacity` 失败 ⇒
+///     每次分配都新开一块，块数与字节数线性膨胀；
+///   · 直到与真实数据组合才崩，崩溃点在 `memset`，离成因隔着一个分配器。
+///
+///   ⇒ 教训：**分配器的"载荷起点"是一个不变量，必须有断言守住**，
+///     不能只靠注释。下面的 `kBlockHeaderPad` 与断言即该守卫。
 struct XfArenaBlock {
     XfArenaBlock* next;
-    size_t        capacity;
-    size_t        used;
+    size_t        capacity;    ///< 整块字节数（含块头）
+    size_t        used;        ///< **已用起点**（首载荷 ≥ kBlockHeaderPad）
 };
+
+
+
+/// 载荷起点：块头向上对齐到 XF_ARENA_ALIGN（**块头必须被跳过**，见上）
+constexpr size_t kBlockHeaderPad = RoundUpConst(sizeof(XfArenaBlock));
 
 /// Arena 对象（布局私有，**不透明**——公共头只有前向声明）
 struct XfArena {
@@ -269,7 +295,9 @@ XfStatus ArenaGrow(XfArena* a, size_t need)
     NoteAlloc(cap);
 
     blk->capacity = cap;
-    blk->used = 0;
+    blk->used = kBlockHeaderPad;   // ← 跳过块头；写 0 会让载荷压住 {next,capacity,used}
+    XF_ASSERT(blk->used >= sizeof(XfArenaBlock) && blk->used <= cap,
+              XF_INVALID_DATA);
     blk->next = nullptr;
 
     if (a->head != nullptr) {
@@ -344,7 +372,7 @@ XfStatus XfArena_Reset(XfArena* arena)
     }
     // **块全部保留**（见头文件"块保留而非释放"）：步末批量清理时不再向宿主要内存。
     for (XfArenaBlock* b = arena->first; b != nullptr; b = b->next) {
-        b->used = 0;
+        b->used = kBlockHeaderPad;   // ← 同样必须跳过块头（`ArenaGrow` 同源缺陷）
     }
     arena->head = arena->first;
     arena->peakUsed = 0;

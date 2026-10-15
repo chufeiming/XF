@@ -51,6 +51,17 @@ foreach(_pair "analytic;TestNumericAnalytic" "convergence;TestNumericConvergence
 endforeach()
 
 
+
+# ── Arena 载荷起点不变量回归（D-01）────────────────────────────────────────
+add_executable(xf_tests_arena Unit/Core/TestArena.cpp)
+target_link_libraries(xf_tests_arena PRIVATE xf_core)
+target_include_directories(xf_tests_arena PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_arena CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_arena COMMAND xf_tests_arena)
+set_tests_properties(unit_arena PROPERTIES TIMEOUT 120)
 # ── G12 门禁反例测试集：每条规则一条反例 + 一条正例 ─────────────────────────
 # ⚠ **沙箱必须落在 `${CMAKE_BINARY_DIR}` 而不是本目录**：lint.py 的 L005 对路径含
 #   `/tests/` 的文件整条豁免（测试层允许异常），沙箱若在 tests/ 下，L005 的反例

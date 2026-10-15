@@ -100,7 +100,10 @@ void CaseMem()
 
     XF_ASSERT_OK(XfArena_Reset(a));
     XF_ASSERT_OK(XfArena_Stat(a, &st));
-    XF_ASSERT_EQ(st.used, 0u);
+    // ⚠ Reset 后 `used` **不是 0，而是块头起点**（载荷必须跳过块头）。
+    //   原期望 0 固化了 D-01 的缺陷：归零会让首个载荷压住块头。
+    XF_ASSERT_EQ(st.used, 64u);
+    XF_ASSERT_EQ(st.blockNums, 1u);
 
     XfArena_Destroy(a);
     XfArena_Destroy(nullptr);             // 幂等空操作
