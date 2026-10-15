@@ -50,6 +50,7 @@ foreach(_pair "analytic;TestNumericAnalytic" "convergence;TestNumericConvergence
     set_tests_properties(numeric_${_s} PROPERTIES TIMEOUT 120)
 endforeach()
 
+
 # ── G12 门禁反例测试集：每条规则一条反例 + 一条正例 ─────────────────────────
 # ⚠ **沙箱必须落在 `${CMAKE_BINARY_DIR}` 而不是本目录**：lint.py 的 L005 对路径含
 #   `/tests/` 的文件整条豁免（测试层允许异常），沙箱若在 tests/ 下，L005 的反例

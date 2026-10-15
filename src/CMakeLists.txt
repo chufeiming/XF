@@ -66,12 +66,11 @@ target_compile_definitions(xf_core PRIVATE XF_LAYER=0 XF_CORE_LAYER=0)
 #     ⇒ 暂由 `gen_stub.py` 重新生成桩，行为诚实（恒返回 XF_NOT_IMPLEMENTED）。
 #     这是"实现未达标就不进构建"的具体形态：宁可保持桩，也不让一个
 #     编译不过或未验证的文件挂在 SOURCES 上。
-xf_add_library(xf_math SOURCES
-    Math/Predicate/Stub.cpp
-    Math/Quadrature/Stub.cpp
-    Math/Tensor/Stub.cpp
-    Math/Value/Stub.cpp
-)
+file(GLOB_RECURSE XF_MATH_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Math/*.cpp")
+if(NOT XF_MATH_SRC)
+    message(FATAL_ERROR "XF: src/Math 下没有任何 .cpp —— 生成器状态异常")
+endif()
+xf_add_library(xf_math SOURCES ${XF_MATH_SRC})
 target_link_libraries(xf_math PUBLIC xf_core)
 target_compile_definitions(xf_math PRIVATE XF_LAYER=1)
 
