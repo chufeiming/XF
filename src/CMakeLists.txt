@@ -77,10 +77,10 @@ target_compile_definitions(xf_math PRIVATE XF_LAYER=1)
 # ── L2 Linalg：稠密 / 稀疏 / 排序 / 预条件 / 特征（本层不认 FEM 是硬纪律）──
 xf_add_library(xf_linalg SOURCES
     Linalg/Sparse/Stub.cpp
-    Linalg/Backend/Stub.cpp
-    Linalg/Eigen/Stub.cpp
     Linalg/Oper/Stub.cpp
     Linalg/Ordering/Stub.cpp
+    Linalg/Backend/Stub.cpp
+    Linalg/Eigen/Stub.cpp
     Linalg/Precond/Stub.cpp
 )
 target_link_libraries(xf_linalg PUBLIC xf_math xf_core)
