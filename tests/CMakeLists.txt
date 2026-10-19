@@ -32,6 +32,19 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_core CACHE INTERNAL "" FORCE)
 add_test(NAME unit_core COMMAND xf_tests_core)
 set_tests_properties(unit_core PROPERTIES TIMEOUT 120)
 
+# ── L0 场数据段登记表（ADR-0025）：L2 句柄级入口的契约前提 ──────────────
+# ⚠ 本套件**不依赖 L4**：它直接用 L0 的 `XfField_BindData` 造句柄 ⇒
+#   L4 的建场尚未实现（仍是桩）也不影响本层的可测性。
+add_executable(xf_tests_field_view Unit/Core/TestFieldView.cpp)
+target_link_libraries(xf_tests_field_view PRIVATE xf_core)
+target_include_directories(xf_tests_field_view PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_field_view CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_field_view COMMAND xf_tests_field_view)
+set_tests_properties(unit_field_view PROPERTIES TIMEOUT 120)
+
 
 # ── T2 数值验证：解析基准集 + 数值原语自检 ─────────────────────────────────
 # 这两个目标**不链接任何 XF 库**：解析解基准不依赖任何实现（裁定 D11），

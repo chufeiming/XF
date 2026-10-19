@@ -26,6 +26,9 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B2 对应桩实现）
+ *      2026-10-19  rev2  **移出 `XfField_Data`**：取数能力随 ADR-0025 下移
+ *                        L0（`XF/Core/Field.h`），本入口改为转发，真实实现
+ *                        落在 `src/Field/Data/Field.cpp`。其余 7 个入口仍为桩。
  *============================================================================*/
 #include "XF/Field/Field.h"
 #include "XF/Core/Diag.h"
@@ -36,12 +39,6 @@ XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec,
                         XfField* field)
 {
     (void)arena; (void)spec; (void)field;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfField_Data(XfField field, const void** data)
-{
-    (void)field; (void)data;
     return XF_NOT_IMPLEMENTED;
 }
 

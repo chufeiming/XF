@@ -32,8 +32,21 @@
  *      **确定性保证的落点**：halo 交换在**每个时间步/增量的固定位置**发生，
  *      且交换内容是**打包后的定长记录**（而非指针），交换顺序按域号升序。
  *      ⇒ 同一个输入 + 任意域数 ⇒ 逐位相同。设计理由见 `23 篇 §3`。
+ *
+ *      **取数能力已下移 L0（ADR-0025）**：`XfField` 的句柄类型与
+ *      「句柄 → 裸数据段」的解析能力现在住在 `XF/Core/Field.h`（L0），
+ *      因为 L2 的**冻结**入口（`XfMat_SpMV` / `XfMat_Solve` …）以 `XfField`
+ *      为参数，而取数器若只在 L4，L2 就**拿不到裸缓冲**⇒ 那组成组入口
+ *      根本无法实现（依赖向上，depscan D001）。
+ *      ⇒ 本头**保留全部业务语义**（建场/规格/域区间/halo/克隆/范数/销毁），
+ *        `XfField_Data` 改为**转发**到 L0 的 `XfField_View`（只读通道）。
+ *      ⚠ **可写通道**（`XfField_ViewMut`）只在 L0 提供，且**只**授予
+ *        「写自己负责的行区间」的权限——分区独占写的责任在调用方，
+ *        L0 不做区域判定（域划分是 L4 的语义）。
+ *      ⇒ 新增能力一律进**新头**（ADR-0016），本头不新增入口。
  *------------------------------------------------------------------------------
- *  依赖:   core/status、core/handle、core/mem、mesh/data
+ *  依赖:   core/status、core/handle、core/mem、core/entity、core/field、
+ *          mesh/data
  *  导出:   XfFieldSpec、XfFieldLoc、XfField_Create、
  *          XfField_Data、XfField_AskSpec、XfField_DomainRange、
  *          XfField_HaloExchange、XfField_Clone、XfField_Norm、XfField_Destroy
@@ -49,6 +62,11 @@
  *                        `XF_FIELD_FIELD_H`（原 `XF_FIELD_DATA_H` 不符合
  *                        `01 篇 §11.1`，会被门禁 L006 判红）。
  *                        ⚠ 均为**修正**而非新增能力，仍属 0.1.0 的 B2 批次。
+ *      2026-10-19  rev3  **转发化**（实施 ADR-0025）：①新增依赖 `core/field`；
+ *                        ②`XfField_Data` 改为转发 L0 的 `XfField_View`，
+ *                        实现移入 `src/Field/Data/Field.cpp`（真实实现，
+ *                        不再是桩）；③**未新增、未删除任何入口**，
+ *                        既有签名逐字未动（ADR-0016：已冻结头只增不改）。
  *============================================================================*/
 #ifndef XF_FIELD_FIELD_H
 #define XF_FIELD_FIELD_H
@@ -57,6 +75,7 @@
 #include "XF/Core/Handle.h"
 #include "XF/Core/Mem.h"
 #include "XF/Core/Entity.h"
+#include "XF/Core/Field.h"   // XfField_View：句柄 → 数据段的解析（ADR-0025）
 #include "XF/Mesh/Mesh.h"
 
 #ifdef __cplusplus
@@ -104,9 +123,15 @@ XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec,
  * @brief 取场的数据段（**零拷贝只读视图**）。[STABLE]
  * @param[in]  field 场句柄。
  * @param[out] data  出参数据指针（元素按 `kind` 解释）。
- * @return XF_OK；field/data 为 NULL 返回 XF_BAD_PARAM。
+ * @return XF_OK；field/data 为 NULL 返回 XF_BAD_PARAM；
+ *         句柄未绑定数据段返回 XF_STALE_HANDLE。
  * @note 视图随场销毁而失效。求解热路径大量经此取数，**不得**在循环内反复
  *       调用（每次都要过判码）——正确用法是循环外取一次指针。
+ * @note **转发实现**（ADR-0025）：本入口的数据段解析能力已下移 L0，
+ *       本函数转发 `XF/Core/Field.h` 的 `XfField_View`（只读通道）。
+ *       需要**长度**或**值类型**时用 L0 的 `XfField_View`；
+ *       需要**可写**视图时用 L0 的 `XfField_ViewMut`（计算通道）。
+ * @see XfField_View(), XfField_ViewMut()
  */
 XfStatus XfField_Data(XfField field, const void** data);
 

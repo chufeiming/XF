@@ -76,6 +76,11 @@ EN XfValueKind.///< 单精度（显式大网格主路径：2× 带宽与缓存�
     XF_VALUE_I32  = 2
 EN XfValueKind.///< 32 位整型（连接/编号/状态量）
     XF_VALUE_BOOL = 3   ///< 布尔（接触激活掩码/单元失效掩码）
+# include/XF/Core/Field.h
+FN XfStatus XfField_View(XfField field, const void** data, int64_t* nums, XfValueKind* valueKind);
+FN XfStatus XfField_ViewMut(XfField field, void** data, int64_t* nums, XfValueKind* valueKind);
+FN XfStatus XfField_BindData(XfField field, void* data, int64_t nums, XfValueKind valueKind);
+FN void XfField_UnbindData(XfField field);
 # include/XF/Core/Handle.h
 FN const char* XfHandle_Text(XfHandle h);
 # include/XF/Core/Mem.h

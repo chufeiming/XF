@@ -46,6 +46,7 @@ xf_add_library(xf_core SOURCES
     Core/Service/Mem.cpp
     Core/Service/Thread.cpp
     Core/Service/Version.cpp
+    Core/Service/Field.cpp
 )
 # Core 是**唯一**允许静态可变状态的层（诊断 Sink / 拓扑缓存），
 # 其余层的同名形态由 lint L013 判红。XF_CORE_LAYER 与 XF_LAYER 同时给出：
@@ -109,6 +110,7 @@ target_compile_definitions(xf_mesh PRIVATE XF_LAYER=3)
 # ── L4 Field：场量描述 / DOF 映射 / 边界条件 ─────────────────────────────
 xf_add_library(xf_field SOURCES
     Field/Data/Stub.cpp
+    Field/Data/Field.cpp
     Field/Boundary/Stub.cpp
     Field/DofReorder/Stub.cpp
 )

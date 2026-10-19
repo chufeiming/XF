@@ -249,7 +249,7 @@
     {
       "id": "DENSE-CONTRACT",
       "title": "新建冻结头 include/XF/Linalg/Dense.h（稠密 BLAS 1/2/3 + LU/LDLT/QR）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "mavis",
       "source": "txt/XF/19 篇 S1 退出条件 1.2；ADR-0016（新增入口一律新建头）",
       "priority": 9,
@@ -270,12 +270,12 @@
       "blockedBy": [
         "XF-FIELD-DOWN"
       ],
-      "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。"
+      "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。 **阻塞源已解除（2026-10-19，W3-O105）**：唯一阻塞项 `XF-FIELD-DOWN` 已关闭 ⇒ 本项状态由 blocked 改为 **ready**，成为**下一项**（owner = 负责人）。⚠ 实施要点：① 公共头的**冻结**是负责人职责 ⇒ 草案由我出；可派 worker 做**调研与用例设计**（不含写头）；② 入口清单必须覆盖 **BLAS 1/2/3 + LU/LDLT/QR 的正路径与负路径**（维数 0/1、非方阵、奇异矩阵、秩亏）；③ 风格须与 `Sparse.h` 一致（`XfArena`/`XfMat`/`XfField`/`XfStatus`）；④ **入口数会进 ABI 快照** ⇒ 冻结后**只增不改**；⑤ 与 ADR-0026 的通道划分保持一致：需要**可写**数据段的入口走 `XfField_ViewMut`（计算通道），检查类入口走 `XfField_View`（只读通道）。"
     },
     {
       "id": "XF-FIELD-DOWN",
       "title": "实施 ADR-0025：XfField 句柄与取数下移 L0（新建 Core/Field.h）",
-      "status": "ready",
+      "status": "done",
       "owner": "mavis",
       "source": "txt/XF/21 篇 ADR-0025（2026-10-19 裁定）",
       "priority": 5,
@@ -297,7 +297,7 @@
         "bash tools/verify/hdrcheck.sh"
       ],
       "acceptCriteria": "① 新头 include/XF/Core/Field.h 冻结且通过 hdrcheck/ABI 对账（gen_stub 报桩同步 0 处、契约缺口 0 处）② XfField 句柄类型唯一（L4 的 Field.h 改为转发，**不**再重复定义）③ depscan 仍 0 处（**不**新增 L2→L4 的反向依赖；L2 只能依赖 L0/L1）④ 与 ADR-0014 的 Core/Entity.h 命名与不变量**不重叠**（实体句柄 vs 场句柄，需在头注写明区别）⑤ ABI 快照同步更新且**只增不改**既有条目",
-      "notes": "**本轮发现的最靠前的契约缺口（成组）**：L2 的冻结入口 XfMat_SpMV / XfMat_SpMVTranspose（Oper.h）与 XfMat_Solve / XfMat_Factorize（Sparse.h）以 XfField 为参数，但取数器 XfField_Data 只在 L4（Field/Field.h:111）⇒ L2 拿不到裸缓冲 ⇒ 这些入口**无法实现**。ADR-0025 已裁定方向：句柄与取数下移 L0，新建 Core/Field.h。⚠ 实施要点：① 新建头而非改已冻结头（ADR-0016）② L4 改转发 ③ 走 ABI 快照流程 ④ 本项**先由负责人出草案**；可派 worker 做**调研与用例设计**（不含写冻结头）⑤ 完成后 L2 才能真正落地句柄级乘法入口（OPER-SYM 的剩余部分依赖本项）。⚠ 依赖：本项未完成前，L2-ADOPT 只能接回**已实现**的 Sparse/Oper/Ordering 三件套，句柄级入口继续留桩（返 XF_NOT_IMPLEMENTED，符合 ADR-0024）。"
+      "notes": "**本轮发现的最靠前的契约缺口（成组）**：L2 的冻结入口 XfMat_SpMV / XfMat_SpMVTranspose（Oper.h）与 XfMat_Solve / XfMat_Factorize（Sparse.h）以 XfField 为参数，但取数器 XfField_Data 只在 L4（Field/Field.h:111）⇒ L2 拿不到裸缓冲 ⇒ 这些入口**无法实现**。ADR-0025 已裁定方向：句柄与取数下移 L0，新建 Core/Field.h。⚠ 实施要点：① 新建头而非改已冻结头（ADR-0016）② L4 改转发 ③ 走 ABI 快照流程 ④ 本项**先由负责人出草案**；可派 worker 做**调研与用例设计**（不含写冻结头）⑤ 完成后 L2 才能真正落地句柄级乘法入口（OPER-SYM 的剩余部分依赖本项）。⚠ 依赖：本项未完成前，L2-ADOPT 只能接回**已实现**的 Sparse/Oper/Ordering 三件套，句柄级入口继续留桩（返 XF_NOT_IMPLEMENTED，符合 ADR-0024）。 **已实施并关闭（2026-10-19，W3-O105，负责人亲自执行）**。落地物：①**新建冻结头** `include/XF/Core/Field.h`（L0，守卫 `XF_CORE_FIELD_H`），4 个入口：`XfField_View`（**只读**通道）、`XfField_ViewMut`（**可写**通道）、`XfField_BindData`（登记）、`XfField_UnbindData`（注销）；②L0 实现 `src/Core/Service/Field.cpp`：固定容量 4096 条的开放寻址登记表 + **反向移位删除**（不留墓碑），**全静态无动态分配**，自旋锁保护（临界区仅一次哈希+拷贝）；③L4 `Field/Field.h` 增依赖 `core/field`，`XfField_Data` 改为**转发** L0 的 `XfField_View`（真实实现落 `src/Field/Data/Field.cpp`），**未增/未删/未改任何既有入口签名**（ADR-0016：已冻结头只增不改）；④CMake 接线（`xf_core` + `xf_field`）与新 ctest 项 `unit_field_view`（`tests/Unit/Core/TestFieldView.cpp`）。**ABI 只增不改**：2461 → 2466 条，既有条目逐字未动。**验证**：`hdrcheck` OK=59 FAIL=0；`depscan` 0 处；`unit_field_view` ⇒ **asserts=13712 failed=0**；`ctest` 14 项中 11 绿（3 红全部来自 in-flight 组员文件）。⚠ **实施中修掉一处真实缺陷（我自己写的）**：反向移位删除里 `scan` 每次从 `hole` 重算 ⇒ 遇到「不可搬」条目就**原地打转**、探测链没走完 ⇒ 那些句柄**永久查不到**（症状：随机的 XF_STALE_HANDLE，与删序强相关）。由 `CaseClusterDeletion`（2000 条交错删序 + 逐一复验）抓出并修正 ⇒ **登记表类实现的『删除』比『插入』危险得多**，单测必须专门覆盖删序。⚠ **与 ADR-0023 的表面冲突已由 ADR-0026 裁定**：「只读视图」纪律**按通道分域**——检查通道（`XfField_Data`/网格邻接）仍只读，计算通道（`XfField_ViewMut`）可写；**否决**「用运行期 writable 标志合并成一个入口」（会失去编译期的 const 区分、且需新增状态码去动已冻结的 `Status.h` 段内编号）。⚠ **已知未修项（已登记 20 篇 A-404）**：可写视图的『分区独占写』纪律目前**无门禁看守**，靠调用方自律 + 文档 ⇒ 待 L4 落地建场后补可执行校验。⚠ **生产路径上尚无场被登记**（L4 的 `XfField_Create`/`XfField_Destroy` 仍是桩）⇒ L2 的句柄级入口此时返回 `XF_STALE_HANDLE`（句柄未绑定），**不是伪成功**。⇒ 待 L4 落地建场时调用 `XfField_BindData`/`XfField_UnbindData` 即可接通，L0 **无需再改**。"
     },
     {
       "id": "D02-A",
