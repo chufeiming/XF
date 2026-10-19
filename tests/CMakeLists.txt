@@ -133,6 +133,22 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_ordering CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_ordering COMMAND xf_tests_linalg_ordering)
 set_tests_properties(unit_linalg_ordering PROPERTIES TIMEOUT 900)
 
+# ── L2 直解族单测（稀疏 LU / 对称 LDLᵀ + 因子缓存，150 断言）───────────────
+# ✅ 2026-10-20 接线（负责人集成验证）：`Sparse.h` 的 `XfMat_Factorize` /
+#   `XfMat_Solve` **直解族**真实实现 ⇒ `Sparse/Stub.cpp` 里这两个入口的桩已由
+#   `gen_stub` 重生成时移除（否则链接期重复定义）。
+#   判据核心：稀疏直解 vs **测试内现写的稠密朴素解**在 SPD 上一致（相对误差 < 1e-10），
+#   奇阵报 `XF_LINALG_SINGULAR`（`Sparse.h` rev4 补进失败矩阵后才可满足）。
+add_executable(xf_tests_linalg_solve Unit/Linalg/TestSolve.cpp)
+target_link_libraries(xf_tests_linalg_solve PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_solve PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_solve CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_solve COMMAND xf_tests_linalg_solve)
+set_tests_properties(unit_linalg_solve PROPERTIES TIMEOUT 900)
+
 
 # ── T2 数值验证：解析基准集 + 数值原语自检 ─────────────────────────────────
 # 这两个目标**不链接任何 XF 库**：解析解基准不依赖任何实现（裁定 D11），

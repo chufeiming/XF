@@ -667,7 +667,7 @@
     {
       "id": "ORDER-ESTFILL",
       "title": "修 XfOrder_EstimateFill 忽略外部度（AMDe 的预估 ≡ AMD，与头注「同口径」承诺不符）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-estfill",
       "source": "ORDER-EXTDEG 组员查证上报（负责人待裁定 → 立项）",
       "priority": 7,
@@ -682,7 +682,7 @@
         "bash tools/verify/hdrcheck.sh"
       ],
       "acceptCriteria": "① `XfOrder_EstimateFill` 在 AMDe（`externalDeg != nullptr`）时**必须把外部度计入预估**（与随后 `XfOrder_Create` 同口径，头注已如此承诺）② 预估值与真实 nnz(L) 的关系可对账（同为**上界**语义，不得低估到『可以放心直接分解』）③ AMDe 之外的族**逐位不变**（NATURAL/RCM/ND/AMD/COLAMD 的指纹与 nnz(L)）④ 确定性：同一输入两次预估逐位相同",
-      "notes": "**真实缺口**：`Ordering.h:231` 明写「opts 须与随后 `XfOrder_Create` 同口径」，但 `XfOrder_EstimateFill` 的 AMDe 路径走 `OrderAmdLike(&g, nn, nullptr, …)` ⇒ **外部度被丢弃** ⇒ 预估 ≡ AMD ⇒ 对 AMDe **系统性低估填充**。⚠ 后果链：调用方按低估的填充选型/设 `fillLimit` ⇒ 真分解时超限 ⇒ `XF_LINALG_FILL_EXCEED` ⇒ **选型阶段看不出问题、运行期才炸**。⚠ **本项与 ORDER-EXTDEG 串行**（同文件 `Ordering.cpp` ⇒ 文件所有权冲突）。",
+      "notes": "**真实缺口**：`Ordering.h:231` 明写「opts 须与随后 `XfOrder_Create` 同口径」，但 `XfOrder_EstimateFill` 的 AMDe 路径走 `OrderAmdLike(&g, nn, nullptr, …)` ⇒ **外部度被丢弃** ⇒ 预估 ≡ AMD ⇒ 对 AMDe **系统性低估填充**。⚠ 后果链：调用方按低估的填充选型/设 `fillLimit` ⇒ 真分解时超限 ⇒ `XF_LINALG_FILL_EXCEED` ⇒ **选型阶段看不出问题、运行期才炸**。⚠ **本项与 ORDER-EXTDEG 串行**（同文件 `Ordering.cpp` ⇒ 文件所有权冲突）。 **已派工（2026-10-20，W3-O114）**：预估必须与 `XfOrder_Create` **走同一条计算路径**（不是另写一份近似）⇒ 预估与实际的 nnz(L) 同口径；预估是**上界**语义不得低估；长度错配时**预估入口也必须先校验**（否则预估自己就越界读）。⚠ 完成后 `ORDER-OPTS` 解阻（同文件 ⇒ 串行）。",
       "blockedBy": [
         "ORDER-EXTDEG"
       ]
@@ -734,6 +734,62 @@
       ],
       "acceptCriteria": "① `XF_LINALG_EIGEN_REALITY` 的语义以 `Eigen.h` 为准（『实 Schur 未收敛出完整复共轭对，无法实化』）⇒ `Status.h` 的注释订正（**码值不变**）② `XF_ELEM_GEOM_MISMATCH` **归档进 `Status.h`**（L5 段 4 号）⇒ `Elem/Eval.h` 改为 include `Status.h` 并保留一行指向（**码值不变 ⇒ ABI 条目数不变**）③ **严重级逐码定档**：31 个此前落默认 SERIOUS 的码按语义逐条定（含 `XF_FIELD_PERM_VERIFY_FAILED` ⇒ FATAL：内核一致性故障不可继续计算）④ 两处过时注释订正（`Linalg/Oper.h:61`、`Mesh/Sew.h:63` 说某码「尚未归档进 Status.h」，实际已归档）⑤ 订正后 `unit_core` 的状态码文本自证仍绿",
       "notes": "**为什么是负责人做**：公共头的**冻结与语义裁定**是负责人职责（接口先行 ADR-0016）；本项只改**注释、宏的位置（码值不变）、严重级表**⇒ **ABI 条目数不变**。⚠ **归档动作有编译期强制点**：宏搬进 `Status.h` 后，`Elem/Eval.h` 必须 include `Status.h`（否则使用方看不到该宏）⇒ 若两处都留定义会**重定义编译错**（有意的强制同步点）。⚠ **depscan 方向**：`Elem/Eval.h`（L5）include `Core/Status.h`（L0）是**向下**依赖 ⇒ 合规；而 `Status.cpp`（L0）**不许** include L5 头 ⇒ 归档后它才能用宏名（现在只能写『段号+序号』）。"
+    },
+    {
+      "id": "DOC-SYNC",
+      "title": "把 D-04/D-05/D-06 的裁定同步进设计资料（04 篇 / 19 篇）+ 起草 ADR-0027~0030",
+      "status": "in-flight",
+      "owner": "worker-docsync",
+      "source": "docs/DEFECTS/D-04/D-05/D-06 三篇裁定",
+      "priority": 6,
+      "owns": [
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "docs/DEFECTS/adr_draft_d04_d06.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md",
+        "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md",
+        "docs/DEFECTS/D-06-eigen-oper-criterion-rulings.md",
+        "docs/DEFECTS/evidence/dense_contract_research.md",
+        "docs/BACKLOG/queue.json",
+        "txt/XF/21_架构决策记录.md",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Oper.h"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① 04 篇：随机向量对称性抽查已删的说法**逐处**订正、`XF_LINALG_ILL_COND` 严重级改为 FATAL（与 Status.h 一致）、PCG 归 `Linalg/Iter.h`、稠密层入口口径（19 冻结 + 4 延后）、目录树反映「层内私有头」形态 ② 19 篇：S1 退出条件 1.2/1.5/1.6 的现状与**实测数字**（ILU 404/0、Lanczos 636/0、PCG 未落地）③ ADR 草案 4 条（0027 预条件器通道走新头 / 0028 失败矩阵必须与 Status.h 对账 / 0029 层内私有头形态 / 0030 确定性优先于防御性抽查），每条含背景·决策·依据·**反向风险**·影响面 ④ **保留原文有效信息**（订正与补充，不重写）⑤ 发现的矛盾写进交付说明交我裁定，不自己下新决策",
+      "notes": "**为什么重要**：**设计资料与实现脱节本身就是缺陷**——04 篇还写着「随机抽样对称性抽查」与「ILL_COND = SERIOUS」，与刚落地的契约相反；19 篇的 S1 退出条件状态也过期。⚠ **ADR 正式表（`txt/XF/21 篇`）归负责人定稿**⇒ 组员只产出草案文件 `docs/DEFECTS/adr_draft_d04_d06.md`。⚠ 公共头冻结 = 负责人职责 ⇒ 本项**不许改 `include/XF/**`**。"
+    },
+    {
+      "id": "ITER-USE-CASE",
+      "title": "Linalg/Iter.h（Krylov 族）的用例设计与契约细则（我的冻结头素材）",
+      "status": "in-flight",
+      "owner": "worker-itercase",
+      "source": "docs/DEFECTS/D-05-linalg-directsolve-contract-rulings.md 裁定 4/5",
+      "priority": 7,
+      "owns": [
+        "docs/DEFECTS/evidence/iter_contract_cases.md"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Core/Field.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Mem.h",
+        "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md",
+        "docs/DEFECTS/evidence/l2_directsolve_spec.md",
+        "docs/DEFECTS/README.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① 入口与 `XfIterOpts`/`XfIterReport` 的**逐字段**表（含义/类型/默认/谁写/谁读/容差来源）② 用例逐条给判据·容差·**独立 oracle**·负路径（独立 oracle 建议：测试内现写朴素共轭梯度或稠密 Cholesky；**先独立算 cond₂ 再断言**）③ 确定性：同输入两次 + **跨进程**逐位相同 ④ 不收敛 ⇒ `XF_LINALG_NO_CONVERGE` 且**出参不被写成成功值** ⑤ 预条件器不适用 ⇒ `XF_LINALG_PRECOND_APPLIC` ⑥ vtable 版本语义：version<2 ⇒ 宿主**不读**新槽（不越界）；版本不符 ⇒ `XF_BAD_PARAM` ⑦ `applyRaw` 与场级 `Apply` 在同一输入上**逐位相同**（两通道同源的可证事实）⑧ 失败矩阵草案**与 `Core/Status.h` 的段内码逐条对账**（不许出现不存在的码、不许漏写）",
+      "notes": "⚠ **不写 `include/XF/Linalg/Iter.h`**（冻结头 = 负责人职责，接口先行 ADR-0016）⇒ 本项只产出**素材与用例设计**。⚠ 在飞文件（`src/Linalg/Solve/`、`Ordering.cpp`）只读，且**结论引用符号名而非行号**（行号是移动靶）。⚠ **独立 oracle 是硬要求**（`docs/DEFECTS/README.md` 经验 2：自写探针替 bug 作证）。"
     }
   ]
 }

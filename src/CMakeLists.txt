@@ -87,12 +87,12 @@ target_compile_definitions(xf_math PRIVATE XF_LAYER=1)
 #   （恒返 XF_NOT_IMPLEMENTED）。故两者**同时**在 SOURCES 里，不是二选一。
 xf_add_library(xf_linalg SOURCES
     Linalg/Sparse/Csr.cpp
-    Linalg/Sparse/Stub.cpp
     Linalg/Oper/Oper.cpp
     Linalg/Ordering/Ordering.cpp
     Linalg/Backend/Stub.cpp
     Linalg/Eigen/Eigen.cpp
     Linalg/Precond/Precond.cpp
+    Linalg/Solve/Solve.cpp
 )
 # ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、
