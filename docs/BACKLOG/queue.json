@@ -559,7 +559,7 @@
     {
       "id": "L2-SOLVE-IMPL",
       "title": "实现 Sparse.h 的直解族入口 XfMat_Factorize / XfMat_Solve（XF 现在解不了任何方程组）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-solve",
       "source": "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md 裁定 6（实施顺序：第一批）",
       "priority": 9,
@@ -582,12 +582,12 @@
         "bash tools/verify/hdrcheck.sh"
       ],
       "acceptCriteria": "① 稀疏直解 vs **测试内现写的稠密朴素解**在 SPD 上一致（相对误差 < 1e-10，先独立验 cond₂ < 1e3）② 奇阵报 XF_LINALG_SINGULAR（rev4 补矩阵后才可满足）③ fillLimit 超限报 XF_LINALG_FILL_EXCEED（不静默截断）④ 内存超限报 XF_OOM（Factorize 不降级）⑤ 失败时 x 保持调用方原值 ⑥ 确定性逐位相同 ⑦ report 字段自洽、fallback 位语义正确 ⑧ reuseSymbolic=1 时第二次不重做符号分解 ⑨ `XF_ITER_PCG` ⇒ XF_NOT_IMPLEMENTED（不伪装成功）",
-      "notes": "**路线图上最靠前的实现缺口**：`XfMat_Solve`/`XfMat_Factorize` 至今是桩 ⇒ XF **解不了任何线性方程组**。⚠ 契约刚由负责人补齐（`Sparse.h` rev4，**纯文档**：补写 5 个已存在的码 + 删随机对称性抽查 + 写明 PCG 归属 + 写明 Factorize 不降级）⇒ 签名与 ABI **未动**。⚠ **零公共头改动**（与 `Backend.h` 的槽逐字一致）⇒ 不受 CS-03/CS-04 阻塞。⚠ **对称存储语义**：`XF_MAT_SYMMETRIC` 只存下三角 ⇒ 直解按**存储的一半**参与，**不得**自行补全（补全逻辑在 `Csr.cpp` 的 `SpMVRawSym` 那一处，是唯一实现处）。⚠ **CMake 接线由负责人做**（L2 段加 `Linalg/Solve/Solve.cpp` + `Sparse/Stub.cpp` 里那 2 个桩入口被真实实现顶掉 ⇒ 必须删，否则链接期重复符号）。⚠ 排序是 AMD **显式最小度近似**（无 absorption）⇒ 填充量只能给**方向性**判据（与自然序比），不许写死数值。"
+      "notes": "**路线图上最靠前的实现缺口**：`XfMat_Solve`/`XfMat_Factorize` 至今是桩 ⇒ XF **解不了任何线性方程组**。⚠ 契约刚由负责人补齐（`Sparse.h` rev4，**纯文档**：补写 5 个已存在的码 + 删随机对称性抽查 + 写明 PCG 归属 + 写明 Factorize 不降级）⇒ 签名与 ABI **未动**。⚠ **零公共头改动**（与 `Backend.h` 的槽逐字一致）⇒ 不受 CS-03/CS-04 阻塞。⚠ **对称存储语义**：`XF_MAT_SYMMETRIC` 只存下三角 ⇒ 直解按**存储的一半**参与，**不得**自行补全（补全逻辑在 `Csr.cpp` 的 `SpMVRawSym` 那一处，是唯一实现处）。⚠ **CMake 接线由负责人做**（L2 段加 `Linalg/Solve/Solve.cpp` + `Sparse/Stub.cpp` 里那 2 个桩入口被真实实现顶掉 ⇒ 必须删，否则链接期重复符号）。⚠ 排序是 AMD **显式最小度近似**（无 absorption）⇒ 填充量只能给**方向性**判据（与自然序比），不许写死数值。 **【2026-10-20 负责人修正状态】** 已落地并提交（`unit_linalg_solve` 150/0，UBSan/ASan 绿）=> XF 现在能解线性方程组；`Sparse/Stub.cpp` 已删除。"
     },
     {
       "id": "ITER-CONTRACT",
       "title": "负责人出 include/XF/Linalg/Iter.h 冻结草案（Krylov 族入口 + 预条件器显式参数）",
-      "status": "blocked",
+      "status": "done",
       "owner": "mavis",
       "source": "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md 裁定 4（公共头是负责人职责）",
       "priority": 8,
@@ -608,7 +608,7 @@
         "python3 tools/gen_stub.py --check"
       ],
       "acceptCriteria": "Iter.h 冻结且通过 ABI 对账（条目数**只增不改**既有条目）；覆盖 PCG 的正路径与负路径（不收敛、预条件器不适用、场长度不符、矩阵非 SPD）；`XfIterOpts`/`XfIterReport` 版本化；**预条件器是显式参数**（不放进选项结构体）",
-      "notes": "**为什么必须新头**（裁定 4）：`Sparse.h` rev3 的自述写死「**ABI 快照一旦入库打 tag，再动既有结构体即为破坏性变更**」⇒ **不能**给 `XfSolverOpts` 追加 `precond` 字段；且 Krylov 与直接法是不同算法族（失败矩阵/报告语义都不同）⇒ 分头更清晰。⚠ **配套**：`XfPrecondVtable` 末尾追加 `applyRaw` 槽（裸缓冲通道）+ `version` 语义明确为「布局版本」（host 先读 version，< 2 时不读新槽 ⇒ 旧插件不被越界读取）——**这让 `version` 字段第一次有了用途**（它此前从未被读取，是 G10 抓出的真实缺陷）。⚠ `Sparse.h` 的 `XfMat_Solve` 对 `kind == XF_ITER_PCG` 已写明返 `XF_NOT_IMPLEMENTED` 并指向本头。⚠ **公共头的冻结是负责人职责**（接口先行 ADR-0016）⇒ 本项由我起草，可派 worker 做调研与用例设计。⚠ **实现另立 ITER-IMPL 项**（本头冻结后）。 **已串行化（2026-10-20，W3-O109）**：派工门禁 G13 判「`DENSE-CONTRACT` 与本项在 `docs/ABI/XF_0.1.0-abi.txt` 上文件所有权重叠 ⇒ 并行会互相覆盖」⇒ 本项 blockedBy `DENSE-CONTRACT`（先出 Dense.h，再出 Iter.h）。 ⚠ **素材已就绪**（2026-10-20，W3-O114）：`docs/DEFECTS/evidence/iter_contract_cases.md`（70 KB / 33 条用例 / 9 类独立 oracle / 失败矩阵已与 `Status.h` 对账）。⚠ **我必须裁定的 8 条**（组员给了倾向意见，我要独立判断后落进 D-07）：① **vtable 双门语义（硬阻塞）**：组员推荐**方案 A** = 保留严格相等门 + `kVtableVersion` 1→2 + **唯一解引用点**加 `version<2` 防御 ⇒ 我要判断「老 vtable 是该被拒（严格）还是该被降级使用（宽松）」；② `XfIterOpts` 带不带 `kind`（倾向带）；③ 裁定 4.3「是否复用上一解」是否与 `initPolicy` **合并**（倾向合并，否则 G10 判红）；④ `iterativeTol` 的量纲问题（照裁定实现 + 登记）；⑤ 报告「降级原因」取值域（倾向追加 `XF_FALLBACK_PRECOND=6`）；⑥ 非 SPD / 长度 / 值型错配的码（倾向 `XF_LINALG_SHAPE`，**不新增码**）；⑦ 失败时 `report` 写不写（倾向**不写**）；⑧ 新头的实现/桩与冻结头**同批出**（否则 G11/P005 长期红）。⚠ **连带影响**：`Precond.h` 必然要改（`XfPrecond_ApplyRaw` 入口）⇒ 但 ADR-0016 规定**新增入口一律新建头** ⇒ 要么新建 `Linalg/PrecondRaw.h`，要么把 `applyRaw` 做成**vtable 槽**（不加公共入口）——这是我的决定。 ⚠ **口径已由负责人裁定（2026-10-20，`docs/DEFECTS/D-07-iter-contract-rulings.md`）**，共 8 条，摘要：**① 公共结构的字段与枚举成员都进 ABI 快照**（`tools/abi.py` 的 `FIELD_RE`/`ENUM_RE`）⇒ 给已冻结的公共结构追加字段/枚举成员 = **破坏性变更** ⇒ **裁定：0.1.0 的 PCG 只支持内置预条件器**（ILU0/ILUK/ILUT/IC/JACOBI），经**层内私有头**的裸缓冲施加 ⇒ **公共面零变化、ABI 零变化**；**用户 vtable 通道暂不支持 PCG** ⇒ 另立 ITER-VTABLE2 项（届时**新建** `Linalg/PrecondRaw.h` 承载 vtable v2）。② **Krylov 不走后端登记表**（`Backend.h` 的槽冻结在 `XfSolverOpts`/`XfSolveReport` 上、带不了预条件器）⇒ `NO_BACKEND`/`BACKEND_CAP` **不进** Iter.h 的失败矩阵。③ **vtable 门语义 = 方案 A**（严格相等门 + `kVtableVersion` 1→2 + 唯一解引用点防御）——为 ITER-VTABLE2 定调，本里程碑不动 vtable。④ 订正 `Precond.h` 的 vtable 头注（「末尾只追加」与 `structSize` 严格相等门不自洽 ⇒ 必须改成「结构体增长 ⇒ 旧 vtable 被登记拒绝」）。⑤ 降级原因**用 Iter.h 自己的枚举**（追加 `XfFallbackReason` 成员同样改 ABI ⇒ 不可行）。⑥ 本族**不用** `ILL_COND`（=FATAL，惩罚过重）⇒ 错配一律 `XF_LINALG_SHAPE`（不新增码，**口径分叉要在头注显式写明**）。⑦ Iter.h **只 include `Status.h`**，不重复定义状态码；`XfIterReport` 同名字段与 `XfSolveReport` **逐字对齐**且不带直解专属字段；裸通道**允许 in-place**。⑧ `XfIterOpts` **带 `kind`**；「复用上一解」与 `initPolicy` **合并**（否则 G10 判红）；`iterativeTol` 是**相对残差**容差；失败时 `report` **不写**；**新头的实现/桩与冻结头同批出**（否则 G11/P005 长期红）⇒ 我冻结后立刻派工。⚠ **下一项负责人活**：`include/XF/Linalg/Iter.h` 冻结草案 + 同批派实现。",
+      "notes": "**已冻结**（2026-10-20）：`include/XF/Linalg/Iter.h` rev1 落盘。**ABI**：纯新增 29 条（2466 -> 2495），既有条目逐字不动 => 符合「只增不改」。**同批出桩**：`src/Linalg/Iter/Stub.cpp` 已生成并接进 `src/CMakeLists.txt`（G11 桩同步 0 处、G9 判红 0、plancheck 0）。⚠ **本条曾被独立复核判 FAIL**（VERDICT）=> 负责人已出 `D-08` 裁定 16 条定案，并回写用例（ITER-CASES-V2）。⚠ **实现另立 ITER-IMPL 项**（本头冻结不等于实现完成）。",
       "blockedBy": [
         "DENSE-CONTRACT"
       ]
@@ -827,7 +827,7 @@
         "python3 tools/gen_stub.py --check"
       ],
       "acceptCriteria": "① **新建** `include/XF/Linalg/PrecondRaw.h`（ADR-0016：新增入口一律新建头）承载 vtable v2（追加 `applyRaw` 槽）⇒ **ABI 只增不改**（既有条目逐字不动）② `kVtableVersion` 1→2 ⇒ **v1 表在登记时被大声拒绝**（`XF_BAD_PARAM`）③ **唯一解引用新槽的函数里加防御**：`version < 2` ⇒ 不读该槽 ⇒ 旧表不被越界读取④ 订正 `Precond.h` 的 vtable 头注（「末尾只追加」与 `structSize` 严格相等门不自洽）⑤ 裸通道与场级通道在**同一矩阵同一向量**上结果**逐位相同**（两通道同源的可证事实）⑥ 新头的实现/桩与冻结头**同批出**（G11 桩同步 0 处）",
-      "notes": "**为什么是新建头而不是追加槽**：`tools/abi.py` 记录**公共结构体的字段**与**枚举成员** ⇒ 追加即改 ABI 快照条目 ⇒ 违反「已冻结头只增不改」（`Sparse.h` rev3 自述：快照一旦入库打 tag，再动既有结构体即为破坏性变更）。⇒ 0.1.0 的 PCG 只支持**内置**预条件器（走层内私有头的裸缓冲通道，公共面零变化），本项负责把**用户 vtable 通道**也接上。⚠ **门语义已裁定 = 方案 A**（严格相等门 + version 1→2 + 解引用点防御）⇒ 拒绝优先于静默降级。⚠ **公共头的冻结是负责人职责**⇒ 本项的头由负责人起草，组员只做实现与用例。",
+      "notes": "**为什么是新建头而不是追加槽**：`tools/abi.py` 记录**公共结构体的字段**与**枚举成员** ⇒ 追加即改 ABI 快照条目 ⇒ 违反「已冻结头只增不改」（`Sparse.h` rev3 自述：快照一旦入库打 tag，再动既有结构体即为破坏性变更）。⇒ 0.1.0 的 PCG 只支持**内置**预条件器（走层内私有头的裸缓冲通道，公共面零变化），本项负责把**用户 vtable 通道**也接上。⚠ **门语义已裁定 = 方案 A**（严格相等门 + version 1→2 + 解引用点防御）⇒ 拒绝优先于静默降级。⚠ **公共头的冻结是负责人职责**⇒ 本项的头由负责人起草，组员只做实现与用例。 **【2026-10-20 负责人更新】** ITER-CONTRACT 已 done（Iter.h 已冻结）=> 本项的**技术阻塞已解除**；剩余阻塞是**里程碑排期**（需新建 `include/XF/Linalg/PrecondRaw.h` 承载 vtable v2 + `kVtableVersion` 1->2 = 一次破坏性变更，须走 minor 提升 + 接口评审）。⚠ 口径已由 D-07 裁定 2（方案 A）与 D-08 裁定 11 定案。",
       "blockedBy": [
         "ITER-CONTRACT"
       ]
@@ -866,7 +866,7 @@
     {
       "id": "GATE-DEADOPT-EXTRACT",
       "title": "补 G10 死选项门禁的盲区：「读入局部量后 (void) 丢弃」不报（正是 deep 死选项的形态）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-deadfix",
       "source": "ORDER-OPTS 组员查证上报（负责人裁定为工具缺陷）",
       "priority": 6,
@@ -884,7 +884,245 @@
         "python3 tools/deadopts.py --selftest"
       ],
       "acceptCriteria": "① 工具能抓到 `local = <含字段的表达式>;` 紧跟 `(void)local;` 的形态（**这正是 deep = opts->deep; (void)deep; 的形态**）② **误报率可接受**：自造的「读了确实用了」的样本**不得**被报（⇒ 必须区分丢弃与转交）③ 自测新增该形态的反例 ⇒ `--selftest` 仍退出码 0 ④ 工具**幂等 + 零第三方依赖 + 基数为 0 判红** ⑤ 现有 15 条登记项与 `--strict` 行为**不受影响**",
-      "notes": "**为什么是缺陷**：G10 的 DO03 只覆盖「读取结果被当独立语句丢弃」，**「读入局部量后 (void) 丢弃」不报** ⇒ Ordering.cpp 的 deep 死选项（读入即弃）在门禁下**完全隐形**（改前改后 deadopts 均 0 违规，**没有可消零的发现**）⇒ 工具的覆盖面有洞，而它自己以为覆盖了。⚠ **改前改后都是 0 违规**这一事实本身就是盲区的证据。⚠ 工具由负责人维护，当前无组员在飞。",
+      "notes": "**已交付**（2026-10-20）：新增规则 **DO04**（读入即丢），含 A/B/C 三个子形态。**实测**：基线违规 0 / 登记 10 逐字不变；--selftest 退出码 0（命中规则 DO01-DO04，违规样本 7 处）；--strict 退出码 1；5 个 PYTHONHASHSEED 下输出 md5 全同。**负责人裁定 D-08 裁定 15**：DO04-B（只用于空 then 分支）**算缺陷保留判红**；DO04-C 与 DO02 **保留两处**（事实位置不同 => 修复路径不同）；登记键形态 `<路径>::<局部量>#<字段>` **接受**。⚠ **证据文档待更新**（归入 DOC-SYNC2）：`deadopts_selftest.md` 的自测输出段已过期。",
+      "blockedBy": []
+    },
+    {
+      "id": "PRECOND-AMG",
+      "title": "落地 XF_PRECOND_SA_AMG（光滑聚合 AMG：贪心 MIS 聚合 + Galerkin 粗层 + SGS 平滑 + V 循环/FGMRES）",
+      "status": "done",
+      "owner": "worker-amg",
+      "source": "docs/BACKLOG/queue.json 的 04 篇 §7.2-§7.4 + ADR-04-8（AMG 是 3D 默认主路径）",
+      "priority": 8,
+      "owns": [
+        "include/XF/Linalg/Precond.h",
+        "tests/Unit/Linalg/TestPrecondAmg.cpp",
+        "src/Linalg/Precond/Precond.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Core/Status.h",
+        "src/Linalg/Sparse/Csr.cpp",
+        "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "① `XF_PRECOND_SA_AMG` 由 NOT_IMPLEMENTED 变为**真实现** ② **实测**：迭代数 171->51、稠密 oracle 下优于 Jacobi 45 倍、M^-1 对称性 2.09e-16、两次构造逐位相同 ③ G10 登记 15->10（5 个 amg* 选项真被读取）④ 降级路径**不静默**（资格门失败 => 明确状态码）⑤ 零对角/非占优/反对称 => PRECOND_APPLIC 且失败不写句柄槽",
+      "notes": "**已落地并验收**（2026-10-20，负责人集成验证）：`unit_linalg_precond_amg` 通过；`unit_linalg_precond` 由 **SEGFAULT 转绿**（负责人修的 guard 写坏栈，见 D-08 裁定 4）。**诚实边界**：延拓是**分片常数插值**（**非** Falgout 双线性）=> V 循环单步 A-范数误差比约 0.85（经典应 0.1-0.2）=> **收敛品质不达工业级，已拆出 AMG-QUALITY 项**。**本项遗留**（D-08 裁定 3）：AMG 族 EstimateMemory 原走试算式 => 违反冻结头「不分配任何内存」=> **PRECOND-AMG-EST 项**承接。",
+      "blockedBy": []
+    },
+    {
+      "id": "PRECOND-AMG-EST",
+      "title": "AMG 族 EstimateMemory 改为 O(1) 标量模型（当前试算式违反冻结头「不分配内存」注记）",
+      "status": "in-flight",
+      "owner": "worker-amgest",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 3",
+      "priority": 8,
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "tests/Unit/Linalg/TestPrecondAmg.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Core/Status.h",
+        "src/Linalg/LinalgInternal.h",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev",
+        "python3 tools/deadopts.py --root ."
+      ],
+      "acceptCriteria": "① 调用 EstimateMemory **前后** `XfArena_Stat` 的 used 与 allocNums **完全相同**（不分配任何内存）② est/ask 比值落在 [0.1, 10]（量级正确）③ est.estOnly==1、三项之和==total、levelNums 对得上④ 其它族（NONE/JACOBI/ILU0/ILUK/ILUT/IC）与 AskMem **仍逐位同值**（既有判据 6 不许动）⑤ 标量模型有**推导**（逐项：层数/各层规模/各层非零元/工作区/meta）且**只依赖** n/nnz/选项",
+      "notes": "**这是契约回归，不是可选优化**：冻结头明写「本入口不分配任何内存（O(1) + O(层数) 的标量模型），可在选型循环里反复调用」=> 试算式让这个入口变成**最贵**的入口，与它的用途正面冲突。⚠ **代价已明写**：AMG 族不再与 AskMem 逐位同值（层级规模取决于实际贪心 MIS 聚合，解析式给不出精确值）=> 改为量级估计。",
+      "blockedBy": []
+    },
+    {
+      "id": "ITER-IMPL",
+      "title": "实现 Krylov 族（PCG）：src/Linalg/Iter/Iter.cpp + 层内裸缓冲预条件接缝 + 单测",
+      "status": "blocked",
+      "owner": "worker-iter",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 5-14 + include/XF/Linalg/Iter.h 冻结头",
+      "priority": 9,
+      "owns": [
+        "src/Linalg/Iter/Iter.cpp",
+        "src/Linalg/LinalgInternal.h",
+        "src/Linalg/Precond/Precond.cpp",
+        "tests/Unit/Linalg/TestIter.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Core/Field.h",
+        "src/Linalg/Sparse/Csr.cpp",
+        "src/Linalg/Solve/Solve.cpp",
+        "docs/DEFECTS/evidence/iter_contract_cases_v2.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/gen_stub.py --check"
+      ],
+      "acceptCriteria": "① PCG 真实现（预条件共轭梯度）：收敛判据 = 2-范数**相对**残差 ||b-Ax||/||b|| <= tol（||b||=0 时改判绝对残差，头注已明写该分支**不具尺度不变性**）② **失败时 x 保持调用方原值**（硬纪律），**report 回填 status**（照 XfMat_Solve 同款，入口先清零）—— D-08 裁定 5 已**推翻** D-07 裁定 7-7 ③ breakdown（rho<=0）=> XF_LINALG_NO_CONVERGE；未实现 kind 与 USER 族预条件器 => XF_NOT_IMPLEMENTED（逐个列出）；长度/值型/非 SPD => XF_LINALG_SHAPE ④ 预条件器经**层内私有头**的裸缓冲函数施加（**公共面零变化**）⑤ 报告回显 tolUsed/maxIterUsed；fallback 恒 0（0.1.0 不静默降级）⑥ 同一输入两次求解**逐位相同**；跨进程 stdout 逐字节相同 ⑦ **不删除** src/Linalg/Iter/Stub.cpp（接线方负责），实现完成后由负责人换 SOURCES",
+      "notes": "**为什么必须新实现**：Sparse.h 的 XfMat_Solve 冻结签名里**没有预条件器通道** => PCG 不能挂上去。⚠ **公共面零变化**：裸缓冲施加走层内私有头（src/Linalg/LinalgInternal.h）=> ABI 快照零变化。⚠ **单次调用内 M 固定**：迭代中不重分解预条件器（共轭性不成立那就不是 PCG）。⚠ **用例判据以 iter_contract_cases_v2.md 为准**（v1 有 6 条实测不成立/不可判定 + 4 条不可执行）。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 PRECOND-AMG-EST 交还 `src/Linalg/Precond/Precond.cpp`**（该文件在飞）⇒ 裸缓冲接缝的实现在同一文件里 ⇒ 并行会互相覆盖。",
+      "blockedBy": [
+        "PRECOND-AMG-EST"
+      ]
+    },
+    {
+      "id": "ITER-CASES-V2",
+      "title": "回写迭代法用例设计 v2（修正 6 条实测不成立/不可判定判据 + 4 条不可执行 + O-6 数据退化）",
+      "status": "in-flight",
+      "owner": "worker-cases",
+      "source": "docs/DEFECTS/evidence/iter_contract_cases.md + 独立复核组员 VERDICT: FAIL",
+      "priority": 8,
+      "owns": [
+        "docs/DEFECTS/evidence/iter_contract_cases_v2.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/iter_contract_cases.md",
+        "docs/DEFECTS/D-07-iter-contract-rulings.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Precond.h",
+        "docs/DEFECTS/README.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① 33 条用例的判据**全部可判定**（无残留不可判定项）② 所有期望码与 Iter.h 失败矩阵**逐字一致**（无「或 XF_BAD_PARAM」这类未定期望）③ 每条容差都有**来源**（闭式解残差 / IEEE-754 误差界 / 迭代收敛率上界 / 条件数放大），无拍脑袋常数 ④ **O-6 数据退化**写死：sin 模态作 x* 会让 CG 一步收敛（实测 iters=1）=> 迭代数类判据必须用**非特征向量** ⑤ 全部数字来自**实跑**（WSL 纯 Python，无 numpy、无 RNG）",
+      "notes": "**为什么前置**：独立复核组员实跑发现 TC-01/05/09/10/22 的判据在默认参数下**不成立或不可判定**，TC-11/12/13/14 **不可执行**（公共面无 ApplyRaw / v1 表登记即拒）=> 直接拿 v1 当实现判据= 把错误**固化进测试**（DEFECTS README 经验 3）。",
+      "blockedBy": []
+    },
+    {
+      "id": "AMG-QUALITY",
+      "title": "AMG 收敛品质：Falgout 双线性延拓 + 结构感知聚合 + W 循环（当前单步 A-范数误差比约 0.85，经典应 0.1-0.2）",
+      "status": "blocked",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 2（PRECOND-AMG 验收的诚实边界）",
+      "priority": 7,
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp",
+        "include/XF/Linalg/Precond.h",
+        "tests/Unit/Linalg/TestPrecondAmg.cpp",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev"
+      ],
+      "acceptCriteria": "① 粗层校正的**正确性**保持（聚合上为常数的误差一步消到 4e-15）② 单步 A-范数误差比**降到 0.2 以内**（基线 0.85 已在 D-08 登记）③ **强各向异性算子**的收敛率有实测（当前 L 形各向异性聚合是根因）④ W 循环可达（当前无选项可达）⑤ 全部数字来自实跑",
+      "notes": "**为什么必须立项**：PRECOND-AMG 验收**接受落地**（预条件真实生效：迭代数 171->51、稠密 oracle 下优于 Jacobi 45 倍），但**收敛品质不达工业级** => 不因「已落地」而掩盖。⚠ 根因已定位：**粗空间弱**（不是粗层校正错）——贪心 MIS 在二维格点上长出 L 形各向异性聚合 + 分片常数只抓住约 20% 误差能量。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ITER-IMPL 交还 `src/Linalg/Precond/Precond.cpp`**（裸缓冲接缝也在该文件）⇒ 两项都改同一文件 ⇒ 并行会互相覆盖。",
+      "blockedBy": [
+        "ITER-IMPL"
+      ]
+    },
+    {
+      "id": "FAILMATRIX-01",
+      "title": "补 7 处既有公共头的失败矩阵漏写（Sparse.h 3 处 / Eigen.h 1 处 / Ordering.h 1 处 / Oper.h 与 Precond.h 的 STALE_HANDLE）",
+      "status": "blocked",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 16",
+      "priority": 6,
+      "owns": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Oper.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Precond.h",
+        "src/Linalg/Solve/Solve.cpp",
+        "src/Linalg/Oper/Oper.cpp",
+        "src/Linalg/Precond/Precond.cpp",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/plancheck.py --root ."
+      ],
+      "acceptCriteria": "① 7 处漏写逐条补齐（**只补注释与失败矩阵，不动字段与枚举成员** => ABI 既有条目不动）② 同层同错两码（长度错配：Oper.h 用 SHAPE 而 Solve.cpp 用 BAD_PARAM）**必须裁定统一**并改既有冻结测试的断言③ 补完后 Sparse.h 的 @note「PCG 归 Iter.h」在 **Factorize 侧也落地**（现在只落了一半）④ Precond.h 的 STALE_HANDLE 那条**另立**（该头 rev3 本轮刚改过，避免同批两处改动）",
+      "notes": "**为什么立项而不是直接改**：改既有头的失败矩阵会动既有冻结测试的断言（TestSolve.cpp 等）=> 判据变更必须**由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **已知同层分叉**：长度错配在 Oper.h 是 XF_LINALG_SHAPE、在 Solve.cpp 是 XF_BAD_PARAM。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ADR-FINALIZE 交还 `include/XF/Linalg/Oper.h` 与 `Ordering.h`**（ADR 项的 owns 覆盖这两个头）⇒ 并行会互相覆盖。",
+      "blockedBy": [
+        "ADR-FINALIZE"
+      ]
+    },
+    {
+      "id": "DOC-SYNC2",
+      "title": "设计资料同步（第 2 批）：00 篇 §1.3 失败通则订正 + 裁定 16 的分叉登记 + deadopts 证据文档更新 + ADR-0027~0030 正式入库",
+      "status": "blocked",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 5/16 + docs/DEFECTS/adr_draft_d04_d06.md",
+      "priority": 6,
+      "owns": [
+        "txt/XF/00_总纲与架构设计.md",
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "txt/XF/21_架构决策记录.md",
+        "docs/DEFECTS/evidence/deadopts_selftest.md",
+        "docs/DEFECTS/evidence/README.md"
+      ],
+      "readScope": [
+        "txt/XF/00_总纲与架构设计.md",
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "txt/XF/21_架构决策记录.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/adr_draft_d04_d06.md",
+        "docs/DEFECTS/evidence/deadopts_selftest.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① 00 篇 §1.3 的「一切失败不写出参」**订正**为「解场不写出参；诊断报告回填状态码」（D-08 裁定 5，与既有实现 Solve.cpp 一致）② 裁定 16 的 7 处漏写**登记**进 00 篇 ③ deadopts_selftest.md 的自测输出段**更新**为 4 规则 / 违规样本 7 处 ④ ADR-0027~0030 **正式入库**（当前只有草案）⑤ 每条都注明**实况来源**（未完成的如实标未完成）",
+      "notes": "**为什么立项**：D-08 推翻了 D-07 的一条裁定（报告写入口径）=> 00 篇的通则必须跟着改，否则设计资料与冻结头/实现三方不一致。⚠ ADR 正式表 21 篇未动，0027~0030 仍只在草案里。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ADR-FINALIZE 交还 `txt/XF/21_架构决策记录.md`**（ADR-0027~0030 的正式入库由 ADR-FINALIZE 负责，本项只做其余同步）⇒ 并行会互相覆盖。",
+      "blockedBy": [
+        "ADR-FINALIZE"
+      ]
+    },
+    {
+      "id": "ORDER-SYMGRAPH",
+      "title": "修 BuildSymGraph 的压缩未前移缺陷（全存储下 RCM/ND/NDS 出非双射 ⇒ ORDER_REJECT）",
+      "status": "ready",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 18（GATE-DET 独立复现成立）",
+      "priority": 7,
+      "owns": [
+        "src/Linalg/Ordering/Ordering.cpp",
+        "tests/Unit/Linalg/TestOrdering.cpp",
+        "docs/DEFECTS/evidence/ordering_symgraph_fix.md"
+      ],
+      "readScope": [
+        "src/Linalg/Ordering/Ordering.cpp",
+        "include/XF/Linalg/Ordering.h",
+        "tests/Unit/Linalg/TestOrdering.cpp",
+        "src/Linalg/LinalgInternal.h",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/evidence/determinism_selftest.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev",
+        "python3 tools/lint.py --root .",
+        "python3 tools/determinism.py --root ."
+      ],
+      "acceptCriteria": "① 压缩趟把**去重后的邻接移到前部**（根因修复，不是绕过校验）② **三种存储形态 × 6 个族**全部返合法双射：下三角 6/6 OK、上三角（非对称）6/6 OK、**全存储 RCM/ND/NDS 由 ORDER_REJECT 转 XF_OK**③ 既有黄金基线**逐字节不变**（ORDER-OPTS/ORDER-ESTFILL 刚改过 Ordering.cpp）④ 独立 oracle 复现（黑盒探针 + 算法级模型双证）⑤ **契约内行为不变**（对称矩阵只存下三角 ⇒ 现有用户不受影响）",
+      "notes": "**根因（独立复现成立）**：`Ordering.cpp` 的 `BuildSymGraph` 压缩趟 `g->off[i]=w; w+=u;` 改了偏移，但 `Unique` 是**原地**去重 ⇒ **去重后的邻接没有移到前部** ⇒ 图被重复边污染（模型实测：全存储下 144/144 行有重复邻居、143/144 行邻接被污染）⇒ RCM 置换非双射 （144 项里 114 重复 + 114 缺失）⇒ 命中双射校验 ⇒ ORDER_REJECT；ND/NDS 的拒绝点是另一处（置换没写满，k != n）⇒ **状态码相同、归因不同**。⚠ **触发条件精确**：存储里同时含 (i,j) 与 (j,i)（对称矩阵按**全存储**存放）。⚠ **不是当前正确性缺陷**（XF 契约内不触发：对称矩阵只存下三角）⇒ 是**鲁棒性缺陷**（用户用全存储 + RCM 就会撞上）。⚠ **G8 覆盖缺口**：全存储 + RCM/ND/NDS 组合在 G8 里**恒失败** ⇒ **修好之前不加这三个用例**（加了就是恒红 ⇒ 门禁被整体忽略）。",
       "blockedBy": []
     }
   ]

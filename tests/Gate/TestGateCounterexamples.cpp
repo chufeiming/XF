@@ -269,9 +269,12 @@ void CaseLint()
               "lint/L003_pos", p2, 1, true);
 
     const Placement n3[] = { { "L004_neg.h.in", "lint/L004_neg/src/L004_neg.h" } };
-    const Placement p3[] = { { "L004_pos.h.in", "lint/L004_pos/src/L004_pos.h" } };
+    const Placement p3[] = { { "L004_pos.h.in", "lint/L004_pos/src/L004_pos.h" },
+                             // L004 的豁免正例：**Python 脚本**不得被 C/C++ 的裸分配规则判红
+                             // （L004 与 L005 同款只对 .h/.cpp 生效；2026-10-20 实测踩到）
+                             { "L004_py_ok.py.in", "lint/L004_pos/src/L004_py_ok.py" } };
     JudgeRule("L004", "lint", "L004", "lint/L004_neg", n3, 1,
-              "lint/L004_pos", p3, 1, true);
+              "lint/L004_pos", p3, 2, true);
 
     const Placement n4[] = {
         { "L005_neg.cpp.in", "lint/L005_neg/src/L005_neg.cpp" } };

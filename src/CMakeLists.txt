@@ -93,6 +93,7 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Eigen/Eigen.cpp
     Linalg/Precond/Precond.cpp
     Linalg/Solve/Solve.cpp
+    Linalg/Iter/Stub.cpp
 )
 # ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、

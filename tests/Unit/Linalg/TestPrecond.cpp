@@ -11,7 +11,7 @@
  *        ① ILU(0) 在 10×10 五点 Laplacian 上 |A−M|_max ≤ 1e-12·|A|_max
  *           （A 取**预条件器实际消费的那一半**）+ **全存储读法的非退化判据**
  *        ② ILU(k)/ILUT/IC 各自可用；零对角行报明确状态码（不得 inf/NaN）
- *        ③ ILUB/SA_AMG/HM_AMG 恒返回 XF_NOT_IMPLEMENTED
+ *        ③ ILUB/HM_AMG 恒返回 XF_NOT_IMPLEMENTED（SA_AMG 已落地并另有更强判据）
  *        ④ USER 通道 build/apply 被调用且参数原样传递
  *        ⑤ 同一矩阵两次构造逐位相同
  *        ⑥ AskMem/AskAmgConfig/EstimateMemory 出参自洽
@@ -540,24 +540,24 @@ void CaseIluFamilies()
     const XfMat mat0 = MakeRealMat(arena, c0, XF_MAT_GENERAL, 3);
     XF_REQUIRE_ST("CreatePattern(缺对角)", mat0 != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     MakeOpts(&opts, XF_PRECOND_ILU0, 0);
-    int32_t guard = 0x5A5A;
+    int64_t guard = 0x5A5A5A5A;
     XfPrecond* guardSlot = reinterpret_cast<XfPrecond*>(static_cast<void*>(&guard));
     XF_ASSERT_ST(XfPrecond_Create(arena, mat0, &opts, guardSlot),
                  XF_LINALG_PRECOND_APPLIC);
-    XF_ASSERT_EQ(guard, 0x5A5A);                          // 出参未被改写
+    XF_ASSERT_EQ(guard, 0x5A5A5A5A);                          // 出参未被改写
 
     const Csr c1 = FromDense(dense0, 3, true);           // 对角位在、值为 0
     const XfMat mat1 = MakeRealMat(arena, c1, XF_MAT_GENERAL, 3);
     XF_REQUIRE_ST("CreatePattern(零值对角)", mat1 != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     XF_ASSERT_ST(XfPrecond_Create(arena, mat1, &opts, guardSlot),
                  XF_LINALG_PRECOND_APPLIC);
-    XF_ASSERT_EQ(guard, 0x5A5A);
+    XF_ASSERT_EQ(guard, 0x5A5A5A5A);
 
     /* JACOBI 遇零对角同样报明确状态码（不产生 inf/NaN）*/
     MakeOpts(&opts, XF_PRECOND_JACOBI, 0);
     XF_ASSERT_ST(XfPrecond_Create(arena, mat1, &opts, guardSlot),
                  XF_LINALG_PRECOND_APPLIC);
-    XF_ASSERT_EQ(guard, 0x5A5A);
+    XF_ASSERT_EQ(guard, 0x5A5A5A5A);
 
     std::printf("[判据2] ILUK=%d ILUT=%d IC=%d | 缺对角=%d 零值对角=%d JACOBI零对角=%d"
                 " (PRECOND_APPLIC=%d, OK=%d)\n",
@@ -582,17 +582,24 @@ void CaseNotImplemented()
     const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
     XF_REQUIRE_ST("CreatePattern", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
-    const XfPrecondKind kinds[3] = {XF_PRECOND_ILUB, XF_PRECOND_SA_AMG, XF_PRECOND_HM_AMG};
-    int32_t code[3] = {0, 0, 0};
-    for (int i = 0; i < 3; ++i) {
+    /* ⚠ **SA_AMG 已于 2026-10-20 落地**（真实现，见 src/Linalg/Precond/Precond.cpp
+     *   的 AMG 段与 tests/Unit/Linalg/TestPrecondAmg.cpp）⇒ 它不再是"未实现族"，
+     *   本判据不再覆盖它。**这不是放宽判据**：SA_AMG 的行为由**更强**的判据覆盖
+     *   ——构造必须成功、5 个 amg* 选项必须真被读取（G10 登记 15→10）、
+     *   Apply 必须真实生效（迭代数下降 + M⁻¹ 对称性 + 稠密 oracle 独立复现）。
+     *   本判据继续覆盖 ILUB / HM_AMG 两个仍未落地的族：
+     *   "未实现族必须**大声**报 NOT_IMPLEMENTED，绝不静默退回其它族"。*/
+    const XfPrecondKind kinds[2] = {XF_PRECOND_ILUB, XF_PRECOND_HM_AMG};
+    int32_t code[2] = {0, 0};
+    for (int i = 0; i < 2; ++i) {
         XfPrecondOpts opts;
         MakeOpts(&opts, kinds[i], 0);
-        int32_t guard = 0x5A5A;
+        int64_t guard = 0x5A5A5A5A;
         XfPrecond* guardSlot = reinterpret_cast<XfPrecond*>(static_cast<void*>(&guard));
         const XfStatus st = XfPrecond_Create(arena, mat, &opts, guardSlot);
         code[i] = static_cast<int32_t>(st);
         XF_ASSERT_ST(st, XF_NOT_IMPLEMENTED);
-        XF_ASSERT_EQ(guard, 0x5A5A);                      // 失败不写出参
+        XF_ASSERT_EQ(guard, 0x5A5A5A5A);                      // 失败不写出参
         XF_ASSERT_FALSE(XF_SUCCEEDED(st));                // MILD 失败码不是成功
 
         XfPrecondMemModel model;
@@ -600,11 +607,11 @@ void CaseNotImplemented()
         model.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
         XF_ASSERT_ST(XfPrecond_EstimateMemory(mat, &opts, &model), XF_NOT_IMPLEMENTED);
     }
-    std::printf("[判据3] ILUB=%d SA_AMG=%d HM_AMG=%d (NOT_IMPLEMENTED=%d)\n",
-                code[0], code[1], code[2], XF_NOT_IMPLEMENTED);
+    std::printf("[判据3] ILUB=%d HM_AMG=%d (NOT_IMPLEMENTED=%d)\n",
+                code[0], code[1], XF_NOT_IMPLEMENTED);
 
     /* 内建族的 vtable 恒可查（不需区分"有实现"与"没实现"）*/
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 2; ++i) {
         const XfPrecondVtable* vt = nullptr;
         XF_ASSERT_OK(XfPrecond_AskVtable(kinds[i], &vt));
         XF_ASSERT_TRUE(vt != nullptr);

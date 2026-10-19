@@ -754,6 +754,35 @@ FL _pad1
 FL factorCalls
 FL factorReuse
 FL residRel
+# include/XF/Linalg/Iter.h
+FN XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x, const XfPrecond* precond, const XfIterOpts* opts, XfIterReport* report);
+EN XfIterInit.XF_ITER_INIT_ZERO          = 0
+EN XfIterInit.///< 零初值（**默认**；**不读** x 的入口内容）
+    XF_ITER_INIT_PREV_SOLUTION = 1   ///< 上一增量解（读 x 的入口内容作初值）
+EN XfIterFallbackReason.XF_ITER_FALLBACK_NONE    = 0
+EN XfIterFallbackReason.///< 未发生降级（**0.1.0 的唯一取值**：本族不静默降级）
+    XF_ITER_FALLBACK_PRECOND = 1   ///< 预条件器在迭代路径上失效 ⇒ 退回无预条件运行
+FL structSize
+FL kind
+FL iterativeMax
+FL initPolicy
+FL _pad0
+FL _pad1
+FL iterativeTol
+FL structSize
+FL status
+FL iterNums
+FL converged
+FL precondKind
+FL fallback
+FL fallbackReason
+FL _pad0
+FL residNorm
+FL residRelative
+FL tolUsed
+FL maxIterUsed
+FL _pad1
+FL workspaceBytes
 # include/XF/Linalg/Oper.h
 FN XfStatus XfMat_SpMV(XfMat mat, XfField x, XfField y, XfScalar alpha, XfScalar beta);
 FN XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y);

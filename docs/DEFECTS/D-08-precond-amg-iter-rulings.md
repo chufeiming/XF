@@ -1,0 +1,294 @@
+# D-08 — PRECOND-AMG 验收、Iter.h 冻结前定案、G10 盲区规则裁定（2026-10-20）
+
+> **来源**：① PRECOND-AMG 组员交付（`src/Linalg/Precond/Precond.cpp` +1288 行、`tests/Unit/Linalg/TestPrecondAmg.cpp`）；② ITER 契约**独立复核**组员（VERDICT: FAIL，附独立 oracle 实测）；③ GATE-DEADOPT-EXTRACT 组员（DO04 规则）。
+> **裁定人**：项目负责人。**组员无权改判据**；本文件每一条都是负责人裁定。
+> **本文件改了公共头**：`include/XF/Linalg/Precond.h` 升 rev3（**注释与失败矩阵订正，字段/枚举成员一字未动**）；`include/XF/Linalg/Iter.h` 新建（rev1，Krylov 族公共面）。
+
+---
+
+## 裁定 1（ABI 事实扩展，**本轮新发现**）：**公共枚举成员的「行内注释」也进 ABI 快照**
+
+`tools/abi.py` 的 `ENUM_RE` 记录枚举成员的**整行**（含 `///<` 后的行内注释）。
+⇒ **给公共枚举成员改注释 = 破坏性变更**，与「追加枚举成员」同级。
+
+**实测证据（负责人亲自复现）**：本轮给 `XF_PRECOND_SA_AMG` 的行内注释加「（**已落地**）」⇒
+`abi.py --check` 判红：
+```
+- 删除：EN XfPrecondKind.///< 光滑聚合 AMG：**3D 默认主路径**（ADR-04-8）
++ 新增：EN XfPrecondKind.///< 光滑聚合 AMG：**3D 默认主路径**（ADR-04-8，**已落地**）
+```
+⇒ **已回退该改动**（abi 复验 2466 → 一致）。
+
+**为什么这条重要**：此前项目对 ABI 纪律的理解是「**追加**字段/成员才破坏」；
+实际上**改文字也破坏**。⇒ 公共枚举成员的注释是**契约的一部分**，不是文档。
+⇒ 与 ADR-0028（失败矩阵必须与 `Status.h` 对账）同源：**契约面的任何字都是 ABI 面**。
+
+---
+
+## 裁定 2：PRECOND-AMG **验收通过**（真实现，非桩），但**诚实边界**必须明写
+
+`XF_PRECOND_SA_AMG` 由 `XF_NOT_IMPLEMENTED` 变为**真实现**（SA 判据的贪心最大独立集聚合
++ 分片常数插值 + Galerkin 粗层算子 + 对称 Gauss–Seidel 平滑 + V 循环 / FGMRES(d)）。
+
+**实测（组员交付，负责人独立复现构建与 ctest）**：`unit_linalg_precond_amg` 通过；
+`unit_linalg_precond` 由 **SEGFAULT 转绿**（见裁定 4）；ABI 2466 条一致；G10 登记 **15 → 10**
+（5 个 `amg*` 选项因真被读取而消零）。
+
+**诚实边界（写进 `Precond.h` rev3 头注与 `XfPrecond_Create` 的 @note）**：
+- 延拓是**分片常数插值**，**不是** Falgout 双线性（`Precond.h` 原文宣称 Falgout ⇒ **头注曾宣称了未实现的能力**，rev3 已订正）；
+- 实测 V 循环单步 A-范数误差比约 **0.85**（经典 AMG 应 0.1–0.2）⇒ 粗空间弱（贪心 MIS 在二维格点上长出 L 形各向异性聚合）；
+- **Falgout 双线性延拓 + W 循环登记为后续项 `AMG-QUALITY`**（本轮不实施）。
+
+⇒ **裁决**：落地**接受**（预条件真实生效：迭代数 171→51、稠密 oracle 下优于 Jacobi 45×、M⁻¹ 对称性 2.09e-16），
+**收敛品质不达工业级**的部分**如实登记**并**进入队列**，不因「已落地」而掩盖。
+
+---
+
+## 裁定 3：`Precond.h` 升 rev3 —— 四处契约订正（**字段与枚举成员零变化**）
+
+| # | 订正 | 依据 |
+|---|---|---|
+| ① | **失败矩阵补 `XF_NOT_IMPLEMENTED`**：`Create`（ILUB / HM_AMG 未落地族）、`EstimateMemory`（未落地族 + USER 族） | ADR-0028：矩阵漏写 ⇒ 调用方无从知道会收到什么。既有实现**已经**返该码（`Precond.cpp:1970-1972`、`:2425-2430`）⇒ 是**头落后于实现** |
+| ② | **订正 vtable「末尾只追加」的错误承诺** | D-07 裁定 3：登记门是 `structSize == sizeof` **严格相等** ⇒ 结构体一增长旧表**当场被拒**；原文承诺「老实现填 NULL 即可」会让插件作者写出**装不进去**的表 |
+| ③ | **订正 AMG 延拓能力的头注**（宣称 Falgout 而实现是分片常数） | 同 ADR-0028 同型：头注宣称了未实现的能力 |
+| ④ | **写明 `EstimateMemory` 的两族口径差异** | ILU/ILUK/ILUT/IC/JACOBI 族是**解析式**，与 `AskMem` **逐位同值**；AMG 族是**量级估计**（层级规模取决于实际聚合结果，解析式给不出精确值）⇒ **不保证逐位同值** |
+
+⚠ **订正 ③ 的连带处理**：AMG 族原实现走「试算式」（临时 Arena 跑一遍层级）⇒ **违反**冻结头
+「**本入口不分配任何内存**（O(1) + O(层数) 的标量模型）」的注记 ⇒ 已派工改为
+**O(1) 标量模型**（判据：调用前后 `XfArena_Stat` 的 `used`/`allocNums` **完全相同**，
+且估计/实测同数量级）。**这是契约回归，不是可选优化。**
+
+---
+
+## 裁定 4：`TestPrecond.cpp` 的 **guard 写坏栈**是测试代码的真实缺陷；判据 3 是**迁移**不是放宽
+
+**缺陷**：`int32_t guard = 0x5A5A;` 被 `reinterpret_cast<XfPrecond*>` 当作**句柄出参槽**，
+而 `XfPrecond*` 是 **8 字节** ⇒ 构造成功时写坏 4 字节 ⇒ **栈损坏** ⇒
+`unit_linalg_precond` **SEGFAULT**（组员 gdb 定位 `TestPrecond.cpp:593`，负责人独立复现）。
+⇒ 修法：guard 改 `int64_t`（哨兵 `0x5A5A5A5A`），**判据语义一字未变**（仍是「失败不写出参」）。
+
+**判据 3 的迁移（**不是放宽**）**：`SA_AMG` 已落地 ⇒ 它不再属于「未实现族」⇒ 从
+`{ILUB, SA_AMG, HM_AMG}` 移出，**继续覆盖 ILUB / HM_AMG**。
+⇒ **判据强度变化**：SA_AMG 的行为由**更强**的判据覆盖（构造必须成功 + 5 个 `amg*` 选项
+真被读取 + Apply 真实生效 + 稠密 oracle 独立复现）⇒ **判据只许变严**的纪律成立。
+⚠ **同处修掉一个越界**：判据 3 末尾的 vtable 循环上界 `i < 3` 随 `kinds` 缩为 2 ⇒ 同步改为 `i < 2`（否则越界读）。
+
+---
+
+## 裁定 5（**推翻 D-07 裁定 7-7**）：失败时 **`x` 保持原值**，但 **`report` 回填 `status`**
+
+D-07 裁定 7-7 写的是「失败时 `report` 一个字节都不写」⇒ **与既有实现和既有冻结测试相反**，
+负责人**独立核实**（`src/Linalg/Solve/Solve.cpp`）：
+
+- 入口**先清零**报告的 7 个字段（`:1238-1246`）；
+- **每一次失败都回填 `report->status = st`**（`:1270-1274` 等 **8 处**同款）；
+- 而 **`x` 保持调用方原值**（`:1362` 注释「求解失败绝不清零 x」）；
+- 既有冻结测试 `tests/Unit/Linalg/TestSolve.cpp` **断言** `rep.status == XF_LINALG_SINGULAR / NO_CONVERGE / OOM / NOT_IMPLEMENTED`（`:553/562/633/708/926`）。
+
+⇒ **裁定**：`XfIter_Solve` **照 `XfMat_Solve` 同款** —— 失败时 **`x` 保持原值**（硬纪律），
+**`report` 回填 `status`**（只回填状态码，**不写「成功值」**：迭代数/残差在失败时是清零态）。
+
+**为什么必须这样**：若照 D-07 原裁定，`XfIterReport.status`（"本次求解的 XfStatus 值"）
+**永远是 `XF_OK`** ⇒ 字段语义空转 + 与裁定 6 的「与 `XfSolveReport` 逐字对齐」同时失效
++ 案卷 10 条「report 保持哨兵」的用例会**把这个错误固化进测试**（DEFECTS README 经验 3）。
+
+⚠ **连带**：`00 篇 §1.3` 的通则「除 `XF_OVERFLOW` 外，一切失败不写出参」**需订正**为
+「**解场不写出参；诊断报告回填状态码**」⇒ 登记为设计资料同步项（`DOC-SYNC2`）。
+
+---
+
+## 裁定 6：PCG **breakdown**（ρ ≤ 0，预条件后矩阵非正定）⇒ `XF_LINALG_NO_CONVERGE`
+
+复核组员指出：案卷承认用「确定性 breakdown」检出非正定，但**失败矩阵里没有 breakdown 的码**
+⇒ 实现方自选 ⇒ 落 `SHAPE` 语义错（调用方改不了输入）、落 `ILL_COND` 惩罚过重（FATAL）。
+
+⇒ **裁定**：`XF_LINALG_NO_CONVERGE`（SERIOUS）。理由：它是**数值事件**（不是输入错误），
+与「迭代达上限未收敛」同属一类；**不用** `SHAPE`（调用方改输入也改不了矩阵的正定性）、
+**不用** `ILL_COND`（FATAL 会让调用方丢弃整个 Analysis）。
+⚠ 代价：调用方**不能**只凭状态码区分「达上限」与「breakdown」⇒ 头注已明写
+「二者同码，靠 `iterNums` 与 `maxIterUsed` 的关系区分」。
+
+---
+
+## 裁定 7：USER 族预条件器与未实现的 Krylov 族 ⇒ **逐个列出** `XF_NOT_IMPLEMENTED`
+
+- `precond` 传入 **USER 族**（用户 vtable）⇒ `XF_NOT_IMPLEMENTED`（MILD）——
+  裸缓冲通道要改 vtable 布局 = 破坏性变更 ⇒ 登记 **ITER-VTABLE2**；
+- `kind` 为 `XF_ITER_GMRES` / `XF_ITER_BICGSTAB` / `XF_ITER_CG_HYPER` ⇒ **逐个**列
+  `XF_NOT_IMPLEMENTED`（**绝不静默退回 PCG** —— 静默退回会让调用方误判算法族与收敛行为）；
+- `kind` 为 `XF_DIRECT_LU` / `XF_DIRECT_LDLT`（**非 Krylov**）⇒ `XF_BAD_PARAM`。
+
+---
+
+## 裁定 8：`‖b‖ = 0` 分支沿用 D-05 口径，但**必须明写该分支不具尺度不变性**
+
+复核实测：同一问题 A 与 1e-12·A 在该分支迭代数 **26 → 0** ⇒ 把无量纲 `iterativeTol`
+当绝对阈值是**量纲混用**。
+⇒ **裁定**：**不新增字段**（Iter.h 虽是新头，但 G10「宁少勿多」+ 契约简洁优先），
+沿用 D-05 裁定 5 的口径（`‖b‖=0` 时判**绝对**残差 `‖r‖₂ ≤ tolUsed`），
+**并在 `Iter.h` 头注明写「该分支不具尺度不变性，跨问题比较迭代数须同时看 `tolUsed` 与问题尺度」**。
+⇒ 这与 D-06 裁定 1 同款处理：**口径不理想就如实写明代价，而不是偷偷改判据或加字段**。
+
+---
+
+## 裁定 9：`Iter.h` 的公共依赖 ⇒ **include `Sparse.h` + `Precond.h`**（不靠前向声明）
+
+`XfSolverKind` 在 `Sparse.h`；`XfPrecond` 在 `Precond.h`（`Precond.h` 已 include `Sparse.h`
+⇒ **无依赖环**）。复核组员问「用前向声明还是 include」⇒ **裁定 include**：
+前向声明会与 `Precond.h` 的 typedef 形式**双源**（一处改 typedef 形态 ⇒ 前向声明静默失配），
+而多一条同层依赖边的代价远小于失配风险。
+
+---
+
+## 裁定 10：0.1.0 **永不降级** ⇒ `fallback` 恒 0；`XfIterFallbackReason` 定义 **NONE + PRECOND**
+
+- 内建 PCG **不静默降级**（XF 核心纪律）⇒ 预条件器不可用 ⇒ **报 `XF_NOT_IMPLEMENTED`**（MILD），
+  **不**退回无预条件运行 ⇒ `fallback` 恒 0、`fallbackReason` 恒 `NONE` ⇒ **头注明写**。
+- 枚举成员进 ABI 快照（裁定 1）⇒ **一次性**把将来要用的 `XF_ITER_FALLBACK_PRECOND` 登记进去
+  （ITER-VTABLE2 之后的降级语义），避免将来再追加成员时又要走破坏性变更。
+- ⚠ 与 `Backend.h` 的降级原因枚举**并存**（两份词汇的代价是明写的，D-07 裁定 4 的原意）。
+
+---
+
+## 裁定 11：**单次调用内预条件器必须固定**（M 变化 ⇒ 那不是 PCG）
+
+`XfIter_Solve` **不**在迭代过程中重分解 M。若未来放开可变预条件器（共轭性不成立），
+必须换 FGMRES 变体 ⇒ **头注写死**，否则 ITER-VTABLE2 放开时会**静默算错**。
+
+---
+
+## 裁定 12：报告指标是**后向误差** —— 头注必须写明
+
+复核实测：2D Laplacian 后向 4.36e-9 / 前向 1.65e-9；1D n=200 后向 4.83e-14 而 cond₂=1.64e4。
+⇒ `residRelative` **不等于「解已准」**；前向误差上界 ≈ **cond₂(A) × 本值**。
+⇒ 头注写明（已写入 `Iter.h`），否则调用方会在病态问题上拿到「看着收敛、实则偏 1e-4」的解。
+
+---
+
+## 裁定 13：**不做域校验** —— 后果由调用方负责
+
+本入口**不**校验 mat / rhs / x 是否属同一 Analysis ⇒ 头注明写。
+
+---
+
+## 裁定 14：迭代上限默认 = n 的**精确表述**与后果
+
+「Krylov 维数 n ⇒ 精确算术下 n 步内收敛」；**浮点下 n 步可能仍达不到容差**
+⇒ **达到上限未收敛是合法的数值结果**（`XF_LINALG_NO_CONVERGE`），不是内核错误 ⇒ 头注写明。
+
+---
+
+## 裁定 15（GATE-DEADOPT-EXTRACT 的三个待裁点）：**三项全部按组员建议采纳**
+
+| # | 事项 | 裁定 | 理由 |
+|---|---|---|---|
+| ① | **DO04-B**（只用于「空 then 分支且无 else」的 if 条件）算不算缺陷 | **算缺陷，保留判红** | 「读了不用」就是死选项；XF 的纪律是不让"读了不用"隐形。⚠ 判据的**已知漏报形态**（7 条）已在工具头注登记 |
+| ② | **DO04-C**（实参传给不读该形参的函数）与 **DO02** 是否重复报 | **保留两处** | 事实位置不同（被调侧 vs 调用侧）⇒ **修复路径不同**，与 DO01/DO02/DO03 的分工精神一致 |
+| ③ | **登记键形态** `<路径>::<局部量>#<字段>`（`@arg`/`@empty` 区分形态） | **接受** | `#` 不与既有三类键（`<结构>.<字段>` / `<路径>::<函数>.<形参>`）冲突 ⇒ 不会误吞另一规则的登记 |
+
+⚠ **登记纪律不变**（裁定 6 in D-05）：登记 ≠ 豁免；真实缺口**不**登记为豁免。
+
+---
+
+## 裁定 16：复核组员报出的**既有头失败矩阵漏写** ⇒ 登记为缺陷项，**本轮不改**
+
+复核组员（负责人**部分独立核实**：已亲自核对 `Solve.cpp` 的 report 写入口径、
+`Status.cpp` 的逐码严重级登记）报出下列漏写。⇒ **全部登记为新队列项**，本轮**不动**
+（避免与在飞组员冲突，且改既有实现会动既有冻结测试的断言）：
+
+| 头 | 入口 | 漏写 | 备注 |
+|---|---|---|---|
+| `Sparse.h` | `XfMat_Solve` | `XF_NOT_IMPLEMENTED` | 已实际返回（`kind==XF_ITER_PCG` ⇒ `Solve.cpp:1265`；`TestSolve.cpp:925` 断言） |
+| `Sparse.h` | `XfMat_Solve` | `XF_OOM` | `memoryLimitBytes` 超限 ⇒ 已实际返回 |
+| `Sparse.h` | `XfMat_Solve` | 长度/值型错配的码 | 实现返 `XF_BAD_PARAM`（`:1342-1345`），而**同层 `Oper.h` 对同一类错误用 `XF_LINALG_SHAPE`** ⇒ **同层同错两码**（本轮 `Iter.h` 跟 `Oper.h` 的 SHAPE） |
+| `Sparse.h` | `XfMat_Factorize` | `XF_NOT_IMPLEMENTED` | rev4 的 @note 只写了 `XfMat_Solve` ⇒「PCG 归 Iter.h」在冻结头里只落了一半 |
+| `Eigen.h` | `XfEigen_Create` | `XF_NOT_IMPLEMENTED` | 头内自相矛盾（头注说未实现能力恒返该码，矩阵行只有 `BAD_PARAM / OOM`） |
+| `Ordering.h` | `XfOrder_EstimateFill` | `XF_NOT_IMPLEMENTED` | 同一个 `kind` 在 `XfOrder_Create` 行已列，本行未列 ⇒ 同头同 kind 两行不一致 |
+| `Oper.h` / `Precond.h` | 场级入口 | `XF_STALE_HANDLE` | `Core/Field.h` 明写「场未绑定数据段 ⇒ `XF_STALE_HANDLE`」，但矩阵无一行列它 |
+
+⚠ **本轮 `Iter.h` 的对应口径**（已写入冻结头）：`XF_STALE_HANDLE`（场未绑定）、
+`XF_LINALG_SHAPE`（长度/值型/前提不符）、`XF_LINALG_PRECOND_APPLIC`（预条件器与矩阵不符）、
+`XF_LINALG_NO_CONVERGE`（未达容差 **含 breakdown**）、`XF_OOM`、`XF_OVERFLOW`、
+`XF_NOT_IMPLEMENTED`（未实现 kind / USER 族预条件器）、`XF_BAD_PARAM`。
+
+---
+
+## 裁定 17（门禁自身补洞）：**L004 缺了 L005 已有的「按后缀过滤」**（同源遗漏）
+
+GATE-DEADOPT-EXTRACT 组员新加的 `tools/deadopts.py` 类型词表注释里写着
+`delete p;` ⇒ **lint L004 判红 2 处**。
+
+**根因（负责人亲自读 `tools/lint.py` 确认）**：`check_bare_alloc` **不按后缀过滤**
+⇒ 把 **Python 脚本**套上了 C/C++ 的裸分配规则；而 C++ 侧本来没问题
+（`_code_only` 已剥离注释）⇒ **真正的缺口是「后缀」不是「注释」**。
+同源的 `check_exceptions`（L005）**已有**后缀过滤（其注释明写「第一版未按后缀过滤」
+把三个门禁脚本自身的 `try/except` 判成违规）⇒ **L004 是同款遗漏**。
+
+⇒ **裁定**：`L004` 与 `L005` 同款，**只对 `.h` / `.cpp` 生效**。
+**代价明写**：Python 脚本里的真裸分配不再被本规则覆盖 ⇒ 门禁脚本自身的分配纪律
+由**负责人逐个过目**承担。
+**反例已补**：`tests/Gate/cases/L004_py_ok.py.in`（正例片段，钉住这条豁免）⇒
+改回原样时反例会红。
+
+⚠ **这是「为绕过门禁而改文字」的反面**：组员的注释**一个字没动**，
+是**门禁的判据本身有洞** ⇒ 改门禁，不改注释。
+
+---
+
+## 裁定 18（GATE-DET 独立复现的既有缺陷）：**立缺陷单，本轮不修**
+
+GATE-DET 组员用**自写 oracle + 黑盒探针**独立复现了前任上报的疑似缺陷，
+**结论：成立**（且给出了精确触发条件）：
+
+- **根因**：`src/Linalg/Ordering/Ordering.cpp` 的 `BuildSymGraph` 压缩趟
+  `g->off[i]=w; w+=u;` 改了偏移，但 `Unique` 是**原地**去重 ⇒
+  **去重后的邻接没有移到前部** ⇒ 图被重复边污染（模型实测：全存储下 **144/144** 行
+  有重复邻居、**143/144** 行邻接被污染）。
+- **后果**：RCM 出**非双射**置换（144 项里 114 重复 + 114 缺失）⇒ 命中双射校验 ⇒
+  `XF_LINALG_ORDER_REJECT`；ND/NDS 的拒绝点是**另一处**（置换没写满，`k != n`）
+  ⇒ **状态码相同、归因不同**。
+- **触发条件（精确）**：**存储模式里同时含 (i,j) 与 (j,i)**（对称矩阵按**全存储**存放）。
+  黑盒实测 3 形态 × 6 族：下三角 **6/6 OK**、上三角（非对称）**6/6 OK**、
+  全存储 **RCM/ND/NDS → `XF_LINALG_ORDER_REJECT`**；AMD/AMDe/COLAMD 在全存储下**仍合法双射**。
+  ⇒ **XF 契约内不触发**（对称矩阵只存下三角）⇒ 不是**当前**的正确性缺陷，
+  但**是真实的鲁棒性缺陷**（用户用全存储 + RCM 就会撞上）。
+- **不是 G8 引入的**（门禁只读返回值，不改 `src/`）。
+
+⇒ **裁定**：**立缺陷单 `ORDER-SYMGRAPH`**（队列项），**本轮不修**（不在任何在飞组员的
+路权内，且修它要动 `Ordering.cpp` 的核心压缩趟 ⇒ 必须单独一轮 + 独立 oracle）。
+⚠ **连带登记**：G8 门禁**目前根本没覆盖**「全存储 + RCM/ND/NDS」（该组合恒失败）
+⇒ **缺陷修好之前不加这三个用例**（加了就是恒红 ⇒ 门禁被整体忽略）。
+
+---
+
+## 裁定 19：Krylov 用 **`XfIterOpts` 的自有字段** ⇒ `XfSolverOpts` 的迭代字段**永不被 Krylov 读**
+
+`D-05` 裁定 5 定的消零条件是「**Krylov 路径落地并读取 `XfSolverOpts.iterativeMax/iterativeTol`
+时必须消零**」。本轮冻结 `Iter.h` 时，Krylov 的迭代参数落在**新头自己的 `XfIterOpts`**
+（`iterativeMax` / `iterativeTol` / `initPolicy` / `kind`）⇒ **Krylov 不会读
+`XfSolverOpts` 的这两个字段** ⇒ 那两条 G10 登记的**消零条件不会发生**
+⇒ **过期的假登记**（登记纪律：登记理由必须写"什么时候必须消零"）。
+
+⇒ **裁定**：`XfSolverOpts.iterativeMax` / `.iterativeTol` 的登记理由**订正**为
+「消零条件 = **`XfSolverOpts` 被彻底下线时**（届时 `XfMat_Solve` 的迭代族入口一并迁走）」。
+**已改**（`tools/deadopts.py` 的登记表 + 注释）。
+
+⚠ **顺带记录一个设计后果**：`XfSolverOpts` 与 `XfIterOpts` **各有一对同名的迭代参数**
+⇒ 同一语义在两个公共结构里各存一份 ⇒ 调用方若同时持有两套选项会困惑。
+⇒ **这是「公共面零变化」的代价**（不能给 `XfSolverOpts` 追加字段，也不能删它的字段）
+⇒ 登记为**已知分叉**；将来若下线 `XfSolverOpts`，两套选项自然合一。
+
+---
+
+## 附：负责人对复核组员主张的独立核验记录
+
+| 复核主张 | 负责人核验 | 结论 |
+|---|---|---|
+| 失败时 `report` 被回填 `status`（与 D-07 裁定 7-7 相反） | 亲自读 `Solve.cpp:1238-1246`、`:1270-1274`（8 处） | ✅ **成立** ⇒ 裁定 5 推翻 D-07 裁定 7-7 |
+| `XF_LINALG_SHAPE` 是 SERIOUS（不是 FATAL） | 亲自读 `Status.cpp:158-177` 逐码登记 | ✅ **成立**（`ILL_COND`/`OOM` 是 FATAL；`NOT_IMPLEMENTED` 是 **MILD**） |
+| `XF_LINALG_PRECOND_APPLIC` 在 `Status.h` 与 `Precond.h` 双定义 | 亲自读两处定义（同替换 ⇒ 合法） | ✅ **成立** ⇒ `Iter.h` 只 include `Status.h`（D-07 裁定 6） |
+| 枚举成员的行内注释进 ABI 快照 | 亲自加「（已落地）」触发 `abi.py` 判红 | ✅ **成立** ⇒ 裁定 1 |
+| 4 条用例不可执行、6 条判据实测不成立 | 未逐条复现（**未实测**） | ⚠ **采纳为"回写用例"的前置**，不作为"实现判据"直接使用 |
+
+⚠ **未实测声明**：裁定 5/6/7/8 的**具体数值**（如"26→0"、"171→51"）来自组员报告；
+负责人**独立复现**的是构建、ctest、ABI、门禁与源码事实。**数值未逐个复现，不作实现判据。**

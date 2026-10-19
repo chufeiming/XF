@@ -32,7 +32,7 @@
 #      L001  头包含 hygiene（include 前缀白名单 + 层内私有头分支）
 #      L002  命名规范（类型 Xf*、常量 XF_*、宏前缀）
 #      L003  行宽（硬限 120；盒式头与注释区 100）
-#      L004  裸 new/delete/malloc/free 扫描
+#      L004  裸 new/delete/malloc/free 扫描（**只对 .h/.cpp 生效**，同 L005 的后缀过滤）
 #      L005  异常/RTTI 关键字扫描（内核禁异常）
 #      L006  公共头守卫形态与派生（与 depscan 协同但独立实现）
 #      L007  盒式头字段齐全性（.h 与 .cpp 均适用）
@@ -186,6 +186,14 @@ def check_line_width(f: pathlib.Path, lines: list[str], out: list[Finding]) -> N
 
 
 def check_bare_alloc(f: pathlib.Path, lines: list[str], out: list[Finding]) -> None:
+    if f.suffix not in (".h", ".cpp"):
+        return          # L004 是 C/C++ 规则：`.py` 里的 `new`/`delete`/`malloc`/
+                        # `free` 不是 C++ 语义（与 L005 同款的后缀过滤）——第一版
+                        # 未按后缀过滤，把 Python 脚本**注释里**的
+                        # `delete p;` 字样判成了违规（2026-10-20 实测踩到：
+                        # `tools/deadopts.py` 的类型词表注释被判红 2 处）。
+                        # ⚠ 代价：Python 里的真裸分配不再被本规则覆盖 ⇒ 门禁脚本
+                        #   自身的分配纪律由**负责人逐个过目**承担。
     for i, line in _code_only(lines):
         for pat in (r"(?<![\w:])new\s+\w", r"(?<![\w:])delete\s", r"(?<![\w:])malloc\s*\(",
                     r"(?<![\w:])free\s*\("):

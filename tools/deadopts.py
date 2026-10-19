@@ -28,6 +28,16 @@
 #      输出」在不引入完整 C++ 前端的前提下无法判定，故不做「看起来覆盖了」
 #      的假装（XF 门禁宁可承认未覆盖，也不假装覆盖）。
 #
+#      **DO04 补的是「读了不用」这个盲区（**真实存在的盲区，不是推测**）**：
+#      上面第 ② 条（局部量的 def-use 追踪）在 rev2 **尚未实现** ⇒ 于是
+#          int32_t deep = opts->deep;   // ← 字段确实被读了 ⇒ DO01 不成立
+#          (void)deep;                  // ← 值被显式丢弃 ⇒ DO02/DO03 都不成立
+#      这段**任何既有规则都不报**（字段「被读了」所以「写了从不读」不成立；
+#      而「**读了不用**」没人判）。真实案例：`XfPrecondOpts` 的 `deep` 字段
+#      曾是这种形态，在 G10 下**完全隐形**；后来被改成真实现，盲区才顺带消失。
+#      ⇒ DO04 专治这一类：**字段被读入局部量、而该局部量的值从未生效**。
+#      判据与**已知漏报形态**见本文件「DO04」章节（**宁可漏报不可假红**）。
+#
 #      **排除项（避免假红）**：
 #      ① `structSize`（XF 的 ABI 首字段约定，须 == sizeof(该结构体)）不是死
 #         选项——它是版本门，不是选项；
@@ -93,9 +103,11 @@
 #      **已知覆盖缺口（宁可承认，不假装覆盖）**：
 #      ① **DO03 只覆盖可判定的那一小块**：读取结果被当成独立语句丢弃
 #         （`desc->f;`）可判定；「读取结果被赋给一个此后再未被读取的局部量」
-#         （`int32_t v = opts->f;` 之后 `v` 不再被读）**尚未实现**——它需要
-#         局部量的 def-use 追踪。XF 真实代码里存在这种形态（`Ordering.cpp`
-#         的 `deep = opts->deep;` 之后 `(void)deep;`）⇒ 本工具对该形态**不报**。
+#         （`int32_t v = opts->f;` 之后 `v` 不再被读）**由 DO04 部分补上**：
+#         DO04 判「v 的值从未生效」的可判定形态（显式丢弃 / 写后不读 / 空分支
+#         条件 / 传给一个不读该形参的函数），但**只判「恰好一处字段读取」的
+#         纯表达式**⇒ 多字段表达式、含调用的表达式、指针/引用别名等**仍不报**
+#         （逐条见「DO04」章节的「已知漏报形态」）。
 #      ② **不区分「在飞实现」与「在构建里的实现」**：本工具扫**整棵 `src/` 树**，
 #         不读 `src/CMakeLists.txt` 的 SOURCES（G11 裁定后的口径是「以构建成
 #         员为准」）⇒ 未进构建的在飞实现**也会被算作读取方**。这是**保守方向**
@@ -122,6 +134,13 @@
 #                          `--selftest` 反例自测；W003 口径收紧（桩函数不再
 #                          计入「src/ 内出现过」）；补头注的 G9 分工 / 退出码
 #                          语义 / 覆盖缺口
+#      2026-10-20  rev3  **新增 DO04（读入即丢）**——补上「字段被读入局部量、
+#                          而该局部量的值从未生效」这个**真实盲区**（`deep =
+#                          opts->deep;` 之后 `(void)deep;` 在 rev2 下完全隐形）；
+#                          三个子形态：DO04-A 显式丢弃/写后不读、DO04-B 空分支
+#                          条件、DO04-C 传给一个不读该形参的函数；`--selftest`
+#                          样本同步扩（正例仍 0 告警）；**既有 DO01/DO02/DO03 的
+#                          判定与基线（0 违规 / 10 登记）一字未改**
 #==============================================================================
 from __future__ import annotations
 
@@ -139,6 +158,7 @@ from dataclasses import dataclass, field
 RULE_FIELD = "DO01"        # 公共结构体字段：被 const 入参接收却从不被读
 RULE_PARAM = "DO02"        # 函数形参：接收后从未参与计算
 RULE_DISCARD = "DO03"      # 字段读到了但结果被丢弃（可判定的子集）
+RULE_DEADLOCAL = "DO04"    # 字段读入局部量后该值从未生效（读入即丢）
 ADV_PENDING = "W001"       # 实现未落地（进度事实，非违规）
 ADV_WEAK = "W002"          # 只有名字级证据：证据弱，需人工复核
 ADV_OUTSIDE = "W003"       # 读取方不在 src/ 内（宿主回调/未实现里程碑）
@@ -161,6 +181,21 @@ ASSIGN_AHEAD_RE = re.compile(
 QUAL_RE = re.compile(r"\s*(?:const|noexcept|override|final|volatile)\b|\s*&\s*")
 RETURN_RE = re.compile(r"\breturn\s+([A-Za-z_]\w*)\s*;")
 
+# ── DO04 的语句形态（见下方 DO04 章节的判据）────────────────────────────
+# 局部量绑定点 ①：`T v = <expr>;`（声明带初值）
+LOCAL_DECL_BIND_RE = re.compile(
+    r"(?m)^[ \t]*(?P<type>[A-Za-z_][\w:<>,\s*&]*?)\b(?P<name>[A-Za-z_]\w*)\s*"
+    r"=\s*(?P<expr>[^;]*);")
+# 局部量绑定点 ②：`v = <expr>;`（先声明后赋值）
+LOCAL_ASSIGN_BIND_RE = re.compile(
+    r"(?m)^[ \t]*(?P<name>[A-Za-z_]\w*)\s*=\s*(?P<expr>[^;]*);")
+# 独立的局部量声明：`T v;`（用来证明「v 确实是局部量」而非成员/全局）
+LOCAL_DECL_RE = re.compile(
+    r"(?m)^[ \t]*(?P<type>[A-Za-z_][\w:<>,\s*&]*?)\b(?P<name>[A-Za-z_]\w*)\s*"
+    r"(?:\[[^\]]*\])?\s*;")
+# 函数调用点：`name(`（排除 `->` / `.` / `::` 之后的成员调用）
+CALL_SITE_RE = re.compile(r"(?<![A-Za-z0-9_.:>])([A-Za-z_]\w*)\s*\(")
+
 # 类型限定词：出现在形参类型里、且**不是**形参名的部分
 TYPE_QUALIFIERS = {"const", "volatile", "unsigned", "signed", "struct", "enum",
                    "class", "long", "short"}
@@ -170,6 +205,21 @@ KEYWORDS = {
     "if", "for", "while", "switch", "catch", "return", "sizeof", "do",
     "else", "defined", "static_assert", "decltype", "throw", "new",
     "delete", "and", "or", "not", "case", "typename", "template",
+}
+
+# 类型文本的**前缀限定词**（出现在类型开头时不算「类型名」）
+TYPE_PREFIX_WORDS = {
+    "const", "constexpr", "consteval", "static", "volatile", "unsigned",
+    "signed", "register", "struct", "class", "enum", "union", "long", "short",
+    "extern", "inline", "mutable", "thread_local", "typename", "auto",
+    "explicit", "friend",
+}
+
+# **不可能**是类型名的首词（防止把 `return v;` / `delete p;` 误当成声明）
+NOT_TYPE_WORDS = KEYWORDS | {
+    "break", "continue", "goto", "typedef", "namespace", "using", "public",
+    "private", "protected", "operator", "co_return", "co_await", "default",
+    "this", "nullptr", "true", "false", "virtual",
 }
 
 
@@ -185,6 +235,9 @@ KEYWORDS = {
 #   · DO01（结构体字段）→ `<结构体名>.<字段名>`
 #   · DO02（函数形参）  → `<仓库相对路径>::<函数名>.<形参名>`
 #   · DO03（读取被丢弃）→ `<仓库相对路径>::<函数名>.<字段名>`
+#   · DO04（读入即丢）  → `<仓库相对路径>::<局部量名>#<字段名>`
+#     （`@arg` / `@empty` 后缀区分 DO04-C / DO04-B；`#` 分隔符**不与上面
+#      三种键冲突** ⇒ 登记一条不会误吞另一条规则的发现）
 # =============================================================================
 REGISTERED: dict = {
     # ── 预条件：族未落地（D-04 篇 §裁定 2.4 的逐条裁定）────────────────────
@@ -248,17 +301,23 @@ REGISTERED: dict = {
     #   这两条是**工具粒度问题**的产物：`XfSolverOpts` 以**结构体指针**整体传入，
     #   直解路径（`Decompose`）按契约只读直解相关字段 ⇒ 工具判"该字段被接收却
     #   从未读取"。`Sparse.h` 的字段注释已写明「迭代法最大迭代数（**直解法忽略**）」。
-    #   ⇒ 消零条件：**Krylov 路径（`Linalg/Iter.h`）落地并读取这两个字段**时，
-    #     任意函数读了它 ⇒ 该发现自然消失 ⇒ **登记行必须随之删掉**。
+    #   ⇒ 消零条件（**2026-10-20 订正**）：**Krylov 路径走新头 `Linalg/Iter.h` 的
+    #     `XfIterOpts`（自有同名字段 `iterativeMax` / `iterativeTol`）⇒ Krylov
+    #     **不会**读 `XfSolverOpts` 的这两个字段** ⇒ 原先写的「Krylov 落地即消零」
+    #     是**过期的假登记**（消零条件不会发生）⇒ 改为：**`XfSolverOpts` 被彻底
+    #     下线时**（届时 `XfMat_Solve` 的迭代族入口一并迁走）才消零。
+    #     （裁定来源：D-08 篇 §裁定 19；原登记理由见 D-05 篇 §裁定 5）
     "XfSolverOpts.iterativeMax":
         "直解族按契约**忽略**迭代选项（`Sparse.h` 字段注释：「迭代法最大迭代数"
         "（直解法忽略）」）⇒ 直解路径不读它是**正确行为** ⇒ "
-        "**Krylov 路径（`Linalg/Iter.h`）落地并读取该字段时必须消零**"
-        "（裁定来源：D-05 篇 §裁定 5）",
+        "**Krylov 路径走新头 `Linalg/Iter.h` 的 `XfIterOpts`（自有同名字段）"
+        "⇒ 不会读本字段** ⇒ 消零条件改为「`XfSolverOpts` 被彻底下线时」"
+        "（原写「Krylov 落地即消零」是**过期的假登记**，2026-10-20 订正）",
     "XfSolverOpts.iterativeTol":
         "同上（迭代收敛容差，直解法忽略）⇒ "
-        "**Krylov 路径（`Linalg/Iter.h`）落地并读取该字段时必须消零**"
-        "（裁定来源：D-05 篇 §裁定 5）",
+        "**Krylov 路径走新头 `Linalg/Iter.h` 的 `XfIterOpts`（自有同名字段）"
+        "⇒ 不会读本字段** ⇒ 消零条件改为「`XfSolverOpts` 被彻底下线时」"
+        "（原写「Krylov 落地即消零」是**过期的假登记**，2026-10-20 订正）",
     # ── 排序选项：**长度校验未落地**（不是族未实现，故理由单列）─────────────
     "XfOrderingOpts.externalDegNums":
         "**已裁定派工补校验**（裁定 6，2026-10-20）：`Ordering.cpp:1541-1544` 的 "
@@ -727,6 +786,276 @@ def param_is_input(ctype: str, sname: str) -> bool:
 
 
 # =============================================================================
+# DO04：选项字段「读入局部量后该值从未生效」（读入即丢）
+# -----------------------------------------------------------------------------
+# 盲区由来（**事实**，不是推测）：既有规则把「读取结果被赋给局部量」这种形态
+#   记作**读取**（DO03 只覆盖「读取结果被当成独立语句丢弃」这一小块，局部量的
+#   def-use 追踪未实现）。于是下面这段**任何既有规则都不报**：
+#       int32_t deep = opts->deep;   // 字段确实被读了 ⇒ DO01「写了从不读」不成立
+#       (void)deep;                  // 值被显式丢弃 ⇒ DO02/DO03 都不成立
+#   ⇒ 字段「被读了」所以「写了从不读」不成立；而「**读了不用**」没人判 ⇒
+#   **G10 的真实盲区**。真实案例：`XfPrecondOpts` 的 `deep` 字段曾是这种形态
+#   （在 G10 下完全隐形；后来被改成真实现，盲区才顺带消失）。
+#
+# 命中判据（**全部满足**才报；静态不可判定 ⇒ 一律不报，**宁可漏报不可假红**）：
+#   ① **绑定**：局部量 v 的初值/赋值右侧是「**恰好一处字段读取**」的纯表达式；
+#      该读取必须有**类型级证据**（接收者类型可推断为公共结构体、字段属于该
+#      结构体、不是写、不是取地址）；表达式里**不得含函数调用**（调用可能有
+#      副作用 ⇒ 不可判定 ⇒ 不报）。
+#   ② **确实是局部量**：函数体内有声明、不是形参、类型**不含指针/引用**
+#      （指针/引用可能与字段别名 ⇒ 不可判定 ⇒ 不报）。
+#   ③ **值从未生效**：v 在函数体中的全部出现只可能是
+#      「绑定点本身」/「纯写 `v = ...`」/「`(void)v` 显式丢弃」；
+#      或（**DO04-B**）「使用出现**仅**位于 then 分支为空且无 else 的 if 条件式」。
+#
+# DO04-C（实参形态）：字段读取被当作**实参**直接传给某个 src/ 内的函数，而
+#   该函数的**对应位置形参在整个函数体里从未出现**（⇒ 传进去也没用）。
+#   守卫：函数名全局唯一（排除重载/同名静态函数）、非桩、形参按值传入。
+#
+# ⚠ **已知漏报形态**（宁可漏报不可假红 ⇒ 明确写在这里，不假装覆盖）：
+#   ① 读取结果**传给了本工具看不到的函数**（跨模块/回调/虚函数）⇒ 不报；
+#   ② 读取结果进入**数组/结构体/容器**后再被读 ⇒ 不报（需要完整 def-use）；
+#   ③ 读取结果是**指针/引用/别名**（`&opts->f`、绑定到引用）⇒ 不报；
+#   ④ 读取结果参与**含函数调用的表达式**（求值顺序/副作用不可判定）⇒ 不报；
+#   ⑤ 读取结果在**多字段表达式**里（`a->f + b->g`）⇒ 不报（只判「恰好一处」）；
+#   ⑥ 读取结果只被 `v += ...` / `v++` 之类**读-写**算子碰到 ⇒ 判作「被使用」⇒ 不报。
+# =============================================================================
+@dataclass
+class CalleeInfo:
+    """src/ 内一个**全局唯一命名**的函数（供 DO04-C 查「实参传给了不读它的人」）。"""
+
+    func: FuncDef
+    dead_params: list = field(default_factory=list)   # 每个形参：True = 从未被读
+
+
+def _decl_type_ok(type_text: str) -> bool:
+    """类型文本是否像「一个类型声明」而不是一条普通语句。
+
+    ⚠ 必须排除 `return v;` / `delete p;` 这类语句：它们的「类型文本」会被
+      解析成关键字 `return` / `delete` ⇒ 若当成声明，就会把形参/全局误认成局部量。
+    """
+    words = IDENT_RE.findall(type_text)
+    core = [w for w in words if w not in TYPE_PREFIX_WORDS]
+    if not core:
+        return True                      # 形如 `auto`
+    return core[0] not in NOT_TYPE_WORDS
+
+
+def _expr_has_call(expr: str) -> bool:
+    """表达式里是否含**函数调用**。
+
+    ⚠ 调用可能带副作用（`f(g(opts->f))` 里 `g` 仍会执行）⇒ 该表达式是否
+      「纯」不可静态判定 ⇒ 一律当作非纯 ⇒ 不报（宁可漏报不可假红）。
+    """
+    for m in CALL_SITE_RE.finditer(expr):
+        if m.group(1) in KEYWORDS:
+            continue
+        return True
+    return False
+
+
+def _field_reads(expr: str, recv_types: dict, struct_fields: dict) -> list:
+    """表达式里的「类型级证据的字段**读取**」→ [(结构体, 字段)]。
+
+    ⚠ 只认**读**：不是写（`opts->f = 1`）、**不是取地址**（`&opts->f` 是求地址
+      而不是读值，取地址不消费该选项的值）。
+    ⚠ 字段必须**属于**推断出的那个结构体（同名不同结构体 ⇒ 不算）。
+    """
+    out = []
+    for m in ACCESS_RE.finditer(expr):
+        recv, fname = chain_receiver(m.group(1), split_chain(m.group(2)))
+        stype = recv_types.get(recv)
+        if not stype:
+            continue
+        if fname not in struct_fields.get(stype, ()):
+            continue
+        if is_write_access(expr, m.end()):
+            continue
+        if expr[:m.start()].rstrip().endswith("&"):
+            continue
+        out.append((stype, fname))
+    return out
+
+
+def _empty_if_spans(body: str) -> list:
+    """「then 分支为空且无 else」的 if 语句的**条件区间** → [(起, 止), ...]。
+
+    ⚠ 只收 `if`：`while (v) { }` 是**死循环**（条件真的有用）⇒ 绝不能算进去。
+    ⚠ 有 `else` 分支时不收：条件仍可能影响走向（保守方向：宁可漏报）。
+    """
+    spans = []
+    for m in re.finditer(r"\bif\s*\(", body):
+        op = body.index("(", m.start())
+        cp = match_paren(body, op)
+        if cp < 0:
+            continue
+        j = cp + 1
+        while j < len(body) and body[j] in " \t\r\n":
+            j += 1
+        if j < len(body) and body[j] == "{":
+            cb = match_brace(body, j)
+            if cb < 0:
+                continue
+            inner = body[j + 1:cb]
+            end_branch = cb + 1
+        elif j < len(body) and body[j] == ";":
+            inner = ""
+            end_branch = j + 1
+        else:
+            continue
+        if inner.replace(";", "").strip():
+            continue                      # 分支体非空 ⇒ 条件真的有用
+        k = end_branch
+        while k < len(body) and body[k] in " \t\r\n":
+            k += 1
+        if body[k:k + 4] == "else":
+            continue                      # 有 else ⇒ 保守不报
+        spans.append((op + 1, cp))
+    return spans
+
+
+def _param_by_value(ctype: str) -> bool:
+    """该形参是**按值**传入（⇒ 实参的值被拷贝进去，形参不读就是纯浪费）。
+
+    ⚠ `parse_params` 存下来的类型文本**已把形参名摘掉**（`int32_t v` → `int32_t`），
+      故这里只能看类型文本里的 `*` / `&`（指针/引用 ⇒ 非按值）。
+    """
+    return "*" not in ctype and "&" not in ctype
+
+
+def build_callee_index(funcs: list) -> dict:
+    """函数名 → CalleeInfo（**只收全局唯一名**，避免重载/同名静态函数歧义）。
+
+    ⚠ 桩函数不收：桩恒返回 XF_NOT_IMPLEMENTED，从不消费任何取值 ⇒
+      「传给桩」是**未实现**（进度事实），不是缺陷。
+    """
+    by_name = {}
+    for fn in funcs:
+        by_name.setdefault(fn.name, []).append(fn)
+    out = {}
+    for name in sorted(by_name):
+        group = by_name[name]
+        if len(group) != 1:
+            continue                     # 重载 / 同名静态函数 ⇒ 不可判定 ⇒ 不收
+        fn = group[0]
+        if fn.is_stub:
+            continue
+        dead = []
+        for ctype, pname in fn.params:
+            if not pname:
+                dead.append(False)
+                continue
+            pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(pname) +
+                             r"(?![A-Za-z0-9_])")
+            dead.append(not pat.search(fn.body) and _param_by_value(ctype))
+        out[name] = CalleeInfo(func=fn, dead_params=dead)
+    return out
+
+
+def scan_dead_locals(fn: FuncDef, recv_types: dict,
+                     struct_fields: dict) -> list:
+    """DO04-A / DO04-B：字段读入局部量后，该局部量的值从未生效。
+
+    返回 [(路径, 行, 结构体, 字段, 局部量名, 形态)]，形态 ∈ {"discard", "empty"}。
+    """
+    hits = []
+    body = fn.body
+    param_names = {p for _, p in fn.params}
+    decl_types = {}
+    for m in LOCAL_DECL_RE.finditer(body):
+        t = m.group("type").strip()
+        if not _decl_type_ok(t):
+            continue
+        decl_types.setdefault(m.group("name"), t)
+
+    binds = []
+    for m in LOCAL_DECL_BIND_RE.finditer(body):
+        t = m.group("type").strip()
+        if not _decl_type_ok(t):
+            continue
+        binds.append((m.group("name"), t, m.group("expr"), m.start("expr")))
+    for m in LOCAL_ASSIGN_BIND_RE.finditer(body):
+        t = decl_types.get(m.group("name"))
+        if t is None:
+            continue                 # 没有局部声明 ⇒ 可能是成员/全局 ⇒ 不报
+        binds.append((m.group("name"), t, m.group("expr"), m.start("expr")))
+
+    seen = set()
+    for name, ttype, expr, eoff in binds:
+        if name in param_names or name in seen:
+            continue
+        seen.add(name)
+        if "*" in ttype or "&" in ttype:
+            continue                 # 指针/引用可能与字段别名 ⇒ 不可判定 ⇒ 不报
+        if _expr_has_call(expr):
+            continue
+        reads = _field_reads(expr, recv_types, struct_fields)
+        if len(reads) != 1:
+            continue                 # 不是「恰好一处字段读取」⇒ 不报
+        stype, fname = reads[0]
+
+        # v 的全部出现分类：`(void)v` 是丢弃、`v = ...` 是纯写、其余是「使用」
+        # ⚠ 出现位置必须排除**成员/字段/作用域名**（`opts->deep` 里的 `deep`
+        #   是**字段名**不是局部量 `deep`）：局部量常与同名字段同名（`deep`），
+        #   不排除就会把「字段被读」本身算成「局部量被使用」⇒ 永远不判红。
+        uses = []
+        for m in re.finditer(r"(?<![A-Za-z0-9_.:>])" + re.escape(name) +
+                             r"(?![A-Za-z0-9_])", body):
+            if is_void_cast(body, m.start()):
+                continue
+            if re.match(r"\s*=(?!=)", body[m.end():]):
+                continue             # 纯写（`v = ...`）；`v += ...` 不算（它读了 v）
+            uses.append(m)
+        line = fn.line + body.count("\n", 0, eoff)
+        if not uses:
+            hits.append((fn.path, line, stype, fname, name, "discard"))
+            continue
+        spans = _empty_if_spans(body)
+        if spans and all(any(s <= m.start() < e for s, e in spans)
+                         for m in uses):
+            hits.append((fn.path, line, stype, fname, name, "empty"))
+    return hits
+
+
+def scan_dead_call_args(fn: FuncDef, recv_types: dict, struct_fields: dict,
+                        callees: dict) -> list:
+    """DO04-C：字段读取被当作实参传给一个「该形参从不参与计算」的函数。
+
+    返回 [(路径, 行, 结构体, 字段, 被调函数名, "arg")]。
+    """
+    hits = []
+    body = fn.body
+    local_names = {p for _, p in fn.params}
+    for m in LOCAL_DECL_RE.finditer(body):
+        local_names.add(m.group("name"))
+    for m in CALL_SITE_RE.finditer(body):
+        name = m.group(1)
+        cal = callees.get(name)
+        if cal is None or name in local_names:
+            continue                 # 非 src/ 函数 / 被同名局部量遮蔽 ⇒ 不报
+        op = body.index("(", m.start())
+        cp = match_paren(body, op)
+        if cp < 0:
+            continue
+        args = split_top_commas(body[op + 1:cp])
+        for idx, arg in enumerate(args):
+            a = arg.strip()
+            if not a or idx >= len(cal.dead_params):
+                continue
+            if not cal.dead_params[idx]:
+                continue
+            if _expr_has_call(a):
+                continue
+            reads = _field_reads(a, recv_types, struct_fields)
+            if len(reads) != 1:
+                continue
+            stype, fname = reads[0]
+            line = fn.line + body.count("\n", 0, op)
+            hits.append((fn.path, line, stype, fname, name, "arg"))
+    return hits
+
+
+# =============================================================================
 # 主流程
 # =============================================================================
 def collect_headers(inc: pathlib.Path, root: pathlib.Path) -> tuple:
@@ -823,11 +1152,16 @@ def analyze(root: pathlib.Path) -> dict:
     struct_names = {s.name for s in structs}
     # 字段名 → 拥有该字段的结构体集合（名字级证据的歧义判定用）
     field_owner = {}
+    # 结构体名 → 该结构体的字段集合（DO04 用：字段必须**属于**推断出的结构体）
+    struct_fields = {}
     for s in structs:
         for fd in s.fields:
             field_owner.setdefault(fd.name, set()).add(s.name)
+            if not fd.excluded:
+                struct_fields.setdefault(s.name, set()).add(fd.name)
 
     funcs, idents, real_files = collect_src(root / "src", root)
+    callees = build_callee_index(funcs)
 
     typed_read = {}        # (结构体, 字段) → 次数
     typed_write = {}
@@ -835,6 +1169,7 @@ def analyze(root: pathlib.Path) -> dict:
     consumers = {}        # 结构体 → [(函数名, 是否入参, 该函数读到的字段集合)]
     discards = []         # (路径, 行, 结构体或空, 字段名)
     dead_params = []      # (路径, 行, 函数名, 形参名)
+    dead_locals = []      # (路径, 行, 结构体, 字段, 局部量/被调函数, 形态)
 
     for fn in funcs:
         recv_types = {}
@@ -888,6 +1223,11 @@ def analyze(root: pathlib.Path) -> dict:
         #   查它是噪声。`-Wunused-parameter` 同样会对桩报警，故这不是缺口。
         if fn.is_stub:
             continue
+        # DO04：选项字段**读入局部量后该值从未生效**（读入即丢）
+        # ⚠ 桩不查：桩的局部量本就不参与计算（`(void)x;` 已明示）⇒ 查它是噪声。
+        dead_locals.extend(scan_dead_locals(fn, recv_types, struct_fields))
+        dead_locals.extend(scan_dead_call_args(fn, recv_types, struct_fields,
+                                                callees))
         for ctype, pname in fn.params:
             if not pname:
                 continue
@@ -965,6 +1305,21 @@ def analyze(root: pathlib.Path) -> dict:
             f"函数 {fname} 的形参 {pname} 接收后从未参与计算"
             f"（形参接收即丢弃）",
             key=f"{path}::{fname}.{pname}"))
+
+    for path, line, stype, fname, who, form in dead_locals:
+        if form == "arg":
+            msg = (f"字段访问 {stype}.{fname} 被当作实参传给 {who}，"
+                   f"而该函数的对应形参从未参与计算（值传进去也没用）")
+            key = f"{path}::{who}#{fname}@arg"
+        elif form == "empty":
+            msg = (f"字段访问 {stype}.{fname} 读入局部量 {who} 后，"
+                   f"该值只用于**分支体为空**的条件判断（判断了但不影响任何输出）")
+            key = f"{path}::{who}#{fname}@empty"
+        else:
+            msg = (f"字段访问 {stype}.{fname} 读入局部量 {who} 后该值从未生效"
+                   f"（读入即丢：此后只有赋值/覆盖或 (void) 丢弃，没有任何使用）")
+            key = f"{path}::{who}#{fname}"
+        findings.append(Finding(RULE_DEADLOCAL, path, line, msg, key=key))
 
     findings.sort(key=lambda x: (x.path, x.line, x.rule))
     advisories.sort(key=lambda x: (x.path, x.line, x.rule))
@@ -1098,9 +1453,13 @@ typedef struct XfDemoOpts {
     int32_t deadField;    ///< 写了从不读 ⇒ DO01 的目标形态
     int32_t liveField;    ///< 真被读了 ⇒ 证明「该结构体已被消费」
     int32_t droppedField; ///< 读到了但结果被丢弃 ⇒ DO03 的目标形态
+    int32_t voidedField;  ///< 读入局部量后被 (void) 丢弃 ⇒ DO04 的目标形态
+    int32_t branchField;  ///< 读入局部量后只用于空分支条件 ⇒ DO04 的目标形态
+    int32_t argField;     ///< 作为实参传给一个不读该形参的函数 ⇒ DO04 的目标形态
 } XfDemoOpts;
 
 int32_t XfDemo_Run(const XfDemoOpts* opts, int32_t unusedParam);
+int32_t XfDemo_Ignore(int32_t value);
 
 #ifdef __cplusplus
 }
@@ -1116,8 +1475,18 @@ int32_t XfDemo_Run(const XfDemoOpts* opts, int32_t unusedParam)
     if (opts == nullptr) {
         return XF_BAD_PARAM;
     }
-    opts->droppedField;              /* DO03：读取结果被直接丢弃 */
+    opts->droppedField;                  /* DO03：读取结果被直接丢弃 */
+    int32_t voidedField = opts->voidedField;  /* DO04：读入局部量（**局部量与字段同名**） */
+    (void)voidedField;                   /* DO04：显式丢弃（读入即丢） */
+    int32_t branchField = opts->branchField;  /* DO04：读入局部量（**局部量与字段同名**） */
+    if (branchField) { }                 /* DO04：只用于分支体为空的条件 */
+    XfDemo_Ignore(opts->argField);       /* DO04：传给一个不读该形参的函数 */
     return (opts->liveField > 0) ? 0 : 1;
+}
+
+int32_t XfDemo_Ignore(int32_t value)    /* 形参从不参与计算 ⇒ DO02 */
+{
+    return 0;
 }
 
 }  // extern "C"
@@ -1134,6 +1503,7 @@ extern "C" {
 typedef struct XfDemoOpts {
     int32_t structSize;   ///< **首字段，必须 == sizeof(XfDemoOpts)**（属 ABI）
     int32_t liveField;    ///< 真被读了
+    int32_t usedField;    ///< 读入局部量后**真被使用** ⇒ 不该报 DO04
 } XfDemoOpts;
 
 int32_t XfDemo_Run(const XfDemoOpts* opts);
@@ -1152,7 +1522,8 @@ int32_t XfDemo_Run(const XfDemoOpts* opts)
     if (opts == nullptr) {
         return XF_BAD_PARAM;
     }
-    return (opts->liveField > 0) ? 0 : 1;
+    int32_t usedField = opts->usedField;      /* 真使用：参与返回值 ⇒ 不该报 DO04 */
+    return (usedField > 0 && opts->liveField > 0) ? 0 : 1;
 }
 
 }  // extern "C"
@@ -1193,7 +1564,7 @@ def selftest() -> int:
         code_bad, res_bad = run(bad, dict(REGISTERED), False, False)
         rules = sorted({f.rule for f in res_bad["findings"]})
         print(f"deadopts --selftest: 违规样本命中规则 {rules}（退出码 {code_bad}）")
-        for want in (RULE_FIELD, RULE_PARAM, RULE_DISCARD):
+        for want in (RULE_FIELD, RULE_PARAM, RULE_DISCARD, RULE_DEADLOCAL):
             if want not in rules:
                 print(f"  ✘ 反例未触发 {want} —— 该规则视为**未验证**",
                       file=sys.stderr)

@@ -1,0 +1,169 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   Iter.h
+ *  模块:   linalg（L2） / iter（Krylov 迭代法）
+ *  职责:   Krylov 迭代法的求解入口、迭代选项与求解报告（0.1.0：预条件共轭梯度）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **本头是 Krylov 族的独立入口面**（D-07 裁定 0~8、D-08 裁定 8-4~8-14）：
+ *      `Sparse.h` 的 `XfMat_Solve` 的**冻结签名里没有预条件器通道**，而预条件
+ *      共轭梯度必须拿到一个预条件器 ⇒ PCG 不能挂在 `XfMat_Solve` 上。
+ *      公共结构的字段与枚举成员都进 ABI 快照 ⇒ 给既有公共结构追加字段或枚举
+ *      成员即为破坏性变更 ⇒ 本族的一切都放在**新头**里，**既有公共面零变化**。
+ *
+ *      **0.1.0 的能力边界**：只实现 `XF_ITER_PCG`（预条件共轭梯度）。
+ *      `XF_ITER_GMRES` / `XF_ITER_BICGSTAB` / `XF_ITER_CG_HYPER` 是合法的
+ *      Krylov 取值但**未实现** ⇒ 恒返 `XF_NOT_IMPLEMENTED`（MILD），**绝不
+ *      静默退回 PCG**（静默退回会让调用方误判算法族与收敛行为）。
+ *
+ *      **预条件器通道**：0.1.0 **只支持内置预条件器族**（NONE / JACOBI / ILU0 /
+ *      ILUK / ILUT / IC / SA_AMG），经**层内私有头**的裸缓冲施加函数调用
+ *      ⇒ 公共面零变化。**用户 vtable 通道暂不支持**（裸缓冲槽要改 vtable 布局
+ *      = 破坏性变更）⇒ 传入 USER 族返回 `XF_NOT_IMPLEMENTED`（MILD），
+ *      登记为 **ITER-VTABLE2**。
+ *      ⚠ **单次调用内预条件器必须固定**：M 在迭代中变化则共轭性不成立，那已
+ *      不是 PCG（须用变预条件的 FGMRES 变体）⇒ 本入口**不**在迭代中重分解 M。
+ *
+ *      **失败与数值的分界**：迭代未达容差是**可诊断的数值结果**
+ *      （`XF_LINALG_NO_CONVERGE`，SERIOUS），不是崩溃；前提不满足（长度错配、
+ *      值型错配、矩阵非 SPD）用 `XF_LINALG_SHAPE`（SERIOUS）——**不用**
+ *      `XF_LINALG_ILL_COND`（FATAL："矩阵不是 SPD"不该让调用方丢弃整个
+ *      Analysis）。⚠ 与 `Sparse.h` 的口径**分叉已登记**（Sparse 的对称性矛盾
+ *      用 ILL_COND），本族以本头为准。
+ *
+ *      **确定性**：本族**不做任何随机抽样**（前提只读调用方的声明与确定性的
+ *      breakdown 事件），同一输入两次求解结果**逐位相同**。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/mem、core/entity、linalg/sparse、linalg/precond
+ *  导出:   XfIterInit、XfIterFallbackReason、XfIterOpts、XfIterReport、XfIter_Solve
+ *  不变量: 失败时解场 x 保持调用方原值；报告 report 回填 status；收敛判据是 2-范数
+ *  线程:   入口不持有跨调用状态（可并发调用，但同一 Arena 不可并发）
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-20  rev1  初版（D-07 裁定 0~8 + D-08 裁定 8-4~8-14；0.1.0 只实现 PCG）
+ *============================================================================*/
+#ifndef XF_LINALG_ITER_H
+#define XF_LINALG_ITER_H
+
+#include "XF/Core/Status.h"
+#include "XF/Core/Mem.h"
+#include "XF/Core/Entity.h"    // XfField / XfMat 句柄类型（L0 登记）
+#include "XF/Linalg/Sparse.h"  // XfMat / XfSolverKind（同层上游）
+#include "XF/Linalg/Precond.h" // XfPrecond（预条件器句柄，同层上游）
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 迭代初值策略 [STABLE]
+typedef enum XfIterInit {
+    XF_ITER_INIT_ZERO          = 0,  ///< 零初值（**默认**；**不读** x 的入口内容）
+    XF_ITER_INIT_PREV_SOLUTION = 1   ///< 上一增量解（读 x 的入口内容作初值）
+} XfIterInit;
+
+/// 迭代路径的降级原因（**本头自有词汇**；与 `Backend.h` 的降级原因枚举**并存**）[STABLE]
+typedef enum XfIterFallbackReason {
+    XF_ITER_FALLBACK_NONE    = 0,  ///< 未发生降级（**0.1.0 的唯一取值**：本族不静默降级）
+    XF_ITER_FALLBACK_PRECOND = 1   ///< 预条件器在迭代路径上失效 ⇒ 退回无预条件运行
+} XfIterFallbackReason;
+
+/// 迭代选项（版本化结构体，向前兼容的唯一形式）[STABLE]
+typedef struct XfIterOpts {
+    int32_t       structSize;   ///< **首字段，必须 == sizeof(XfIterOpts)**（属 ABI）
+    XfSolverKind  kind;         ///< 算法族：**仅 Krylov 子集**（XF_ITER_PCG 等）
+    int32_t       iterativeMax; ///< 迭代上限（<= 0 ⇒ 默认 = 矩阵阶数 n）
+    int32_t       initPolicy;   ///< 初值策略（`XfIterInit`：决定是否读 x 的入口内容）
+    int32_t       _pad0;        ///< 显式填充至 8 字节对齐
+    int32_t       _pad1;        ///< 显式填充至 8 字节对齐
+    double        iterativeTol; ///< **相对**残差容差 ‖b−Ax‖₂/‖b‖₂（<= 0 ⇒ 默认 1e-8）
+} XfIterOpts;
+
+/// 单次迭代求解报告（**面向调参诊断**；同名字段与 `XfSolveReport` 口径逐字对齐）[STABLE]
+typedef struct XfIterReport {
+    int32_t  structSize;       ///< **首字段，必须 == sizeof(XfIterReport)**（属 ABI）
+    int32_t  status;           ///< 本次求解的 XfStatus 值（**恒等于函数返回值**）
+    int32_t  iterNums;         ///< 实际迭代次数（0 合法：初值已满足判据）
+    int32_t  converged;        ///< 1 = 满足收敛判据；0 = 未收敛
+    int32_t  precondKind;      ///< 实际生效的预条件器族（`XfPrecondKind`；无预条件 = 0）
+    int32_t  fallback;         ///< 1 = 曾降级运行（**0.1.0 恒 0**：本族不静默降级）
+    int32_t  fallbackReason;   ///< 降级原因（`XfIterFallbackReason`；**0.1.0 恒 0**）
+    int32_t  _pad0;            ///< 显式填充至 8 字节对齐
+    double   residNorm;        ///< 最终残差 **2-范数**（绝对，有 b 的量纲）
+    double   residRelative;    ///< 最终相对残差 ‖b−Ax‖₂/‖b‖₂（无量纲；‖b‖=0 时为 0）
+    double   tolUsed;          ///< 实际使用的容差（**回显**：请求值 <= 0 时回显默认值）
+    int32_t  maxIterUsed;      ///< 实际使用的迭代上限（**回显**：请求值 <= 0 时回显 n）
+    int32_t  _pad1;            ///< 显式填充至 8 字节对齐
+    int64_t  workspaceBytes;   ///< 本次工作缓冲占用字节（**不含**矩阵与场的数据段）
+} XfIterReport;
+
+/**
+ * @brief Krylov 族求解：解 A x = b（0.1.0：预条件共轭梯度）。[STABLE]
+ * @param[in]  arena   工作缓冲作用域（Krylov 的工作向量是 O(n) 级裸缓冲，**无 arena
+ *                     则无处安放**；配额不足返回 XF_OOM）
+ * @param[in]  mat     矩阵句柄（数值须已装配完成）
+ * @param[in]  rhs     右端场（实向量；长度须 == 矩阵阶数；**只读**）
+ * @param[out] x       解场（实向量；长度须 == 矩阵阶数；**整场写**，不做部分写）
+ * @param[in]  precond 预条件器（**显式参数**；NULL = 不预条件；**只接受内置族**，
+ *                     USER 族返回 XF_NOT_IMPLEMENTED）
+ * @param[in]  opts    迭代选项（`structSize` 须 == sizeof(XfIterOpts)；**NULL = 全默认**）
+ * @param[out] report  迭代报告（**可空**）
+ * @return XF_OK（收敛）；参数非法返回 XF_BAD_PARAM；场未绑定数据段或句柄失效返回
+ *         XF_STALE_HANDLE；长度/值型错配与算法前提不满足（矩阵非 SPD）返回
+ *         `XF_LINALG_SHAPE`；预条件器与矩阵形状/对称性不符返回
+ *         `XF_LINALG_PRECOND_APPLIC`；迭代未达容差（含 PCG breakdown）返回
+ *         `XF_LINALG_NO_CONVERGE`；Arena 配额不足返回 XF_OOM；迭代中出现非有限值
+ *         返回 XF_OVERFLOW；未实现的 Krylov 族与 USER 族预条件器返回
+ *         `XF_NOT_IMPLEMENTED`（MILD）。
+ * @note **出参纪律（与 `XfMat_Solve` 同款，D-08 裁定 8-4）**：**任何失败时 `x`
+ *       保持调用方原值**（"求解失败绝不清零解向量"是 XF 硬纪律——半解比不解更坏）；
+ *       而 `report` **回填 `status`**（入口先清零报告，失败时把状态码写进去）⇒
+ *       调用方**必须**凭返回值判定成败，不能凭 `x` 的内容判定。
+ * @note **收敛判据**：范数是 **2-范数**；判据用**最终**残差而非"相对初值残差的
+ *       下降量"，分母是 **‖b‖₂**（右端范数）——`‖b‖₂ > 0` 时判 `‖r‖₂/‖b‖₂ ≤
+ *       tolUsed`；`‖b‖₂ = 0` 时改判**绝对**残差 `‖r‖₂ ≤ tolUsed`。
+ *       ⚠ **该绝对分支不具尺度不变性**（把整个问题缩放 1e-12 会改变迭代次数）⇒
+ *       跨问题比较迭代数时必须同时看 `tolUsed` 与问题尺度。
+ * @note **报告指标是后向误差**：`residRelative` 度量的是 ‖b−Ax‖₂/‖b‖₂，**不等于**
+ *       "解已准"；**前向**误差上界 ≈ cond₂(A) × 本值 ⇒ 病态问题上"看着收敛"的解
+ *       可能仍有可观偏差。调用方据此判"结果可用"时须自行乘上条件数裕度。
+ * @note **迭代上限默认 = n 的依据与后果**：Krylov 维数为 n ⇒ 精确算术下 n 步内
+ *       收敛，故默认取 n；**浮点下 n 步可能仍达不到容差** ⇒ 达到上限未收敛是
+ *       **合法的数值结果**（`XF_LINALG_NO_CONVERGE`），不是内核错误。
+ * @note **不做域校验**：本入口**不**校验 mat / rhs / x 是否属于同一 Analysis ⇒
+ *       跨域句柄组合的后果由调用方负责。
+ * @see XfMat_Solve(), XfPrecond_Create()
+ */
+XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x,
+                      const XfPrecond* precond,
+                      const XfIterOpts* opts, XfIterReport* report);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`，D-08 裁定 8-4 订正）
+ *
+ *   入口            失败状态码                                          出参
+ *   -------------- -------------------------------------------------- --------
+ *   XfIter_Solve    BAD_PARAM / STALE_HANDLE / SHAPE /                  x 保持原值
+ *                   PRECOND_APPLIC / NO_CONVERGE / OOM /                report 回填
+ *                   OVERFLOW / NOT_IMPLEMENTED                         status
+ *
+ *  共同纪律：除 `XF_OVERFLOW` 外，**一切失败不写出解场**（`x` 保持调用方原值）；
+ *  **但诊断报告照 `XfMat_Solve` 同款回填 `status`**（入口先清零报告，失败时
+ *  写入状态码）——这是"失败不写出参"通则的**唯一例外**，且只回填状态码、
+ *  **不写"成功值"**（迭代数/残差等在失败时是清零态，不是本次的部分结果）。
+ *
+ *  状态码严重级（`Core/Status.h` + `src/Core/Service/Status.cpp` 逐码登记）：
+ *  · `XF_NOT_IMPLEMENTED` = **MILD**（可忽略，忽略后结果仍可用）
+ *  · `XF_LINALG_SHAPE` / `XF_LINALG_PRECOND_APPLIC` / `XF_LINALG_NO_CONVERGE`
+ *    = **SERIOUS**（操作失败、内核状态完好、可重试）
+ *  · `XF_OOM` / `XF_LINALG_ILL_COND` = **FATAL**（内核状态不可信）
+ *  ⇒ **本族不使用 `XF_LINALG_ILL_COND`**：矩阵非 SPD 用 `XF_LINALG_SHAPE`，
+ *    否则调用方会丢弃整个 Analysis，而那不是本族错误该有的代价。
+ * ------------------------------------------------------------------------- */
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
+
+#endif /* XF_LINALG_ITER_H */
