@@ -8,8 +8,8 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **落地族**：NONE、JACOBI、ILU0、ILUK、ILUT、IC。**未落地族**：ILUB、
- *      SA_AMG、HM_AMG 恒返回 XF_NOT_IMPLEMENTED（MILD），**绝不静默退回
+ *      **落地族**：NONE、JACOBI、ILU0、ILUK、ILUT、IC、**SA_AMG**。**未落地族**：
+ *      ILUB、HM_AMG 恒返回 XF_NOT_IMPLEMENTED（MILD），**绝不静默退回
  *      ILU(0)**——静默退回会让调用方误判预条件效果（`00 篇 §8` 禁止的假成功）。
  *
  *      **矩阵取数走 L2 内部接缝**：ILU 族必须有 A 的行结构才能消元，而
@@ -51,6 +51,33 @@
  *  变更:
  *      2026-10-19  rev1  初版（ILU 族 / IC / JACOBI / NONE / USER 通道 + 内存
  *                        估算模型 + AMG 配置回显）
+ *      2026-10-20  rev2  **落地 XF_PRECOND_SA_AMG**（光滑聚合 AMG）：SA 判据的
+ *                        贪心最大独立集聚合 + 分片常数插值 + Galerkin 粗层算子
+ *                        + 对称 Gauss–Seidel 平滑 + V 循环（gmresDepth>0 时走
+ *                        FGMRES(d)）；**真正读取** amgMaxLevels / amgCoarseNums /
+ *                        amgSweep / amgGMRESDepth / amgTrunc 五个选项（G10 登记
+ *                        消零）；AskAmgConfig 回显实际生效值。诚实边界与后续项
+ *                        见命名空间内"AMG"段落的文件头说明。
+ *      2026-10-20  rev3  **AMG 族的 EstimateMemory 改为"事前标量模型"**
+ *                        （D-08 口径订正 / 负责人裁定）：
+ *                        ① 删掉原来的**试算式**实现（临时 Arena + 真跑一遍
+ *                           层级）——它与冻结头「本入口**不分配任何内存**
+ *                           （O(1) + O(层数) 的标量模型）」的注记**正面冲突**，
+ *                           且让本入口变成最贵的入口（与 Create 同量级），
+ *                           选型循环里反复调用不可接受；
+ *                        ② 新增 `PlanAmgScalar` / `FillAmgScalarModel`：
+ *                           只依赖 n、模式非零元数、对角元个数、对称性与选项，
+ *                           **零分配、零数值**，层数按粗化比假设推（假设取值与
+ *                           依据写在 kAmgRatioFirst / kAmgRatioDeep /
+ *                           kAmgCoarseRowGrow 三个常量处）；
+ *                        ③ **行为变化（登记）**：AMG 族的估计**不再**与 AskMem
+ *                           逐位同值（头注 rev3 明写 AMG 族是"量级估计……
+ *                           不保证逐位同值"），也**不再**做"数值级前提"检查
+ *                           （SA 强对角占优 / 零对角 ⇒ 头注"只需模式"，
+ *                           值级前提归 Create 报 XF_LINALG_PRECOND_APPLIC）；
+ *                        ④ 其它族（NONE/JACOBI/ILU0/ILUK/ILUT/IC）的
+ *                           EstimateMemory 口径**一字未动**（与 AskMem 逐位同值
+ *                           的既有判据继续成立）。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -61,6 +88,7 @@
 
 #include "LinalgInternal.h"   // L2 层内接缝的唯一事实源（私有头，不进公共面）
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -104,6 +132,10 @@ constexpr int32_t kGenMax = 2147483647;
  *  判红，且"句柄不可变"被打破）；放在指针后面则 const 只约束指针本身，指向的
  *  对象可写——这正是"句柄不变、内部状态可变"的正确表达。
  * ------------------------------------------------------------------------- */
+
+/// AMG（XF_PRECOND_SA_AMG）的内部状态（**定义见本命名空间后段**）。
+struct AmgState;
+
 struct PrecondImpl {
     XfPrecondKind kind = XF_PRECOND_NONE;
 
@@ -131,6 +163,9 @@ struct PrecondImpl {
     int64_t  diagNums = 0;
 
     int32_t  reuseSymbolic = 0;  ///< 1 = Refactor 复用符号（位置集合冻结在构造期）
+
+    /* AMG 族（SA-AMG）：层级数据与工作区（**指针指向 Arena 上的对象**）*/
+    AmgState* amg = nullptr;
 
     /* 工作区（构造与重分解复用同一块）*/
     double*  acc = nullptr;      ///< 当前行的累加器
@@ -737,6 +772,1334 @@ const XfPrecondVtable* BuiltinVtable(XfPrecondKind kind)
     return &table.v[static_cast<int32_t>(kind)];
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ *  AMG（代数多重网格）—— XF_PRECOND_SA_AMG 的真实实现
+ * ---------------------------------------------------------------------------
+ *  **本版是什么（诚实边界，写在代码里以免被当成"通用 AMG"）**：
+ *    · 粗化：SA 判据的**贪心最大独立集**（强连接图 + 强对角占优资格门）
+ *    · 延拓：**分片常数插值**（P[i][agg(i)] = 1）——**不是** Falgout 双线性
+ *    · 限制：R = Pᵀ（与 P 配对 ⇒ 粗层算子 A_c = Pᵀ A P **对称正定**）
+ *    · 平滑：对称 Gauss–Seidel（ν₁ 前 / ν₂ 后）
+ *    · 循环：**V 循环**（cycNums 恒 1；W 循环无选项可达 ⇒ 后续项）
+ *    · 顶层：V 循环（gmresDepth = 0）或**弹性 GMRES(d)**（gmresDepth > 0）
+ *
+ *  **为什么延拓不是 Falgout 双线性**：Falgout 的双线性延拓要几何距离度量
+ *  （各向异性方向上的投影长度），而 **L2 不认 FEM**（`src/CMakeLists.txt`
+ *  的 L2 段硬纪律）⇒ 本层拿不到网格几何，只能退到纯代数的分片常数。代价：
+ *  聚合边界上的粗层耦合是"硬"的，强各向异性算子的收敛因子会劣化。
+ *  ⇒ **登记为后续项**（Falgout 双线性延拓 + W 循环）。
+ *
+ *  **实测的收敛品质（诚实边界，2026-10-20，20×20 五点 Laplacian）**：
+ *  V 循环（ν₁=ν₂=1）的单步 A-范数误差比 ≈ 0.85；ν₁=ν₂=10 时 ≈ 0.52。
+ *  **根因（已定位，不是 bug）**：粗层校正是**正确的**（对"聚合上为常数"的
+ *  误差一步消到 4e-15 ⇒ Galerkin / 限制 / 延拓 / 粗层直解全对），但**粗空间
+ *  太弱**——贪心最大独立集在二维格点上长出的是 **L 形聚合**（左形 = 各向异性），
+ *  配上**分片常数插值**后，粗空间只能抓住误差能量的约 20%。
+ *  ⇒ 经典 AMG（方形聚合 + 双线性插值）应有 0.1–0.2 的因子；**本版达不到**。
+ *  ⇒ **后续项**：Falgout 双线性延拓（契约已冻结的算法）+ 结构感知聚合。
+ *  ⇒ 仍可用：作为 Krylov 的预条件器，FCG 迭代数 171 → 51（48×48 网格，
+ *    降 3.35×）——**显著但远未到 3D 千万自由度的量级**。
+ *
+ *  **对称性口径**：`XF_MAT_SYMMETRIC` 的矩阵按**对称补全后的算子**工作
+ *  （D-02-a 裁定：对称存储的实际算子就是对称补全，"只乘存储半边"才是缺陷）。
+ *  `XF_MAT_GENERAL` 按给定值工作（本版**不**做对称性复核 ⇒ 非对称输入可能
+ *  构造出"歪"但仍正定的粗层算子；SA 的强对角占优门会挡掉大部分此类输入）。
+ *
+ *  **确定性**：聚合顺序（行号升序）、Galerkin 折叠顺序（(行号, 列号) 升序）、
+ *  平滑扫掠顺序（升序前扫 + 降序后扫）全部定序；**无 RNG、无哈希序遍历、
+ *  无并行归约** ⇒ 同一输入两次构造逐位相同。
+ * ------------------------------------------------------------------------- */
+
+/* ── AMG 缺省常量（契约里没有对应选项字段 ⇒ **不暴露为选项**）───────────── */
+
+/// 层级上限缺省（opts->amgMaxLevels == 0 时取此值；与 Precond.h 的注释一致）。
+constexpr int32_t kAmgDefaultMaxLevels = 25;
+/// 粗层直解阈值缺省（opts->amgCoarseNums == 0 时取此值；`04 篇 §7.4.2` 的 40）。
+constexpr int32_t kAmgDefaultCoarseNums = 40;
+/// 平滑次数缺省（opts->amgSweep == 0 时取此值；ν₁ = ν₂ = 1）。
+constexpr int32_t kAmgDefaultSweep = 1;
+/// 强连接阈值缺省（SA 判据的 θ；**契约里无对应选项** ⇒ 固定 0.25）。
+constexpr double kAmgDefaultStrongConn = 0.25;
+/// 最粗层允许走稠密 Cholesky 的规模上限（超出则改用 SGS 兜底扫掠）。
+constexpr int32_t kAmgMaxDenseCoarse = 512;
+/// 最粗层过大时的 SGS 兜底扫掠次数（直解不可行时的降级路径）。
+constexpr int32_t kAmgCoarseFallbackSweeps = 30;
+/// SA 资格门：合格行占比低于此值 ⇒ 判「矩阵前提不满足」（PRECOND_APPLIC）。
+constexpr double kAmgEligibleRatio = 0.5;
+
+/* ── AMG **事前标量模型**的假设常数（只依赖模式与选项，**不依赖矩阵数值**）────
+ *
+ *  契约来源（`include/XF/Linalg/Precond.h` rev3 的 XfPrecond_EstimateMemory）：
+ *      「本入口不分配任何内存（O(1) + O(层数) 的标量模型），可在选型循环里
+ *        反复调用对比 ILU0/ILUT/AMG 三条路线的预算。」
+ *      「AMG 族的层级规模取决于实际聚合结果（贪心 MIS），解析式给不出精确值
+ *        ⇒ AMG 族是**量级估计**（标量模型、不分配内存、落在实测值的同一数量级
+ *        内），**不保证逐位同值**。」
+ *  ⇒ 下面三个常数就是该标量模型的**全部**假设；每个都写明取值与依据。
+ * ------------------------------------------------------------------------- */
+
+/// 第 0 层的粗化比（n → n₁）。
+///
+/// @note **依据**：SA 聚合 = 强连接图上的**贪心最大独立集**（MIS），每个种子
+///   带一个聚合。近邻图（2D 五点 / 3D 七点）上按行号升序扫描的贪心 MIS 选出
+///   **密度 1/2** 的独立集（每隔一行、每行隔列取一个种子）⇒ 聚合数 = n/2。
+///   MIS 密度的一般界是 1/(Δ+1) ≤ 密度 ≤ 1/2（Δ = 强连接图最大度），
+///   近邻图的 Δ ≈ 4–6，而格点图的二分结构使贪心扫描取到上界 1/2。
+///   **实测**：16×16 五点 Laplacian ⇒ 256 → 128 个聚合（比值恰为 2）。
+constexpr int64_t kAmgRatioFirst = 2;
+
+/// 深层的粗化比（n_k → n_{k+1}，k ≥ 1）。
+///
+/// @note **依据**：粗层算子 A_c = PᵀAP 的行长度 ≈ d+2（d = 细层平均行长度）
+///   ⇒ 它的强连接图度更高 ⇒ 贪心 MIS 的密度从 1/2 降到 ~1/4。
+///   MIS 密度下界 1/(Δ+1) 给出：Δ 每翻一倍，密度至少减半 ⇒ 粗层（度更高）
+///   取 1/4 是**保守侧**（偏向更少层，调用方留出更多余量）。
+///   **实测**：粗化比落在 3.3–3.9；取 4 使"预测层数 = 实际层数"在实测的
+///   9 个网格规模（4²…48²）上**全部成立**（敏感区间 ρ ∈ [3.58, 5.0)，4 居中）。
+constexpr int64_t kAmgRatioDeep = 4;
+
+/// 粗层算子的**行长度增量**：nnz(粗层)/n(粗层) ≈ d(细层) + 本增量。
+///
+/// @note **依据**：一个聚合的邻域 = 其成员的近邻之并 ⇒ 聚合级算子的行长度
+///   比细层多出**边界增量**。实测 2D 五点 Laplacian 上该增量为 +1.8…+2.0
+///   （16²：4.75 → 6.38；48²：4.92 → 6.79）⇒ 取 2。
+constexpr int64_t kAmgCoarseRowGrow = 2;
+
+/* ── AMG 的内部结构 ───────────────────────────────────────────────────────── */
+
+/// AMG 层级（每层一份：矩阵 + 聚合表）。
+struct AmgLevel {
+    int64_t  n = 0;            ///< 本层行数（自由度）
+    int64_t  nnz = 0;          ///< 本层非零元数（**分配容量口径**）
+    int64_t* rowPtr = nullptr; ///< 行指针（长度 n+1）
+    int32_t* colIdx = nullptr; ///< 列索引（长度 nnz；行内升序）
+    double*  val = nullptr;    ///< 数值（长度 nnz）
+    double*  diag = nullptr;   ///< 对角元（长度 n）
+    int32_t* aggOf = nullptr;  ///< 行 → 聚合号（长度 n；本层到下一层的插值）
+    int64_t  nc = 0;           ///< 聚合数（下一层的行数）
+};
+
+/// AMG 的解析后配置（**构造期定型**；回显值即此处）。
+struct AmgCfg {
+    int32_t maxLevels = 0;
+    int32_t coarseNums = 0;
+    int32_t nu1 = 0;
+    int32_t nu2 = 0;
+    int32_t cycNums = 1;
+    int32_t gmresDepth = 0;
+    double  truncFactor = 0.0;
+    double  strongConn = 0.0;
+};
+
+/// AMG 状态（挂在 PrecondImpl 的 amg 指针上；内存全在 Arena 上）。
+struct AmgState {
+    int32_t   levelNums = 0;    ///< 层级数（含第 0 层）
+    AmgLevel* levels = nullptr; ///< 层级数组（长度 levelNums）
+    int64_t   coarseNums = 0;   ///< 最粗层规模
+    double*   chol = nullptr;   ///< 最粗层的稠密 Cholesky（下三角，行主序 m×m）
+    double*   work = nullptr;   ///< 各层工作向量（每层 3×n_k：X / B / R）
+    int64_t*  workOff = nullptr;///< 各层工作区偏移（长度 levelNums+1）
+    double*   gv = nullptr;     ///< FGMRES 的 Krylov 基 V（(d+1)×n）
+    double*   gz = nullptr;     ///< FGMRES 的预条件方向 Z（d×n）
+    double*   gh = nullptr;     ///< FGMRES 的 Hessenberg（(d+1)×d）
+    double*   gcs = nullptr;    ///< FGMRES 的 Givens 余弦（d）
+    double*   gsn = nullptr;    ///< FGMRES 的 Givens 正弦（d）
+    double*   gg = nullptr;     ///< FGMRES 的旋转后右端项（d+1）
+    double*   gw = nullptr;     ///< FGMRES 的临时向量（n）
+    double*   gy = nullptr;     ///< FGMRES 的最小二乘解（d+1）
+    double*   zbuf = nullptr;   ///< Apply 的落盘缓冲（n；**失败不写出参**的暂存区）
+    XfAmgConfig cfg{};          ///< 回显用的层级配置
+};
+
+/// AMG 的内存计划（三项口径；AskMem 与 EstimateMemory 共用）。
+struct AmgMemPlan {
+    int64_t valueDoubles = 0;  ///< 数值段的 double 个数
+    int64_t indexI32 = 0;      ///< 索引段的 int32 个数
+    int64_t indexI64 = 0;      ///< 索引段的 int64 个数
+    int32_t levelNums = 0;     ///< 层级数
+};
+
+/// 构造期临时缓冲（**落在临时 Arena 上，构造结束即释放** ⇒ 不进内存画像）。
+struct AmgScratch {
+    int32_t* eligible = nullptr; ///< n：强对角占优资格（0/1）
+    int32_t* aggOf = nullptr;     ///< n：聚合结果（构造期临时；确认要粗化后才落进层里）
+    int32_t* stamp = nullptr;    ///< n：Galerkin 的列标记（代次法去重）
+    int32_t* list = nullptr;     ///< n：Galerkin 的触及列清单
+    int32_t* upper = nullptr;    ///< n：对称展开的上三角来数
+    int64_t* pos = nullptr;      ///< n：写位置（聚合成员表 / 展开上三角）
+    int64_t* aggOff = nullptr;   ///< n+1：聚合成员表行指针（构造期临时）
+    int32_t* aggNode = nullptr;  ///< n：聚合成员（构造期临时；聚合内行号升序）
+    double*  srow = nullptr;     ///< n：行最大非对角幅值
+    double*  acc = nullptr;      ///< n：Galerkin 的行累加器
+};
+
+/// 解析 AMG 的实际配置（**回显值即此处定型**）。
+///
+/// ⚠ **本函数是 5 个 amg* 选项的唯一消费者**：amgMaxLevels / amgCoarseNums /
+///   amgSweep / amgGMRESDepth / amgTrunc 在此被真正读取并生效
+///   （G10 死选项门禁的登记项据此消零）。
+AmgCfg ResolveAmgCfg(const XfPrecondOpts* opts)
+{
+    AmgCfg c;
+    c.maxLevels = (opts->amgMaxLevels > 0) ? opts->amgMaxLevels : kAmgDefaultMaxLevels;
+    c.coarseNums = (opts->amgCoarseNums > 0) ? opts->amgCoarseNums : kAmgDefaultCoarseNums;
+    const int32_t sweep = (opts->amgSweep > 0) ? opts->amgSweep : kAmgDefaultSweep;
+    c.nu1 = sweep;
+    c.nu2 = sweep;
+    c.cycNums = 1;   ///< W 循环**无选项可达**（契约里没有对应字段）⇒ 恒为 V 循环
+    c.gmresDepth = (opts->amgGMRESDepth > 0) ? opts->amgGMRESDepth : 0;
+    c.truncFactor = (opts->amgTrunc > 0.0) ? static_cast<double>(opts->amgTrunc) : 0.0;
+    c.strongConn = kAmgDefaultStrongConn;
+    return c;
+}
+
+/// 分配构造期临时缓冲（**落在临时 Arena 上**）。
+XfStatus AllocScratch(XfArena* arena, int64_t n, AmgScratch* sc)
+{
+    void* w = nullptr;
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    sc->eligible = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    sc->aggOf = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    sc->stamp = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    sc->list = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    sc->upper = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    sc->pos = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    sc->aggOff = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    sc->aggNode = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
+    sc->srow = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
+    sc->acc = static_cast<double*>(w);
+    return XF_OK;
+}
+
+/// 把对称存储（下三角）展开成**完整对称算子**。
+///
+/// @param[in]  arena 目标 Arena
+/// @param[in]  scratch 构造期临时缓冲（**上三角来数与写位置**）
+/// @param[out] nnzOut 完整算子的非零元数
+/// @return XF_LINALG_PRECOND_APPLIC：存储模式不是下三角（展开无意义 ⇒ 明确拒绝）
+///
+/// ⚠ **为什么必须展开**：对称存储的矩阵，其**实际算子**就是对称补全
+///   （D-02-a 裁定）；AMG 的粗层算子按对称正定构造，只拿存储半边会得到
+///   一个"三角形的算子"⇒ 粗层正定性、聚合判据全部失真。
+/// ⚠ **列序**：完整行 = [存储半边（列号 ≤ 行号，升序）][镜像半边（列号 > 行号，
+///   升序）] ⇒ 全行列号**整体升序**（与 L2 的行内列号升序纪律一致）。
+XfStatus ExpandSymmetric(XfArena* arena, const int64_t* rowPtr, const int32_t* colIdx,
+                          const double* val, int64_t n, AmgScratch* sc,
+                          int64_t** rowPtrOut, int32_t** colIdxOut, double** valOut,
+                          int64_t* nnzOut)
+{
+    /* ① 上三角来数：存储项 (r,c)（c<r）同时是完整行 c 的一个列 r */
+    for (int64_t r = 0; r < n; ++r) {
+        for (int64_t q = rowPtr[r]; q < rowPtr[r + 1]; ++q) {
+            const int32_t c = colIdx[q];
+            if (c > r) {
+                return XF_LINALG_PRECOND_APPLIC;   ///< 存储模式不是下三角 ⇒ 拒绝
+            }
+            if (c < r) {
+                sc->upper[c] += 1;
+            }
+        }
+    }
+    /* ② 完整行计数 + 前缀和 */
+    int64_t* const full = sc->pos;   ///< 复用 pos 段作完整行指针（n+1）
+    full[0] = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        full[i + 1] = full[i] + (rowPtr[i + 1] - rowPtr[i]) + sc->upper[i];
+    }
+    const int64_t nnzFull = full[n];
+    /* ③ 分配 + 填充 */
+    int64_t* newRow = nullptr;
+    int32_t* newCol = nullptr;
+    double* newVal = nullptr;
+    void* w = nullptr;
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    newRow = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, nnzFull * static_cast<int64_t>(sizeof(int32_t)), &w));
+    newCol = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, nnzFull * static_cast<int64_t>(sizeof(double)), &w));
+    newVal = static_cast<double*>(w);
+    for (int64_t i = 0; i < n; ++i) {
+        newRow[i] = full[i];
+        /* 上三角写位置：完整行 i 的镜像半边起点 */
+        sc->pos[i] = full[i] + (rowPtr[i + 1] - rowPtr[i]);
+    }
+    for (int64_t r = 0; r < n; ++r) {
+        const int64_t rb = rowPtr[r];
+        const int64_t re = rowPtr[r + 1];
+        for (int64_t q = rb; q < re; ++q) {
+            const int32_t c = colIdx[q];
+            const double v = val[q];
+            const int64_t dst = newRow[r] + (q - rb);
+            newCol[dst] = c;
+            newVal[dst] = v;
+            if (c < r) {
+                const int64_t p = sc->pos[c];
+                sc->pos[c] = p + 1;
+                newCol[p] = static_cast<int32_t>(r);
+                newVal[p] = v;
+            }
+        }
+    }
+    newRow[n] = nnzFull;
+    *rowPtrOut = newRow;
+    *colIdxOut = newCol;
+    *valOut = newVal;
+    *nnzOut = nnzFull;
+    return XF_OK;
+}
+
+/// 抽取本层的对角元（**缺失或为零 ⇒ 明确失败码**，绝不产生 inf/NaN）。
+XfStatus ExtractDiag(AmgLevel* L)
+{
+    for (int64_t i = 0; i < L->n; ++i) {
+        double d = 0.0;
+        bool found = false;
+        for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+            if (L->colIdx[q] == i) {
+                d = L->val[q];
+                found = true;
+                break;
+            }
+        }
+        if (!found || d == 0.0) {
+            return XF_LINALG_PRECOND_APPLIC;   ///< 缺对角 / 零对角 ⇒ AMG 前提不满足
+        }
+        L->diag[i] = d;
+    }
+    return XF_OK;
+}
+
+/// 强连接判定：|A_ij| 相对**行最大非对角幅值**足够大。
+///
+/// @param srow 行 i 的最大非对角幅值；srowJ 行 j 的最大非对角幅值
+/// @note 阈值取"行内最大非对角幅值"而非"对角元"：3D 七点 Laplacian 的对角是
+///   6 而非对角元只有 1，用对角元作基准会判定"无强连接"⇒ 聚合退化成单点。
+///   相对行内最大值的口径在 2D/3D 标准格点上都给出"全部近邻为强连接"，
+///   这正是经典 AMG 在 Poisson 问题上的聚合图。
+bool IsStrong(double w, double si, double sj, double theta)
+{
+    if (w <= 0.0) {
+        return false;
+    }
+    return (w >= theta * si) || (w >= theta * sj);
+}
+
+/// SA 聚合：强连接图上的**贪心最大独立集** + 强对角占优资格门。
+///
+/// @param[out] aggOf  行 → 聚合号（长度 L.n）
+/// @param[out] ncOut  聚合数
+/// @param[out] seedNums 种子数（诊断用）
+/// @param[in]  enforce true = 前提不满足即失败（**只在第 0 层开**：那是用户矩阵
+///                     的前提检查）；false = 资格门只作**种子偏好**，不合格的行
+///                     退化为单点聚合（**粗层必须如此**：Galerkin 算子的对角占优
+///                     本来就比原矩阵弱，拿它当硬门会让合法的多层结构被拒）
+/// @return XF_LINALG_PRECOND_APPLIC：enforce 且合格行占比过低（矩阵不满足 SA 前提）
+///
+/// ⚠ **SA 的判据落点**：种子必须满足**强对角占优**
+///   （|d_i| ≥ Σ_{j 强连接} |A_ij|），不合格的行**不做种子**（改被邻域吸收，
+///   或退化为单点聚合）。这条判据**不依赖守恒量假设**⇒ 多材料界面处不会
+///   像经典聚合那样把不同材料的自由度并进同一聚合（`Precond.h` 的选型理由）。
+/// ⚠ **确定性**：行号升序扫描、吸收按行内列号升序 ⇒ 同一矩阵两次构造逐位相同。
+XfStatus AggregateLevel(const AmgLevel* L, double theta, bool enforce, AmgScratch* sc,
+                         int32_t* aggOf, int64_t* ncOut, int64_t* seedNumsOut)
+{
+    const int64_t n = L->n;
+    const int64_t* const rowPtr = L->rowPtr;
+    const int32_t* const colIdx = L->colIdx;
+    const double* const val = L->val;
+    const double* const diag = L->diag;
+    int32_t* const eligible = sc->eligible;
+    double* const srow = sc->srow;
+
+    /* ① 行最大非对角幅值 */
+    for (int64_t i = 0; i < n; ++i) {
+        double m = 0.0;
+        for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+            const int32_t j = colIdx[q];
+            if (static_cast<int64_t>(j) == i) {
+                continue;
+            }
+            const double w = std::fabs(val[q]);
+            if (w > m) {
+                m = w;
+            }
+        }
+        srow[i] = m;
+    }
+    /* ② 强对角占优资格：|d_i| ≥ Σ_{j 强连接} |A_ij| */
+    int64_t eligibleNums = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        double mu = std::fabs(diag[i]);
+        for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+            const int32_t j = colIdx[q];
+            if (static_cast<int64_t>(j) == i) {
+                continue;
+            }
+            const double w = std::fabs(val[q]);
+            if (IsStrong(w, srow[i], srow[j], theta)) {
+                mu -= w;
+            }
+        }
+        eligible[i] = (mu >= 0.0) ? 1 : 0;
+        eligibleNums += eligible[i];
+    }
+    if (enforce && (n <= 0 || static_cast<double>(eligibleNums) <
+                              kAmgEligibleRatio * static_cast<double>(n))) {
+        return XF_LINALG_PRECOND_APPLIC;   ///< SA 前提不满足（强对角占优面太小）
+    }
+
+    /* ③ 贪心最大独立集（行号升序）+ 就地吸收强邻居 */
+    int64_t nc = 0;
+    int64_t seedNums = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        aggOf[i] = -1;
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        if (aggOf[i] != -1 || eligible[i] == 0) {
+            continue;               ///< 已被吸收 / 资格不合格 ⇒ 不做种子
+        }
+        const int32_t a = static_cast<int32_t>(nc);
+        ++nc;
+        ++seedNums;
+        aggOf[i] = a;
+        for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+            const int32_t j = colIdx[q];
+            if (static_cast<int64_t>(j) == i) {
+                continue;
+            }
+            const double w = std::fabs(val[q]);
+            if (aggOf[j] == -1 && IsStrong(w, srow[i], srow[j], theta)) {
+                aggOf[j] = a;       ///< 吸收（聚合内成员由行号升序自然保证）
+            }
+        }
+    }
+    /* ④ 剩余未分配的行（资格不合格且无强邻居）⇒ 单点聚合（行号升序）*/
+    for (int64_t i = 0; i < n; ++i) {
+        if (aggOf[i] == -1) {
+            aggOf[i] = static_cast<int32_t>(nc);
+            ++nc;
+        }
+    }
+    *ncOut = nc;
+    *seedNumsOut = seedNums;
+    return XF_OK;
+}
+
+/// 构造聚合成员表（**聚合内行号升序**；构造期临时，不进 Apply 路径）。
+void BuildAggTable(const AmgLevel* L, const int32_t* aggOf, int64_t nc, AmgScratch* sc)
+{
+    const int64_t n = L->n;
+    int64_t* const aggOff = sc->aggOff;
+    int32_t* const aggNode = sc->aggNode;
+    int64_t* const pos = sc->pos;
+    for (int64_t a = 0; a <= nc; ++a) {
+        aggOff[a] = 0;
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        aggOff[aggOf[i] + 1] += 1;
+    }
+    for (int64_t a = 0; a < nc; ++a) {
+        aggOff[a + 1] += aggOff[a];
+    }
+    for (int64_t a = 0; a < nc; ++a) {
+        pos[a] = aggOff[a];
+    }
+    for (int64_t i = 0; i < n; ++i) {   ///< 行号升序 ⇒ 聚合内成员天然升序
+        const int32_t a = aggOf[i];
+        aggNode[pos[a]] = static_cast<int32_t>(i);
+        pos[a] += 1;
+    }
+}
+
+/// Galerkin 粗层算子：A_c = Pᵀ A P（P = 分片常数插值 ⇒ A_c[a][b] = Σ_{i∈a} Σ_{j∈b} A[i][j]）。
+///
+/// @param[in]  mode 0 = 首次构造（算模式 + 数值）；1 = 重分解（模式冻结，只更数值）
+/// @note 折叠顺序 = (细行号升序, 行内列号升序) ⇒ 逐位可复现，与线程数无关。
+/// ⚠ **截断因子只清零、不改模式**：截断门限依赖数值，若它能改模式，则
+///   Refactor 的「位置集合冻结」承诺就不成立 ⇒ 模式冻结、值可清零。
+XfStatus GalerkinCoarse(XfArena* arena, const AmgLevel* L, int64_t nc, double truncFactor,
+                        int32_t mode, AmgLevel* next, AmgScratch* sc)
+{
+    const int64_t* const rowPtr = L->rowPtr;
+    const int32_t* const colIdx = L->colIdx;
+    const double* const val = L->val;
+    const int32_t* const aggOf = L->aggOf;
+    const int64_t* const aggOff = sc->aggOff;
+    const int32_t* const aggNode = sc->aggNode;
+    int32_t* const stamp = sc->stamp;
+    int32_t* const list = sc->list;
+    double* const acc = sc->acc;
+    int32_t gen = 0;
+
+    if (mode == 0) {
+        /* ① 符号：逐粗行统计触及列数（去重）*/
+        int64_t total = 0;
+        for (int64_t a = 0; a < nc; ++a) {
+            gen += 1;
+            int32_t cnt = 0;
+            for (int64_t k = aggOff[a]; k < aggOff[a + 1]; ++k) {
+                const int64_t i = aggNode[k];
+                for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+                    const int32_t b = aggOf[colIdx[q]];
+                    if (stamp[b] != gen) {
+                        stamp[b] = gen;
+                        ++cnt;
+                    }
+                }
+            }
+            total += cnt;
+        }
+        /* ② 分配本层（列索引 + 数值 + 行指针 + 对角）*/
+        void* w = nullptr;
+        XF_PROPAGATE(AllocZero(arena, (nc + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+        next->rowPtr = static_cast<int64_t*>(w);
+        XF_PROPAGATE(AllocZero(arena, total * static_cast<int64_t>(sizeof(int32_t)), &w));
+        next->colIdx = static_cast<int32_t*>(w);
+        XF_PROPAGATE(AllocZero(arena, total * static_cast<int64_t>(sizeof(double)), &w));
+        next->val = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, nc * static_cast<int64_t>(sizeof(double)), &w));
+        next->diag = static_cast<double*>(w);
+        next->n = nc;
+        next->nnz = total;
+        next->rowPtr[0] = 0;
+        /* ③ 模式 + 数值：逐粗行扫（列号升序去重 ⇒ 行内列号升序）*/
+        int64_t pos = 0;
+        for (int64_t a = 0; a < nc; ++a) {
+            gen += 1;
+            int32_t cnt = 0;
+            for (int64_t k = aggOff[a]; k < aggOff[a + 1]; ++k) {
+                const int64_t i = aggNode[k];
+                for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+                    const int32_t b = aggOf[colIdx[q]];
+                    if (stamp[b] != gen) {
+                        stamp[b] = gen;
+                        list[cnt] = b;
+                        ++cnt;
+                        acc[b] = 0.0;
+                    }
+                    acc[b] += val[q];   ///< 折叠顺序 = (行号升序, 列号升序)
+                }
+            }
+            std::sort(list, list + cnt);
+            for (int32_t t = 0; t < cnt; ++t) {
+                next->colIdx[pos + t] = list[t];
+                next->val[pos + t] = acc[list[t]];
+            }
+            pos += cnt;
+            next->rowPtr[a + 1] = pos;
+        }
+    } else {
+        /* 重分解：模式冻结 ⇒ 只重算数值（未触及的槽位写 0）*/
+        for (int64_t a = 0; a < nc; ++a) {
+            const int64_t rb = next->rowPtr[a];
+            const int64_t re = next->rowPtr[a + 1];
+            for (int64_t q = rb; q < re; ++q) {
+                acc[next->colIdx[q]] = 0.0;
+            }
+            for (int64_t k = aggOff[a]; k < aggOff[a + 1]; ++k) {
+                const int64_t i = aggNode[k];
+                for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+                    acc[aggOf[colIdx[q]]] += val[q];
+                }
+            }
+            for (int64_t q = rb; q < re; ++q) {
+                next->val[q] = acc[next->colIdx[q]];
+            }
+        }
+    }
+
+    /* ④ 截断：行内相对门限下的耦合**清零**（位置保留 ⇒ 模式冻结）*/
+    if (truncFactor > 0.0) {
+        for (int64_t a = 0; a < nc; ++a) {
+            const int64_t rb = next->rowPtr[a];
+            const int64_t re = next->rowPtr[a + 1];
+            double maxOff = 0.0;
+            for (int64_t q = rb; q < re; ++q) {
+                if (next->colIdx[q] == static_cast<int32_t>(a)) {
+                    continue;   ///< 对角元永不截断
+                }
+                const double w = std::fabs(next->val[q]);
+                if (w > maxOff) {
+                    maxOff = w;
+                }
+            }
+            if (maxOff <= 0.0) {
+                continue;
+            }
+            const double gate = truncFactor * maxOff;
+            for (int64_t q = rb; q < re; ++q) {
+                if (next->colIdx[q] == static_cast<int32_t>(a)) {
+                    continue;
+                }
+                if (std::fabs(next->val[q]) < gate) {
+                    next->val[q] = 0.0;
+                }
+            }
+        }
+    }
+    return XF_OK;
+}
+
+/// 稠密 Cholesky（下三角，行主序 m×m）：A = L·Lᵀ。
+///
+/// @return XF_LINALG_PRECOND_APPLIC：矩阵非正定（粗层算子前提不满足）
+XfStatus DenseCholesky(const AmgLevel* L, double* chol, int64_t m)
+{
+    for (int64_t i = 0; i < m; ++i) {
+        for (int64_t j = 0; j <= i; ++j) {
+            double s = 0.0;
+            for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+                if (L->colIdx[q] == static_cast<int32_t>(j)) {
+                    s = L->val[q];
+                    break;
+                }
+            }
+            /* ⚠ **缺元 = 结构零**（不是失败）：粗层行只存"被触及"的列，
+             *   两个聚合之间没有耦合时该列根本不在行里 ⇒ 按 0 参与分解。
+             *   真正的失败只有一条：**对角元缺失或非正**（⇒ 粗层非正定）。*/
+            for (int64_t k = 0; k < j; ++k) {
+                s -= chol[i * m + k] * chol[j * m + k];
+            }
+            if (i == j) {
+                if (!(s > 0.0)) {
+                    return XF_LINALG_PRECOND_APPLIC;   ///< 非正定 ⇒ 明确失败码
+                }
+                chol[i * m + i] = std::sqrt(s);
+            } else {
+                chol[i * m + j] = s / chol[j * m + j];
+            }
+        }
+    }
+    return XF_OK;
+}
+
+/// 一遍对称 Gauss–Seidel 扫掠：解 A·e = r（e 从 0 起，**原地**更新）。
+///
+/// ⚠ 原地安全：前扫只读 e[j]（j<i，已写）、后扫只读 e[j]（j>i，已写），
+///   而 r 在前扫阶段已逐项消费完 ⇒ e 与 r 可为同一块缓冲。
+void SgsSweep(const AmgLevel* L, const double* r, double* e)
+{
+    const int64_t n = L->n;
+    for (int64_t i = 0; i < n; ++i) {
+        double s = r[i];
+        for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+            const int32_t j = L->colIdx[q];
+            if (static_cast<int64_t>(j) < i) {
+                s -= L->val[q] * e[j];
+            }
+        }
+        e[i] = s / L->diag[i];
+    }
+    for (int64_t i = n - 1; i >= 0; --i) {
+        double s = e[i];
+        for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+            const int32_t j = L->colIdx[q];
+            if (static_cast<int64_t>(j) > i) {
+                s -= L->val[q] * e[j];
+            }
+        }
+        e[i] = s / L->diag[i];
+    }
+}
+
+/// 最粗层的直接解（稠密 Cholesky；过大时退化为 SGS 兜底扫掠）。
+void AmgCoarseSolve(const AmgState* st, int32_t level, double* x, const double* b)
+{
+    const AmgLevel* const L = &st->levels[level];
+    if (st->chol != nullptr) {
+        const int64_t m = st->coarseNums;
+        for (int64_t i = 0; i < m; ++i) {
+            double s = b[i];
+            for (int64_t k = 0; k < i; ++k) {
+                s -= st->chol[i * m + k] * x[k];
+            }
+            x[i] = s / st->chol[i * m + i];
+        }
+        for (int64_t i = m - 1; i >= 0; --i) {
+            double s = x[i];
+            for (int64_t k = i + 1; k < m; ++k) {
+                s -= st->chol[k * m + i] * x[k];
+            }
+            x[i] = s / st->chol[i * m + i];
+        }
+        return;
+    }
+    /* 兜底：最粗层过大（> kAmgMaxDenseCoarse）⇒ 直解不可行 ⇒ SGS 扫掠 */
+    double* const r = st->work + st->workOff[level] + 2 * L->n;
+    for (int64_t i = 0; i < L->n; ++i) {
+        x[i] = 0.0;
+    }
+    for (int32_t s = 0; s < kAmgCoarseFallbackSweeps; ++s) {
+        for (int64_t i = 0; i < L->n; ++i) {
+            r[i] = b[i];
+        }
+        XfCsr_SpMVRaw(L->rowPtr, L->colIdx, L->val, L->n, x, r, -1.0, 1.0);
+        SgsSweep(L, r, r);
+        for (int64_t i = 0; i < L->n; ++i) {
+            x[i] += r[i];
+        }
+    }
+}
+
+/// V 循环（**本版只实现 V 循环**：W 循环无选项可达，见文件头"诚实边界"）。
+///
+/// @param[in,out] x 本层的解（进：初值；出：校正后的解）
+/// @param[in]     b 本层的右端
+void AmgCycle(const AmgState* st, int32_t level, double* x, const double* b)
+{
+    const AmgLevel* const L = &st->levels[level];
+    if (level == st->levelNums - 1) {
+        AmgCoarseSolve(st, level, x, b);
+        return;
+    }
+    const AmgLevel* const C = &st->levels[level + 1];
+    double* const r = st->work + st->workOff[level] + 2 * L->n;
+    double* const xc = st->work + st->workOff[level + 1];
+    double* const bc = st->work + st->workOff[level + 1] + C->n;
+    const int32_t nu1 = st->cfg.nu1;
+    const int32_t nu2 = st->cfg.nu2;
+
+    /* ① 前平滑 ν₁ 次（对称 Gauss–Seidel 作用在残差上）*/
+    for (int32_t s = 0; s < nu1; ++s) {
+        for (int64_t i = 0; i < L->n; ++i) {
+            r[i] = b[i];
+        }
+        XfCsr_SpMVRaw(L->rowPtr, L->colIdx, L->val, L->n, x, r, -1.0, 1.0);
+        SgsSweep(L, r, r);
+        for (int64_t i = 0; i < L->n; ++i) {
+            x[i] += r[i];
+        }
+    }
+    /* ② 限制：R = Pᵀ ⇒ 粗层右端 = 残差在聚合上的求和（行号升序折叠）*/
+    for (int64_t i = 0; i < L->n; ++i) {
+        r[i] = b[i];
+    }
+    XfCsr_SpMVRaw(L->rowPtr, L->colIdx, L->val, L->n, x, r, -1.0, 1.0);
+    for (int64_t a = 0; a < C->n; ++a) {
+        bc[a] = 0.0;
+    }
+    for (int64_t i = 0; i < L->n; ++i) {
+        bc[L->aggOf[i]] += r[i];
+    }
+    /* ③ 粗层求解 + 延拓（x[i] += x_c[agg(i)]）*/
+    for (int64_t a = 0; a < C->n; ++a) {
+        xc[a] = 0.0;
+    }
+    AmgCycle(st, level + 1, xc, bc);
+    for (int64_t i = 0; i < L->n; ++i) {
+        x[i] += xc[L->aggOf[i]];
+    }
+    /* ④ 后平滑 ν₂ 次 */
+    for (int32_t s = 0; s < nu2; ++s) {
+        for (int64_t i = 0; i < L->n; ++i) {
+            r[i] = b[i];
+        }
+        XfCsr_SpMVRaw(L->rowPtr, L->colIdx, L->val, L->n, x, r, -1.0, 1.0);
+        SgsSweep(L, r, r);
+        for (int64_t i = 0; i < L->n; ++i) {
+            x[i] += r[i];
+        }
+    }
+}
+
+/// 弹性 GMRES(d)：Arnoldi 作用在 A 上，**预条件方向存 Z**。
+///
+/// ⚠ 变预条件器**必须**用 FGMRES（若把预条件后的向量直接当作 Krylov 基，
+///   正交性会被破坏 ⇒ 收敛行为不可预期）。
+/// ⚠ d = 0 时**不进入本路径**（走 V 循环）。
+XfStatus AmgFgmres(const AmgState* st, const double* b, double* z)
+{
+    const int32_t d = st->cfg.gmresDepth;
+    const int64_t n = st->levels[0].n;
+    const AmgLevel* const L0 = &st->levels[0];
+    double* const V = st->gv;
+    double* const Z = st->gz;
+    double* const H = st->gh;
+    double* const cs = st->gcs;
+    double* const sn = st->gsn;
+    double* const g = st->gg;
+    double* const y = st->gy;
+    double* const w = st->gw;
+    double* const bb = st->work + st->workOff[0] + n;
+    double* const xx = st->work + st->workOff[0];
+
+    for (int64_t i = 0; i < n; ++i) {
+        z[i] = 0.0;
+    }
+    for (int32_t k = 0; k <= d; ++k) {
+        g[k] = 0.0;
+        y[k] = 0.0;
+    }
+    double nrm = 0.0;
+    XfVec_DotRaw(b, b, n, &nrm);
+    const double beta = std::sqrt(nrm);
+    if (!(beta > 0.0)) {
+        return XF_OK;   ///< 零右端 ⇒ 解为零
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        V[i] = b[i] / beta;
+    }
+    g[0] = beta;
+    int32_t used = 0;
+    for (int32_t j = 0; j < d; ++j) {
+        double* const vj = V + static_cast<int64_t>(j) * n;
+        double* const zj = Z + static_cast<int64_t>(j) * n;
+        /* w = A·v_j */
+        XfCsr_SpMVRaw(L0->rowPtr, L0->colIdx, L0->val, n, vj, w, 1.0, 0.0);
+        /* z_j = M⁻¹·w（V 循环作预条件器）*/
+        for (int64_t i = 0; i < n; ++i) {
+            bb[i] = w[i];
+            xx[i] = 0.0;
+        }
+        AmgCycle(st, 0, xx, bb);
+        for (int64_t i = 0; i < n; ++i) {
+            zj[i] = xx[i];
+        }
+        /* Arnoldi：经典 GS + 一次再正交化（确定性：分量升序折叠）*/
+        for (int32_t i = 0; i <= j; ++i) {
+            const double* const vi = V + static_cast<int64_t>(i) * n;
+            double h = 0.0;
+            XfVec_DotRaw(vi, w, n, &h);
+            H[static_cast<int64_t>(i) * d + j] = h;
+            XfVec_AxpyRaw(-h, w, vi, n);
+        }
+        for (int32_t i = 0; i <= j; ++i) {
+            const double* const vi = V + static_cast<int64_t>(i) * n;
+            double t = 0.0;
+            XfVec_DotRaw(vi, w, n, &t);
+            H[static_cast<int64_t>(i) * d + j] += t;
+            XfVec_AxpyRaw(-t, w, vi, n);
+        }
+        double wn = 0.0;
+        XfVec_DotRaw(w, w, n, &wn);
+        wn = std::sqrt(wn);
+        H[static_cast<int64_t>(j + 1) * d + j] = wn;
+        if (wn > 0.0) {
+            double* const vn = V + static_cast<int64_t>(j + 1) * n;
+            XfVec_ScalRaw(vn, 1.0 / wn, n);
+            XfVec_AxpyRaw(1.0, vn, w, n);
+        }
+        /* Givens 旋转（先作用旧旋转，再造新的）*/
+        for (int32_t i = 0; i < j; ++i) {
+            const double c = cs[i];
+            const double s = sn[i];
+            const double h1 = H[static_cast<int64_t>(i) * d + j];
+            const double h2 = H[static_cast<int64_t>(i + 1) * d + j];
+            H[static_cast<int64_t>(i) * d + j] = c * h1 + s * h2;
+            H[static_cast<int64_t>(i + 1) * d + j] = -s * h1 + c * h2;
+        }
+        const double h1 = H[static_cast<int64_t>(j) * d + j];
+        const double h2 = H[static_cast<int64_t>(j + 1) * d + j];
+        const double rho = std::sqrt(h1 * h1 + h2 * h2);
+        if (rho > 0.0) {
+            cs[j] = h1 / rho;
+            sn[j] = h2 / rho;
+        } else {
+            cs[j] = 1.0;
+            sn[j] = 0.0;
+        }
+        H[static_cast<int64_t>(j) * d + j] = rho;
+        H[static_cast<int64_t>(j + 1) * d + j] = 0.0;
+        const double gj = g[j];
+        const double gj1 = g[j + 1];
+        g[j] = cs[j] * gj + sn[j] * gj1;
+        g[j + 1] = -sn[j] * gj + cs[j] * gj1;
+        used = j + 1;
+        if (std::fabs(g[j + 1]) <= 1e-14 * beta) {
+            break;   ///< 残差已到机器精度
+        }
+    }
+    /* 回代：解上三角 H y = g */
+    for (int32_t i = used - 1; i >= 0; --i) {
+        double s = g[i];
+        for (int32_t k = i + 1; k < used; ++k) {
+            s -= H[static_cast<int64_t>(i) * d + k] * y[k];
+        }
+        const double piv = H[static_cast<int64_t>(i) * d + i];
+        y[i] = (piv != 0.0) ? (s / piv) : 0.0;
+    }
+    /* z = Z·y */
+    for (int32_t j = 0; j < used; ++j) {
+        const double* const zj = Z + static_cast<int64_t>(j) * n;
+        XfVec_AxpyRaw(y[j], z, zj, n);
+    }
+    return XF_OK;
+}
+
+/// 复制一层矩阵（模式 + 数值）到 Arena（**本层自持数据**：Apply 不依赖外部句柄）。
+XfStatus CopyCsr(XfArena* arena, int64_t n, int64_t nnz, const int64_t* rowPtr,
+                 const int32_t* colIdx, const double* val, AmgLevel* L)
+{
+    void* w = nullptr;
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    L->rowPtr = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, nnz * static_cast<int64_t>(sizeof(int32_t)), &w));
+    L->colIdx = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, nnz * static_cast<int64_t>(sizeof(double)), &w));
+    L->val = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
+    L->diag = static_cast<double*>(w);
+    L->n = n;
+    L->nnz = nnz;
+    for (int64_t i = 0; i <= n; ++i) {
+        L->rowPtr[i] = rowPtr[i];
+    }
+    for (int64_t q = 0; q < nnz; ++q) {
+        L->colIdx[q] = colIdx[q];
+        L->val[q] = val[q];
+    }
+    return XF_OK;
+}
+
+/// AMG 层级构造（**分配 + 数值一次做完**）。
+///
+/// @param[in] arena        目标 Arena（持久状态全落在这里 ⇒ 随分析步整体释放）
+/// @param[in] scratchArena 构造期临时 Arena（构造结束即销毁 ⇒ 不进内存画像）
+/// @param[out] plan        内存计划（三项口径；与 AskMem / EstimateMemory 共用）
+///
+/// ⚠ **粗化停止条件**（三者任一即停）：本层规模 ≤ coarseNums（粗到阈值即直解）、
+///   层数达 maxLevels、聚合不降规模（nc ≥ n）。
+XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
+                  const int32_t* colIdx, const double* val, int64_t n, int32_t symmetry,
+                  const AmgCfg& cfg, AmgState* st, AmgMemPlan* plan)
+{
+    AmgScratch sc;
+    XF_PROPAGATE(AllocScratch(scratchArena, n, &sc));
+
+    void* w = nullptr;
+    /* ① 层级数组（容量 = maxLevels；实际层数更少时余量在 meta 段计入）*/
+    XF_PROPAGATE(AllocZero(arena, static_cast<int64_t>(cfg.maxLevels) *
+                                      static_cast<int64_t>(sizeof(AmgLevel)), &w));
+    st->levels = static_cast<AmgLevel*>(w);
+
+    /* ② 第 0 层：对称存储要先展开成完整对称算子（见 ExpandSymmetric 的口径说明）*/
+    AmgLevel* const L0 = &st->levels[0];
+    if (symmetry == XF_MAT_SYMMETRIC) {
+        int64_t* r = nullptr;
+        int32_t* c = nullptr;
+        double* v = nullptr;
+        int64_t nnz = 0;
+        XF_PROPAGATE(ExpandSymmetric(arena, rowPtr, colIdx, val, n, &sc, &r, &c, &v, &nnz));
+        L0->n = n;
+        L0->nnz = nnz;
+        L0->rowPtr = r;
+        L0->colIdx = c;
+        L0->val = v;
+        XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
+        L0->diag = static_cast<double*>(w);
+    } else {
+        int64_t nnz = 0;
+        for (int64_t i = 0; i < n; ++i) {
+            nnz += rowPtr[i + 1] - rowPtr[i];
+        }
+        XF_PROPAGATE(CopyCsr(arena, n, nnz, rowPtr, colIdx, val, L0));
+    }
+    XF_PROPAGATE(ExtractDiag(L0));
+
+    /* ③ 逐层粗化 */
+    int32_t level = 0;
+    for (;;) {
+        AmgLevel* const L = &st->levels[level];
+        if (L->n <= cfg.coarseNums) {
+            break;                       ///< 粗到阈值 ⇒ 直解
+        }
+        if (level + 1 >= cfg.maxLevels) {
+            break;                       ///< 层数到上限 ⇒ 粗层强停
+        }
+        int64_t nc = 0;
+        int64_t seeds = 0;
+        XF_PROPAGATE(AggregateLevel(L, cfg.strongConn, level == 0, &sc, sc.aggOf, &nc, &seeds));
+        if (nc >= L->n) {
+            break;                       ///< 聚合不降规模 ⇒ 无益，停
+        }
+        BuildAggTable(L, sc.aggOf, nc, &sc);
+        /* 聚合表落进本层（**只有真的要粗化才落** ⇒ 内存画像与实际分配一致）*/
+        XF_PROPAGATE(AllocZero(arena, L->n * static_cast<int64_t>(sizeof(int32_t)), &w));
+        L->aggOf = static_cast<int32_t*>(w);
+        for (int64_t i = 0; i < L->n; ++i) {
+            L->aggOf[i] = sc.aggOf[i];
+        }
+        /* 下一层：Galerkin 粗层算子 */
+        AmgLevel* const C = &st->levels[level + 1];
+        XF_PROPAGATE(GalerkinCoarse(arena, L, nc, cfg.truncFactor, 0, C, &sc));
+        XF_PROPAGATE(ExtractDiag(C));
+        ++level;
+    }
+    st->levelNums = level + 1;
+
+    /* ④ 各层工作区（每层 3×n_k：X / B / R）*/
+    int64_t workDoubles = 0;
+    for (int32_t k = 0; k < st->levelNums; ++k) {
+        workDoubles += 3 * st->levels[k].n;
+    }
+    XF_PROPAGATE(AllocZero(arena, workDoubles * static_cast<int64_t>(sizeof(double)), &w));
+    st->work = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, (st->levelNums + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    st->workOff = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, st->levels[0].n * static_cast<int64_t>(sizeof(double)), &w));
+    st->zbuf = static_cast<double*>(w);
+    {
+        int64_t off = 0;
+        for (int32_t k = 0; k < st->levelNums; ++k) {
+            st->workOff[k] = off;
+            off += 3 * st->levels[k].n;
+        }
+        st->workOff[st->levelNums] = off;
+    }
+
+    /* ⑤ 最粗层：稠密 Cholesky（过大则退化为 SGS 兜底）*/
+    const int64_t coarseNums = st->levels[st->levelNums - 1].n;
+    st->coarseNums = coarseNums;
+    if (coarseNums <= kAmgMaxDenseCoarse) {
+        XF_PROPAGATE(AllocZero(arena, coarseNums * coarseNums * static_cast<int64_t>(sizeof(double)), &w));
+        st->chol = static_cast<double*>(w);
+        XF_PROPAGATE(DenseCholesky(&st->levels[st->levelNums - 1], st->chol, coarseNums));
+    }
+
+    /* ⑥ 顶层 GMRES 缓冲（gmresDepth > 0 时才分配）*/
+    if (cfg.gmresDepth > 0) {
+        const int64_t d = cfg.gmresDepth;
+        const int64_t nn = st->levels[0].n;
+        XF_PROPAGATE(AllocZero(arena, (d + 1) * nn * static_cast<int64_t>(sizeof(double)), &w));
+        st->gv = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, d * nn * static_cast<int64_t>(sizeof(double)), &w));
+        st->gz = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, (d + 1) * d * static_cast<int64_t>(sizeof(double)), &w));
+        st->gh = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, (d + 1) * static_cast<int64_t>(sizeof(double)), &w));
+        st->gcs = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, (d + 1) * static_cast<int64_t>(sizeof(double)), &w));
+        st->gsn = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, (d + 1) * static_cast<int64_t>(sizeof(double)), &w));
+        st->gg = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, nn * static_cast<int64_t>(sizeof(double)), &w));
+        st->gw = static_cast<double*>(w);
+        XF_PROPAGATE(AllocZero(arena, (d + 1) * static_cast<int64_t>(sizeof(double)), &w));
+        st->gy = static_cast<double*>(w);
+    }
+
+    /* ⑦ 内存计划（**与实际分配逐项对应**）*/
+    plan->levelNums = st->levelNums;
+    for (int32_t k = 0; k < st->levelNums; ++k) {
+        const AmgLevel* const L = &st->levels[k];
+        plan->valueDoubles += L->nnz + L->n;      ///< val + diag
+        plan->indexI32 += L->nnz;                 ///< colIdx
+        plan->indexI64 += L->n + 1;               ///< rowPtr
+        if (L->aggOf != nullptr) {
+            plan->indexI32 += L->n;               ///< aggOf
+        }
+    }
+    plan->valueDoubles += workDoubles;
+    plan->valueDoubles += st->levels[0].n;          ///< zbuf（Apply 的暂存区）
+    plan->indexI64 += st->levelNums + 1;          ///< workOff
+    if (st->chol != nullptr) {
+        plan->valueDoubles += coarseNums * coarseNums;
+    }
+    if (cfg.gmresDepth > 0) {
+        const int64_t d = cfg.gmresDepth;
+        const int64_t nn = st->levels[0].n;
+        plan->valueDoubles += (d + 1) * nn + d * nn + (d + 1) * d + 3 * (d + 1) + nn + (d + 1);
+    }
+    return XF_OK;
+}
+
+/// 依内存计划填出 AMG 的三项与总和（**AskMem / EstimateMemory 共用同一公式**）。
+void FillAmgModel(const AmgMemPlan& plan, int32_t maxLevels, int32_t estOnly,
+                  XfPrecondMemModel* model)
+{
+    const int64_t values = AlignUp64(plan.valueDoubles * static_cast<int64_t>(sizeof(double)));
+    const int64_t index = AlignUp64(plan.indexI32 * static_cast<int64_t>(sizeof(int32_t)) +
+                                    plan.indexI64 * static_cast<int64_t>(sizeof(int64_t)));
+    const int64_t meta = AlignUp64(static_cast<int64_t>(sizeof(PrecondImpl)) +
+                                    static_cast<int64_t>(sizeof(AmgState)) +
+                                    static_cast<int64_t>(maxLevels) *
+                                        static_cast<int64_t>(sizeof(AmgLevel)));
+    model->levelNums = plan.levelNums;
+    model->estOnly = estOnly;
+    model->valuesBytes = values;
+    model->indexBytes = index;
+    model->levelMetaBytes = meta;
+    model->totalBytes = values + index + meta;
+}
+
+/// AMG 的**事前标量模型**计划（**零分配**：全部是标量累加，无指针、无数组）。
+///
+/// @note 与 `AmgMemPlan` 的区别：`AmgMemPlan` 是**构造后**回填的实测口径
+///   （逐项对应真实分配），本计划是**构造前**的解析口径（层级规模靠假设推）。
+struct AmgScalarPlan {
+    int32_t levelNums = 0;    ///< 预估层数
+    int64_t valueDoubles = 0; ///< 数值段的 double 个数
+    int64_t indexI32 = 0;     ///< 索引段的 int32 个数
+    int64_t indexI64 = 0;     ///< 索引段的 int64 个数
+    int64_t coarseNums = 0;   ///< 最粗层规模（粗层稠密 Cholesky 的阶数 m）
+};
+
+/// 粗层算子的平均行长度（**纯整数**口径：d_coarse = (nnz_0 + Δ·n) / n）。
+///
+/// @note 刻意**不用浮点**：浮点乘加会被编译器**契约合并**成 FMA（-ffp-contract
+///   默认 fast）⇒ 不同编译配置/优化级别下末位可能不同 ⇒ 破坏「同一输入逐位
+///   相同」的纪律（`23 篇 §3`）。整数四舍五入在任何配置下逐位一致。
+/// @note 防溢出：n 极大时中间量会溢出 int64 ⇒ 按上限饱和（该规模下真实内存早已
+///   超出任何机器，饱和值只是"不撒谎"的占位，而不是回绕成负数）。
+int64_t CoarseNnzOf(int64_t size, int64_t coarseNum, int64_t n)
+{
+    if (coarseNum > 0 && size > (INT64_MAX / coarseNum)) {
+        return INT64_MAX;
+    }
+    return (size * coarseNum + n / 2) / n;
+}
+
+/// 由 n / 模式 / 选项推出 AMG 的**事前标量预算**（O(层数)，**零分配、零数值**）。
+///
+/// @param[in] n         阶数
+/// @param[in] nnz       **存储侧**的非零元数（模式；对称存储时是下三角）
+/// @param[in] diagNums  模式里对角元的个数（**模式里数**，不读数值）
+/// @param[in] symmetric true = 存储按 XF_MAT_SYMMETRIC（第 0 层要对称补全）
+/// @param[in] cfg       已解析的 AMG 配置（层级上限 / 粗解阈值 / GMRES 深度）
+///
+/// @note **只依赖** n、模式非零元数、对角元个数、对称性、选项 ⇒ 满足
+///   `Precond.h` 的「标量模型取自 §7.2 的存储列与 §7.4 的层级规模假设」。
+/// @note **不依赖矩阵数值**：SA 的聚合（强连接与对角占优）看的是**幅值**，
+///   而事前预算只许用模式 ⇒ 层级规模按**粗化比假设**推（见 kAmgRatioFirst /
+///   kAmgRatioDeep / kAmgCoarseRowGrow 的取值与依据）。
+/// @note **已知边界**（诚实登记）：实际聚合若"不降规模"（nc ≥ n）会提前停，
+///   事前模型**看不到**（那要看数值）⇒ 本模型在那种矩阵上会**高估**层数。
+///   高估方向是安全的（估计不是承诺，调用方留余量）。
+AmgScalarPlan PlanAmgScalar(int64_t n, int64_t nnz, int64_t diagNums, bool symmetric,
+                             const AmgCfg& cfg)
+{
+    AmgScalarPlan plan;
+
+    /* ① 第 0 层的非零元数：对称存储的算子 = **对称补全**
+     *    （ExpandSymmetric：每个严格下三角元在对侧补一个镜像元）
+     *    ⇒ nnz_0 = nnz_stored + (nnz_stored − n_diag) = 2·nnz_stored − n_diag。*/
+    const int64_t nnz0 = symmetric ? (2 * nnz - diagNums) : nnz;
+    /* 粗层平均行长度（**纯整数**）：d_coarse = (nnz_0 + Δ·n) / n（Δ = 行长度增量）*/
+    const int64_t coarseNum = nnz0 + kAmgCoarseRowGrow * n;
+
+    /* ② 层级规模序列（粗化比假设见上）+ 停止条件（与 BuildAmg 同口径）*/
+    int64_t size = n;
+    int32_t levels = 1;
+    int64_t sumN = 0;
+    int64_t sumNnz = 0;
+    for (;;) {
+        sumN += size;
+        const int64_t layerNnz = (levels == 1)
+                                     ? nnz0
+                                     : CoarseNnzOf(size, coarseNum, n);
+        sumNnz = (sumNnz > INT64_MAX - layerNnz) ? INT64_MAX : (sumNnz + layerNnz);
+        if (size <= cfg.coarseNums) {
+            break;                      ///< 粗到阈值 ⇒ 直解（同实现的停止条件）
+        }
+        if (levels >= cfg.maxLevels) {
+            break;                      ///< 层数到上限 ⇒ 粗层强停
+        }
+        const int64_t ratio = (levels == 1) ? kAmgRatioFirst : kAmgRatioDeep;
+        size = (size + ratio - 1) / ratio;   ///< 向上取整（规模不小于 1）
+        ++levels;
+    }
+    plan.levelNums = levels;
+    plan.coarseNums = size;   ///< 最粗层规模（break 时 size 即最粗层）
+
+    /* ③ 数值段：各层矩阵（val + diag）+ 各层工作区（3×n）+ Apply 的 zbuf
+     *    + 粗层稠密 Cholesky（m²）+ 顶层 GMRES 缓冲（深度 > 0 时才有）*/
+    plan.valueDoubles = sumNnz + sumN;
+    plan.valueDoubles += 3 * sumN;                     ///< 各层工作区（X / B / R）
+    plan.valueDoubles += n;                            ///< zbuf（Apply 的暂存区）
+    if (plan.coarseNums <= kAmgMaxDenseCoarse) {
+        plan.valueDoubles += plan.coarseNums * plan.coarseNums;   ///< 粗层 Cholesky
+    }
+    if (cfg.gmresDepth > 0) {
+        const int64_t d = cfg.gmresDepth;
+        plan.valueDoubles += (d + 1) * n + d * n + (d + 1) * d + 3 * (d + 1) + n + (d + 1);
+    }
+
+    /* ④ 索引段：colIdx（Σ nnz）+ aggOf（**除最粗层外**的 Σ n）+ rowPtr（Σ(n+1)）
+     *    + workOff（层数 + 1）*/
+    plan.indexI32 = sumNnz + (sumN - plan.coarseNums);
+    plan.indexI64 = (sumN + levels) + (levels + 1);
+    return plan;
+}
+
+/// 把标量计划填进内存模型（**与 FillAmgModel 同口径的三项划分**）。
+void FillAmgScalarModel(const AmgScalarPlan& plan, int32_t maxLevels,
+                         XfPrecondMemModel* model)
+{
+    const int64_t values = AlignUp64(plan.valueDoubles * static_cast<int64_t>(sizeof(double)));
+    const int64_t index = AlignUp64(plan.indexI32 * static_cast<int64_t>(sizeof(int32_t)) +
+                                    plan.indexI64 * static_cast<int64_t>(sizeof(int64_t)));
+    const int64_t meta = AlignUp64(static_cast<int64_t>(sizeof(PrecondImpl)) +
+                                    static_cast<int64_t>(sizeof(AmgState)) +
+                                    static_cast<int64_t>(maxLevels) *
+                                        static_cast<int64_t>(sizeof(AmgLevel)));
+    model->levelNums = plan.levelNums;
+    model->estOnly = 1;   ///< 标量模型估计（恒 1 ⇒ 它是估计不是承诺）
+    model->valuesBytes = values;
+    model->indexBytes = index;
+    model->levelMetaBytes = meta;
+    model->totalBytes = values + index + meta;
+}
+
+/// AMG 的施加：z ← M⁻¹·r（V 循环或 FGMRES(d)）。
+XfStatus AmgApply(const PrecondImpl* p, const double* r, double* z)
+{
+    const AmgState* const st = p->amg;
+    if (st == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    const int64_t n = st->levels[0].n;
+    if (st->cfg.gmresDepth > 0) {
+        return AmgFgmres(st, r, z);
+    }
+    double* const x = st->work + st->workOff[0];
+    double* const b = st->work + st->workOff[0] + n;
+    for (int64_t i = 0; i < n; ++i) {
+        b[i] = r[i];
+        x[i] = 0.0;
+    }
+    AmgCycle(st, 0, x, b);
+    for (int64_t i = 0; i < n; ++i) {
+        z[i] = x[i];
+    }
+    return XF_OK;
+}
+
+/// AMG 的数值重分解：**模式冻结、只更数值**。
+///
+/// @param[in] rowPtr/colIdx/val 输入矩阵的当前模式与数值（模式须同构）
+/// ⚠ **为什么恒复用符号**：SA 的聚合依赖矩阵**数值**（强连接与对角占优都看
+///   幅值）⇒ 全量重聚合会改变层级规模，而 Refactor 的契约是"数值更新、
+///   位置集合冻结"（`Precond.h`）⇒ 本路径恒复用聚合与延拓，只重算粗层耦合。
+XfStatus AmgRefactor(const PrecondImpl* p, XfArena* scratchArena, const int64_t* rowPtr,
+                     const int32_t* colIdx, const double* val, int64_t n, int32_t symmetry)
+{
+    AmgState* const st = p->amg;
+    if (st == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    AmgScratch sc;
+    XF_PROPAGATE(AllocScratch(scratchArena, n, &sc));
+
+    /* ① 第 0 层重新取数（对称矩阵要重新展开）*/
+    AmgLevel* const L0 = &st->levels[0];
+    if (symmetry == XF_MAT_SYMMETRIC) {
+        int64_t* r = nullptr;
+        int32_t* c = nullptr;
+        double* v = nullptr;
+        int64_t nnz = 0;
+        XF_PROPAGATE(ExpandSymmetric(scratchArena, rowPtr, colIdx, val, n, &sc, &r, &c, &v, &nnz));
+        if (nnz != L0->nnz) {
+            return XF_BAD_PARAM;   ///< 模式不同构（模式指纹已先查过，这里是兜底）
+        }
+        for (int64_t q = 0; q < nnz; ++q) {
+            L0->val[q] = v[q];
+        }
+    } else {
+        int64_t q = 0;
+        for (int64_t i = 0; i < n; ++i) {
+            for (int64_t t = rowPtr[i]; t < rowPtr[i + 1]; ++t, ++q) {
+                L0->val[q] = val[t];
+            }
+        }
+    }
+    XF_PROPAGATE(ExtractDiag(L0));
+
+    /* ② 逐层重算粗层耦合（模式冻结 ⇒ 只更数值）*/
+    for (int32_t k = 0; k + 1 < st->levelNums; ++k) {
+        AmgLevel* const L = &st->levels[k];
+        AmgLevel* const C = &st->levels[k + 1];
+        BuildAggTable(L, L->aggOf, C->n, &sc);
+        XF_PROPAGATE(GalerkinCoarse(scratchArena, L, C->n, st->cfg.truncFactor, 1, C, &sc));
+        XF_PROPAGATE(ExtractDiag(C));
+    }
+
+    /* ③ 最粗层的 Cholesky 随数值更新*/
+    if (st->chol != nullptr) {
+        const int64_t m = st->coarseNums;
+        for (int64_t i = 0; i < m * m; ++i) {
+            st->chol[i] = 0.0;
+        }
+        XF_PROPAGATE(DenseCholesky(&st->levels[st->levelNums - 1], st->chol, m));
+    }
+    return XF_OK;
+}
+
+/// AMG 族的构造（**族专用入口**：XfPrecond_Create 内部调用）。
+///
+/// @param[out] p 预条件器（其 amg 指针与三项内存口径在此填好）
+XfStatus CreateAmg(XfArena* arena, const XfPrecondOpts* opts, const int64_t* rowPtr,
+                   const int32_t* colIdx, const double* val, int64_t n, int32_t symmetry,
+                   PrecondImpl* p)
+{
+    if (symmetry == XF_MAT_SKEW) {
+        return XF_LINALG_PRECOND_APPLIC;   ///< 反对称矩阵上 AMG 无意义
+    }
+    const AmgCfg cfg = ResolveAmgCfg(opts);
+    /* GMRES 深度的内存预检（避免先分配巨量再报 OOM）*/
+    if (cfg.gmresDepth > 0) {
+        const int64_t gmresBytes = (2 * static_cast<int64_t>(cfg.gmresDepth) + 3) * n *
+                                   static_cast<int64_t>(sizeof(double));
+        if (opts->memoryLimitBytes > 0 && gmresBytes > opts->memoryLimitBytes) {
+            return XF_OOM;
+        }
+    }
+    void* w = nullptr;
+    XF_PROPAGATE(AllocZero(arena, static_cast<int64_t>(sizeof(AmgState)), &w));
+    AmgState* const st = static_cast<AmgState*>(w);
+    st->cfg.structSize = static_cast<int32_t>(sizeof(XfAmgConfig));
+    st->cfg.coarseNums = cfg.coarseNums;
+    st->cfg.maxLevels = cfg.maxLevels;
+    st->cfg.nu1 = cfg.nu1;
+    st->cfg.nu2 = cfg.nu2;
+    st->cfg.cycNums = cfg.cycNums;
+    st->cfg.gmresDepth = cfg.gmresDepth;
+    st->cfg.truncFactor = cfg.truncFactor;
+    st->cfg.strongConn = cfg.strongConn;
+
+    /* 构造期临时 Arena（**构造结束即销毁** ⇒ 临时缓冲不进内存画像）*/
+    XfArena* scratchArena = nullptr;
+    const int64_t scratchHint = 64 * n;
+    const XfStatus cst = XfArena_Create(static_cast<size_t>(scratchHint > 0 ? scratchHint : 1),
+                                        &scratchArena);
+    if (cst != XF_OK) {
+        return cst;
+    }
+    AmgMemPlan plan;
+    const XfStatus bst = BuildAmg(arena, scratchArena, rowPtr, colIdx, val, n, symmetry, cfg,
+                                  st, &plan);
+    XfArena_Destroy(scratchArena);
+    if (bst != XF_OK) {
+        return bst;
+    }
+
+    XfPrecondMemModel model;
+    model.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
+    FillAmgModel(plan, cfg.maxLevels, 0, &model);
+    p->bytesValues = model.valuesBytes;
+    p->bytesIndex = model.indexBytes;
+    p->bytesMeta = model.levelMetaBytes;
+    p->amg = st;
+
+    /* ── 内存上限（超限报 XF_OOM，**不静默降级**）── */
+    if (opts->memoryLimitBytes > 0) {
+        const int64_t total = p->bytesValues + p->bytesIndex + p->bytesMeta;
+        if (total > opts->memoryLimitBytes) {
+            p->amg = nullptr;
+            return XF_OOM;
+        }
+    }
+    return XF_OK;
+}
+
 }  // namespace
 
 extern "C" {
@@ -780,8 +2143,7 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     }
 
     /* ── 未实现的族：显式拒绝，绝不退回其它族 ── */
-    if (opts->kind == XF_PRECOND_ILUB || opts->kind == XF_PRECOND_SA_AMG ||
-        opts->kind == XF_PRECOND_HM_AMG) {
+    if (opts->kind == XF_PRECOND_ILUB || opts->kind == XF_PRECOND_HM_AMG) {
         return XF_NOT_IMPLEMENTED;
     }
 
@@ -845,6 +2207,15 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
         const double defDrop = kEps * amax * 1000.0;
         p->dropL = opts->iluDropL > 0.0 ? opts->iluDropL : defDrop;
         p->dropU = opts->iluDropU > 0.0 ? opts->iluDropU : defDrop;
+    }
+
+    /* ── AMG 族（SA-AMG）：真实实现（**族专用路径**：分配与数值都在 CreateAmg 内）──
+     *   ⚠ AMG 的**内存上限检查在族内做**（族路径自带三项口径）⇒ 超限返 XF_OOM，
+     *   **不静默退回 ILU0 / Jacobi**（`00 篇 §8` 禁止的假成功）。*/
+    if (opts->kind == XF_PRECOND_SA_AMG) {
+        XF_PROPAGATE(CreateAmg(arena, opts, rowPtr, colIdx, a, n, symmetry, p));
+        BindPrecond(pre, p);
+        return XF_OK;
     }
 
     /* ── 模式统计：下三角元数 / 上三角元数（ILU 的 L / U 容量上界）── */
@@ -1050,6 +2421,19 @@ XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out)
             }
             o[i] = v;
         }
+    } else if (p->kind == XF_PRECOND_SA_AMG) {
+        /* 结果先落在族内的暂存区，**成功后才写 out**（失败不写出参）*/
+        const XfStatus st = AmgApply(p, r, p->amg->zbuf);
+        if (st != XF_OK) {
+            return st;
+        }
+        for (int64_t i = 0; i < p->n; ++i) {
+            if (!std::isfinite(p->amg->zbuf[i])) {
+                return XF_OVERFLOW;   ///< 出现非有限值
+            }
+            o[i] = p->amg->zbuf[i];
+        }
+        return XF_OK;
     } else {
         /* 结果先落在工作缓冲，**成功后才写 out**（失败不写出参）*/
         double* const z = p->work;
@@ -1114,6 +2498,18 @@ XfStatus XfPrecond_Refactor(const XfPrecond* pre, XfMat mat)
     if (p->kind == XF_PRECOND_IC) {
         /* IC(0) 的位置集合 = 模式的下三角部分（与数值无关）⇒ 复用与否同解 */
         XF_PROPAGATE(FactorIc(p, rowPtr, colIdx, a));
+    } else if (p->kind == XF_PRECOND_SA_AMG) {
+        /* AMG：**模式冻结、只更数值**（聚合/延拓复用，粗层耦合重算）
+         *   ⇒ 构造期临时 Arena（重算用的缓冲）在此创建并立即销毁。*/
+        XfArena* scratchArena = nullptr;
+        const int64_t hint = 64 * n;
+        const XfStatus cst = XfArena_Create(static_cast<size_t>(hint > 0 ? hint : 1), &scratchArena);
+        if (cst != XF_OK) {
+            return cst;
+        }
+        const XfStatus rst = AmgRefactor(p, scratchArena, rowPtr, colIdx, a, n, symmetry);
+        XfArena_Destroy(scratchArena);
+        XF_PROPAGATE(rst);
     } else if (p->kind == XF_PRECOND_JACOBI) {
         for (int64_t i = 0; i < n; ++i) {
             double d = 0.0;
@@ -1156,6 +2552,9 @@ XfStatus XfPrecond_AskMem(const XfPrecond* pre, XfPrecondMemModel* model)
         }
     }
     model->levelNums = 0;      ///< 非 AMG 族恒 0
+    if (p->amg != nullptr) {
+        model->levelNums = p->amg->levelNums;   ///< AMG：实际层数
+    }
     model->estOnly = 0;         ///< 实测口径
     model->valuesBytes = values;
     model->indexBytes = index;
@@ -1167,14 +2566,20 @@ XfStatus XfPrecond_AskMem(const XfPrecond* pre, XfPrecondMemModel* model)
 /* ── AMG 配置回显 ────────────────────────────────────────────────────────── */
 XfStatus XfPrecond_AskAmgConfig(const XfPrecond* pre, XfAmgConfig* cfg)
 {
-    if (ResolvePrecond(pre) == nullptr || cfg == nullptr) {
+    const PrecondImpl* const p = ResolvePrecond(pre);
+    if (p == nullptr || cfg == nullptr) {
         return XF_BAD_PARAM;
     }
     if (cfg->structSize != static_cast<int32_t>(sizeof(XfAmgConfig))) {
         return XF_BAD_PARAM;
     }
-    /* 本里程碑未实现 AMG ⇒ 任何预条件器都不是 AMG 族（MILD，不写 cfg）*/
-    return XF_NOT_IMPLEMENTED;
+    if (p->amg == nullptr) {
+        return XF_NOT_IMPLEMENTED;   ///< 非 AMG 族（MILD，不写 cfg）
+    }
+    /* 回显**实际生效值**（含被默认覆盖后的真值）——头注要求：只有回显实际值
+     * 才能解释"我明明设了 0，为什么迭代数还是那样"。*/
+    *cfg = p->amg->cfg;
+    return XF_OK;
 }
 
 /* ── 内存预估 ────────────────────────────────────────────────────────────── */
@@ -1193,8 +2598,7 @@ XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
     if (model->structSize != static_cast<int32_t>(sizeof(XfPrecondMemModel))) {
         return XF_BAD_PARAM;
     }
-    if (opts->kind == XF_PRECOND_ILUB || opts->kind == XF_PRECOND_SA_AMG ||
-        opts->kind == XF_PRECOND_HM_AMG) {
+    if (opts->kind == XF_PRECOND_ILUB || opts->kind == XF_PRECOND_HM_AMG) {
         return XF_NOT_IMPLEMENTED;   ///< 未实现的族 ⇒ 不编造预算
     }
     if (opts->kind == XF_PRECOND_USER) {
@@ -1208,14 +2612,54 @@ XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
     int32_t symmetry = XF_MAT_GENERAL;
     int32_t valueKind = XF_VALUE_F64;
     XF_PROPAGATE(XfCsr_PatternView(mat, &rowPtr, &colIdx, &n, &nnz, &symmetry, &valueKind));
-    (void)rowPtr;
-    (void)colIdx;
-    (void)valueKind;
     if (n <= 0) {
         return XF_BAD_PARAM;
     }
     if (opts->kind == XF_PRECOND_IC && symmetry != XF_MAT_SYMMETRIC) {
         return XF_LINALG_PRECOND_APPLIC;
+    }
+
+    /* ── AMG 族（SA-AMG）：**事前标量模型**（O(层数)、**零分配**、**不读数值**）──
+     *   ⚠ **与 AskMem 不逐位同值是契约允许的**（`Precond.h` rev3 的两族口径订正）：
+     *     「AMG 族的层级规模取决于实际聚合结果（贪心 MIS），解析式给不出精确值
+     *       ⇒ AMG 族是**量级估计**（标量模型、不分配内存、落在实测值的同一数量级
+     *       内），**不保证逐位同值**。」⇒ 代价（已知并接受）：AMG 族的估计与
+     *       实测是**同量级但不同值**（实测比值见测试打印）。
+     *   ⚠ **本分支不再做"数值级前提"检查**（SA 的强对角占优、缺对角/零对角）：
+     *     那些判据看的是**矩阵幅值**，而头注明写本入口「**只需模式**」⇒
+     *     值级前提由 `XfPrecond_Create` 负责（它报 XF_LINALG_PRECOND_APPLIC）。
+     *     登记为**行为变化**（见文件头变更记录 rev3）。 */
+    if (opts->kind == XF_PRECOND_SA_AMG) {
+        if (symmetry == XF_MAT_SKEW) {
+            return XF_LINALG_PRECOND_APPLIC;   ///< 反对称矩阵上 AMG 无意义
+        }
+        if (valueKind != XF_VALUE_F64) {
+            return XF_LINALG_PRECOND_APPLIC;   ///< 本层只实现双精度
+        }
+        /* 模式扫描：数对角元 + 验对称存储的形状（**只读模式，不取数值**）*/
+        int64_t diagNums = 0;
+        for (int64_t i = 0; i < n; ++i) {
+            for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+                if (colIdx[q] == static_cast<int32_t>(i)) {
+                    ++diagNums;
+                    break;
+                }
+            }
+        }
+        if (symmetry == XF_MAT_SYMMETRIC) {
+            for (int64_t i = 0; i < n; ++i) {
+                for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+                    if (colIdx[q] > static_cast<int32_t>(i)) {
+                        return XF_LINALG_PRECOND_APPLIC;  ///< 声明对称却存了上三角
+                    }
+                }
+            }
+        }
+        const AmgCfg cfg = ResolveAmgCfg(opts);
+        const AmgScalarPlan plan = PlanAmgScalar(n, nnz, diagNums,
+                                                  symmetry == XF_MAT_SYMMETRIC, cfg);
+        FillAmgScalarModel(plan, cfg.maxLevels, model);
+        return XF_OK;
     }
 
     int32_t fillCap = 0;

@@ -918,7 +918,7 @@
     {
       "id": "PRECOND-AMG-EST",
       "title": "AMG 族 EstimateMemory 改为 O(1) 标量模型（当前试算式违反冻结头「不分配内存」注记）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-amgest",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 3",
       "priority": 8,
@@ -938,7 +938,7 @@
         "python3 tools/deadopts.py --root ."
       ],
       "acceptCriteria": "① 调用 EstimateMemory **前后** `XfArena_Stat` 的 used 与 allocNums **完全相同**（不分配任何内存）② est/ask 比值落在 [0.1, 10]（量级正确）③ est.estOnly==1、三项之和==total、levelNums 对得上④ 其它族（NONE/JACOBI/ILU0/ILUK/ILUT/IC）与 AskMem **仍逐位同值**（既有判据 6 不许动）⑤ 标量模型有**推导**（逐项：层数/各层规模/各层非零元/工作区/meta）且**只依赖** n/nnz/选项",
-      "notes": "**这是契约回归，不是可选优化**：冻结头明写「本入口不分配任何内存（O(1) + O(层数) 的标量模型），可在选型循环里反复调用」=> 试算式让这个入口变成**最贵**的入口，与它的用途正面冲突。⚠ **代价已明写**：AMG 族不再与 AskMem 逐位同值（层级规模取决于实际贪心 MIS 聚合，解析式给不出精确值）=> 改为量级估计。",
+      "notes": "**已交付并验收**（2026-10-20，负责人集成验证）：AMG 族 EstimateMemory 改为**零分配标量模型**。**分辨力证据（关键）**：同一台机器 48^2 矩阵新旧对拍 —— 旧试算式堆峰 0->67 956 944 B、live +847 952 B、堆 allocNums 3->9、**620.4 us**；新标量模型堆峰 **0->0**、live 不变、**12.4 us** => 约 **50 倍**加速且**零堆峰** ⇒ 只看 Arena 口径时试算式照样能通过，故判据 A 必须**两层口径**（Arena used/allocNums + 堆级 liveBytes/peakBytes/alloc 计数）都上。**判据 A**：12 个配置 Arena used 前后完全相同、allocNums 不增、liveBytes 不变、peakBytes 0->0。**判据 B**：est/ask 实测比值 0.9712~1.0124（12 个配置，全部在 [0.1,10]）。**判据 C**：estOnly=1、三项之和==total、层数 11/12 配置逐条相等（trunc=0.9 差 1，见下）。**判据 E**：数值整体清零后估计**逐位相同**；-O0/-O3/-O3(ffp-contract=off) 三份二进制 stdout **逐字节相同**（nnz 刻意用纯整数算，避��� FMA 合并破坏跨编译配置逐位一致）。**回归**：既有 152 条断言一条未删未放宽，现 **522 条 / 0 失败**；ctest 全绿；门禁全绿。**被替换的旧断言**：「AskMem 与 EstimateMemory 逐位同值」=> 改为判据 A + 判据 B（理由：旧断言锁的是「试算式实现恰好逐位相同」这一实现细节巧合，不是头注的契约）。**负责人裁定（D-08）**：① 「层数差 <=1」等价口径**接受**（事前模型不看数值，而聚合本身依赖幅值 => 含 amgTrunc 的配置**物理上不可**逐层精确）⇒ 边界已写进 Precond.h 头注；② 「AMG 族 EstimateMemory 不再做数值级前提检查」**接受**（头注明写「只需模式」，值级前提归 Create）⚠ **对外可见的行为收窄**：返回 XF_OK **不代表该矩阵可被构造** => 已写进头注；③ rho_deep=4 的标定面登记进 AMG-QUALITY。",
       "blockedBy": []
     },
     {

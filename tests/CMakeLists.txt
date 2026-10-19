@@ -76,6 +76,26 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_precond COMMAND xf_tests_linalg_precond)
 set_tests_properties(unit_linalg_precond PROPERTIES TIMEOUT 900)
 
+# ── L2 AMG（SA-AMG）单测（多重网格预条件）──────────────────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证）：SA_AMG 由 NOT_IMPLEMENTED 变为真实现
+#   （贪心最大独立集聚合 + 分片常数插值 + Galerkin 粗层算子 + 对称 Gauss–Seidel
+#   平滑 + V 循环 / FGMRES(d)）。判据：迭代数 171→51、稠密 oracle 独立复现
+#   （AMG 优于 Jacobi 45×）、M⁻¹ 对称性 2.09e-16、两次构造逐位相同、
+#   5 个 amg* 选项真被读取（G10 登记 15→10）。
+# ⚠ 诚实边界：延拓是**分片常数插值**（**非** Falgout 双线性）⇒ V 循环单步
+#   A-范数误差比约 0.85（经典 AMG 应 0.1–0.2）⇒ **AMG-QUALITY** 后续项。
+# ⚠ 该目标**链 xf_linalg**：AMG 经层内私有头用 `XfCsr_PatternView` 取矩阵
+#   ⇒ 需要 Sparse 层在链接期提供该符号。
+add_executable(xf_tests_linalg_precond_amg Unit/Linalg/TestPrecondAmg.cpp)
+target_link_libraries(xf_tests_linalg_precond_amg PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_precond_amg PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond_amg CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_precond_amg COMMAND xf_tests_linalg_precond_amg)
+set_tests_properties(unit_linalg_precond_amg PROPERTIES TIMEOUT 900)
+
 # ── L2 对称特征值单测（Lanczos + 正交化 + Rayleigh–Ritz，636 断言）──────────
 # ✅ 2026-10-20 接线（负责人集成验证）：判据① 闭式 λ_pq 逐阶相对误差 1.121e-14、
 #   稠密残差 6.557e-15、跨进程 stdout 逐字节相同 ⇒ 组员收工，真实实现进构建。
@@ -358,12 +378,21 @@ if(Python3_FOUND)
     add_test(NAME gate_ghostapi
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ghostapi.py
                      --root ${CMAKE_SOURCE_DIR})
+    # G8 确定性门禁：1/2/4/8 线程 / 重复 100 次 / 跨进程 / 1/2/4/8 域下**逐位相同**
+    # （`tools/determinism.py`）。自证见 `docs/DEFECTS/evidence/determinism_selftest.md`。
+    # ⚠ 首次运行要**编译 XF 的 L2 实现**（工具自建探针）⇒ 耗时以分钟计 ⇒ TIMEOUT 给足。
+    # ⚠ 无编译器 / 编译失败 ⇒ 工具退出码 2（门禁不可用）⇒ 用例会红，**不会静默通过**。
+    add_test(NAME gate_determinism
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/determinism.py
+                     --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_determinism PROPERTIES TIMEOUT 1800)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
-        "XF: 未找到 Python3 解释器，门禁（lint/depscan/abi/plancheck/stubcheck）"
-        "不会注册为 CTest 用例。这**不会**让构建失败，但意味着本地少了五道门禁"
+        "XF: 未找到 Python3 解释器，门禁（lint/depscan/abi/plancheck/stubcheck/"
+        "deadopts/ghostapi/determinism）"
+        "不会注册为 CTest 用例。这**不会**让构建失败，但意味着本地少了这些门禁"
         "——请在 CI 中补齐。")
 endif()
