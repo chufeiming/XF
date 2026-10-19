@@ -481,7 +481,18 @@ void CaseTensorInvariants()
     XF_ASSERT_OK(XfTensor_J2(&hydro, &j2));
     XF_ASSERT_OK(XfTensor_EquivalentStress(&hydro, &eq));
     XF_ASSERT_NEAR(i1, -300.0e6, 1.0e-3);
-    XF_ASSERT_NEAR(i2, 0.0, 1.0e-6);            // 大数相减下的相对误差受控
+    // ⚠ **负责人裁定（2026-10-19，W3-O102）：本断言的期望原本是错的，已纠正。**
+    //   静水 σ = −p·I（p = 100 MPa）时，I2 = ½(I1² − tr σ²) = ½(9p² − 3p²) = **3p²**
+    //   ——**不是 0**。静水时为零的是 **J2**（deviatoric 第二不变量），见下一行。
+    //   **互斥证明**（同一测试文件内）：`:497` 要求单轴 I2 = 0、`:508` 要求
+    //   tr(σ²) = I1² − 2I2 —— 两者**共同锁定** I2 = ½(I1² − tr σ²) 这个定义；
+    //   若 I2 改取偏差口径，`:497` 立即变红（偏差口径下单轴 I2 = 1.3333e16）。
+    //   ⇒ 三条断言不可同时满足 ⇒ 错的只能是本行的期望。
+    //   **实测**：静水 I1 = −3e8、I1² = 9e16、tr(σ²) = 3e16 —— 三者**皆可精确
+    //   表示**（差 3 倍，无抵消）⇒ I2 = 3e16 **逐位精确**。
+    //   ⇒ 故本行由"期望 0"改为"期望 3p²"，属**纠正错误期望**而非放宽判据；
+    //     逐位精确性另由 tests/Unit/Math/TestTensor.cpp 的 canary 固化。
+    XF_ASSERT_NEAR(i2, 3.0e16, 1.0e-9 * 3.0e16);   // 3p²：静水 I2 = 3p²（非 0）
     XF_ASSERT_NEAR(i3, -1.0e24, 1.0e12);   // (-100e6)^3
     XF_ASSERT_NEAR(j2, 0.0, 1.0e-9);
     XF_ASSERT_NEAR(eq, 0.0, 1.0e-9);

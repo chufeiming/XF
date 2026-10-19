@@ -154,7 +154,7 @@
     {
       "id": "MATH-TENSOR",
       "title": "修张量不变量与已知谱特征分解（I2≠0、特征值/特征向量偏差）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-tensor",
       "source": "W3-O100 首次运行 tests/Unit/Math/TestMath.cpp 暴露（2026-10-19）",
       "priority": 8,
@@ -170,7 +170,7 @@
         "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Math/Tensor/Tensor.cpp tests/Unit/Math/TestTensor.cpp src/Core/Service/*.cpp -o /tmp/ttensor && /tmp/ttensor"
       ],
       "acceptCriteria": "静水压力张量的 I2 ≈ 0（当前 TestMath:481 失败，差 1e-6 量级）；已知谱用例的特征值与特征向量一致（当前 TestMath:582×3、585×2、599×5 失败）",
-      "notes": "⚠ **不要改 tests/Unit/Math/TestMath.cpp**（该文件归 MATH-QUAD 所有）。自验请用已建的 tests/Unit/Math/TestTensor.cpp。⚠ 本项不涉及 Predicate 与 Quadrature，那两处失败归 MATH-PRED / MATH-QUAD。**本轮进展（worker 被中止时的状态）**：TestMath 失败 38 → 13，本项负责的行 582/585/599（特征值/特征向量）**已转绿**，但**静水压力 I2 ≈ 0（行 484）仍失败**。worker 已定位两处真实缺陷并已修其一：① **Householder 三对角化把保留的次对角元也清零了** ⇒ 得到的『三对角』矩阵其实是**对角阵**（det(T)=17.82 vs det(A)=−42），QL 于是忠实地返回了对角元；修法：只允许清零**严格位于次对角线之下**的元素（次对角那一对**就是**三对角阵的非对角元）。② **特征向量累加器方向错**：`Z ← Z − beta·(Zv)vᵀ` 算的是**左**乘（H·Z），而矩阵变换是 `A ← H·A·H`，所需关系是 `A_final = Zᵀ·A·Z` ⇒ 特征值正确但特征向量错（残差 0.35）。修法：累加须为**右**乘。② 被中止时仍未修完。"
+      "notes": "⚠ **不要改 tests/Unit/Math/TestMath.cpp**（该文件归 MATH-QUAD 所有）。自验请用已建的 tests/Unit/Math/TestTensor.cpp。⚠ 本项不涉及 Predicate 与 Quadrature，那两处失败归 MATH-PRED / MATH-QUAD。**本轮进展（worker 被中止时的状态）**：TestMath 失败 38 → 13，本项负责的行 582/585/599（特征值/特征向量）**已转绿**，但**静水压力 I2 ≈ 0（行 484）仍失败**。worker 已定位两处真实缺陷并已修其一：① **Householder 三对角化把保留的次对角元也清零了** ⇒ 得到的『三对角』矩阵其实是**对角阵**（det(T)=17.82 vs det(A)=−42），QL 于是忠实地返回了对角元；修法：只允许清零**严格位于次对角线之下**的元素（次对角那一对**就是**三对角阵的非对角元）。② **特征向量累加器方向错**：`Z ← Z − beta·(Zv)vᵀ` 算的是**左**乘（H·Z），而矩阵变换是 `A ← H·A·H`，所需关系是 `A_final = Zᵀ·A·Z` ⇒ 特征值正确但特征向量错（残差 0.35）。修法：累加须为**右**乘。② 被中止时仍未修完。 **已关闭（2026-10-19，W3-O102）**：worker 独立复核发现两处特征缺陷**其实已在 HEAD 修好**（我 brief 里写的「0.35」是修复前状态）—— 三档变体实测：V0 两处缺陷 ⇒ 特征值就错（3.0605/2.99673/1.94277，rep=0.79）、V1 只修① ⇒ 特征值对但 rep=0.349、V2(HEAD) ⇒ rep=**3.26e-16** ✓。 **行 484 的期望经「互斥证明」判定为错**：静水 I2 = 3p² ≠ 0（:497 单轴 I2=0 与 :508 tr(σ²)=I1²−2I2 共同锁定定义；静水三量皆可精确表示 ⇒ 无抵消 ⇒ I2=3e16 逐位精确） ⇒ **已由负责人改为期望 3.0e16**（relative tol 1e-9），并把该教训写进 docs/DEFECTS/README.md 经验 4。Tensor.cpp 本次**仅改注释**（删掉错误的「大数相减」论断），数值行为零变化；TestTensor.cpp 新增 canary（169 断言 0 失败）固化逐位精确性。"
     },
     {
       "id": "GATE-UNI",

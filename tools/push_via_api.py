@@ -53,9 +53,15 @@ API = "https://api.github.com"
 
 # ── Git 本地调用（bytes 通道，兼容中文路径与二进制文件）────────────────────
 def git(*args: str, binary: bool = False):
-    """跑一次 git；binary=True 时返回原始 bytes（否则按 UTF-8 解码）。"""
+    """跑一次 git；binary=True 时返回原始 bytes（否则按 UTF-8 解码）。
+
+    ⚠ `core.quotePath=false` 是**必需**的：git 默认把含非 ASCII 的路径输出成
+    八进制转义（`"txt/XF/21_\346\236\266..."`），那样的路径既不能喂回
+    `git show <commit>:<path>`，也不能用作 API 的 tree entry ⇒ 中文文件名的
+    提交会直接失败。
+    """
     res = subprocess.run(
-        ["git", "-C", str(ROOT), *args],
+        ["git", "-C", str(ROOT), "-c", "core.quotePath=false", *args],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
     )
     if res.returncode != 0:

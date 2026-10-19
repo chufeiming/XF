@@ -26,6 +26,16 @@
  *      是两个大数相减，绝对误差量级为 ε·(I1²+trσ²)；这是**不变量本身的
  *      病态**，不是实现缺陷——需要良好条件数时用 J2（偏差量的平方和）。
  *      本文件用"理论误差界"断言该量级，防止实现退化成"数量级错"。
+ *
+ *      **静水 I2 逐位精确；"静水 I2 ≈ 0"那条期望本身是错的**（本项实测结论）：
+ *      静水 σ = diag(−p,−p,−p) ⇒ I2 = ½(9p² − 3p²) = 3p²，且 p = 100 MPa 时
+ *      I1² = 9e16、trσ² = 3e16、差值 6e16 **均可精确表示** ⇒ 内核给出的
+ *      I2 ≡ 3e16 是**逐位精确**的，**没有发生任何抵消**（"大数相减"只发生在
+ *      I2 ≈ 0 的大尺度区间，静水不在该区间）。`TestMath.cpp:484` 断言
+ *      "纯静水下 I2 ≈ 0"与冻结契约（及同文件 497/508 锁定的"全量"口径）**互斥**
+ *      ——静水时为 0 的是 J2；该行属 MATH-QUAD 的**测试期望**问题。本文件用
+ *      canary 断言把口径反向锁死：任何"把 I2 改成偏差口径以求该行变绿"的改动
+ *      都会在本文件立刻变红，而不是悄悄改掉冻结契约。
  *------------------------------------------------------------------------------
  *  依赖:   math/tensor、tests/framework（Assert.h）
  *  导出:   main（测试套件入口）
@@ -34,6 +44,8 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-19  rev1  初版：张量不变量 + 已知谱主值分解的行为契约
+ *      2026-10-19  rev2  增补静水 I2 的**逐位**契约与口径 canary（I2 ≡ 3p²
+ *                         逐位精确；"静水 I2 ≈ 0"的期望属测试侧错误）
  *============================================================================*/
 #include "Assert.h"
 
@@ -129,6 +141,77 @@ void CaseInvariantContract()
     nanm.m[0][0] = std::nan("");
     XF_ASSERT_ST(XfTensor_I2(&nanm, &out), XF_BAD_PARAM);
     XF_ASSERT_NEAR(out, 12345.0, 0.0);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  1b. 静水 I2 的**逐位**契约 + "哪条期望是错的"的证据
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// 静水压力 I2 的逐位契约（I2 ≡ 3p²，**不是 0**）+ "全量"口径的反向锁定
+///
+/// @note 本组断言是本项的**核心证据**（不是"再测一遍"）：
+///   · 静水 σ = diag(−p,−p,−p)：I2 = ½(I1² − tr σ²) = ½(9p² − 3p²) = 3p²。
+///     p = 100 MPa 时 I1² = 9e16、tr σ² = 3e16、差值 6e16 **全部可精确表示**
+///     ⇒ 内核给出 I2 ≡ 3e16 是**逐位精确**的，**没有发生任何抵消**（"大数相减"
+///     只在 I2 ≈ 0 的大尺度区间成立，静水不在该区间）；
+///   · `tests/Unit/Math/TestMath.cpp:484` 断言"纯静水下 I2 ≈ 0"与本契约**互斥**：
+///     静水时为 0 的是 J2。同一文件的 497（单轴 I2 = 0）与 508（trσ² = I1² − 2I2）
+///     把 I2 钉在"**全量**二阶不变量"口径上——508 那条恒等式**只有全量 I2 成立**
+///     （偏差口径下偏差达 948，远超容差 4.36e-6）⇒ 484 是**期望写错**，属
+///     MATH-QUAD 的测试问题，不是内核缺陷；
+///   · 故本文件用 **canary** 把口径反向锁死：任何"把 I2 改成偏差口径以求 484
+///     变绿"的改动，都会在本文件里**立刻变红**，而不是悄悄改掉冻结契约。
+void CaseHydrostaticI2Exact()
+{
+    const double p = 100.0e6;                 // 静水压 100 MPa
+    const double zero = 0.0;
+    XfMat3 hydro{};
+    for (int32_t i = 0; i < 3; ++i) {
+        hydro.m[i][i] = -p;
+    }
+    XfScalar i1 = 0.0;
+    XfScalar i2 = 0.0;
+    XfScalar j2 = 0.0;
+    XF_ASSERT_OK(XfTensor_I1(&hydro, &i1));
+    XF_ASSERT_OK(XfTensor_I2(&hydro, &i2));
+    XF_ASSERT_OK(XfTensor_J2(&hydro, &j2));
+    // 逐位相等（不是"在容差内"）：I1 ≡ −3p、I2 ≡ 3p²、J2 ≡ 0
+    const double want_i1 = -3.0 * p;
+    const double want_i2 = 3.0 * p * p;
+    XF_ASSERT_TRUE(std::memcmp(&i1, &want_i1, sizeof(double)) == 0);
+    XF_ASSERT_TRUE(std::memcmp(&i2, &want_i2, sizeof(double)) == 0);
+    XF_ASSERT_TRUE(std::memcmp(&j2, &zero, sizeof(double)) == 0);
+    // **canary**：静水下 I2 **不为 0**（TestMath:484 的期望与此互斥）
+    XF_ASSERT_TRUE(std::fabs(i2) > 1.0e-6);
+    XF_ASSERT_TRUE(std::fabs(j2) <= 1.0e-6);
+    // 确定性：同一输入 → 逐位相同的 I2
+    XfScalar i2b = 0.0;
+    XF_ASSERT_OK(XfTensor_I2(&hydro, &i2b));
+    XF_ASSERT_TRUE(std::memcmp(&i2, &i2b, sizeof(double)) == 0);
+
+    // ── 口径锁定：与 TestMath 的 497/508 同口径（**全量**二阶不变量）────────
+    // 单轴 σ = diag(200e6,0,0) ⇒ λ = (σ,0,0) ⇒ I2 = 0（TestMath:497 同口径）
+    XfMat3 uni{};
+    uni.m[0][0] = 200.0e6;
+    XF_ASSERT_OK(XfTensor_I2(&uni, &i2));
+    XF_ASSERT_TRUE(std::memcmp(&i2, &zero, sizeof(double)) == 0);
+    // 一般对称阵：I2 ≡ 489，且 tr(σ²) = I1² − 2·I2（TestMath:508 同口径）
+    XfMat3 gen{};
+    gen.m[0][0] = 11.0;  gen.m[0][1] = 12.0;  gen.m[0][2] = 13.0;
+    gen.m[1][0] = 12.0;  gen.m[1][1] = 22.0;  gen.m[1][2] = 23.0;
+    gen.m[2][0] = 13.0;  gen.m[2][1] = 23.0;  gen.m[2][2] = 33.0;
+    const double want_489 = 489.0;
+    XfScalar c1 = 0.0;
+    XF_ASSERT_OK(XfTensor_Contract33(&gen, &gen, &c1));
+    XF_ASSERT_OK(XfTensor_I1(&gen, &i1));
+    XF_ASSERT_OK(XfTensor_I2(&gen, &i2));
+    XF_ASSERT_TRUE(std::memcmp(&i2, &want_489, sizeof(double)) == 0);
+    const double ident = i1 * i1 - 2.0 * i2;          // 4356 − 978 = 3378
+    XF_ASSERT_TRUE(std::memcmp(&c1, &ident, sizeof(double)) == 0);
+    // 反证：把 I2 换成偏差口径（J2）代入同一恒等式会差 948（远超容差 4.36e-6）
+    XfScalar j2g = 0.0;
+    XF_ASSERT_OK(XfTensor_J2(&gen, &j2g));
+    XF_ASSERT_NEAR(c1 - (i1 * i1 - 2.0 * j2g), 948.0, 0.0);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -321,6 +404,7 @@ int main()
 {
     std::printf("=== XF 单元测试 · L1 张量与主值分解 ===\n");
     CaseInvariantContract();
+    CaseHydrostaticI2Exact();
     CaseEigenKnownSpectrum();
     CaseEigenDeterminism();
     XfTest::Report("Unit/Math-Tensor");
