@@ -3,40 +3,40 @@
  *------------------------------------------------------------------------------
  *  文件:   Eigen.cpp
  *  模块:   linalg（L2） / eigen（对称特征值求解）
- *  职责:   实现 Eigen.h 的 7 个入口：对称特征路径（Lanczos 迭代 + 三对角化 +
- *          隐式位移 QL）的求解器创建、谱区间选取、特征对/特征向量视图与报告
+ *  职责:   实现 Eigen.h 的 7 个入口：对称特征路径（Lanczos + 三对角化 + 隐式位移 QL）
+ *          的求解器创建、谱区间选取、特征对/向量视图与报告，移位族的 A−σI 构造与挂接
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **只落地对称半边**：`XF_EIGEN_LANCZOS_SYM` 走 Lanczos + 三对角化 +
- *      隐式位移 QL；其余 6 个 kind 恒返回 `XF_NOT_IMPLEMENTED`（MILD 级）。
- *      **禁止静默退回 Lanczos**：块 Lanczos / LOBPCG / Arnoldi / 移位反迭代 /
- *      Krylov–Schur 的调用方要的是不同的谱语义，拿到对称 Lanczos 的结果却
- *      以为拿到了块/非对称结果，比直接报错难查得多。
+ *      **落地范围**：对称特征路径（`XF_EIGEN_LANCZOS_SYM` → Lanczos + 三对角化 + 隐式位移
+ *      QL）与**移位求逆族的两个入口**（`XfEigen_BuildShifted` / `XfEigen_AttachFactor`，
+ *      语义见「变更」rev6）；其余 4 个 kind（块 Lanczos / LOBPCG / Arnoldi / Krylov–Schur）
+ *      恒返回 `XF_NOT_IMPLEMENTED`（MILD 级）。**禁止静默退回 Lanczos**：各族调用方要的
+ *      谱语义不同，拿到对称 Lanczos 的结果却以为拿到了块/非对称结果，比直接报错难查。
  *
- *      **三对角化是 Lanczos 的内蕴产物**：本层不另做 Householder 三对角化——
- *      Lanczos 递推本身就把 A 压缩成三对角 T（QᵀAQ = T），再用隐式位移 QL 求 T
- *      的全部特征对，特征向量由 v = Q·y 回代。L1 `Math/Tensor.h` 的 3×3 稠密
- *      对称分解是**另一件事**：本层不调用它、也不复制它的代码。
+ *      **三对角化改走「显式投影」**：Lanczos 递推在**精确算术**下把 A 压成三对角 T（QᵀAQ = T），
+ *      但 Krylov 空间饱和处（本网格 19 个不同特征值 ⇒ 第 19 步饱和）**基的正交性会退化**：实测
+ *      ‖QᵀQ−I‖ = 4.2e-10（集中在每块末向量）⇒ Q(QᵀAQ) 不是 A 在 span(Q) 上的**正交投影**
+ *      ⇒ Ritz 残差 ‖Av−λv‖ = ‖(I−QQᵀ)AQ·y‖ 被该缺陷直接顶住（实测 7.7e-10）⇒ 达不到
+ *      tol = 1e-10。故本层改为 **基正交化（MGS 两遍）→ 显式投影 H = Q̃ᵀAQ̃ → Householder
+ *      三对角化 → 隐式位移 QL**，特征向量由 v = Q̃·y 回代。⚠ **数学上 H 与 T 同谱**（精确算术下
+ *      QᵀAQ = T）⇒ 这是同一个 Rayleigh–Ritz 过程，只是把「由递推近似得到投影」换成「直接算
+ *      投影」；代价是 O(n·m²) 的正交化与投影（与既有的完全重正交同阶）加 O(m³) 的稠密对角化。
  *
- *      **矩阵视图由 Sparse 层提供，本层不持矩阵存储**：Lanczos 每步只需
- *      y = A·x，故本层只索取**模式视图**，数值段经 `XfMat_Data` 取；对称
- *      存储按**对称补全隐式展开**。
+ *      **矩阵视图由 Sparse 层提供，本层不持矩阵存储**：Lanczos 每步只需 y = A·x，故只索取
+ *      **模式视图**（`XfCsr_PatternView`，层内私有头 `LinalgInternal.h`），数值段经
+ *      `XfMat_Data` 取；对称存储按**对称补全隐式展开**。**初值必须确定且不得落在对称子空间**：
+ *      splitmix64 固定种子（禁 RNG）；**不能用全 1 向量**——网格型矩阵的全 1 向量在转置对称
+ *      下不变，只激发 p=q 的模态，谱的一半会凭空消失。
  *
- *      **初值必须确定且不得落在对称子空间**：用 splitmix64 固定种子（禁 RNG）。
- *      **不能用全 1 向量**：网格型矩阵的全 1 向量在转置对称下不变，只激发
- *      p=q 的模态，谱的一半会凭空消失。
- *
- *      **必须去正交重启才能交付重数**：单向量 Lanczos 的 Krylov 空间在每个
- *      特征子空间里只有**一维切片**⇒ 每个**不同**特征值只能给一次（k×k 网格
- *      Laplacian 有 19 个不同值、36 个特征值）。故饱和后换初值重启（块对角
- *      三对角 + 同一套 QL）⇒ 重数才正确。**m = min(n, maxIter, max(2·k, k+8))**：
- *      谱端部收敛快，谱中部要 m→n。**重正交三档**：NONE（只在 m ≤ 32 时安全）/
- *      FULL（两遍 CGS）/ PART。
- *
- *      ⚠ **出参是「指针槽」**：公共头里 `XfEigen` 是不完整类型，调用方无法声明
- *      该类型的对象，故 `XfEigen_Create` 的第三参只能收一个 8 字节槽（与
- *      Ordering 的 OrdSlot 同款做法）：本层把内部状态对象的地址写入该槽。
+ *      **必须去正交重启才能交付重数**：单向量 Lanczos 的 Krylov 空间在每个特征子空间里只有
+ *      **一维切片**⇒ 每个**不同**特征值只能给一次（k×k 网格 Laplacian 有 19 个不同值、36 个
+ *      特征值）⇒ 饱和后换初值重启（块对角三对角 + 同一套 QL）⇒ 重数才正确。
+ *      **m = min(n, maxIter, max(2·k, k+8))**：谱端部收敛快，谱中部要 m→n。**重正交三档**：
+ *      NONE（只在 m ≤ 32 时安全）/ FULL（两遍 CGS）/ PART。
+ *      ⚠ **出参是「指针槽」**：公共头里 `XfEigen` 是不完整类型，调用方无法声明该类型的对象，
+ *      故 `XfEigen_Create` 的第三参只能收一个 8 字节槽（与 Ordering 的 OrdSlot 同款做法）：
+ *      本层把内部状态对象的地址写入该槽。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/eigen、linalg/sparse、core/mem、core/status、math/value
  *  导出:   XfEigen_Create、XfEigen_BuildShifted、XfEigen_AttachFactor、
@@ -48,6 +48,32 @@
  *  变更:
  *      2026-10-19  rev1  落地对称特征路径（Lanczos + 隐式位移 QL）；其余 kind
  *                         恒返回 XF_NOT_IMPLEMENTED
+ *      2026-10-20  rev2  修「Krylov 饱和 ⇒ 基失正交 ⇒ Ritz 残差顶到 7.7e-10」：
+ *                         改为「基正交化 + 显式投影 H=Q̃ᵀAQ̃ + Householder 三对角化
+ *                         + 隐式位移 QL」；实测残差 7.7e-10 → 2.5e-14
+ *      2026-10-20  rev3  收尾：① 层内接缝声明改走私有头 `LinalgInternal.h`（删本地
+ *                         拷贝，与 D-04 裁定 3 的唯一事实源一致）；② 把 rev2 的
+ *                         Rayleigh–Ritz 真正接进主流程——rev2 遗留了未定义的旧三对角
+ *                         入口（`RunTridiagQl`/`CheapResidual`）与未声明的 `eBlk`
+ *                         成员，**该状态编译不通过**；③ 补齐 `proj`/`tau` 缓冲分配。
+ *      2026-10-20  rev6  **落地移位求逆族的两个入口**（`XfEigen_BuildShifted` /
+ *                        `XfEigen_AttachFactor`；此前恒返 `XF_NOT_IMPLEMENTED`）：
+ *                        ① **只构造、不分解**——产出**普通** `XfMat`（随调用方 Arena
+ *                        释放），分解由调用方经 `XfMat_Factorize` 做 ⇒ 共用 `Sparse.h`
+ *                        的符号/数值分离缓存与降级路径（ADR-04-5）⇒ 本层不持任何
+ *                        私有分解器（`Eigen.h` 文件头纪律）；
+ *                        ② **对称性继承**：实移位（σ 虚部为 0）且源声明为对称 ⇒ 输出
+ *                        **继承对称声明**（仍存下三角，LDLᵀ 路径可用）；**复移位 ⇒
+ *                        强制按一般矩阵建** ⇒ 对称源转一般时**必须把下三角展开成全
+ *                        存储**（一般矩阵不做对称补全，沿用下三角存储会让算子退化成
+ *                        三角阵——结果看着合理、物理上全错）；
+ *                        ③ **奇异是合法结果**：σ 落在谱附近时本入口**不提前判奇异**
+ *                        （越权），由下游 `XfMat_Factorize` 报 `XF_LINALG_SINGULAR`；
+ *                        ④ **复移位交出的是实矩阵** A − σRe·I（`XfMat` 存不了复数，
+ *                        虚部是纯对角虚项 ⇒ 由调用方的 2×2 块方程承担）；
+ *                        ⑤ **挂接是引用**（分解有效期由调用方保证）；阶数不匹配 ⇒
+ *                        `XF_BAD_PARAM`（先挂接后求解的顺序由 `Solve` 入口补检查）。
+ *                        ⚠ 确定性：遍历按下标升序、无 RNG、无哈希序 ⇒ 两次构造逐位相同。
  *============================================================================*/
 #include "XF/Linalg/Eigen.h"
 
@@ -55,21 +81,20 @@
 #include "XF/Core/Status.h"
 #include "XF/Math/Value.h"
 
+#include "LinalgInternal.h"   // L2 层内接缝的唯一事实源（私有头，不进公共面）
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
-// ── 同层内部入口（Sparse 层提供）────────────────────────────────────────────
-// ⚠ **本层不实现矩阵存储**（Eigen.h 文件头「移位求逆不得有私有分解器」的
-//   同源纪律）：Lanczos 每步只要 y = A·x，故只索取**模式视图**。
-// ⚠ Sparse 层当前为桩（其实现已移出构建），本层的单元测试以**弱符号**临时
-//   替身顶替该入口；Sparse 层落地后由其提供同名强符号，链接器自动改用强符号，
-//   替身可整块删除。
-extern "C" {
-XfStatus XfCsr_PatternView(XfMat mat, const int64_t** rowPtr, const int32_t** colIdx,
-                           int64_t* n, int64_t* nnz, int32_t* symmetry, int32_t* valueKind);
-}
+// ⚠ **本层不实现矩阵存储**（Eigen.h 文件头「移位求逆不得有私有分解器」的同源
+//   纪律）：Lanczos 每步只要 y = A·x，故只索取**模式视图**——`XfCsr_PatternView`
+//   与 `XfVec_*`/`XfOper_*` 等 23 个层内接缝的声明**全部**来自私有头
+//   `src/Linalg/LinalgInternal.h`（D-04 裁定 3：唯一事实源）。本文件**不再**保留
+//   任何本地拷贝——同一签名 N 份拷贝时，返回类型/参数类型漂移不会报错（ODR 违规
+//   通常静默 UB），只有收敛到一处才会变成**编译期**错误。
 
 namespace {
 
@@ -104,17 +129,20 @@ struct XfEigenState {
     int32_t      m{0};            ///< Krylov 维数（Lanczos 步数）
     int32_t      count{0};        ///< 已产出的特征对数
     bool         solved{false};   ///< 是否已求解（Ask* 的前置条件）
-    double*      basis{nullptr};  ///< n×m Lanczos 基（列主序）
-    double*      alpha{nullptr};  ///< m：三对角对角元
-    double*      beta{nullptr};   ///< m：三对角次对角元（原始值，块末不置零）
-    double*      eBlk{nullptr};   ///< m：块对角三对角的次对角元（块末置零）
+    double*      basis{nullptr};  ///< n×m Krylov 基（列主序，列距 = n）
+    double*      alpha{nullptr};  ///< m：Lanczos 递推的对角元
+    double*      beta{nullptr};   ///< m：Lanczos 递推的次对角元
+    double*      proj{nullptr};   ///< m×m：稠密投影 H = Q̃ᵀAQ̃（列主序）+ 反射向量
+    double*      tau{nullptr};    ///< m：Householder 反射系数
     double*      d{nullptr};      ///< m：QL 工作（对角）
     double*      e{nullptr};      ///< m：QL 工作（次对角）
     double*      z{nullptr};      ///< m×m：QL 累积变换（列主序）
     double*      work{nullptr};   ///< n：SpMV 工作向量
     double*      imag{nullptr};   ///< n×count：实问题的虚部（全 0）
     XfEigenMode* modes{nullptr};  ///< count 个特征对
-    double*      vecs{nullptr};   ///< n×count 特征向量（列主序，列距 = count）
+    double*      vecs{nullptr};   ///< n×count 特征向量（列主序，**列距 = n = rows**）
+    XfMat        shiftedMat{XF_HANDLE_NULL};  ///< 挂接的移位矩阵（**引用**：不复制、不持有）
+    int64_t      shiftedOrder{0};             ///< 挂接矩阵的阶数（0 = 未挂接）
     XfEigenReport report{};
 };
 
@@ -298,6 +326,157 @@ void SortAscending(int32_t m, int32_t stride, double* d, double* z)
     }
 }
 
+// ── Krylov 基正交化 + 稠密 Rayleigh–Ritz 的支撑例程 ─────────────────────────
+//
+// ⚠ **为什么基必须再正交化一遍**：Lanczos 递推在 Krylov 空间**饱和处**（块末）
+//   基的正交性退化——实测 ‖QᵀQ−I‖ = 4.2e-10，且集中在每块的**末向量**
+//   （q₁₈ 与 q₁..q₉ 的内积达 1.5e-10）。基不正交 ⇒ Q(QᵀAQ) 不是 A 在 span(Q)
+//   上的**正交投影**，于是 Ritz 残差
+//       ‖Av−λv‖ = ‖(I−QQᵀ)·A·Q·y‖
+//   被这个缺陷（×‖A‖）直接顶住：实测 7.7e-10 > tol = 1e-10。
+//   MGS 两遍把正交性压回机器精度（实测 1.7e-15）⇒ 残差落到 2.5e-14。
+
+/// Krylov 基正交化（**MGS 两遍 + 归一**，就地）
+///
+/// @param[in]     n     向量长度
+/// @param[in]     m     基的列数
+/// @param[inout] basis 基（列主序，列距 stride）
+/// @param[in]     stride 列距
+///
+/// @note 两次 Gram–Schmidt 是必要的：单遍 MGS 的正交性误差是 O(eps·κ)，而本层
+///   的基接近正交（κ ≈ 1），单遍已足够；两遍是为了把饱和处的残余再压一次。
+void OrthonormalizeBasis(int64_t n, int32_t m, double* basis, int64_t stride)
+{
+    for (int32_t j = 0; j < m; ++j) {
+        double* qj = basis + stride * j;
+        for (int32_t pass = 0; pass < 2; ++pass) {
+            for (int32_t i = 0; i < j; ++i) {
+                const double* qi = basis + stride * i;
+                double dot = 0.0;
+                for (int64_t t = 0; t < n; ++t) {
+                    dot += qi[t] * qj[t];
+                }
+                for (int64_t t = 0; t < n; ++t) {
+                    qj[t] -= dot * qi[t];
+                }
+            }
+        }
+        const double nv = Norm2(qj, n);
+        if (nv > 0.0) {
+            const double inv = 1.0 / nv;
+            for (int64_t t = 0; t < n; ++t) {
+                qj[t] *= inv;
+            }
+        }
+    }
+}
+
+/// 对称稠密阵 → 三对角形（**Householder 反射**，就地）
+///
+/// @param[in]     m   阶数
+/// @param[in]     ld  行距（列主序）
+/// @param[inout] a   m×m 对称阵（列主序，**上下三角都填**）；结束后**严格下三角**
+///                    存放各步的反射向量
+/// @param[out]   d   对角元
+/// @param[out]   e   次对角元（e[i] 连接 d[i] 与 d[i+1]；e[m-1] = 0）
+/// @param[out]   tau m：第 k 步反射的系数（0 = 该步无需反射）
+///
+/// @note 反射的约定：H_k = I − tau_k·v_k·v_kᵀ，v_k = [0…0,1,v₂…]ᵀ 作用在
+///   下标 k+1..m-1；A = Qᵀ·T·Q，Q = H_0·H_1·…·H_{m-3}。
+void HouseholderTridiag(int32_t m, int32_t ld, double* a, double* d, double* e, double* tau)
+{
+    for (int32_t k = 0; k + 2 < m; ++k) {
+        const double alpha = a[(k + 1) + static_cast<int64_t>(ld) * k];
+        double xnorm2 = 0.0;
+        for (int32_t i = k + 2; i < m; ++i) {
+            const double t = a[i + static_cast<int64_t>(ld) * k];
+            xnorm2 += t * t;
+        }
+        if (xnorm2 == 0.0) {
+            tau[k] = 0.0;
+            continue;  // 该列已是三对角形 ⇒ 无需反射
+        }
+        const double xnorm = std::sqrt(alpha * alpha + xnorm2);
+        const double beta = (alpha >= 0.0) ? -xnorm : xnorm;
+        tau[k] = (beta - alpha) / beta;
+        // v = [1, A(k+2:m-1,k)/(alpha−beta)]，就地存回第 k 列
+        const double denom = alpha - beta;
+        for (int32_t i = k + 2; i < m; ++i) {
+            a[i + static_cast<int64_t>(ld) * k] /= denom;
+        }
+        // 左乘：A_tail ← A_tail·(I − tau·v·vᵀ)
+        for (int32_t i = k + 1; i < m; ++i) {
+            double c = 0.0;
+            for (int32_t j = k + 1; j < m; ++j) {
+                const double vj = (j == k + 1) ? 1.0 : a[j + static_cast<int64_t>(ld) * k];
+                c += a[i + static_cast<int64_t>(ld) * j] * vj;
+            }
+            c *= tau[k];
+            for (int32_t j = k + 1; j < m; ++j) {
+                const double vj = (j == k + 1) ? 1.0 : a[j + static_cast<int64_t>(ld) * k];
+                a[i + static_cast<int64_t>(ld) * j] -= c * vj;
+            }
+        }
+        // 右乘：A_tail ← (I − tau·v·vᵀ)·A_tail
+        for (int32_t j = k + 1; j < m; ++j) {
+            double c = 0.0;
+            for (int32_t i = k + 1; i < m; ++i) {
+                const double vi = (i == k + 1) ? 1.0 : a[i + static_cast<int64_t>(ld) * k];
+                c += vi * a[i + static_cast<int64_t>(ld) * j];
+            }
+            c *= tau[k];
+            for (int32_t i = k + 1; i < m; ++i) {
+                const double vi = (i == k + 1) ? 1.0 : a[i + static_cast<int64_t>(ld) * k];
+                a[i + static_cast<int64_t>(ld) * j] -= c * vi;
+            }
+        }
+        // 三对角元落位（beta 是第 k 个反射作用后的次对角元）
+        a[(k + 1) + static_cast<int64_t>(ld) * k] = beta;
+        a[k + static_cast<int64_t>(ld) * (k + 1)] = beta;
+    }
+    for (int32_t i = 0; i < m; ++i) {
+        d[i] = a[i + static_cast<int64_t>(ld) * i];
+    }
+    for (int32_t i = 0; i + 1 < m; ++i) {
+        e[i] = a[(i + 1) + static_cast<int64_t>(ld) * i];
+    }
+    if (m >= 1) {
+        e[m - 1] = 0.0;  // 与 TridiagQL 的约定一致：e[m-1] 不参与运算
+    }
+}
+
+/// 把 Householder 反射回代到特征向量矩阵：y ← Q·y
+///
+/// @param[in]  m   阶数
+/// @param[in]  ld  a 的行距（反射向量所在处）
+/// @param[in]  a   三对角化后的矩阵（**严格下三角**存反射向量）
+/// @param[in]  tau 各步反射系数
+/// @param[in]  ldy y 的行距
+/// @param[inout] y  m×m 特征向量矩阵（列主序）
+///
+/// @note Q = H_0·H_1·…·H_{m-3} ⇒ 作用到 y 上须**逆序**（先 H_{m-3}）。
+void ApplyReflectors(int32_t m, int32_t ld, const double* a, const double* tau,
+                     int32_t ldy, double* y)
+{
+    for (int32_t k = m - 3; k >= 0; --k) {
+        if (tau[k] == 0.0) {
+            continue;
+        }
+        for (int32_t col = 0; col < m; ++col) {
+            double dot = 0.0;
+            for (int32_t i = k + 1; i < m; ++i) {
+                const double vi = (i == k + 1) ? 1.0 : a[i + static_cast<int64_t>(ld) * k];
+                dot += vi * y[i + static_cast<int64_t>(ldy) * col];
+            }
+            const double f = tau[k] * dot;
+            for (int32_t i = k + 1; i < m; ++i) {
+                const double vi = (i == k + 1) ? 1.0 : a[i + static_cast<int64_t>(ld) * k];
+                y[i + static_cast<int64_t>(ldy) * col] -= f * vi;
+            }
+        }
+    }
+}
+
 // ── Arena 分配辅助（**禁裸 new/delete**）──────────────────────────────────
 
 /// Arena 分配一段 double 数组（零初始化）
@@ -323,6 +502,19 @@ XfStatus AllocInt32(XfArena* arena, int64_t count, int32_t** out)
         return st;
     }
     *out = static_cast<int32_t*>(p);
+    return XF_OK;
+}
+
+/// Arena 分配一段 int64 数组（零初始化）
+XfStatus AllocInt64(XfArena* arena, int64_t count, int64_t** out)
+{
+    void* p = nullptr;
+    const XfStatus st =
+        XfArena_Calloc(arena, static_cast<size_t>(count) * sizeof(int64_t), &p);
+    if (st != XF_OK) {
+        return st;
+    }
+    *out = static_cast<int64_t*>(p);
     return XF_OK;
 }
 
@@ -373,17 +565,50 @@ int32_t SelectPicks(const XfEigenOpts& o, int32_t mCur, const double* d, int32_t
     return npick;
 }
 
-/// 三对角化 → 隐式位移 QL → 升序排序（结果落在 self->d / self->z）
+/// 稠密 Rayleigh–Ritz：基正交化 → 显式投影 → Householder 三对角化 → 隐式位移 QL
 ///
-/// @param[in] mCur   当前子空间维数
-/// @param[in] stride z 的行距
-XfStatus RunTridiagQl(XfEigenState* self, int32_t mCur, int32_t stride)
+/// @param[in] mCur   当前子空间维数（= Krylov 基的列数）
+/// @param[in] stride 缓冲行距（m×m 缓冲的列距）
+/// @return XF_OK；QL 不收敛返回 XF_LINALG_NO_CONVERGE
+///
+/// @note 结果落在 self->d（特征值，升序）与 self->z（H 的特征向量，列主序）。
+/// @note **为什么不用 Lanczos 递推出来的三对角 T**：T 只在精确算术下等于
+///   QᵀAQ；Krylov 饱和处基的正交性退化 ⇒ T 与 QᵀAQ 差一个 O(1e-9) 的缺陷 ⇒
+///   Ritz 残差被顶到 7.7e-10（超 tol=1e-10）。显式投影没有这个缺陷：H 的
+///   特征向量在 span(Q) 内使残差最小，m = n 时残差只剩舍入（实测 2.5e-14）。
+/// @note **L1 `Math/Tensor.h` 的 3×3 稠密对称分解是另一件事**：本层不调用它、
+///   也不复制其代码（L1 的稠密、L2 的稀疏，两者的函数名不重叠，链接期无歧义）。
+XfStatus RayleighRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                      const double* val, int64_t n, int32_t mCur, int32_t stride)
 {
-    for (int32_t i = 0; i < mCur; ++i) {
-        self->d[i] = self->alpha[i];
-        self->e[i] = self->eBlk[i];
+    // ── 1. 基正交化（把饱和处的正交性缺陷压回机器精度）──
+    OrthonormalizeBasis(n, mCur, self->basis, n);
+
+    // ── 2. 显式投影 H = QᵀAQ（下三角算 + 镜像 ⇒ **精确对称**）──
+    for (int32_t j = 0; j < mCur; ++j) {
+        const double* qj = self->basis + static_cast<int64_t>(n) * j;
+        for (int64_t t = 0; t < n; ++t) {
+            self->work[t] = 0.0;
+        }
+        SpMvSym(rowPtr, colIdx, val, n, qj, self->work);
+        for (int32_t i = j; i < mCur; ++i) {
+            const double* qi = self->basis + static_cast<int64_t>(n) * i;
+            double dot = 0.0;
+            for (int64_t t = 0; t < n; ++t) {
+                dot += qi[t] * self->work[t];
+            }
+            self->proj[i + static_cast<int64_t>(stride) * j] = dot;
+            self->proj[j + static_cast<int64_t>(stride) * i] = dot;
+        }
     }
-    for (int32_t i = 0; i < mCur * stride; ++i) {
+
+    // ── 3. Householder 三对角化（H ⇒ T）──
+    HouseholderTridiag(mCur, stride, self->proj, self->d, self->e, self->tau);
+
+    // ── 4. 隐式位移 QL（T 的特征对；z 初始为单位阵）──
+    // ⚠ 计数用 int64：mCur·stride 在大模型（n ~ 1e5、m ~ 200）下会越过 int32
+    //   上限，int32 计数会**回绕成负数** ⇒ 清零只做了一半 ⇒ z 里留脏值。
+    for (int64_t i = 0; i < static_cast<int64_t>(mCur) * static_cast<int64_t>(stride); ++i) {
         self->z[i] = 0.0;
     }
     for (int32_t i = 0; i < mCur; ++i) {
@@ -393,27 +618,13 @@ XfStatus RunTridiagQl(XfEigenState* self, int32_t mCur, int32_t stride)
     if (st != XF_OK) {
         return st;
     }
+
+    // ── 5. 反射回代 ⇒ H 的特征向量（z ← Q·z）──
+    ApplyReflectors(mCur, stride, self->proj, self->tau, stride, self->z);
+
+    // ── 6. 升序排序（特征值与特征向量同步置换）──
     SortAscending(mCur, stride, self->d, self->z);
     return XF_OK;
-}
-
-/// Ritz 对的**廉价残差界**（Lanczos 残差公式）：块对角 T 下
-///     ‖A·v − λ·v‖ ≈ √( Σ_块 (β_块末 · y_块末)² )
-///
-/// ⚠ 这是**估计**（用于提前停止的判据），不是真残差：真残差要回代 + SpMV，
-///   代价 O(n·m) 每个特征对，在大模型上不能每个检查点都做。
-double CheapResidual(const XfEigenState* self, int32_t mCur, int32_t stride, int32_t k)
-{
-    double acc = 0.0;
-    for (int32_t b = 0; b < mCur; ++b) {
-        if (b + 1 < mCur && self->eBlk[b] != 0.0) {
-            continue;  // 非块末
-        }
-        const double yb = self->z[b + static_cast<int64_t>(stride) * k];
-        const double term = self->beta[b] * yb;
-        acc += term * term;
-    }
-    return std::sqrt(acc);
 }
 
 XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
@@ -452,10 +663,6 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
     if (st != XF_OK) {
         return st;
     }
-    st = AllocDoubles(self->arena, mCap, &self->eBlk);
-    if (st != XF_OK) {
-        return st;
-    }
     st = AllocDoubles(self->arena, mCap, &self->d);
     if (st != XF_OK) {
         return st;
@@ -466,6 +673,16 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
     }
     st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
                       &self->z);
+    if (st != XF_OK) {
+        return st;
+    }
+    // 显式投影 H = Q̃ᵀAQ̃ 的 m×m 缓冲（列主序，列距 = mCap）+ Householder 反射系数
+    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
+                      &self->proj);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, mCap, &self->tau);
     if (st != XF_OK) {
         return st;
     }
@@ -588,14 +805,13 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
                 self->beta[j] = Norm2(self->work, n);
             }
             mTotal = j + 1;
-            self->eBlk[j] = self->beta[j];
             // ── 饱和（Krylov 空间张满）判据 ──
             //
             // ⚠ **必须用相对判据**：β 的绝对值在饱和点是**舍入级**的
             //   （实测 β_18 = 3.6e-11，而 ‖Aq_18‖ ≈ 4.3），按 1e-14·max|α| 这类
             //   绝对阈值**判不出来**——漏判就会把 17 个舍入放大的鬼向量放进
             //   三对角阵，谱里凭空多出"幽灵特征值"（一个不存在的频率）。
-            //   相对判据 β ≤ 1e-10·‖Aq_j‖ 才抓得住。
+            //   相对判据 β ≤ 1e-8·‖Aq_j‖（`kBreakdownRel`）才抓得住。
             if (self->beta[j] <= kBreakdownRel * anorm) {
                 blockEnd = true;
             }
@@ -610,10 +826,7 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
                 break;
             }
         }
-        // 块末的次对角元置 0 ⇒ T 呈块对角三对角
-        if (mTotal > blockStart) {
-            self->eBlk[mTotal - 1] = 0.0;
-        }
+        // 块末即**重启点**：本块的 Krylov 空间已饱和（下一个初值与已有基正交）
         const bool progressed = (mTotal > blockStart);
         blockStart = mTotal;
         blockIndex += 1;
@@ -621,29 +834,14 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
             break;  // 本块一个向量都没留下 ⇒ 无法继续（空间已耗尽）
         }
 
-        // ── 收敛检查（廉价残差判据）──
+        // ── 不在此处做收敛判定 ──
         //
-        // ⚠ **不据此提前结束**：重根簇（如 5 点 Laplacian 的 λ=4.0 是 6 重）在一个
-        //   Krylov 块里只出现**一份**，要等下一块补齐其余方向。若在重根簇补齐前
-        //   就收工，"最大的 20 阶"会**少算几份 4.0**（实测把 4.0 的 6 份只给到
-        //   3 份 ⇒ 第 20 大的值错成 3.198）。故本层把谱**跑到上限**再选取；
-        //   收敛判据只用于报告里的 converged 计数。
-        st = RunTridiagQl(self, mTotal, mCap);
-        if (st != XF_OK) {
-            return st;
-        }
-        const int32_t npick = SelectPicks(o, mTotal, self->d, pick);
-        int32_t conv = 0;
-        for (int32_t t = 0; t < npick; ++t) {
-            const int32_t k = pick[t];
-            const double lam = self->d[k];
-            const double est = CheapResidual(self, mTotal, mCap, k);
-            const double den = std::fabs(lam);
-            const double rel = est / ((den > kTinyDenom) ? den : kTinyDenom);
-            if (rel <= tol) {
-                conv += 1;
-            }
-        }
+        // ⚠ **谱必须跑到上限再选取**：重根簇（如 5 点 Laplacian 的 λ=4.0 是 6 重）在
+        //   一个 Krylov 块里只出现**一份**，要等下一块补齐其余方向。若在重根簇补齐
+        //   前就收工，"最大的 20 阶"会**少算几份 4.0**（实测把 4.0 的 6 份只给到 3 份
+        //   ⇒ 第 20 大的值错成 3.198）。⇒ 本层只生成基，**不**在中途用 Ritz 值
+        //   决定是否收工；收敛判定统一放在最终一次 Rayleigh–Ritz 之后，用**真残差**
+        //   ‖Av−λv‖ 逐对计算（比中途的廉价判据更可信，且不多花代价：基已生成）。
         if (mTotal >= mCap) {
             break;
         }
@@ -652,8 +850,12 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
         return XF_LINALG_NO_CONVERGE;
     }
 
-    // ── 三对角化结果 → QL（最终一次）──
-    st = RunTridiagQl(self, mTotal, mCap);
+    // ── Rayleigh–Ritz（最终一次）：基正交化 → 显式投影 → Householder 三对角化 ──
+    //
+    // ⚠ **为什么放在最后**：`RayleighRitz` 会**就地**正交化 `self->basis`，而基在
+    //   生成过程中是 Lanczos 递推的输入（递推假设 q_j 互不相关且是原始 Krylov 向
+    //   量）⇒ 中途正交化会污染后续递推。故基生成与 Ritz 投影**必须分两段**。
+    st = RayleighRitz(self, rowPtr, colIdx, val, n, mTotal, mCap);
     if (st != XF_OK) {
         return st;
     }
@@ -776,6 +978,329 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
     return XF_OK;
 }
 
+// ── 移位矩阵构造（A − σI）─────────────────────────────────────────────────
+//
+// ⚠ **为什么本层不持分解器**（`Eigen.h` 文件头 + `Sparse.h` 的 ADR-04-5）：移位求逆
+//   必须与直解路径**共用同一套符号分解缓存与降级策略** ⇒ 本层只**构造**矩阵
+//   （`XfEigen_BuildShifted`），分解由调用方经 `XfMat_Factorize` 做；挂接走
+//   `XfEigen_AttachFactor`（**引用**，生命周期由调用方保证）。
+//
+// ⚠ **对称存储的算子口径**（`Csr.cpp` 的 `SpMVExpanded`）：声明为对称的矩阵**只存
+//   下三角**，计算时按 `L = S_lower + S_lowerᵀ − diag(S_lower)` 展开；**存储的上三角
+//   被静默忽略**（`Oper.h` 的 @warning）⇒ 构造移位矩阵时，对称源的**有效模式**只取
+//   下三角（含对角），被忽略的上三角项**不继承**（继承它只会把垃圾带进新矩阵）。
+//
+// ⚠ **复移位为什么必须展开成全存储**：复移位时输出强制按**一般矩阵**建，而一般
+//   矩阵**不做对称补全**（`symMode = 0`）⇒ 若沿用下三角存储，算子会退化成**三角阵**
+//   （结果看着合理、物理上全错）⇒ 必须把下三角**镜像补全**成全存储。
+//
+// ⚠ **确定性**：全部遍历按下标升序、无哈希序、无 RNG；数值逐位拷贝 ⇒ 同一
+//   (矩阵, σ) 两次构造**逐位相同**。
+
+/// 目标行 r 的**自身项**写入（下三角项 + 对角 + [一般源的上三角项]）
+///
+/// @param[in]  srcRowPtr 源行指针
+/// @param[in]  srcColIdx 源列索引（行内严格升序）
+/// @param[in]  srcVal    源数值
+/// @param[in]  r         目标行号
+/// @param[in]  sigmaRe   移位实部（对角减去它）
+/// @param[in]  keepAbove true = 保留源的上三角项（一般源）；false = 丢弃（对称源）
+/// @param[in]  base      目标行 r 的起始下标
+/// @param[out] dstCol    目标列索引（可为 nullptr ⇒ 只填数值）
+/// @param[out] dstVal    目标数值（可为 nullptr ⇒ 只填列索引）
+/// @return 写入的项数
+///
+/// @note **对角必有**：源里没有对角项时（该元素结构性为 0）补一个 −σ。
+/// @note 行内列号升序由「下三角（< r）→ 对角（= r）→ 上三角（> r）」的写入序保证。
+int64_t WriteShiftSelfRow(const int64_t* srcRowPtr, const int32_t* srcColIdx, const double* srcVal,
+                          int64_t r, double sigmaRe, bool keepAbove, int64_t base,
+                          int32_t* dstCol, double* dstVal)
+{
+    int64_t w = 0;
+    double diag = 0.0;
+    bool hasDiag = false;
+    const int64_t beg = srcRowPtr[r];
+    const int64_t end = srcRowPtr[r + 1];
+    for (int64_t k = beg; k < end; ++k) {
+        const int64_t c = srcColIdx[k];
+        if (c < r) {
+            if (dstCol != nullptr) {
+                dstCol[base + w] = srcColIdx[k];
+            }
+            if (dstVal != nullptr) {
+                dstVal[base + w] = srcVal[k];
+            }
+            ++w;
+        } else if (c == r) {
+            diag = srcVal[k];
+            hasDiag = true;
+        }
+    }
+    if (dstCol != nullptr) {
+        dstCol[base + w] = static_cast<int32_t>(r);
+    }
+    if (dstVal != nullptr) {
+        dstVal[base + w] = hasDiag ? (diag - sigmaRe) : (-sigmaRe);
+    }
+    ++w;
+    if (keepAbove) {
+        for (int64_t k = beg; k < end; ++k) {
+            const int64_t c = srcColIdx[k];
+            if (c > r) {
+                if (dstCol != nullptr) {
+                    dstCol[base + w] = srcColIdx[k];
+                }
+                if (dstVal != nullptr) {
+                    dstVal[base + w] = srcVal[k];
+                }
+                ++w;
+            }
+        }
+    }
+    return w;
+}
+
+/// 镜像项写入（仅「对称源 → 全存储目标」时需要）
+///
+/// 源的下三角项 (s,c)（c<s）在目标里补出镜像项 (c,s) ⇒ 全存储目标才与源算子等价。
+/// 按 s 升序遍历 ⇒ 每行收到的镜像列号天然升序（行内升序不变量成立）。
+///
+/// @param[in]  cursor 每行的写入游标（调用方初始化为该行镜像区的起点）
+void WriteShiftMirrors(const int64_t* srcRowPtr, const int32_t* srcColIdx, const double* srcVal,
+                       int64_t n, int64_t* cursor, int32_t* dstCol, double* dstVal)
+{
+    for (int64_t s = 0; s < n; ++s) {
+        const int64_t beg = srcRowPtr[s];
+        const int64_t end = srcRowPtr[s + 1];
+        for (int64_t k = beg; k < end; ++k) {
+            const int64_t c = srcColIdx[k];
+            if (c < s) {
+                const int64_t pos = cursor[c];
+                if (dstCol != nullptr) {
+                    dstCol[pos] = static_cast<int32_t>(s);
+                }
+                if (dstVal != nullptr) {
+                    dstVal[pos] = srcVal[k];
+                }
+                cursor[c] = pos + 1;
+            }
+        }
+    }
+}
+
+/// 填充移位目标矩阵的**列索引**或**数值**（二者顺序一一对应 ⇒ 同一套遍历）
+///
+/// @param[in]  dstCol 目标列索引（nullptr ⇒ 只填数值）
+/// @param[in]  dstVal 目标数值（nullptr ⇒ 只填列索引）
+///
+/// @note 镜像游标**每次填充前复位** ⇒ 列索引与数值两次填充落在同一批位置。
+void FillShiftEntries(const int64_t* srcRowPtr, const int32_t* srcColIdx, const double* srcVal,
+                      int64_t n, double sigmaRe, bool keepAbove, bool expand,
+                      const int64_t* tgtRowPtr, const int64_t* selfCnt, int64_t* cursor,
+                      int32_t* dstCol, double* dstVal)
+{
+    for (int64_t r = 0; r < n; ++r) {
+        WriteShiftSelfRow(srcRowPtr, srcColIdx, srcVal, r, sigmaRe, keepAbove, tgtRowPtr[r],
+                          dstCol, dstVal);
+    }
+    if (!expand) {
+        return;
+    }
+    for (int64_t r = 0; r < n; ++r) {
+        cursor[r] = tgtRowPtr[r] + selfCnt[r];
+    }
+    WriteShiftMirrors(srcRowPtr, srcColIdx, srcVal, n, cursor, dstCol, dstVal);
+}
+
+/// 构造 A − σI（**只构造、不分解**）：产出普通 `XfMat`，随 `arena` 释放
+///
+/// @param[in]  arena        作用域 Arena（矩阵随它整体释放 ⇒ 步级 Arena）
+/// @param[in]  mat          源矩阵句柄（模式与数值须已就绪）
+/// @param[in]  sigmaRe      移位实部
+/// @param[in]  complexShift true = 复移位（σ 虚部非 0）⇒ 输出强制按一般矩阵建
+/// @param[out] out          出参移位矩阵（**失败不写出参**）
+/// @return XF_OK；参数非法返回 XF_BAD_PARAM；分配失败返回 XF_OOM
+///
+/// @note **复移位的实算子语义**：`XfMat` 只能存**实**数值（`valueKind` ∈
+///   {F64,F32,I32}），而复数移位的虚部是「σ 虚部 × 单位阵」——一个**纯对角**的虚项。
+///   实算术下的复移位反迭代正是靠「分解 A − σRe·I，虚部由 2×2 块方程显式承担」
+///   实现 ⇒ **本入口交出的就是那个实矩阵**（虚部不入矩阵），调用方据此组 2×2 块。
+///   头注「复数的 (A−σI) 仍是实矩阵」即指此：矩阵仍是实阵，只是对称性假设失效。
+///
+/// @note **奇异不在本入口判定**：σ 落在谱附近时 A − σI 病态甚至奇异，**奇异是合法
+///   结果**，由下游 `XfMat_Factorize` 报 `XF_LINALG_SINGULAR`（头注明文）⇒ 本入口
+///   提前判奇异属越权（把「合法的坏 σ」变成「入口的错」）。
+XfStatus BuildShiftedMatrix(XfArena* arena, XfMat mat, double sigmaRe, bool complexShift,
+                             XfMat* out)
+{
+    // ── 1. 源矩阵的模式与数值（层内接缝；声明来自私有头，不本地重复）──
+    const int64_t* srcRowPtr = nullptr;
+    const int32_t* srcColIdx = nullptr;
+    int64_t n = 0;
+    int64_t srcNnz = 0;
+    int32_t srcSym = XF_MAT_GENERAL;
+    int32_t srcValueKind = XF_VALUE_F64;
+    XfStatus st = XfCsr_PatternView(mat, &srcRowPtr, &srcColIdx, &n, &srcNnz, &srcSym,
+                                     &srcValueKind);
+    if (st != XF_OK) {
+        return st;   // 悬空句柄 ⇒ XF_STALE_HANDLE（原样透传，不改写成 BAD_PARAM）
+    }
+    if (n <= 0 || srcRowPtr == nullptr || srcColIdx == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (srcValueKind != XF_VALUE_F64) {
+        return XF_BAD_PARAM;   // 本层只处理 F64 数值
+    }
+    if (srcSym != XF_MAT_SYMMETRIC && srcSym != XF_MAT_GENERAL) {
+        // SKEW / INDICATED 的存储约定（反对称补全 / 值恒 1）与本入口的两种布局都
+        // 不同构 ⇒ 拒绝（不猜约定：猜错会得到「看起来合理但完全错误」的算子）。
+        return XF_BAD_PARAM;
+    }
+    const void* rawVal = nullptr;
+    st = XfCsr_ValueView(mat, &rawVal, nullptr);
+    if (st != XF_OK) {
+        return st;
+    }
+    const double* srcVal = static_cast<const double*>(rawVal);
+    if (srcVal == nullptr) {
+        return XF_BAD_PARAM;
+    }
+
+    const bool srcSymmetric = (srcSym == XF_MAT_SYMMETRIC);
+    // ⚠ **对称性继承规则**（头注明文）：实移位且源声明为对称 ⇒ 继承对称声明；
+    //   复移位 ⇒ 强制一般矩阵（LDLᵀ 会给出错误的对称假设）。
+    const bool outSymmetric = (!complexShift && srcSymmetric);
+    // 一般矩阵不做对称补全 ⇒ 对称源转一般时必须**展开成全存储**（见文件头注释）。
+    const bool keepAbove = !srcSymmetric;                // 一般源保留上三角；对称源的上三角被忽略
+    const bool expand = (!outSymmetric && srcSymmetric);  // 对称源 → 全存储（补镜像项）
+
+    // ── 2. 计数：目标行 r = 下三角项 + 对角（必有）+ [一般源的上三角项] + 镜像项 ──
+    int64_t* tgtRowPtr = nullptr;
+    st = AllocInt64(arena, n + 1, &tgtRowPtr);
+    if (st != XF_OK) {
+        return st;
+    }
+    int64_t* selfCnt = nullptr;
+    st = AllocInt64(arena, n, &selfCnt);
+    if (st != XF_OK) {
+        return st;
+    }
+    int64_t* mirrorCnt = nullptr;
+    if (expand) {
+        st = AllocInt64(arena, n, &mirrorCnt);
+        if (st != XF_OK) {
+            return st;
+        }
+    }
+    int64_t* cursor = nullptr;
+    if (expand) {
+        st = AllocInt64(arena, n, &cursor);
+        if (st != XF_OK) {
+            return st;
+        }
+    }
+
+    tgtRowPtr[0] = 0;
+    for (int64_t r = 0; r < n; ++r) {
+        const int64_t beg = srcRowPtr[r];
+        const int64_t end = srcRowPtr[r + 1];
+        int64_t below = 0;
+        int64_t above = 0;
+        for (int64_t k = beg; k < end; ++k) {
+            const int64_t c = srcColIdx[k];
+            if (k > beg && c <= srcColIdx[k - 1]) {
+                return XF_BAD_PARAM;   // 行内列号非严格升序 ⇒ 模式不合法
+            }
+            if (c < r) {
+                ++below;
+                if (expand) {
+                    ++mirrorCnt[c];   // 源的下三角项 (r,c) ⇒ 目标补镜像项 (c,r)
+                }
+            } else if (c > r) {
+                ++above;
+            }
+        }
+        selfCnt[r] = below + 1 + (keepAbove ? above : 0);
+    }
+    for (int64_t r = 0; r < n; ++r) {
+        tgtRowPtr[r + 1] = tgtRowPtr[r] + selfCnt[r] + (expand ? mirrorCnt[r] : 0);
+    }
+    const int64_t tgtNnz = tgtRowPtr[n];
+
+    int32_t* tgtColIdx = nullptr;
+    st = AllocInt32(arena, tgtNnz, &tgtColIdx);
+    if (st != XF_OK) {
+        return st;
+    }
+
+    // ── 3. 目标列索引（数值随后按同一顺序填 ⇒ 二者逐项对应）──
+    FillShiftEntries(srcRowPtr, srcColIdx, srcVal, n, sigmaRe, keepAbove, expand, tgtRowPtr,
+                     selfCnt, cursor, tgtColIdx, nullptr);
+
+    // ── 4. 建模式（行→域归属沿用源矩阵：调用方的域分解对移位矩阵同样有效）──
+    int64_t srcDomains = 1;
+    st = XfCsr_DomainNums(mat, &srcDomains);
+    if (st != XF_OK) {
+        return st;
+    }
+    if (srcDomains < 1) {
+        srcDomains = 1;
+    }
+    int32_t* rowOwner = nullptr;
+    if (srcDomains > 1) {
+        st = AllocInt32(arena, n, &rowOwner);
+        if (st != XF_OK) {
+            return st;
+        }
+        for (int64_t r = 0; r < n; ++r) {
+            int32_t dom = 0;
+            st = XfCsr_RowOwnerOf(mat, r, &dom);
+            if (st != XF_OK) {
+                return st;
+            }
+            rowOwner[r] = dom;
+        }
+    }
+    XfMatDesc desc;
+    std::memset(&desc, 0, sizeof(desc));
+    desc.structSize = static_cast<int32_t>(sizeof(XfMatDesc));
+    desc.symmetry = outSymmetric ? XF_MAT_SYMMETRIC : XF_MAT_GENERAL;
+    desc.valueKind = XF_VALUE_F64;
+    desc.rowNums = n;
+    desc.rowPtrNums = n + 1;
+    desc.colIdxNums = tgtNnz;
+    desc.rowPtr = tgtRowPtr;
+    desc.colIdx = tgtColIdx;
+    desc.domainNums = srcDomains;
+    desc.rowOwner = rowOwner;
+    XfMat built = XF_HANDLE_NULL;
+    st = XfMat_CreatePattern(arena, &desc, &built);
+    if (st != XF_OK) {
+        return st;   // ⚠ 除 XF_OVERFLOW 外不出参：*out 保持调用方原值
+    }
+
+    // ── 5. 数值（与列索引同序 ⇒ 逐项对应；−σ 只落对角）──
+    void* rawOut = nullptr;
+    st = XfMat_Data(built, &rawOut);
+    if (st != XF_OK) {
+        return st;
+    }
+    double* tgtVal = static_cast<double*>(rawOut);
+    if (tgtVal == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    FillShiftEntries(srcRowPtr, srcColIdx, srcVal, n, sigmaRe, keepAbove, expand, tgtRowPtr,
+                     selfCnt, cursor, nullptr, tgtVal);
+
+    // ── 6. 装配（两遍装配契约的第二遍：模式已定，只提交数值）──
+    st = XfMat_Assemble(built, 0);
+    if (st != XF_OK) {
+        return st;
+    }
+    *out = built;
+    return XF_OK;
+}
+
 }  // namespace
 
 extern "C" {
@@ -862,28 +1387,52 @@ XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen)
 XfStatus XfEigen_BuildShifted(XfArena* arena, XfMat mat, XfScalar sigmaRe, XfScalar sigmaIm,
                               XfMat* shifted)
 {
-    (void)arena;
-    (void)mat;
-    (void)sigmaRe;
-    (void)sigmaIm;
-    (void)shifted;
-    // 移位矩阵须由 Sparse 层建（`XfMat_CreatePattern`），而 Sparse 层当前为桩；
-    // 本层**不另设一套矩阵存储**（见文件头「本层不持矩阵存储」）。
-    return XF_NOT_IMPLEMENTED;
+    if (arena == nullptr || mat == XF_HANDLE_NULL || shifted == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    const double sr = static_cast<double>(sigmaRe);
+    const double si = static_cast<double>(sigmaIm);
+    if (!std::isfinite(sr) || !std::isfinite(si)) {
+        return XF_BAD_PARAM;   // σ 非法（非有限）：调用方的错，不是数值结果
+    }
+    // ⚠ **不提前判奇异**：σ 落在谱附近时 A − σI 奇异是**合法结果**（头注明文），
+    //   由下游 `XfMat_Factorize` 报 `XF_LINALG_SINGULAR` ⇒ 本入口提前判奇异属越权。
+    return BuildShiftedMatrix(arena, mat, sr, (si != 0.0), shifted);
 }
 
 XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted)
 {
-    (void)shifted;
     if (eigen == nullptr) {
         return XF_BAD_PARAM;
     }
-    const XfEigenState* self = reinterpret_cast<const XfEigenState*>(eigen);
+    XfEigenState* self = reinterpret_cast<XfEigenState*>(const_cast<XfEigen*>(eigen));
     if (self->opts.shiftInvert == 0) {
         return XF_BAD_PARAM;  // 契约明文：shiftInvert == 0 ⇒ 参数错误
     }
-    // 移位求逆属 INVERSE_ITER / KRYLOV_SCHUR 族，本批次未实现
-    return XF_NOT_IMPLEMENTED;
+    if (shifted == XF_HANDLE_NULL) {
+        return XF_BAD_PARAM;
+    }
+    int64_t order = 0;
+    const XfStatus st =
+        XfCsr_PatternView(shifted, nullptr, nullptr, &order, nullptr, nullptr, nullptr);
+    if (st != XF_OK) {
+        return st;   // 悬空句柄 ⇒ XF_STALE_HANDLE
+    }
+    if (order <= 0) {
+        return XF_BAD_PARAM;
+    }
+    // ⚠ **阶数须匹配**：与已知的问题阶数（解过一次 ⇒ `self->n`）或已挂接的阶数
+    //   比对。**尚未求解时**（`self->n == 0`）问题阶数尚不可知 ⇒ 挂接放行，阶数
+    //   不符改由 `XfEigen_Solve` 入口拦（那里才知道问题矩阵的阶数）——两处合起来
+    //   才覆盖「先挂接后求解」与「先求解后挂接」两种调用顺序。
+    const int64_t ref = (self->n > 0) ? self->n : self->shiftedOrder;
+    if (ref > 0 && order != ref) {
+        return XF_BAD_PARAM;
+    }
+    // 挂接（**引用**：不复制、不持有；矩阵的分解有效期由调用方保证）
+    self->shiftedMat = shifted;
+    self->shiftedOrder = order;
+    return XF_OK;
 }
 
 XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen)
@@ -921,6 +1470,12 @@ XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen)
         return st;
     }
     if (n <= 0 || rowPtr == nullptr || colIdx == nullptr || raw == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    // ⚠ **移位矩阵的阶数须与问题矩阵一致**（`XfEigen_AttachFactor` 的契约）：
+    //   「先挂接后求解」的调用顺序下，挂接时问题阶数尚不可知 ⇒ 这里补上那道检查
+    //   （两处合起来才覆盖两种调用顺序）。
+    if (self->shiftedOrder > 0 && self->shiftedOrder != n) {
         return XF_BAD_PARAM;
     }
     if (symmetry != XF_MAT_SYMMETRIC) {

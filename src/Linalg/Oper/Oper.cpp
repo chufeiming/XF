@@ -9,31 +9,36 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *----------------------------------------------------------------------------
  *  说明:
- *      ⚠ **本文件只实现了 `Oper.h` 中不依赖 `XfField` 数据段的 5 个入口**
- *      （对称性探针 2 + 行归属 3）；其余 8 个（`XfMat_SpMV` / `XfMat_MulVec`
- *      / `XfMat_MulVecBlock` / `XfMat_SpMVBlock` / `XfMat_SpMVTranspose` /
- *      `XfVec_Axpy` / `XfVec_Scal` / `XfVec_Dot`）**仍由生成桩承担**。
- *      这不是偷懒，是**冻结契约的硬缺口**：① `XfField` 在 `Core/Entity.h`
- *      是不透明 `XfHandle`，L0 无实体注册表，而唯一取数入口 `XfField_Data`
- *      住 L4 ⇒ L2 include 它即**依赖向上**（depscan D001 判红）；② 该入口
- *      出参是 `const void**`（只读），而 `y` / `x` 是 `@param[out]` ⇒ 冻结
- *      契约里不存在通往「可写向量缓冲」的合法入口。
- *      ⇒ **①② 已由 ADR-0025 闭合**（L0 `XfField_ViewMut` 提供可写通道、
- *      `XfField_BindData` 提供句柄→数据段映射），这 8 个入口的落地转为
- *      待办项 OPER-HANDLE-IMPL（补形状校验 + 转发即可）。
- *
- *      **句柄级乘法入口已在本文件落地**（`XfOper_SpMV` / `XfOper_SpMVTranspose`，
+ *      **本文件承担 `Oper.h` 的全部 13 个公共入口**（原 5 + 句柄级 8）。
+ *      句柄级 8 个此前由生成桩承担（恒返 XF_NOT_IMPLEMENTED），缺口是
+ *      「L2 拿不到 `XfField` 的裸缓冲」——已由 **ADR-0025** 闭合（L0 的
+ *      `XfField_View` / `XfField_ViewMut` / `XfField_BindData`），本文件
+ *      据此**补形状校验 + 转发**。
+ *      ⚠ **通道纪律（ADR-0026）**：输入向量走**只读**通道 `XfField_View`，
+ *        输出/就地向量走**可写**通道 `XfField_ViewMut`；只读通道出参是
+ *        `const` ⇒ **不**用 `const_cast` 绕过（`-Wcast-qual` 是硬告警）。
+ *      ⚠ **对称性只由声明驱动**：`XF_MAT_SYMMETRIC` ⇒ 展开（描述符推导后
+ *        透传给 `Csr.cpp` 的对称感知内核），其余按存储原样；**不猜存储形状**。
+ *      ⚠ **句柄未绑定 ⇒ `XF_STALE_HANDLE`**（不伪成功、不清零输出）。
+ *      ⚠ **长度错配 ⇒ `XF_LINALG_SHAPE`**（冻结头 `Oper.h` 的 `@retval` 与
+ *        失败矩阵都这么写；该码已归档进 `Status.h`）。
+ *      ⚠ **展开逻辑只有一处**：`Csr.cpp` 的 `SpMVExpanded`；句柄级只**透传**
+ *        `symMode`，不自写镜像补全（两套实现必然漂移，漂移方向恰是
+ *        「静默回到半三角乘积」）⇒ 句柄级与 Raw 级**同参数逐位相同**。
+ *      **句柄级裸缓冲入口已在本文件落地**（`XfOper_SpMV` / `XfOper_SpMVTranspose`，
  *      **内部符号**，不在公共头）：「矩阵走 `XfMat` 句柄、向量走调用方裸缓冲」，
- *      绕开的正是 ①，且**不新增**任何展开算术。① symmetry 由描述符推导后透传
+ *      绕开的正是数据段缺口，且**不新增**任何展开算术。symmetry 由描述符推导后透传
  *      （`XF_MAT_SYMMETRIC` ⇒ 隐式按对称结构展开，其余按存储原样），只认**声明**
- *      不猜形状——声明是契约，形状只是实现；② 展开逻辑**只有一处**——句柄级把
+ *      不猜形状——声明是契约，形状只是实现；展开逻辑**只有一处**——句柄级把
  *      `symMode` 透传给 Raw 级对称感知内核，不自写镜像补全（两套实现必然漂移，
- *      漂移方向恰是「静默回到半三角乘积」）；③ ⇒ 句柄级与 Raw 级**同参数逐位
- *      相同**，对拍探针见 `docs/DEFECTS/evidence/probe_oper_sym.cpp`。
+ *      漂移方向恰是「静默回到半三角乘积」）；故句柄级与 Raw 级**同参数逐位
+ *      相同**（对拍探针见 `docs/DEFECTS/evidence/probe_oper_sym.cpp`）。
  *----------------------------------------------------------------------------
- *  依赖:   linalg/oper、linalg/sparse、core/status、core/diag
+ *  依赖:   linalg/oper、linalg/sparse、core/field、core/status、core/diag
  *  导出:   XfMat_ProbeSymmetry、XfMat_CheckSymmetry、XfMat_SetRowOwner、
- *          XfMat_RowOwner、XfMat_AskDomainRange
+ *          XfMat_RowOwner、XfMat_AskDomainRange、XfMat_SpMV、XfMat_MulVec、
+ *          XfMat_MulVecBlock、XfMat_SpMVBlock、XfMat_SpMVTranspose、
+ *          XfVec_Axpy、XfVec_Scal、XfVec_Dot
  *          （内部跨 TU 符号：XfOper_SpMV、XfOper_SpMVTranspose，均不在公共头中）
  *  不变量: Probe/Check 的观测分类只由 `tol` 与抽样向量决定，抽样向量由行号
  *          固定散列生成 ⇒ 同一矩阵多次调用逐位相同；
@@ -42,18 +47,28 @@
  *----------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  实现（G 组阶段 1：行归属 + 对称性抽样）
- *      2026-10-19  rev2  **句柄级乘法入口落地（D-02-a 裁定 ① 的句柄侧）**：
+ *      2026-10-19  rev2  **句柄级裸缓冲乘法入口落地（D-02-a 裁定 ① 的句柄侧）**：
  *                        新增 `XfOper_SpMV` / `XfOper_SpMVTranspose`（矩阵句柄
  *                        + 调用方裸缓冲）。二者由**矩阵描述符**推导 symmetry
  *                        并**透传**给 Raw 级对称感知内核（`XfCsr_SpMVRawSym` /
  *                        `XfCsr_SpMVTransposeRawSym`），句柄级**不持有第二份
- *                        展开逻辑**——展开只在 `Csr.cpp` 一处实现。冻结的
- *                        `XfMat_SpMV`（收 `XfField`）**未动**：其数据段缺口
- *                        需公共头裁定，不在本文件所有权内。
+ *                        展开逻辑**——展开只在 `Csr.cpp` 一处实现。
+ *      2026-10-20  rev3  **OPER-HANDLE-IMPL：8 个冻结的句柄级入口落地**
+ *                        （`XfMat_SpMV` / `XfMat_MulVec` / `XfMat_MulVecBlock` /
+ *                        `XfMat_SpMVBlock` / `XfMat_SpMVTranspose` / `XfVec_Axpy` /
+ *                        `XfVec_Scal` / `XfVec_Dot`）：数据段改走 L0 的 ADR-0025
+ *                        通道（`XfField_View` 只读 / `XfField_ViewMut` 可写），
+ *                        补长度校验（错配 ⇒ `XF_LINALG_SHAPE`）后**转发**到
+ *                        同一批 Raw 级内核 ⇒ 句柄级与 Raw 级同参数逐位相同。
+ *                        ⚠ 冻结头 `Oper.h` **未改**（签名与状态码一字未动）。
  *============================================================================*/
 #include "XF/Linalg/Oper.h"
 #include "XF/Core/Diag.h"
 #include "XF/Core/Handle.h"
+// L0 场数据段通道（ADR-0025）：`XfField_View`（只读）/ `XfField_ViewMut`（可写）/
+// `XfField_BindData`（句柄→数据段映射）。**不** include L4 的 `Field/Field.h`
+// ——那会构成依赖向上（depscan D001 判红）。
+#include "XF/Core/Field.h"
 
 // 层内接缝的声明**唯一事实源**（私有头：层内可见，刻意不进公共面）。
 // 定义分布在 Sparse/Csr.cpp 与本文件两处，声明只此一份 ⇒ 签名漂移即编译期错误。
@@ -130,6 +145,102 @@ XfStatus AcquireMatView(XfMat mat, MatView* v)
     v->val = static_cast<const double*>(data);
     v->n = n;
     v->symMode = SymModeOf(symmetry);
+    return XF_OK;
+}
+
+/// 向量数据段的**只读**视图（ADR-0026 的**检查通道**：`XfField_View`）。
+///
+/// @param[in]  field 场句柄。
+/// @param[out] data  出参数据段首地址（**只读**；调用方不得改写）。
+/// @param[out] nums  出参元素个数（= 自由度总数 × 每自由度分量数）。
+/// @return XF_OK；句柄形态非法（NULL / 域 0 / 槽位 0）返回 XF_BAD_PARAM；
+///         句柄**未绑定**数据段（从未绑定或已注销）返回 `XF_STALE_HANDLE`；
+///         值类型不是 F64 返回 `XF_NOT_IMPLEMENTED`（口径与 `AcquireMatView`
+///         一致：把 F32 段当 `double` 读会得到**静默错误**的乘积——比报错
+///         糟得多）。
+/// @note **只读通道的出参是 `const void**`**：本层**不**用 `const_cast` 把它
+///       变成可写（`-Wcast-qual` 是硬告警，且那等于把「只读」变成谎言）。
+///       需要写权限的场一律走 `AcquireVecViewMut`。
+XfStatus AcquireVecView(XfField field, const double** data, int64_t* nums)
+{
+    const void* raw = nullptr;
+    int64_t cnt = 0;
+    XfValueKind kind = XF_VALUE_F64;
+    XF_PROPAGATE(XfField_View(field, &raw, &cnt, &kind));
+    if (kind != XF_VALUE_F64) {
+        return XF_NOT_IMPLEMENTED;
+    }
+    *data = static_cast<const double*>(raw);
+    *nums = cnt;
+    return XF_OK;
+}
+
+/// 向量数据段的**可写**视图（ADR-0026 的**计算通道**：`XfField_ViewMut`）。
+///
+/// @param[in]  field 场句柄。
+/// @param[out] data  出参数据段首地址（**可写**）。
+/// @param[out] nums  出参元素个数。
+/// @return XF_OK；句柄形态非法返回 XF_BAD_PARAM；句柄**未绑定**数据段返回
+///         `XF_STALE_HANDLE`；值类型不是 F64 返回 `XF_NOT_IMPLEMENTED`。
+/// @note **写权限是合同授予的**：调用方只写自己负责的行区间（halo 区由 L4 的
+///       `XfField_HaloExchange` 统一更新）——L0 不做区域判定。
+XfStatus AcquireVecViewMut(XfField field, double** data, int64_t* nums)
+{
+    void* raw = nullptr;
+    int64_t cnt = 0;
+    XfValueKind kind = XF_VALUE_F64;
+    XF_PROPAGATE(XfField_ViewMut(field, &raw, &cnt, &kind));
+    if (kind != XF_VALUE_F64) {
+        return XF_NOT_IMPLEMENTED;
+    }
+    *data = static_cast<double*>(raw);
+    *nums = cnt;
+    return XF_OK;
+}
+
+/// 块入口的**第一遍：逐列校验**（**不写出参**）。
+///
+/// @param[in] mat       矩阵句柄。
+/// @param[in] xBlock    输入向量场数组（长度 ≥ `blockNums`）。
+/// @param[in] blockNums 右端个数（须 ≥ 1）。
+/// @param[in] yBlock    输出向量场数组（长度 ≥ `blockNums`）。
+/// @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；某列句柄
+///         形态非法返回 XF_BAD_PARAM；某列句柄**未绑定**返回
+///         `XF_STALE_HANDLE`；某列值类型非 F64 返回 `XF_NOT_IMPLEMENTED`；
+///         某列长度 ≠ 阶数返回 `XF_LINALG_SHAPE`；`xBlock[k]` 与 `yBlock[k]`
+///         **别名**（同一数据段）返回 XF_BAD_PARAM。
+///
+/// @note **为什么要单独一遍**：块乘是「多出参」入口，若边校验边写，第 k 列
+///       校验失败时第 0..k−1 列**已被写坏** ⇒ 违反「失败不写出参」。故第一遍
+///       只校验（不写），第二遍才逐列执行。
+/// @note **别名为什么拦**：`Oper.h` 的 `@warning` 明令 `xBlock` 与 `yBlock`
+///       的元素**不得**是同一个场——第 k 列会覆盖第 k+1 列的输入。那是
+///       **静默的错误结果**（程序正常退出、数值看着合理），故在入口拦下并
+///       报 XF_BAD_PARAM（该码在本入口的失败矩阵内）。
+/// @note **残余风险**：两遍之间若另一线程注销了某个场，第二遍会报
+///       `XF_STALE_HANDLE`——那已违反 ctx-confined 纪律（调用方责任）。
+XfStatus CheckBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
+                    XfField* yBlock)
+{
+    if (xBlock == nullptr || yBlock == nullptr || blockNums <= 0) {
+        return XF_BAD_PARAM;
+    }
+    MatView v;
+    XF_PROPAGATE(AcquireMatView(mat, &v));
+    for (int32_t k = 0; k < blockNums; ++k) {
+        const double* xv = nullptr;
+        int64_t xn = 0;
+        XF_PROPAGATE(AcquireVecView(xBlock[k], &xv, &xn));
+        double* yv = nullptr;
+        int64_t yn = 0;
+        XF_PROPAGATE(AcquireVecViewMut(yBlock[k], &yv, &yn));
+        if (xn != v.n || yn != v.n) {
+            return XF_LINALG_SHAPE;
+        }
+        if (xv == yv) {
+            return XF_BAD_PARAM;    // 别名：第 k 列会覆盖自己的输入
+        }
+    }
     return XF_OK;
 }
 
@@ -290,6 +401,211 @@ XfStatus XfOper_SpMVTranspose(XfMat mat, const double* x, double* y,
     XF_PROPAGATE(AcquireMatView(mat, &v));
     return XfCsr_SpMVTransposeRawSym(v.rowPtr, v.colIdx, v.val, v.n, v.symMode,
                                      x, y, alpha, beta);
+}
+
+}  // extern "C"
+
+// =============================================================================
+//  句柄级（场句柄）乘法与向量运算入口 —— `Oper.h` 的 8 个冻结入口
+//
+//  ⚠ 这 8 个入口此前由 `Oper/Stub.cpp` 承担（恒返 XF_NOT_IMPLEMENTED）。缺口是
+//    「L2 拿不到 `XfField` 的裸缓冲」——已由 **ADR-0025** 闭合（L0 的
+//    `XfField_View` / `XfField_ViewMut` / `XfField_BindData`）。
+//    ⇒ 本组入口 = **补形状校验 + 转发**。
+//
+//  **三条纪律（本组全部入口共用）**：
+//    ① **通道纪律**（ADR-0026）：输入向量一律经**只读**通道取；输出/就地
+//       向量一律经**可写**通道取。只读通道的出参是 `const` ⇒ **不**用
+//       `const_cast` 绕过（`-Wcast-qual` 是硬告警，且那等于把「只读」变成
+//       谎言）。需要写权限的场一律走可写通道。
+//    ② **不写第二份数值内核**：本组只做「句柄解析 + 形状校验 + 转发」，数值
+//       计算一律落到 `Csr.cpp` 的 `XfCsr_*` / `XfVec_*` ⇒ **句柄级与 Raw 级
+//       同参数调用逐位相同**（同一实现路径，本组最核心的判据）。
+//    ③ **对称性只由声明驱动**：`XF_MAT_SYMMETRIC` ⇒ 展开，其余 ⇒ 按存储原样。
+//       **不猜存储形状**——声明是契约，形状只是实现。
+//
+//  **块入口的块布局**（`XfMat_MulVecBlock` / `XfMat_SpMVBlock`）：
+//    块 = **句柄数组**：第 k 列 = `xBlock[k]` / `yBlock[k]` 这一**对独立场**
+//    （**不是**一个大场里的步长视图——那是 L4 的数据段布局，本层不认识）。
+//    列序 = 数组下标序；每列**独立** SpMV，**列间不共享累加器** ⇒ 块乘结果
+//    与「逐个调用 `XfMat_MulVec`」**逐位相同**（`Oper.h` 的不变量）。
+//    实现按列**逐个转发**到单列入口，**不**做跨列融合：融合要在本文件重写
+//    一份行循环，那是**第二份实现**——与判据「同一实现路径」相悖，且对称
+//    展开的算术在 `Csr.cpp` 私有、在本文件无法复现。
+// =============================================================================
+extern "C" {
+
+/// 句柄级 SpMV：y ← α·A·x + β·y（`x` / `y` 为**场句柄**）。
+///
+/// @param[in]  mat   矩阵句柄。
+/// @param[in]  x     输入向量场（长度须 == 阶数；**只读**通道取数）。
+/// @param[out] y     输出/累加向量场（长度须 == 阶数；**可写**通道取数）。
+/// @param[in]  alpha 标量因子（`beta == 0` 时忽略）。
+/// @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
+/// @return XF_OK；句柄形态非法返回 XF_BAD_PARAM；句柄**未绑定**数据段返回
+///         `XF_STALE_HANDLE`；值类型非 F64 返回 `XF_NOT_IMPLEMENTED`；
+///         x/y 长度 ≠ 阶数返回 `XF_LINALG_SHAPE`；出现非有限值返回
+///         XF_OVERFLOW（**唯一豁免「不写出参」的码**：部分结果比原值更有
+///         诊断价值，故不回滚 y）。
+///
+/// @note **逐位相同性**：本入口只做「句柄解析 + 长度校验 + 转发」，数值计算
+///       落在 `XfOper_SpMV` → `XfCsr_SpMVRawSym` ⇒ 与 Raw 级**同参数逐位
+///       相同**（`symMode = 0` 时 `XfCsr_SpMVRawSym` 即转调 `XfCsr_SpMVRaw`
+///       ——**同一个函数**，不是「两套实现碰巧一致」）。
+/// @note **失败不写出参**（`XF_OVERFLOW` 除外）：长度校验在**任何写入之前**
+///       完成 ⇒ 长度错配时 `y` 保持原值。
+/// @note **句柄未绑定 ⇒ `XF_STALE_HANDLE`**：不伪成功、**不清零** `y`。
+XfStatus XfMat_SpMV(XfMat mat, XfField x, XfField y, XfScalar alpha, XfScalar beta)
+{
+    MatView v;
+    XF_PROPAGATE(AcquireMatView(mat, &v));
+    const double* xv = nullptr;
+    int64_t xn = 0;
+    XF_PROPAGATE(AcquireVecView(x, &xv, &xn));
+    double* yv = nullptr;
+    int64_t yn = 0;
+    XF_PROPAGATE(AcquireVecViewMut(y, &yv, &yn));
+    if (xn != v.n || yn != v.n) {
+        return XF_LINALG_SHAPE;      // 冻结头 `Oper.h` 的 `@retval`
+    }
+    return XfOper_SpMV(mat, xv, yv, static_cast<double>(alpha),
+                       static_cast<double>(beta));
+}
+
+/// 句柄级单右端乘：y = A·x（`XfMat_SpMV` 的 β=0、α=1 快路径）。
+///
+/// @note **走同一条路径**（转发 `XfMat_SpMV`，α=1 / β=0）⇒ 与
+///       `XfMat_SpMV(mat, x, y, 1, 0)` **逐位相同**。
+/// @warning 本入口**覆写** `y`；需要累加时用 `XfMat_SpMV` 并传 `beta = 1`。
+XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y)
+{
+    return XfMat_SpMV(mat, x, y, 1.0, 0.0);
+}
+
+/// 句柄级转置 SpMV：y ← α·Aᵀ·x + β·y（`x` / `y` 为**场句柄**）。
+///
+/// @note 对称性口径与 `XfMat_SpMV` **完全相同**（同一 `SymModeOf` 推导）⇒
+///       对称存储上两者**逐位相同**（补全后算子按定义对称）；一般（全存储）
+///       矩阵上 `Aᵀᵀ == A` 成立。
+/// @note 实现走**转置访问**（不显式构造 Aᵀ 的长期副本），与 Raw 级同路径。
+XfStatus XfMat_SpMVTranspose(XfMat mat, XfField x, XfField y,
+                             XfScalar alpha, XfScalar beta)
+{
+    MatView v;
+    XF_PROPAGATE(AcquireMatView(mat, &v));
+    const double* xv = nullptr;
+    int64_t xn = 0;
+    XF_PROPAGATE(AcquireVecView(x, &xv, &xn));
+    double* yv = nullptr;
+    int64_t yn = 0;
+    XF_PROPAGATE(AcquireVecViewMut(y, &yv, &yn));
+    if (xn != v.n || yn != v.n) {
+        return XF_LINALG_SHAPE;
+    }
+    return XfOper_SpMVTranspose(mat, xv, yv, static_cast<double>(alpha),
+                                static_cast<double>(beta));
+}
+
+/// 句柄级分块 SpMV：Y ← α·A·X + β·Y（块 = **句柄数组**，逐列独立）。
+///
+/// @param[in]  mat       矩阵句柄。
+/// @param[in]  xBlock    输入向量场数组（长度 ≥ `blockNums`）。
+/// @param[in]  blockNums 右端个数（须 ≥ 1）。
+/// @param[out] yBlock    输出向量场数组（长度 ≥ `blockNums`）。
+/// @param[in]  alpha     标量因子（`beta == 0` 时忽略）。
+/// @param[in]  beta      标量因子（0 = 覆写，1 = 累加）。
+/// @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；句柄未绑定
+///         返回 `XF_STALE_HANDLE`；任一列长度 ≠ 阶数返回 `XF_LINALG_SHAPE`；
+///         出现非有限值返回 XF_OVERFLOW。
+///
+/// @note **两遍式**：第一遍**只校验**（不写），第二遍才逐列执行 ⇒ 任一列
+///       校验失败时，**先前列的输出保持原值**（失败不写出参）。
+/// @note **逐列独立** ⇒ 结果与「逐个调用 `XfMat_SpMV`」**逐位相同**。
+XfStatus XfMat_SpMVBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
+                         XfField* yBlock, XfScalar alpha, XfScalar beta)
+{
+    XF_PROPAGATE(CheckBlock(mat, xBlock, blockNums, yBlock));
+    for (int32_t k = 0; k < blockNums; ++k) {
+        XF_PROPAGATE(XfMat_SpMV(mat, xBlock[k], yBlock[k], alpha, beta));
+    }
+    return XF_OK;
+}
+
+/// 句柄级多右端块乘：Y ← A·X（`XfMat_SpMVBlock` 的 α=1、β=0 快路径）。
+///
+/// @note **走同一条路径**（转发 `XfMat_SpMVBlock`，α=1 / β=0）⇒ 与
+///       「逐个调用 `XfMat_MulVec`」**逐位相同**（`Oper.h` 的不变量）。
+XfStatus XfMat_MulVecBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
+                            XfField* yBlock)
+{
+    return XfMat_SpMVBlock(mat, xBlock, blockNums, yBlock, 1.0, 0.0);
+}
+
+/// 句柄级向量 axpy：y ← y + α·x。
+///
+/// @param[in]     alpha 标量因子。
+/// @param[in,out] y     累加向量场（**可写**通道取数）。
+/// @param[in]     x     输入向量场（**只读**通道取数；长度须与 `y` 一致）。
+/// @return XF_OK；句柄形态非法返回 XF_BAD_PARAM；句柄未绑定返回
+///         `XF_STALE_HANDLE`；长度不等返回 `XF_LINALG_SHAPE`；出现非有限值
+///         返回 XF_OVERFLOW。
+/// @note **允许 `x` 与 `y` 是同一场**（自累加）：Raw 级逐元素处理
+///       （`y[i] += alpha * x[i]`），故与「先复制再累加」逐位相同。
+XfStatus XfVec_Axpy(XfScalar alpha, XfField y, XfField x)
+{
+    double* yv = nullptr;
+    int64_t yn = 0;
+    XF_PROPAGATE(AcquireVecViewMut(y, &yv, &yn));
+    const double* xv = nullptr;
+    int64_t xn = 0;
+    XF_PROPAGATE(AcquireVecView(x, &xv, &xn));
+    if (yn != xn) {
+        return XF_LINALG_SHAPE;
+    }
+    return XfVec_AxpyRaw(static_cast<double>(alpha), yv, xv, yn);
+}
+
+/// 句柄级向量缩放：x ← α·x（原地；**可写**通道取数）。
+///
+/// @param[in,out] x     向量场。
+/// @param[in]     alpha 标量因子（`alpha == 0` 是**合法输入**，必须成功）。
+/// @return XF_OK；句柄形态非法返回 XF_BAD_PARAM；句柄未绑定返回
+///         `XF_STALE_HANDLE`；出现非有限值返回 XF_OVERFLOW。
+XfStatus XfVec_Scal(XfField x, XfScalar alpha)
+{
+    double* xv = nullptr;
+    int64_t xn = 0;
+    XF_PROPAGATE(AcquireVecViewMut(x, &xv, &xn));
+    return XfVec_ScalRaw(xv, static_cast<double>(alpha), xn);
+}
+
+/// 句柄级向量点积：**单线程、按分量升序串行折叠**（确定性是本入口的理由）。
+///
+/// @param[in]  a     左向量场（**只读**通道取数）。
+/// @param[in]  b     右向量场（**只读**通道取数；长度须与 `a` 一致）。
+/// @param[out] value 出参点积（标量）。
+/// @return XF_OK；出参为空或句柄形态非法返回 XF_BAD_PARAM；句柄未绑定返回
+///         `XF_STALE_HANDLE`；长度不等返回 `XF_LINALG_SHAPE`；出现非有限值
+///         返回 XF_OVERFLOW。
+/// @note **失败不写出参**：点积先落在局部变量，**成功后才**写 `*value`。
+XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value)
+{
+    if (value == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    const double* av = nullptr;
+    int64_t an = 0;
+    XF_PROPAGATE(AcquireVecView(a, &av, &an));
+    const double* bv = nullptr;
+    int64_t bn = 0;
+    XF_PROPAGATE(AcquireVecView(b, &bv, &bn));
+    if (an != bn) {
+        return XF_LINALG_SHAPE;
+    }
+    double acc = 0.0;
+    XF_PROPAGATE(XfVec_DotRaw(av, bv, an, &acc));
+    *value = acc;                   // 只在成功时写出参
+    return XF_OK;
 }
 
 }  // extern "C"

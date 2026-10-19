@@ -93,6 +93,25 @@
  *                        0xce69f903193f8ce5 → 0xc83c137b135bb945（**排序基线变更**，
  *                        100 次仍逐位相同）；RCM/NATURAL/AMD/COLAMD 的指纹与
  *                        nnz(L) **逐字不变**。
+ *      2026-10-20  rev6  **ORDER-EXTDEG：兑现 `XfOrderingOpts.externalDegNums` 的
+ *                        长度语义**（公共头承诺「`externalDeg` 非空时须 == 矩阵阶
+ *                        数」，实现里此前是**占位** `if (extDeg != nullptr) { (void)0; }`
+ *                        ⇒ 长度从未被校验）。修法：读 `opts->externalDegNums`，在
+ *                        **阶数已知且任何分配之前**校验「非空 ⇒ 长度 == 阶数」，
+ *                        不符则返回 **XF_BAD_PARAM 且不写出参**（失败零副作用）。
+ *                        ⚠ 这是**契约兑现**而非新增限制：公共头是冻结的、承诺是对的，
+ *                        欠账在实现。⚠ 判据**不按 kind 分支**（承诺以「指针非空」为
+ *                        条件）；`externalDeg == nullptr` 时不校验（契约未约束）。
+ *                        ⚠ **合法路径逐位不变**：长度相符时排序代码路径一字未改 ⇒
+ *                        全部排序族的指纹 / nnz(L) / 带宽与改动前**逐位相同**。
+ *      2026-10-20  rev7  **顺带修 `OrderAmdLike` 成功路径漏释放 `nbrs`**（同文件
+ *                        内既有缺陷，与 rev6 无关）：`nbrs`（N(pk) 的快照缓冲，
+ *                        cap = n+1）此前**只在分配失败路径**被释放，成功路径漏掉
+ *                        ⇒ 每次 AMD/AMDe/CAM 排序泄漏 (n+1) 个 int32（3D 规模
+ *                        n=10⁶ 时每次调用泄漏 ≈ 4 MB）。ASan 实测：10×10 网格
+ *                        204 次排序泄漏 91456 B / 204 次分配（改动前后**同样存在**，
+ *                        故与 rev6 无关）；本 rev 后 LSan 归零。⚠ 释放点在消元
+ *                        循环之后，`nbrs` 彼时不再被使用 ⇒ 数值结果**逐位不变**。
  *============================================================================*/
 #include "XF/Linalg/Ordering.h"
 #include "XF/Core/Diag.h"
@@ -1328,6 +1347,11 @@ XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
     XfMem_Free(sorted);
     XfMem_Free(merged);
     XfMem_Free(newNoQ);
+    // ⚠ `nbrs` 此前**只在分配失败路径**被释放（见上方 `st != XF_OK` 块），
+    //   成功路径漏释放 ⇒ 每次 AMD/AMDe/CAM 排序泄漏 (n+1) 个 int32
+    //   （ASan 实测：10×10 网格 204 次排序泄漏 91456 B / 204 次分配）。
+    //   `nbrs` 只在上面的消元循环内被读写，循环结束后不再使用 ⇒ 此处释放安全。
+    XfMem_Free(nbrs);
     if (ext != nullptr) { XfMem_Free(ext); }
     XfMem_Free(ver);
     adj.Free();
@@ -1510,6 +1534,7 @@ XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
     int64_t fillLimit = 0;
     double coarsen = 0.1;
     const int32_t* extDeg = nullptr;
+    int32_t extDegNums = 0;
     if (opts != nullptr) {
         if (opts->structSize != static_cast<int32_t>(sizeof(XfOrderingOpts))) {
             return XF_BAD_PARAM;
@@ -1517,6 +1542,7 @@ XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
         deep = opts->deep;
         fillLimit = opts->fillLimit;
         extDeg = opts->externalDeg;
+        extDegNums = opts->externalDegNums;
         coarsen = static_cast<double>(opts->coarsenRatio);
     }
     (void)deep;
@@ -1534,8 +1560,24 @@ XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
         return XF_LINALG_ORDER_REJECT;
     }
     if (extDeg != nullptr) {
-        // AMDe 的外部度长度必须与阶数一致
-        (void)0;
+        // ⚠ **ORDER-EXTDEG：兑现公共头承诺的长度语义**（`Ordering.h` 对
+        //   `externalDegNums` 的承诺：「`externalDeg` 非空时须 == 矩阵阶数」）。
+        //   原实现此处是**占位** `if (extDeg != nullptr) { (void)0; }` ⇒ 长度**从未**
+        //   被校验 ⇒ 调用方传错长度不被发现：短于阶数时内核会**越界读**调用方的
+        //   数组（`OrderAmdLike` 按 `extDeg[0..n-1]` 读），长于阶数时多出的尾巴
+        //   被静默忽略。症状与 D-02 系列「对称存储静默忽略」同族——**不崩、不报错，
+        //   只让结果悄悄变错**，故在入口就拒。
+        // ⚠ **判据不按 kind 分支**：`externalDegNums` 的承诺以「`externalDeg` 非空」
+        //   为条件（`Ordering.h` 字段注释），与调用方请求哪个算法族无关；只有**取值**
+        //   被 AMDe 消费（其余族忽略取值，但仍不得容忍长度不自洽的数组）。
+        //   `externalDeg == nullptr` 时**不校验**——契约对该情形未作任何约束，
+        //   而 `externalDegNums` 届时只是一个无对应数组的计数。
+        // ⚠ **校验点选在此处**（阶数已知、**任何分配之前**）⇒ 失败**零副作用**：
+        //   Arena 未分配、图未建、排序未跑、出参 `order` 未被写（`Ordering.h` 失败矩阵：
+        //   「保持原值」）。放在更靠后（如 `OrderAmdLike` 内）会先分配再失败。
+        if (static_cast<int64_t>(extDegNums) != n) {
+            return XF_BAD_PARAM;
+        }
     }
     if (k == XF_ORDER_METIS) {
         // 本层**不内置** METIS：未注册后端时明确报未实现，**不**静默退回自然序

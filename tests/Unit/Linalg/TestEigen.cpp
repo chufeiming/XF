@@ -28,6 +28,13 @@
  *
  *      **残差用测试侧独立算的稠密矩阵复核**：测试另建一份稠密 n×n（与 CSR
  *      路径不共享代码），用它算 ‖A·v − λv‖，避免"实现自证"。
+ *
+ *      **判据④/⑥ 另加「与解析解、与实现自报量都无关」的独立证据**：
+ *      ④ 加 ① **两两正交性**（Gram 阵 ≈ I：纯结构性质，且列距写错时立刻
+ *      变非正交 ⇒ 能当场抓住布局错）② **稠密残差**（复用测试侧稠密矩阵）；
+ *      ⑥ 每一档都另算一次稠密残差（不取实现自报的 `residRel`）并检查其
+ *      单调性；另对**单重**特征值直接用**逐模态夹角**判（单重时特征向量唯一，
+ *      逐模态夹角与子空间主角等价 ⇒ 判据④的字面口径在此完全适用）。
  *------------------------------------------------------------------------------
  *  依赖:   xf/linalg/eigen、xf/linalg/sparse、xf/core/mem、tests/framework/assert
  *  导出:   （无；测试目标只提供 main）
@@ -36,6 +43,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-19  rev1  初版（S1 退出条件 1.6 的对称半边对账）
+ *      2026-10-20  rev2  对齐实现侧 rev2/rev3（基正交化 + 显式 Rayleigh–Ritz）：
+ *                         判据④/⑥ 补**独立**证据（两两正交性 + 稠密残差独立
+ *                         复算 + 单重特征值走逐模态夹角）；更正「Sparse 层是桩」
+ *                         的过期说法（替身现在只为**独立验收编译**存在）
  *============================================================================*/
 #include "XF/Linalg/Eigen.h"
 
@@ -83,11 +94,14 @@ bool BitwiseEqual(const double* a, const double* b, size_t n)
 }  // namespace
 
 // ── Sparse 层临时替身（**弱符号**）──────────────────────────────────────────
-// ⚠ **为什么需要替身**：Sparse 层当前是桩（其实现已移出构建），而 Lanczos 需要
-//   矩阵的**模式视图**与数值段。替身把描述子指针编码进句柄值 ⇒ 不用任何文件
-//   作用域可变状态（L013 纪律），也不必造一个全局注册表。
-// ⚠ **弱符号**：Sparse 层落地后由其提供同名**强符号**，链接器自动改用强符号，
-//   本替身可整块删除且不会产生重复定义。
+// ⚠ **为什么需要替身**：Lanczos 需要矩阵的**模式视图**与数值段。本文件的**独立
+//   验收编译**只编 `src/Linalg/Eigen/Eigen.cpp` + 本文件 + `src/Core/Service/
+//   *.cpp`，**不含** `src/Linalg/Sparse/Csr.cpp` ⇒ 模式取数入口无提供者。替身把
+//   描述子指针编码进句柄值 ⇒ 不用任何文件作用域可变状态（L013 纪律），也不必
+//   造一个全局注册表。
+// ⚠ **弱符号**：Sparse 层**已落地**（`Csr.cpp` 在 `xf_linalg` 目标里），由它提供
+//   同名**强符号**；链接器自动改用强符号，本替身只在本文件被单独编译时生效，
+//   **不会**产生重复定义 ⇒ 整块可删、且随时可删。
 namespace {
 
 /// 替身用的矩阵描述子（存放在 Arena 内）
@@ -414,6 +428,23 @@ double DirectAngle(const Analytic& a, double lam, const double* v)
         }
     }
     return 1.0 - best;
+}
+
+/// 解析谱里某特征值的**重数**（数出同值解析模态的个数）
+///
+/// ⚠ 判据④的字面口径「1 − |cosθ| < 1e-6」只有在特征值**单重**时才适用：
+///   重数 > 1 时特征向量在那个子空间里**不唯一**（Krylov 方法给的是任意正交
+///   基），逐个比必然误判 ⇒ 只能按子空间主角判（`SubspaceAngle`）。
+int32_t Multiplicity(const Analytic& a, double lam)
+{
+    const double tol = 1.0e-9 * (std::fabs(lam) > 1.0 ? std::fabs(lam) : 1.0);
+    int32_t mult = 0;
+    for (size_t j = 0; j < a.eig.size(); ++j) {
+        if (std::fabs(a.eig[j] - lam) <= tol) {
+            ++mult;
+        }
+    }
+    return mult;
 }
 
 /// 选项模板（**只填差异项**，其余给中性值）
@@ -759,14 +790,18 @@ void CaseVectorAngle(XfArena* arena, const Grid& g, const Analytic& an)
     XF_ASSERT_OK(XfEigen_AskVectors(e, &vec, &ivec, &rows));
 
     std::printf("\n[判据 4] 特征向量与解析模态的夹角（1−|cosθ|）\n");
-    std::printf("  %3s %14s %14s %14s\n", "阶", "子空间主角", "逐模态夹角", "余弦模态对照");
+    std::printf("  %3s %6s %14s %14s %14s\n", "阶", "重数", "子空间主角", "逐模态夹角", "余弦模态对照");
     double maxSub = 0.0;
     double maxDirect = 0.0;
     double maxCos = 0.0;
+    double maxDirectSimple = 0.0;
+    int32_t nSimple = 0;
+    int32_t nDegenerate = 0;
     for (int32_t i = 0; i < count; ++i) {
         const double* v = vec + static_cast<size_t>(g.n) * static_cast<size_t>(i);
         const double sub = SubspaceAngle(an, modes[i].re, v);
         const double dir = DirectAngle(an, modes[i].re, v);
+        const int32_t mult = Multiplicity(an, modes[i].re);
         // 余弦模态对照：它不是本矩阵的特征向量，夹角应当明显大于 0
         double cosBest = 0.0;
         const double tol = 1.0e-9 * (std::fabs(modes[i].re) > 1.0 ? std::fabs(modes[i].re) : 1.0);
@@ -792,14 +827,72 @@ void CaseVectorAngle(XfArena* arena, const Grid& g, const Analytic& an)
         if (cosAng > maxCos) {
             maxCos = cosAng;
         }
-        std::printf("  %3d %14.3e %14.3e %14.3e\n", i, sub, dir, cosAng);
+        std::printf("  %3d %6d %14.3e %14.3e %14.3e\n", i, mult, sub, dir, cosAng);
         // 判据 4：夹角满足 1 − |cos θ| < 1e-6
         XF_ASSERT_LT(sub, 1.0e-6);
+        if (mult == 1) {
+            // **单重**特征值：特征向量唯一（只差一个符号）⇒ 逐模态夹角就是判据
+            // 本身（子空间主角与它同值）⇒ 判据④的字面口径在此完全适用。
+            ++nSimple;
+            if (dir > maxDirectSimple) {
+                maxDirectSimple = dir;
+            }
+            XF_ASSERT_LT(dir, 1.0e-6);
+        } else {
+            // **重**特征值：特征向量不唯一 ⇒ 只能按子空间主角判（上面已判）。
+            ++nDegenerate;
+        }
     }
-    std::printf("  → 子空间主角最大值 = %.3e；逐模态夹角最大值 = %.3e；"
-                "余弦模态对照最大值 = %.3e\n", maxSub, maxDirect, maxCos);
+    std::printf("  → 子空间主角最大值 = %.3e；逐模态夹角最大值 = %.3e（其中单重 %d 阶的最大值 = %.3e，重 %d 阶）；"
+                "余弦模态对照最大值 = %.3e\n",
+                maxSub, maxDirect, nSimple, maxDirectSimple, nDegenerate, maxCos);
     std::printf("  ⚠ 余弦模态列给出的是**错误基准**的对照值：Dirichlet 边界下"
                 "本征函数是 sin，cos 模态不满足边界条件。\n");
+
+    // ── 判据 ④ 的**独立**证据：既不用解析解、也不用实现自报的 residRel ──
+    //
+    // ① **两两正交性**（Gram 阵 ≈ I）：这是**纯结构性质**——对称问题的特征向量
+    //    必正交。它同时是**布局探针**：若实现把列距写成 count（冻结头 rev3
+    //    前的旧公式），相邻两列互相覆盖 ⇒ Gram 阵立刻变非正交 ⇒ 当场抓住。
+    // ② **稠密残差** ‖A·v − λv‖：用测试侧**独立构造**的稠密矩阵算（不共享
+    //    CSR 路径），证明返回的向量**确实是** A 的特征向量（不只方向对）。
+    {
+        std::vector<double> av(static_cast<size_t>(g.n));
+        std::vector<double> work(static_cast<size_t>(g.n));
+        double maxDense = 0.0;
+        double maxOffDiag = 0.0;
+        for (int32_t i = 0; i < count; ++i) {
+            const double* v = vec + static_cast<size_t>(g.n) * static_cast<size_t>(i);
+            for (int64_t t = 0; t < g.n; ++t) {
+                av[static_cast<size_t>(t)] = v[t];
+            }
+            DenseMul(g, av.data(), work.data());
+            double rn = 0.0;
+            for (int64_t t = 0; t < g.n; ++t) {
+                const double r = work[static_cast<size_t>(t)] - modes[i].re * av[static_cast<size_t>(t)];
+                rn += r * r;
+            }
+            rn = std::sqrt(rn);
+            if (rn > maxDense) {
+                maxDense = rn;
+            }
+            XF_ASSERT_LE(rn, 1.0e-10);  // 判据 6 的残差口径（独立复算）
+            for (int32_t j = i + 1; j < count; ++j) {
+                const double* w = vec + static_cast<size_t>(g.n) * static_cast<size_t>(j);
+                double dot = 0.0;
+                for (int64_t t = 0; t < g.n; ++t) {
+                    dot += v[t] * w[t];
+                }
+                const double a = std::fabs(dot);
+                if (a > maxOffDiag) {
+                    maxOffDiag = a;
+                }
+                XF_ASSERT_LT(a, 1.0e-10);
+            }
+        }
+        std::printf("  → 独立复核：稠密残差最大值 = %.3e；两两正交最大 |v_i·v_j| = %.3e\n",
+                    maxDense, maxOffDiag);
+    }
 }
 
 // ── 用例 5（判据 5）：确定性（两次运行逐位相同）─────────────────────────────
@@ -853,9 +946,13 @@ void CaseConvergence(XfArena* arena, const Grid& g, const Analytic& an)
 
     const int32_t asks[] = {1, 2, 3, 5, 8, 12, 20};
     std::printf("\n[判据 6] Krylov 维数增大时的收敛性（最小特征值）\n");
-    std::printf("  %4s %6s %20s %14s %14s\n", "请求", "实际m", "最小特征值", "相对误差", "残差");
+    std::printf("  %4s %6s %20s %14s %14s %14s\n", "请求", "实际m", "最小特征值", "相对误差",
+                "自报残差", "稠密残差");
     double prevErr = 0.0;
+    double prevDense = 0.0;
     int32_t prevM = 0;
+    std::vector<double> av(static_cast<size_t>(g.n));
+    std::vector<double> work(static_cast<size_t>(g.n));
     for (size_t s = 0; s < sizeof(asks) / sizeof(asks[0]); ++s) {
         XfEigenOpts o = BaseOpts(XF_EIGEN_LANCZOS_SYM, asks[s], XF_EIGEN_WHICH_SMALL);
         EigenSlot slot;
@@ -873,21 +970,46 @@ void CaseConvergence(XfArena* arena, const Grid& g, const Analytic& an)
         XF_ASSERT_OK(XfEigen_AskModes(e, &modes, &count));
         XF_ASSERT_TRUE(count >= 1);
         const double err = std::fabs(modes[0].re - an.eig[0]) / std::fabs(an.eig[0]);
-        std::printf("  %4d %6d %20.14f %14.3e %14.3e\n", asks[s], rep.iterations, modes[0].re, err,
-                    modes[0].residRel);
+        // ── 判据 ⑥ 的**独立**残差：测试侧稠密矩阵算的 ‖A·v − λv‖ ──
+        // ⚠ **不取实现自报的 `residRel`**：那是被测实现给被测实现作证（经验 2）。
+        //   这里另建稠密矩阵（与 CSR 路径不共享代码）复算一遍。
+        const XfScalar* vec = nullptr;
+        const XfScalar* ivec = nullptr;
+        int64_t rows = 0;
+        XF_ASSERT_OK(XfEigen_AskVectors(e, &vec, &ivec, &rows));
+        XF_ASSERT_EQ(rows, g.n);
+        const double* v = vec;   // 第 0 列（列距 = rows = n，见 D-04 裁定 1）
+        for (int64_t t = 0; t < g.n; ++t) {
+            av[static_cast<size_t>(t)] = v[t];
+        }
+        DenseMul(g, av.data(), work.data());
+        double rn = 0.0;
+        for (int64_t t = 0; t < g.n; ++t) {
+            const double r = work[static_cast<size_t>(t)] - modes[0].re * av[static_cast<size_t>(t)];
+            rn += r * r;
+        }
+        rn = std::sqrt(rn);
+        std::printf("  %4d %6d %20.14f %14.3e %14.3e %14.3e\n", asks[s], rep.iterations, modes[0].re,
+                    err, modes[0].residRel, rn);
         // 判据 6：维数增大 ⇒ 误差单调不增（舍入地板内）
         if (prevM > 0 && rep.iterations > prevM) {
             XF_ASSERT_LE(err, prevErr + 1.0e-12);
+            // 独立口径：稠密残差同样单调不增（地板内允许 1e-12 的绝对松弛——
+            // 到了舍入地板，残差在 1e-14 量级上下浮动，**不是**收敛变差）
+            XF_ASSERT_LE(rn, prevDense + 1.0e-12);
         }
         prevErr = err;
+        prevDense = rn;
         prevM = rep.iterations;
         if (s + 1 == sizeof(asks) / sizeof(asks[0])) {
-            // 判据 6：最终档的残差 ≤ 1e-10（相对残差 ≤ tol）
+            // 判据 6：最终档的残差 ≤ 1e-10（相对残差 ≤ tol；稠密残差独立复算）
             XF_ASSERT_ST(st, XF_OK);
             XF_ASSERT_LE(modes[0].residRel, o.tol);
+            XF_ASSERT_LE(rn, 1.0e-10);
         }
     }
-    std::printf("  → 最小特征值随 Krylov 维数单调逼近解析值 %.14f\n", an.eig[0]);
+    std::printf("  → 最小特征值随 Krylov 维数单调逼近解析值 %.14f（稠密残差同步单调不增）\n",
+                an.eig[0]);
 }
 
 }  // namespace

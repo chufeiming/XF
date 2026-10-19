@@ -27,6 +27,11 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B1 对应实现）
+ *      2026-10-20  rev2  补齐 **31 个「已定义但无文本」**的状态码（L2 4–11 /
+ *                        L3 5–10 / L4 1–6 / L5 4 / L7 1–5 / L8 1–5）——此前它们
+ *                        运行期一律打印「XF_UNKNOWN（未登记状态码）」；并订正本
+ *                        文件中「lint L013 会扫描未登记码」的错误说法（真门禁是
+ *                        `tests/Unit/TestCore.cpp` 的 `CaseStatusText`）
  *============================================================================*/
 #include "XF/Core/Status.h"
 
@@ -46,9 +51,21 @@ const char* const kSegName[] = {
 constexpr int32_t kSegCount =
     static_cast<int32_t>(sizeof(kSegName) / sizeof(kSegName[0]));
 
+/// L5 段序号 4 的码（`XF_ELEM_GEOM_MISMATCH`）由公共头 `XF/Elem/Eval.h` 分配，
+/// **不在 `Core/Status.h` 里**（该头已冻结；且本层 L0 **不得** include L5 头
+/// ——depscan D001 会判「依赖向上」）⇒ 此处按「段常量 + 段内序号」表达，语义
+/// 与该宏一致。若该码日后归档进 `Core/Status.h`，本常量须改回宏引用（否则
+/// 重定义 ⇒ 编译报错，这正是有意的强制同步点）。
+constexpr XfStatus kElemGeomMismatch = XF_MAKE_STATUS(XF_SEG_ELEM, 4);
+
 /// 状态码 → 稳定文本。**每个已发布码都必须在此登记**（漏登记不崩溃，
-/// 但会退回哨兵文本，使日志失去可读性——故由 tools/lint.py 的 L013 规则
-/// 扫描「公共头定义但此处未登记」的码并判红）。
+/// 但会退回哨兵文本，使日志失去可读性）。
+/// ⚠ **门禁不在本文件**：登记完整性由 `tests/Unit/TestCore.cpp` 的
+///   `CaseStatusText` 逐码核对（遍历公共头定义的**每一个**码，断言其文本
+///   非空且非哨兵串）⇒ 新增码而漏登记 ⇒ 该单测判红。
+/// ⚠ 此前此处写的是「由 tools/lint.py 的 L013 规则扫描并判红」——**该说法
+///   不成立**：L013 实为「文件作用域静态可变状态」规则，与码登记无关。
+///   缺了真门禁正是「已定义却打印 XF_UNKNOWN」得以留存的原因，故在此点明。
 const char* const kTextBadParam   = "非法参数（含空指针/越界/非法枚举）";
 const char* const kTextOom        = "内存不足或超出 Arena 配额";
 const char* const kTextStale      = "句柄悬空（世代号不匹配）";
@@ -63,15 +80,53 @@ const char* const kTextDomain     = "求值超出参数域";
 const char* const kTextLinSing    = "直解遇零/近零主元，LU 分解失败";
 const char* const kTextLinNoConv  = "Krylov/AMG 迭代未达容差";
 const char* const kTextIllCond    = "病态：条件数超阈值，解已不可信";
+// L2 段补码 4–11（B13 批次；语义取自 `Linalg/{Oper,Ordering,Precond,Backend,Eigen}.h`）
+const char* const kTextLinShape   = "形状不符：向量长度/块数/行区间与矩阵阶数不一致";
+const char* const kTextLinOrder   = "排序被拒：阶数过小/模式退化（此处不该排序，可改用自然序）";
+const char* const kTextLinFill    = "预估填充 nnz(L) 超上限：改用迭代法（放宽 fillLimit 硬解易致 OOM）";
+const char* const kTextLinPrecond = "预条件器不适用：算法前提不满足（如 SA-AMG 用于非对称矩阵），换预条件器";
+const char* const kTextLinNoBack  = "无可用求解后端：登记后端或放宽能力约束";
+const char* const kTextLinBkCap   = "后端能力不匹配（对称性/规模区间/ABI）：换后端或改问题";
+const char* const kTextEigReal    = "实 Schur 无法实化：未给出完整复共轭对（放宽收敛判据或改用复数谱）";
+const char* const kTextEigBasis   = "模态基不正交：完全重正交后基向量仍近似相关（调大块宽或换算法）";
 const char* const kTextNotFound   = "实体不存在";
 const char* const kTextDuplicate  = "重复实体（编号冲突/节点重合）";
 const char* const kTextDegenerate = "退化单元（零体积/零面积/负雅可比）";
 const char* const kTextNonManifold = "非流形：边被超过两个单元共享";
+// L3 段补码 5–10（B12 批次；语义取自 `Mesh/{Topology,Sew,Symmetry}.h`）
+const char* const kTextUnPart      = "网格未做域划分：改用单域求解或先执行域划分";
+const char* const kTextDofMismatch  = "DOF 布局与 dofMap 不同步：重排后须重建映射";
+const char* const kTextNotSewn      = "未缝合即查询派生索引：先执行网格缝合";
+const char* const kTextNotConform   = "网格非协调（存在悬挂节点）：加约束处理过渡区或对齐细化";
+const char* const kTextBadOrient    = "定向传播遇奇环：法向无法全局一致，壳单元应力符号会反转";
+const char* const kTextSymmBroken   = "对称性五项校验不通过：按破坏清单修载荷/约束/材料/接触";
+// L4 段 1–6（ADR-0018；语义取自 `Field/DofReorder.h`）
+const char* const kTextPermNotBij  = "置换非双射（重复号/漏号）：重建置换表";
+const char* const kTextPermVerify  = "逆置换回读不一致：内核一致性故障，不可继续计算";
+const char* const kTextSubsetBad   = "子集定义非法（越界/非单调/重名）：修子集或权重行结构";
+const char* const kTextRankMism    = "自由度计数与掩码推得的预期不符：掩码与自由度不同源";
+const char* const kTextDofmapStale = "场规格与子集/置换不同源：场与矩阵已错位，须重建映射";
+const char* const kTextWeightRow   = "插值权重行和偏离 1 超容差：常值场不再守恒，须重算权重";
 const char* const kTextTypeMism   = "单元类型与所求数据族不匹配";
 const char* const kTextJac        = "雅可比退化或行列式非正";
 const char* const kTextNoSupport  = "该单元族尚未实现此能力";
+// ⚠ L5 段序号 4 的码：见 `kElemGeomMismatch`（该码由 `XF/Elem/Eval.h` 分配，
+//   不在 `Core/Status.h` 里，故此处用「段常量 + 段内序号」表达）。
+const char* const kTextGeomMism   = "几何上下文与单元族静态契约不符（节点数/层数/积分点数对不上）";
 const char* const kTextMatlState  = "本构状态量非法";
 const char* const kTextYield      = "塑性返回映射失败";
+// L7 段 1–5（ADR-0018；约束与接触；语义取自 `Core/Status.h` 登记）
+const char* const kTextConsRankDef = "约束矩阵秩亏（约束冗余或互斥）：删冗余约束或改约束集";
+const char* const kTextConsClash   = "约束相互矛盾（如同节点既 SPC 又 Dirichlet 异值）：改约束定义";
+const char* const kTextPenetrate   = "穿透超限（超过容许比例）：调罚刚度/间隙容差或修正几何";
+const char* const kTextChatter     = "接触状态抖动（开闭/滑移粘着振荡）：调接触刚度或加阻尼";
+const char* const kTextFrictionOsc = "摩擦状态振荡（滑移符号反复变号）：调摩擦正则化";
+// L8 段 1–5（求解；**非收敛类属数值结果，不是内核失败**——见 `Core/Status.h` 文件头）
+const char* const kTextSolNoConv   = "迭代达上限仍未满足准则（数值结果，非内核失败）：放松判据/改初值/减小步长";
+const char* const kTextCutbackMax  = "步长二分达上限（无法再缩小）：改初值、放宽容差或改加载路径";
+const char* const kTextSnapback    = "弧长法检测到 snap-back：需换弧长参数化（如改用位移控制）";
+const char* const kTextEnergyDiv   = "能量平衡发散（数值结果不可信）：减小步长或查模型与边界条件";
+const char* const kTextCoupleOsc   = "耦合不收敛（位移-力相对变化或相位差超限）：放松耦合判据或减小步长";
 const char* const kTextOpenFail   = "打开失败：路径非法/权限不足/目录不存在";
 const char* const kTextWriteFail  = "写出或刷盘失败：磁盘满/短写";
 const char* const kTextMalformed  = "数据畸形：语法错误/截断（已拒绝）";
@@ -140,15 +195,52 @@ const char* XfStatus_Text(XfStatus st)
         case XF_LINALG_SINGULAR:    return kTextLinSing;
         case XF_LINALG_NO_CONVERGE: return kTextLinNoConv;
         case XF_LINALG_ILL_COND:    return kTextIllCond;
+        // L2 段补码 4–11（B13 批次）
+        case XF_LINALG_SHAPE:          return kTextLinShape;
+        case XF_LINALG_ORDER_REJECT:   return kTextLinOrder;
+        case XF_LINALG_FILL_EXCEED:    return kTextLinFill;
+        case XF_LINALG_PRECOND_APPLIC: return kTextLinPrecond;
+        case XF_LINALG_NO_BACKEND:     return kTextLinNoBack;
+        case XF_LINALG_BACKEND_CAP:    return kTextLinBkCap;
+        case XF_LINALG_EIGEN_REALITY:  return kTextEigReal;
+        case XF_LINALG_EIGEN_BASIS:    return kTextEigBasis;
         case XF_MESH_NOT_FOUND:     return kTextNotFound;
         case XF_MESH_DUPLICATE:     return kTextDuplicate;
         case XF_MESH_DEGENERATE:    return kTextDegenerate;
         case XF_MESH_NON_MANIFOLD:  return kTextNonManifold;
+        // L3 段补码 5–10（B12 批次）
+        case XF_MESH_NOT_PARTITIONED: return kTextUnPart;
+        case XF_MESH_DOF_MISMATCH:    return kTextDofMismatch;
+        case XF_MESH_NOT_SEWN:        return kTextNotSewn;
+        case XF_MESH_NOT_CONFORMING:  return kTextNotConform;
+        case XF_MESH_BAD_ORIENTATION: return kTextBadOrient;
+        case XF_MESH_SYMMETRY_BROKEN: return kTextSymmBroken;
+        // L4 段 1–6（ADR-0018）
+        case XF_FIELD_PERM_NOT_BIJECTIVE: return kTextPermNotBij;
+        case XF_FIELD_PERM_VERIFY_FAILED:  return kTextPermVerify;
+        case XF_FIELD_SUBSET_INVALID:     return kTextSubsetBad;
+        case XF_FIELD_RANK_MISMATCH:      return kTextRankMism;
+        case XF_FIELD_DOFMAP_STALE:       return kTextDofmapStale;
+        case XF_FIELD_WEIGHT_ROW:         return kTextWeightRow;
         case XF_ELEM_TYPE_MISMATCH: return kTextTypeMism;
         case XF_ELEM_JACOBIAN:      return kTextJac;
         case XF_ELEM_NOT_SUPPORTED: return kTextNoSupport;
+        // L5 段序号 4（码由 `XF/Elem/Eval.h` 分配，见 kElemGeomMismatch）
+        case kElemGeomMismatch:    return kTextGeomMism;
         case XF_MATL_STATE_INVALID: return kTextMatlState;
         case XF_MATL_YIELD:         return kTextYield;
+        // L7 段 1–5（约束与接触）
+        case XF_CONSTRAINT_RANK_DEFICIENT: return kTextConsRankDef;
+        case XF_CONSTRAINT_CONFLICT:       return kTextConsClash;
+        case XF_CONTACT_PENETRATION:       return kTextPenetrate;
+        case XF_CONTACT_CHATTER:           return kTextChatter;
+        case XF_CONTACT_FRICTION_STATE:    return kTextFrictionOsc;
+        // L8 段 1–5（求解）
+        case XF_SOLVER_NO_CONVERGE:      return kTextSolNoConv;
+        case XF_SOLVER_STEP_CUTBACK_MAX: return kTextCutbackMax;
+        case XF_SOLVER_SNAPBACK:         return kTextSnapback;
+        case XF_SOLVER_ENERGY_DIVERGE:   return kTextEnergyDiv;
+        case XF_SOLVER_COUPLE_NOT_CONV:  return kTextCoupleOsc;
         case XF_IO_OPEN_FAILED:     return kTextOpenFail;
         case XF_IO_WRITE_FAILED:    return kTextWriteFail;
         case XF_IO_MALFORMED:       return kTextMalformed;

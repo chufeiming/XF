@@ -89,17 +89,20 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Sparse/Csr.cpp
     Linalg/Sparse/Stub.cpp
     Linalg/Oper/Oper.cpp
-    Linalg/Oper/Stub.cpp
     Linalg/Ordering/Ordering.cpp
     Linalg/Backend/Stub.cpp
-    Linalg/Eigen/Stub.cpp
+    Linalg/Eigen/Eigen.cpp
     Linalg/Precond/Precond.cpp
 )
-# ⚠ `Linalg/Eigen/Eigen.cpp`（真实实现）**仍未接线**：组员收工前的中间态
-#   （特征值判据尚有 15 处断言未过），按 `01 篇 §8`「实现未达标就不进构建」
-#   留在树外，其公共入口仍由 `Linalg/Eigen/Stub.cpp` 承担（恒返
-#   XF_NOT_IMPLEMENTED，**不伪装成功**）。收工并经负责人集成验证后，
-#   再把 Stub 换成真实实现。
+# ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
+#   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、
+#      稠密残差 **6.557e-15**、子空间主角 **1.110e-16**、跨进程 stdout **逐字节相同**
+#      ⇒ `asserts=636 failed=0`；
+#   ② **移位求逆族**（`XfEigen_BuildShifted` / `XfEigen_AttachFactor`，第二组员收工）：
+#      产出 A−σI（实移位继承对称性、复移位强制一般矩阵）、挂接调用方已分解的移位矩阵。
+#   ⇒ `Linalg/Eigen/Stub.cpp` **已删除**（7 个公共入口全部由真实实现承担）。
+#   ⚠ 仍恒返 `XF_NOT_IMPLEMENTED` 的：`XF_EIGEN_BLOCK_LANCZOS`/`LOBPCG`/`ARNOLDI`/
+#   `KRYLOV_SCHUR` 四个 kind ⇒ 契约已由 `Eigen.h` rev5 写明该约定（**不伪装成功**）。
 # ✅ `Linalg/Precond/Precond.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   8 个公共入口全部真实实现（NONE/JACOBI/ILU0/ILUK/ILUT/IC 真实；
 #   ILUB/SA_AMG/HM_AMG 恒返 XF_NOT_IMPLEMENTED 且**不退回**其它族），

@@ -3,7 +3,8 @@
  *------------------------------------------------------------------------------
  *  文件:   tests/Unit/TestCore.cpp
  *  模块:   tests / unit / core（L0 契约层）
- *  职责:   Core 层的单元测试：状态码、句柄、内存、诊断、版本对账
+ *  职责:   Core 层的单元测试：状态码、状态码文本登记完整性、句柄、内存、
+ *          诊断、版本对账
  *          （`txt/XF/16_测试与验证方法学.md §2`）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
@@ -23,9 +24,13 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版
+ *      2026-10-20  rev2  新增 `CaseStatusText`：遍历**全部**已定义状态码，
+ *                        断言 `XfStatus_Text` 逐条返回非空且非哨兵文本
+ *                        （此前 31 个码漏登记，运行期打印「XF_UNKNOWN」）
  *============================================================================*/
 #include "XF/XF.h"
 #include "XF/Mesh/Mesh.h"
+#include "XF/Elem/Eval.h"   // XF_ELEM_GEOM_MISMATCH（L5 段序号 4，由该头分配）
 
 #include "Assert.h"   // include 路径已由 tests/CMakeLists.txt 指向 tests/Framework
 
@@ -50,6 +55,133 @@ void CaseStatus()
     XF_ASSERT_FALSE(XF_SUCCEEDED(XF_NOT_IMPLEMENTED));  // ⚠ MILD **不是**成功码（00 篇 §8）
     XF_ASSERT_TRUE(XfStatus_Severity(XF_NOT_IMPLEMENTED) == XF_SEV_MILD);  // 但严重级是可忽略
     XF_ASSERT_FALSE(XF_SUCCEEDED(XF_BAD_PARAM));
+}
+
+// ── 状态码文本登记完整性（防「已定义却打印 XF_UNKNOWN」复发）──────────────
+
+/// 一个已发布状态码的登记条目。
+///
+/// ⚠ **本表就是「公共头已定义的码」的人工对账清单**：`code` 必须引用公共头
+///   的宏（**不得手写数值**），而 `segment`/`number` 把该宏的**段号与段内
+///   序号**显式写出来——两处都写，抄错宏才能当场暴露。
+///   **新增码须三处同步**：① 公共头定义 ② `src/Core/Service/Status.cpp` 的
+///   `XfStatus_Text` 登记 ③ 本表。漏 ② ⇒ 运行期一律打印「XF_UNKNOWN」；
+///   漏 ③ ⇒ 本用例失去覆盖（故表规模另有计数断言兜底）。
+struct StatusEntry {
+    const char* name;     ///< 码名（失败时用于定位）
+    XfStatus    code;     ///< 码值（引用公共头宏）
+    int32_t     segment;  ///< 期望模块段（XF_SEG_*）
+    int32_t     number;   ///< 期望段内序号
+};
+
+/// 全部已发布的**错误**码（XF_OK 不在内：它的文本合法地为空串）。
+/// ⚠ 计数 59 = `Core/Status.h` 的 58 个 + `Elem/Eval.h` 分配的 1 个
+///   （`XF_ELEM_GEOM_MISMATCH`）。**新增码时须同步本计数**。
+const StatusEntry kAllStatus[] = {
+    // ── Core 段（L0 底座）────────────────────────────────────────────────
+    {"XF_BAD_PARAM",        XF_BAD_PARAM,        XF_SEG_CORE, 1},
+    {"XF_OOM",              XF_OOM,              XF_SEG_CORE, 2},
+    {"XF_STALE_HANDLE",     XF_STALE_HANDLE,     XF_SEG_CORE, 3},
+    {"XF_WRONG_DOMAIN",     XF_WRONG_DOMAIN,     XF_SEG_CORE, 4},
+    {"XF_NOT_IMPLEMENTED",  XF_NOT_IMPLEMENTED,  XF_SEG_CORE, 5},
+    {"XF_OVERFLOW",         XF_OVERFLOW,         XF_SEG_CORE, 6},
+    {"XF_INVALID_DATA",     XF_INVALID_DATA,     XF_SEG_CORE, 7},
+    {"XF_IO_NO_STREAM",     XF_IO_NO_STREAM,     XF_SEG_CORE, 8},
+    // ── Math 段（L1）────────────────────────────────────────────────────
+    {"XF_MATH_SINGULAR",    XF_MATH_SINGULAR,    XF_SEG_MATH, 1},
+    {"XF_MATH_NO_CONVERGE", XF_MATH_NO_CONVERGE, XF_SEG_MATH, 2},
+    {"XF_MATH_DOMAIN",      XF_MATH_DOMAIN,      XF_SEG_MATH, 3},
+    // ── Linalg 段（L2）──────────────────────────────────────────────────
+    {"XF_LINALG_SINGULAR",      XF_LINALG_SINGULAR,      XF_SEG_LINALG, 1},
+    {"XF_LINALG_NO_CONVERGE",   XF_LINALG_NO_CONVERGE,   XF_SEG_LINALG, 2},
+    {"XF_LINALG_ILL_COND",      XF_LINALG_ILL_COND,      XF_SEG_LINALG, 3},
+    {"XF_LINALG_SHAPE",         XF_LINALG_SHAPE,         XF_SEG_LINALG, 4},
+    {"XF_LINALG_ORDER_REJECT",  XF_LINALG_ORDER_REJECT,  XF_SEG_LINALG, 5},
+    {"XF_LINALG_FILL_EXCEED",   XF_LINALG_FILL_EXCEED,   XF_SEG_LINALG, 6},
+    {"XF_LINALG_PRECOND_APPLIC", XF_LINALG_PRECOND_APPLIC, XF_SEG_LINALG, 7},
+    {"XF_LINALG_NO_BACKEND",    XF_LINALG_NO_BACKEND,    XF_SEG_LINALG, 8},
+    {"XF_LINALG_BACKEND_CAP",   XF_LINALG_BACKEND_CAP,   XF_SEG_LINALG, 9},
+    {"XF_LINALG_EIGEN_REALITY", XF_LINALG_EIGEN_REALITY, XF_SEG_LINALG, 10},
+    {"XF_LINALG_EIGEN_BASIS",   XF_LINALG_EIGEN_BASIS,   XF_SEG_LINALG, 11},
+    // ── Mesh 段（L3）────────────────────────────────────────────────────
+    {"XF_MESH_NOT_FOUND",      XF_MESH_NOT_FOUND,      XF_SEG_MESH, 1},
+    {"XF_MESH_DUPLICATE",      XF_MESH_DUPLICATE,      XF_SEG_MESH, 2},
+    {"XF_MESH_DEGENERATE",     XF_MESH_DEGENERATE,     XF_SEG_MESH, 3},
+    {"XF_MESH_NON_MANIFOLD",   XF_MESH_NON_MANIFOLD,   XF_SEG_MESH, 4},
+    {"XF_MESH_NOT_PARTITIONED", XF_MESH_NOT_PARTITIONED, XF_SEG_MESH, 5},
+    {"XF_MESH_DOF_MISMATCH",   XF_MESH_DOF_MISMATCH,   XF_SEG_MESH, 6},
+    {"XF_MESH_NOT_SEWN",       XF_MESH_NOT_SEWN,       XF_SEG_MESH, 7},
+    {"XF_MESH_NOT_CONFORMING", XF_MESH_NOT_CONFORMING, XF_SEG_MESH, 8},
+    {"XF_MESH_BAD_ORIENTATION", XF_MESH_BAD_ORIENTATION, XF_SEG_MESH, 9},
+    {"XF_MESH_SYMMETRY_BROKEN", XF_MESH_SYMMETRY_BROKEN, XF_SEG_MESH, 10},
+    // ── Field 段（L4）───────────────────────────────────────────────────
+    {"XF_FIELD_PERM_NOT_BIJECTIVE", XF_FIELD_PERM_NOT_BIJECTIVE, XF_SEG_FIELD, 1},
+    {"XF_FIELD_PERM_VERIFY_FAILED",  XF_FIELD_PERM_VERIFY_FAILED,  XF_SEG_FIELD, 2},
+    {"XF_FIELD_SUBSET_INVALID",      XF_FIELD_SUBSET_INVALID,      XF_SEG_FIELD, 3},
+    {"XF_FIELD_RANK_MISMATCH",       XF_FIELD_RANK_MISMATCH,       XF_SEG_FIELD, 4},
+    {"XF_FIELD_DOFMAP_STALE",        XF_FIELD_DOFMAP_STALE,        XF_SEG_FIELD, 5},
+    {"XF_FIELD_WEIGHT_ROW",          XF_FIELD_WEIGHT_ROW,          XF_SEG_FIELD, 6},
+    // ── Elem 段（L5）────────────────────────────────────────────────────
+    {"XF_ELEM_TYPE_MISMATCH", XF_ELEM_TYPE_MISMATCH, XF_SEG_ELEM, 1},
+    {"XF_ELEM_JACOBIAN",      XF_ELEM_JACOBIAN,      XF_SEG_ELEM, 2},
+    {"XF_ELEM_NOT_SUPPORTED", XF_ELEM_NOT_SUPPORTED, XF_SEG_ELEM, 3},
+    {"XF_ELEM_GEOM_MISMATCH", XF_ELEM_GEOM_MISMATCH, XF_SEG_ELEM, 4},
+    // ── Material 段（L6）────────────────────────────────────────────────
+    {"XF_MATL_STATE_INVALID", XF_MATL_STATE_INVALID, XF_SEG_MATERIAL, 1},
+    {"XF_MATL_YIELD",         XF_MATL_YIELD,         XF_SEG_MATERIAL, 2},
+    // ── Form 段（L7：约束与接触）────────────────────────────────────────
+    {"XF_CONSTRAINT_RANK_DEFICIENT", XF_CONSTRAINT_RANK_DEFICIENT, XF_SEG_FORM, 1},
+    {"XF_CONSTRAINT_CONFLICT",       XF_CONSTRAINT_CONFLICT,       XF_SEG_FORM, 2},
+    {"XF_CONTACT_PENETRATION",       XF_CONTACT_PENETRATION,       XF_SEG_FORM, 3},
+    {"XF_CONTACT_CHATTER",           XF_CONTACT_CHATTER,           XF_SEG_FORM, 4},
+    {"XF_CONTACT_FRICTION_STATE",    XF_CONTACT_FRICTION_STATE,    XF_SEG_FORM, 5},
+    // ── Solver 段（L8）──────────────────────────────────────────────────
+    {"XF_SOLVER_NO_CONVERGE",      XF_SOLVER_NO_CONVERGE,      XF_SEG_SOLVER, 1},
+    {"XF_SOLVER_STEP_CUTBACK_MAX", XF_SOLVER_STEP_CUTBACK_MAX, XF_SEG_SOLVER, 2},
+    {"XF_SOLVER_SNAPBACK",         XF_SOLVER_SNAPBACK,         XF_SEG_SOLVER, 3},
+    {"XF_SOLVER_ENERGY_DIVERGE",   XF_SOLVER_ENERGY_DIVERGE,   XF_SEG_SOLVER, 4},
+    {"XF_SOLVER_COUPLE_NOT_CONV",  XF_SOLVER_COUPLE_NOT_CONV,  XF_SEG_SOLVER, 5},
+    // ── IO 段（L12）─────────────────────────────────────────────────────
+    {"XF_IO_OPEN_FAILED",  XF_IO_OPEN_FAILED,  XF_SEG_IO, 1},
+    {"XF_IO_WRITE_FAILED", XF_IO_WRITE_FAILED, XF_SEG_IO, 2},
+    {"XF_IO_MALFORMED",    XF_IO_MALFORMED,    XF_SEG_IO, 3},
+    {"XF_IO_BOMB",         XF_IO_BOMB,         XF_SEG_IO, 4},
+    {"XF_IO_UNSUPPORTED",  XF_IO_UNSUPPORTED,  XF_SEG_IO, 5},
+};
+
+/// **门禁用例**：遍历全部已定义码，逐条核对 `XfStatus_Text`。
+///
+/// 判据（三个都须满足）：① 文本非 NULL ② 文本非空 ③ 文本**不是**未登记
+/// 哨兵「XF_UNKNOWN…」。第三条是本用例的核心——漏登记的码会退回哨兵串，
+/// 于是「填充超限」被打印成「不知道是什么」，诊断信息当场失去意义。
+void CaseStatusText()
+{
+    // 表规模即「公共头已定义的码数」：防止有人从本表里误删条目而无人察觉。
+    XF_ASSERT_EQ(static_cast<int32_t>(sizeof(kAllStatus) / sizeof(kAllStatus[0])), 59);
+
+    int32_t missing = 0;
+    for (const StatusEntry& e : kAllStatus) {
+        // ① 表项与公共头一致：段号与段内序号必须逐条吻合（防抄错宏）
+        XF_ASSERT_EQ(XfStatus_Segment(e.code), e.segment);
+        XF_ASSERT_EQ(XfStatus_Number(e.code), e.number);
+        // ② 文本已登记：非 NULL、非空、非哨兵串
+        const char* text = XfStatus_Text(e.code);
+        const bool ok = (text != nullptr) && (text[0] != '\0') &&
+                        (std::strncmp(text, "XF_UNKNOWN", 9) != 0);
+        if (!ok) {
+            std::printf("  MISSING TEXT: %s (seg=%d no=%d)\n", e.name,
+                        static_cast<int>(e.segment), static_cast<int>(e.number));
+            missing += 1;
+        }
+        XF_ASSERT_TRUE(ok);
+    }
+    // 缺文本的码数必须为 0（单独断言，便于 CI 直接读出「缺几个」）
+    XF_ASSERT_EQ(missing, 0);
+
+    // 负路径：真正未登记的码仍须返回哨兵串（不得返回 NULL，也不得返回空串）
+    const XfStatus unknown = static_cast<XfStatus>(0x7FFF0001);
+    XF_ASSERT_TRUE(XfStatus_Text(unknown) != nullptr);
+    XF_ASSERT_TRUE(std::strncmp(XfStatus_Text(unknown), "XF_UNKNOWN", 9) == 0);
 }
 
 // ── 句柄 ────────────────────────────────────────────────────────────────
@@ -175,6 +307,7 @@ int main()
 {
     std::printf("=== XF 单元测试 · Core 契约层 ===\n");
     CaseStatus();
+    CaseStatusText();
     CaseHandle();
     CaseMem();
     CaseDiag();

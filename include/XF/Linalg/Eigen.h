@@ -50,6 +50,18 @@
  *      2026-10-12  rev1  初版（接口先行批次 B3：补 G-04-8 大规模特征求解入口）
  *      2026-10-12  rev2  新增 L2 段状态码 `XF_LINALG_EIGEN_REALITY`(10)、
  *                        `XF_LINALG_EIGEN_BASIS`(11)
+ *      2026-10-20  rev5  **失败矩阵补写**（纯文档，接口与 ABI 未动）：
+ *                        ① 写明**未实现的能力恒返 `XF_NOT_IMPLEMENTED`**（四个非
+ *                        LANCZOS_SYM 的 kind + 移位求逆族的两个入口）——原矩阵
+ *                        漏写该状态码 ⇒ 调用方无从知道会收到什么（同 `Sparse.h`
+ *                        rev4 的同族修正）；
+ *                        ② **修正 `@param[out] realVec` 的索引公式**：
+ *                        `vec[row + count*k]` → `vec[row + rows*k]`（原公式与其
+ *                        自述的「长度 rows*count + 列主序」互相矛盾：列距取 count
+ *                        时 rows > count（阶数 36、特征对 20）相邻两列**互相覆盖**
+ *                        ⇒ 返回的特征向量矩阵数据不可用；列距取 rows 才是列主序的
+ *                        唯一自洽布局）。
+ *                        ⚠ 两者均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -285,6 +297,13 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
  *   XfEigen_AskVectors        BAD_PARAM                                  保持原值
  *   XfEigen_AskReport         BAD_PARAM                                  保持原值
  *   ------------------------ ------------------------------------------ --------
+ *
+ *   ⚠ **未实现的能力恒返 `XF_NOT_IMPLEMENTED`**（rev5 补写，与 `Sparse.h` rev4 同理）：
+ *     ① `XF_EIGEN_BLOCK_LANCZOS` / `XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` /
+ *        `XF_EIGEN_KRYLOV_SCHUR` 四个 kind（当前只实现 `XF_EIGEN_LANCZOS_SYM`）；
+ *     ② 移位求逆族的 `XfEigen_BuildShifted` / `XfEigen_AttachFactor`。
+ *     ⇒ **矩阵漏写已存在的状态码 = 契约自相矛盾**（调用方无从知道自己会收到什么），
+ *     故在此写明（ADR-0024：未实现的能力**不伪装成功、也不静默改跑别的算法**）。
  *
  *  共同纪律：`XF_LINALG_NO_CONVERGE` 是**可诊断的数值结果**（`Sparse.h` 的
  *  @return 已冻结该措辞），不是崩溃——但它仍**不写出参**：已收敛的特征对通过

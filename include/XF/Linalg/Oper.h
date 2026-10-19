@@ -122,12 +122,15 @@ XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y);
  * @param[in]  blockNums 右端个数（≥1）。
  * @param[out] yBlock    输出向量场数组（长度 ≥ `blockNums`，逐个覆写）。
  * @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；任一向量长度
- *         错配返回 `XF_LINALG_SHAPE`；非有限值返回 XF_OVERFLOW。
+ *         错配返回 `XF_LINALG_SHAPE`；**`xBlock[k]` 与 `yBlock[k]` 指向同一场
+ *         （别名）返回 XF_BAD_PARAM**（rev4 补写）；非有限值返回 XF_OVERFLOW。
  * @note **结果与逐个调用 `XfMat_MulVec` 逐位相同**：块乘只是把同一循环按列
  *       重排以改善寄存器复用，**不引入跨列累加**。若实现改成分块部分和再合并，
  *       这一等式立即失效——门禁以本等式为准。
  * @warning `xBlock` 与 `yBlock` 的元素**不得**是同一个场（别名）：否则第 k 列
- *          会覆盖第 k+1 列的输入。
+ *          会覆盖第 k+1 列的输入。⚠ **别名返回 `XF_BAD_PARAM`**（rev4 补写）：
+ *          别名是**静默的错误结果**（不是崩溃、不是报错），只靠 @warning 拦不住
+ *          ⇒ 本层在入口拦（rev4 前该行为未定义）。
  * @see XfMat_SpMVBlock(), XfMat_MulVec()
  */
 XfStatus XfMat_MulVecBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
@@ -146,7 +149,8 @@ XfStatus XfMat_MulVecBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
  * @note **每列仍是独立 SpMV**，列间不共享累加器：AMG 粗层求解要把多右端摊到
  *       超节点面板上（BLAS-3 路径），而确定性要求列内顺序不变。真正的跨列
  *       BLAS-3 打包在**因子侧**做，不在本入口。
- * @warning 同 `XfMat_MulVecBlock`：`xBlock` 与 `yBlock` 元素不得别名。
+ * @warning 同 `XfMat_MulVecBlock`：`xBlock` 与 `yBlock` 元素不得别名
+ *          （别名返回 `XF_BAD_PARAM`，rev4 补写）。
  * @see XfMat_MulVecBlock(), XfMat_SpMV()
  */
 XfStatus XfMat_SpMVBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,

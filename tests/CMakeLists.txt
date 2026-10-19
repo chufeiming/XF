@@ -76,6 +76,63 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_precond COMMAND xf_tests_linalg_precond)
 set_tests_properties(unit_linalg_precond PROPERTIES TIMEOUT 900)
 
+# ── L2 对称特征值单测（Lanczos + 正交化 + Rayleigh–Ritz，636 断言）──────────
+# ✅ 2026-10-20 接线（负责人集成验证）：判据① 闭式 λ_pq 逐阶相对误差 1.121e-14、
+#   稠密残差 6.557e-15、跨进程 stdout 逐字节相同 ⇒ 组员收工，真实实现进构建。
+# ⚠ 该目标**链 xf_linalg**：Eigen.cpp 经层内私有头用 `XfCsr_PatternView` 取矩阵
+#   ⇒ 需要 Sparse 层在链接期提供该符号。
+add_executable(xf_tests_linalg_eigen Unit/Linalg/TestEigen.cpp)
+target_link_libraries(xf_tests_linalg_eigen PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_eigen PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_eigen COMMAND xf_tests_linalg_eigen)
+set_tests_properties(unit_linalg_eigen PROPERTIES TIMEOUT 900)
+
+# ── L2 移位求逆族单测（A−σI 构造 + 因子挂接，362 断言）─────────────────────
+# ✅ 2026-10-20 接线：独立 oracle = 测试里自己从 CSR 数组现算稠密 (A−σI) 再逐元素比。
+add_executable(xf_tests_linalg_eigen_shift Unit/Linalg/TestEigenShift.cpp)
+target_link_libraries(xf_tests_linalg_eigen_shift PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_eigen_shift PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen_shift CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_eigen_shift COMMAND xf_tests_linalg_eigen_shift)
+set_tests_properties(unit_linalg_eigen_shift PROPERTIES TIMEOUT 900)
+
+# ── L2 句柄级运算入口单测（SpMV/转置/块乘/向量三件套，239 断言）────────────
+# ✅ 2026-10-20 接线（负责人集成验证）：`Oper.h` 的 13 个公共入口**全部真实实现**
+#   （8 个句柄级入口 + 5 个探针/行归属入口）⇒ `src/Linalg/Oper/Stub.cpp` 已删除。
+#   判据实测：句柄级 vs Raw 级 max|Δ| = 0.000e+00（同一函数路径）；对称声明 vs
+#   朴素显式展开 0.000e+00，且两声明结果之差 5.566e+00（证明展开真发生）。
+add_executable(xf_tests_linalg_oper Unit/Linalg/TestOperHandle.cpp)
+target_link_libraries(xf_tests_linalg_oper PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_oper PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_oper CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_oper COMMAND xf_tests_linalg_oper)
+set_tests_properties(unit_linalg_oper PROPERTIES TIMEOUT 900)
+
+# ── L2 排序单测（外部度长度校验 + 确定性，583 断言）──────────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证）：`XfOrderingOpts.externalDegNums` 的长度校验
+#   补齐后，**合法路径逐位不变**（探针 sha256 前后一致），非法长度返回 XF_BAD_PARAM
+#   且零副作用。⚠ 该缺口经 ASan 证实是**真实越界读**（`OrderAmdLike` 读超声明长度的
+#   外部度数组），不只是"缺返回码"。
+add_executable(xf_tests_linalg_ordering Unit/Linalg/TestOrdering.cpp)
+target_link_libraries(xf_tests_linalg_ordering PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_ordering PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_ordering CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_ordering COMMAND xf_tests_linalg_ordering)
+set_tests_properties(unit_linalg_ordering PROPERTIES TIMEOUT 900)
+
 
 # ── T2 数值验证：解析基准集 + 数值原语自检 ─────────────────────────────────
 # 这两个目标**不链接任何 XF 库**：解析解基准不依赖任何实现（裁定 D11），
