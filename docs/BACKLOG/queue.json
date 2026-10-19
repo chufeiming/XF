@@ -271,7 +271,7 @@
       "blockedBy": [
         "XF-FIELD-DOWN"
       ],
-      "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。 **阻塞源已解除（2026-10-19，W3-O105）**：唯一阻塞项 `XF-FIELD-DOWN` 已关闭 ⇒ 本项状态由 blocked 改为 **ready**，成为**下一项**（owner = 负责人）。⚠ 实施要点：① 公共头的**冻结**是负责人职责 ⇒ 草案由我出；可派 worker 做**调研与用例设计**（不含写头）；② 入口清单必须覆盖 **BLAS 1/2/3 + LU/LDLT/QR 的正路径与负路径**（维数 0/1、非方阵、奇异矩阵、秩亏）；③ 风格须与 `Sparse.h` 一致（`XfArena`/`XfMat`/`XfField`/`XfStatus`）；④ **入口数会进 ABI 快照** ⇒ 冻结后**只增不改**；⑤ 与 ADR-0026 的通道划分保持一致：需要**可写**数据段的入口走 `XfField_ViewMut`（计算通道），检查类入口走 `XfField_View`（只读通道）。"
+      "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。 **阻塞源已解除（2026-10-19，W3-O105）**：唯一阻塞项 `XF-FIELD-DOWN` 已关闭 ⇒ 本项状态由 blocked 改为 **ready**，成为**下一项**（owner = 负责人）。⚠ 实施要点：① 公共头的**冻结**是负责人职责 ⇒ 草案由我出；可派 worker 做**调研与用例设计**（不含写头）；② 入口清单必须覆盖 **BLAS 1/2/3 + LU/LDLT/QR 的正路径与负路径**（维数 0/1、非方阵、奇异矩阵、秩亏）；③ 风格须与 `Sparse.h` 一致（`XfArena`/`XfMat`/`XfField`/`XfStatus`）；④ **入口数会进 ABI 快照** ⇒ 冻结后**只增不改**；⑤ 与 ADR-0026 的通道划分保持一致：需要**可写**数据段的入口走 `XfField_ViewMut`（计算通道），检查类入口走 `XfField_View`（只读通道）。 **素材已就绪（2026-10-20，W3-O110）**：`docs/DEFECTS/evidence/dense_contract_research.md`（646 行，19 入口 + 99 判据 + 9 类独立 oracle + 11 处冲突）。⚠ **我必须裁定的 8 条**（组员给了倾向意见，我要独立判断后落进 D-06）：① 秩亏是否独立占 L2 段新码（倾向：不占，走成功路径出参 + 复用 `XF_LINALG_SINGULAR`）；② 因子句柄是否给 `Destroy`（倾向：不给，随 Arena 整体释放）；③ 稠密对称性检查的返回码（倾向：沿用 `XF_LINALG_ILL_COND`）；④ `19 篇` 1.2 是否要求覆盖 `04 篇 §2.1` 全表（倾向：按 19 冻结，其余登记延后）；⑤ `n == 0` 的返回码（倾向：`XF_OK` 空操作）；⑥ 是否补对称不定的 Bunch–Kaufman 变体（倾向：不补）；⑦ `04 篇` 目录树如何收口（需同步修订 04 篇）；⑧ `LdltFactor` 是否自动做精确对称性检查（倾向：做——与 rev4 删除随机抽样的三条理由不冲突，因为精确检查是确定性的）。⚠ **本项由我亲自起草冻结头**（公共头冻结 = 负责人职责，接口先行 ADR-0016）。"
     },
     {
       "id": "XF-FIELD-DOWN",
@@ -485,7 +485,7 @@
     {
       "id": "ORDER-EXTDEG",
       "title": "补 XfOrderingOpts.externalDegNums 的长度校验（公共头承诺 vs 实现不符）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-extdeg",
       "source": "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md §裁定 6（G10 死选项门禁发现）",
       "priority": 7,
@@ -501,12 +501,12 @@
         "python3 tools/deadopts.py --root ."
       ],
       "acceptCriteria": "① `XfOrderingOpts.externalDegNums` 的外部度数组**长度必须与阶数一致**，不一致时返回 XF_BAD_PARAM 且不写出参（公共头承诺的长度语义必须兑现）② 长度一致时行为与现状**逐位相同**（不得改变已登记的排序指纹与 nnz(L)）③ `deadopts.py --root .` 违规 0 处、该条登记**自动消失**（字段被读 ⇒ 工具不再报）④ L2 单测仍 1103 断言 0 失败",
-      "notes": "**G10 死选项门禁抓出的真实契约缺口**：`Ordering.cpp:1541-1544` 的 `if (extDeg != nullptr) { (void)0; }` 是**占位**——公共头承诺「AMDe 的外部度长度必须与阶数一致」但实现**从未校验** ⇒ 调用方传错长度不会被发现（症状是排序结果错且不报错，与 D-02 系列「对称存储静默忽略」同族）。⚠ **已裁定派工补校验**（不是改契约）：公共头的承诺是对的，实现欠账。⚠ **阻塞于 G9-SEAM**（两者都要改 `Ordering.cpp` ⇒ 文件所有权冲突，按 R5 串行化：先 G9-SEAM 交还文件，再派本项）。⚠ **CMake 接线由负责人做**；**不许改公共头**。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。"
+      "notes": "**G10 死选项门禁抓出的真实契约缺口**：`Ordering.cpp:1541-1544` 的 `if (extDeg != nullptr) { (void)0; }` 是**占位**——公共头承诺「AMDe 的外部度长度必须与阶数一致」但实现**从未校验** ⇒ 调用方传错长度不会被发现（症状是排序结果错且不报错，与 D-02 系列「对称存储静默忽略」同族）。⚠ **已裁定派工补校验**（不是改契约）：公共头的承诺是对的，实现欠账。⚠ **阻塞于 G9-SEAM**（两者都要改 `Ordering.cpp` ⇒ 文件所有权冲突，按 R5 串行化：先 G9-SEAM 交还文件，再派本项）。⚠ **CMake 接线由负责人做**；**不许改公共头**。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已派工（2026-10-20，W3-O110）**：G9-SEAM 交还 `Ordering.cpp` ⇒ 本项开工。⚠ 组员须先确认 `externalDegNums` 的**真实语义**（计数还是指针？长度从哪来？）⇒ **不许假设**；校验须放在**最靠前、任何副作用之前**；长度相符时行为**逐位相同**。⚠ 新测试落 `tests/Unit/Linalg/TestOrdering.cpp`（新文件），CMake 接线归负责人。"
     },
     {
       "id": "DENSE-RESEARCH",
       "title": "Dense.h 冻结草案的调研与用例设计（BLAS 1/2/3 + LU/LDLT/QR）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-dense-research",
       "source": "docs/BACKLOG/queue.json DENSE-CONTRACT（草案由负责人出，调研可派工）",
       "priority": 9,
@@ -527,7 +527,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 报告给出**逐族的入口名 + 签名草案**（BLAS 1/2/3 + LU/LDLT/QR），命名/返回码/出参/失败矩阵风格与 `Sparse.h`/`Oper.h`/`Precond.h` **同构**② 标出每个入口的**正路径与负路径**（维数 0/1、非方阵、奇异、秩亏、非有限值、尺寸不匹配）③ 用例设计给出**独立 oracle**（朴素三重循环、残差 ‖PAQ−LU‖/‖A‖、‖A−LDLᵀ‖、‖A−QR‖ + R 对角符号、秩亏的可观测证据）与**容差来源** ④ 列出与既有契约的**冲突点清单**⑤ 给出入口数与**未来扩展位**建议（进 ABI 快照 ⇒ 冻结后只增不改）",
-      "notes": "**本项只做调研与用例设计，不写公共头**（`include/XF/Linalg/Dense.h` 的冻结是**负责人职责**，接口先行 ADR-0016）。产出是负责人起草冻结头的**直接输入**。⚠ 判据纪律：oracle 必须是**独立的**（不许用被测实现自己的中间量做判据 —— `docs/DEFECTS/README.md` 经验 2）；**确定性**必测（同输入两次逐位相同）。⚠ 与 DENSE-CONTRACT 的关系：DENSE-CONTRACT 是**负责人出冻结头**那一步，本项是它的**前置调研**；两项文件所有权不重叠。"
+      "notes": "**本项只做调研与用例设计，不写公共头**（`include/XF/Linalg/Dense.h` 的冻结是**负责人职责**，接口先行 ADR-0016）。产出是负责人起草冻结头的**直接输入**。⚠ 判据纪律：oracle 必须是**独立的**（不许用被测实现自己的中间量做判据 —— `docs/DEFECTS/README.md` 经验 2）；**确定性**必测（同输入两次逐位相同）。⚠ 与 DENSE-CONTRACT 的关系：DENSE-CONTRACT 是**负责人出冻结头**那一步，本项是它的**前置调研**；两项文件所有权不重叠。 **已关闭（2026-10-20，W3-O110）**：产出 `docs/DEFECTS/evidence/dense_contract_research.md`（646 行）。**入口数 19**（BLAS-1 4 / BLAS-2 3 / BLAS-3 3 / LU 2 / LDLᵀ 2 / QR 4 / 诊断 1），另 **4 个延后**（Swap/Rot/Ger/Syr2k）⇒ 覆盖 `04 篇 §2.1` 全表时为 23。**方案**：推荐**混合式**——BLAS 1/2/3 为**纯函数**（调用方自持连续行主序缓冲，零分配零状态），LU/LDLᵀ/QR 用 **Arena 作用域的不透明因子句柄**；否掉「全部句柄式」（BLAS 无状态可缓存，句柄只剩热路径间接+拷贝，抵消打包收益，04 篇 §2.3）与「全部纯函数式」（就地式分解失败时调用方缓冲已被部分覆盖 ⇒ 破坏「失败不写出参」）。**用例 99 条**（基线 57 = 19 入口×[对拍/负路径码/确定性] + 边界与族特有 42），**独立 oracle 9 类**（朴素循环/残差/正交性/已知解/naive 行列式/整数算术精确秩/逐位确定性/固定整数数据生成（无 RNG）/解析闭式）——**均不引用被测实现的中间量**。**冲突 11 处**（需裁定 3 + 需改文档 2 + 按建议执行 6）。⚠ **该组员发现我并发改了 `Sparse.h`（rev4）并按 rev4 重校了全部 142 处行号引用**（含语义改写）—— diligence 到位；⚠ 但这也意味着**引用有时效**：`Sparse.h` 再变就要重校。"
     },
     {
       "id": "KRYLOV-RESEARCH",
