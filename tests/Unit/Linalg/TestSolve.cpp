@@ -29,6 +29,15 @@
  *----------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（L2-SOLVE-IMPL 的验收测试）
+ *      2026-10-20  rev2  **判据变更（非放宽）**：负路径用例中「长度 ≠ 阶数」
+ *                        两条断言的期望码由 `XF_BAD_PARAM` 改为
+ *                        `XF_LINALG_SHAPE`——同层同错必须同码（D-06 裁定 4
+ *                        「以冻结头为准」+ D-08 裁定 16「同层同错两码」）：
+ *                        长度/值型错配是**调用方前提不满足**，与同层
+ *                        `Oper.h` / `Iter.h` 统一；`XF_BAD_PARAM` 仍留给
+ *                        **参数本身非法**（不存在的 kind、opts 为空、
+ *                        `structSize` 不符、NULL 指针）——那几条断言**一条未动**。
+ *                        断言**条数未变**（不增不删），只改期望码。
  *============================================================================*/
 #include "XF/Linalg/Sparse.h"
 #include "XF/Linalg/Ordering.h"
@@ -932,19 +941,19 @@ void CaseNegativePaths()
         XF_ASSERT_ST(XfMat_Solve(mat, fb, fx, &o, nullptr), XF_BAD_PARAM);
         XF_ASSERT_ST(XfMat_Factorize(mat, &o, nullptr), XF_BAD_PARAM);
     }
-    // ③ x 长度 ≠ 阶数 ⇒ BAD_PARAM
+    // ③ x 长度 ≠ 阶数 ⇒ LINALG_SHAPE（同层同错同码：D-06 裁定 4 + D-08 裁定 16）
     {
         std::vector<double> shortX(static_cast<size_t>(n) - 1u, 0.0);
         const XfField fshort = MakeField(2073u, shortX.data(), n - 1);
         XfSolverOpts o = MakeOpts(XF_DIRECT_LDLT);
-        XF_ASSERT_ST(XfMat_Solve(mat, fb, fshort, &o, nullptr), XF_BAD_PARAM);
+        XF_ASSERT_ST(XfMat_Solve(mat, fb, fshort, &o, nullptr), XF_LINALG_SHAPE);
         XfField_UnbindData(fshort);
     }
-    // ④ rhs 长度 ≠ 阶数 ⇒ BAD_PARAM
+    // ④ rhs 长度 ≠ 阶数 ⇒ LINALG_SHAPE（同上）
     {
         const XfField fshort = MakeField(2074u, b.data(), n - 1);
         XfSolverOpts o = MakeOpts(XF_DIRECT_LDLT);
-        XF_ASSERT_ST(XfMat_Solve(mat, fshort, fx, &o, nullptr), XF_BAD_PARAM);
+        XF_ASSERT_ST(XfMat_Solve(mat, fshort, fx, &o, nullptr), XF_LINALG_SHAPE);
         XfField_UnbindData(fshort);
     }
     // ⑤ 未绑定的场 ⇒ STALE_HANDLE（**不是**伪成功）

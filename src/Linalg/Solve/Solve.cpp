@@ -1340,9 +1340,16 @@ XfStatus SolveImpl(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts,
             return st;
         }
         if (bn != v.n || xn != v.n) {
-            st = XF_BAD_PARAM;   // 长度 ≠ 阶数
+            // ⚠ **同层同错同码**（D-06 裁定 4「以冻结头为准」+ D-08 裁定 16）：
+            //   长度/值型错配是**调用方前提不满足**，不是「参数本身非法」⇒ 与同层
+            //   `Oper.h`（`Oper.cpp:237`/`:468`/`:502`/`:562`/`:602`）与
+            //   `Iter.h` 统一走 `XF_LINALG_SHAPE`。
+            //   ⚠ **判据边界**：`XF_BAD_PARAM` 仍留给**参数本身非法**（NULL 指针、
+            //   越界枚举、`structSize` 不符、维数为负）——那不是错配，调用方
+            //   改了参数本身就能继续。
+            st = XF_LINALG_SHAPE;   // 长度 ≠ 阶数
         } else if (bk != XF_VALUE_F64 || xk != XF_VALUE_F64) {
-            st = XF_BAD_PARAM;   // 本层只解 F64 场
+            st = XF_LINALG_SHAPE;   // 本层只解 F64 场
         } else {
             bptr = static_cast<const double*>(bd);
             xptr = static_cast<double*>(xd);

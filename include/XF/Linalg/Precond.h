@@ -59,6 +59,24 @@
  *                        ④ 写明 EstimateMemory 的两族口径差异（ILU 族解析式
  *                        与 AskMem 逐位同值 / AMG 族量级估计、不分配内存）。
  *                        **接口、字段、枚举成员均未变 ⇒ ABI 快照零变化。**
+ *      2026-10-20  rev4  **`XfPrecond_Apply` 的「长度/值型错配」码由
+ *                        `XF_BAD_PARAM` 统一为 `XF_LINALG_SHAPE`**（纯文档；
+ *                        接口、字段、枚举成员均未变 ⇒ ABI 快照零变化）：
+ *                        ① **同层同错同码**（D-06 裁定 4「以冻结头为准」+ D-08
+ *                           裁定 16「同层同错两码」）：L2 层同一类错误此前有
+ *                           **三个**码——`Oper.h` 用 `XF_LINALG_SHAPE`、
+ *                           `Sparse.h` 用 `XF_BAD_PARAM`、本头用 `XF_BAD_PARAM`
+ *                           ⇒ 调用方按入口猜该捕哪个码；
+ *                        ② **判据边界未动**：`XF_BAD_PARAM` 仍留给**参数本身
+ *                           非法**（NULL 指针、越界枚举、`structSize` 不符等）
+ *                           ——它与「错配」的调用方补救动作不同，故分码；
+ *                        ③ ⚠ **实现尚未对齐（本轮实测事实）**：本轮的实现落点
+ *                           `src/Linalg/Precond/Precond.cpp` **不在本轮路权内**
+ *                           （另有在飞组员）⇒ 黑盒实测（以长度 n−1 与 F32 场调用
+ *                           `XfPrecond_Apply`）**当前仍返回 `XF_BAD_PARAM`**。
+ *                           ⇒ **本头写的是裁定后的目标契约，实现落后一个码**；
+ *                           收口条件：`Precond.cpp` 的 Apply 长度/值型检查改返
+ *                           `XF_LINALG_SHAPE` + 补一条断言钉住该码。
  *============================================================================*/
 #ifndef XF_LINALG_PRECOND_H
 #define XF_LINALG_PRECOND_H
@@ -198,10 +216,15 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
  * @param[in]  pre      预条件器句柄。
  * @param[in]  residual 输入残差/右端向量场。
  * @param[out] out      输出向量场（**覆写**；与 residual 可为同一场）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；长度错配返回 XF_BAD_PARAM；
- *         数值出现非有限值返回 XF_OVERFLOW。
- * @retval XF_BAD_PARAM 长度错配，或实现不支持 `out` 与 `residual` 原地——两种
- *         情形都**不写出参**，调用方据此改用两个独立场重试。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**长度/值型错配返回
+ *         `XF_LINALG_SHAPE`**；数值出现非有限值返回 XF_OVERFLOW。
+ * @retval XF_LINALG_SHAPE 长度/值型错配（长度 ≠ 阶数、值型非 F64）——与同层
+ *         `Oper.h` / `Sparse.h` **同码**（D-06 裁定 4「以冻结头为准」+ D-08
+ *         裁定 16「同层同错两码」）；该情形**不写出参**，调用方据此改用两个
+ *         独立场重试。
+ * @retval XF_BAD_PARAM 参数**本身**非法（NULL 指针、越界枚举、`structSize`
+ *         不符等），或实现不支持 `out` 与 `residual` 原地——两种情形都
+ *         **不写出参**。
  * @note **失败不写出参**：残差路径上"半修正"的迭代方向比不修正更坏，调用方
  *       必须能凭返回值判定，而不能凭 out 的内容判定。
  * @note ILU/ILUT **不保证 M⁻¹A 的特征落在单位圆内**（§7.3），故本入口可能
@@ -331,7 +354,7 @@ XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt);
  *   -------------------------- --------------------------------------- --------
  *   XfPrecond_Create            BAD_PARAM / PRECOND_APPLIC / OOM /      保持原值
  *                              NOT_IMPLEMENTED
- *   XfPrecond_Apply             BAD_PARAM / OVERFLOW                   保持原值
+ *   XfPrecond_Apply             BAD_PARAM / LINALG_SHAPE / OVERFLOW    保持原值
  *   XfPrecond_Refactor          BAD_PARAM / NOT_IMPLEMENTED            保持原值
  *   XfPrecond_AskMem            BAD_PARAM                              保持原值
  *   XfPrecond_AskAmgConfig      BAD_PARAM / NOT_IMPLEMENTED            保持原值
