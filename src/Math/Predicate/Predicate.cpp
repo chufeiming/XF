@@ -564,8 +564,13 @@ int32_t inSphereAdaptive(const double a[3], const double b[3], const double c[3]
     if (ga < 0 || gb < 0 || gc < 0 || gd < 0) {
         return XF_OOM;
     }
+    // NOTE 按最后一列展开的余子式符号是 (−1)^(i+4)，i = 1..4 ⇒ **−, +, −, +**：
+    //   D = −q_a·M_a + q_b·M_b − q_c·M_c + q_d·M_d。
+    //   此前写成 ta−tb−tc+td（即 +q_a·M_a−q_b·M_b−q_c·M_c+q_d·M_d），
+    //   **前两项的符号反了** ⇒ 首两项不抵消、整体量级错位，
+    //   精确落在外接球面上的点会得到 ±1 而不是 0。
     double s0[kCapAcc];
-    const int32_t r0 = expSumSign(ta, ga, tb, gb, -1, s0, kCapAcc);
+    const int32_t r0 = expSumSign(tb, gb, ta, ga, -1, s0, kCapAcc);
     if (r0 < 0) {
         return XF_OOM;
     }
@@ -1202,6 +1207,10 @@ XfStatus XfPred_VolumeSign(const double a[3], const double b[3],
     }
     // 符号**必须**来自精确谓词：细长四面体的浮点 det 在近退化时符号随机，而
     // "随机地剔除或保留单元"会让同一模型在不同节点上自由度不同。
+    // NOTE s = sign(D)，D = det[b−a; c−a; d−a]（与 Orient3D 的 det[a−d;b−d;c−d]
+    //   差一个负号，故 s 与 D 同号）。**幅度**取浮点 det 的绝对值、**符号**取 s：
+    //   此前写成 sign(s)·det，等于把浮点 det 的符号又乘一次 ⇒ 结果恒为 |det| ≥ 0，
+    //   **有向体积的符号被抹掉**（交换两个顶点后 vol6 不变，与契约相悖）。
     int32_t s = XF_PRED_ZERO;
     XF_PROPAGATE(XfPred_Orient3D(a, b, c, d, &s));
     if (s == XF_PRED_ZERO) {
@@ -1269,7 +1278,7 @@ XfStatus XfPred_VolumeSign(const double a[3], const double b[3],
     if (pfin(ratio) == false) {
         return XF_OVERFLOW;
     }
-    *vol6 = (s == XF_PRED_POS) ? det : -det;
+    *vol6 = (s == XF_PRED_POS) ? std::fabs(det) : -std::fabs(det);
     *hMin = ratio;
     return XF_OK;
 }
