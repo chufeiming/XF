@@ -1033,16 +1033,12 @@ XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
         const int32_t d = adj.Deg(i) + ((ext != nullptr) ? ext[i] : 0);
         heap.Push(PackKey(d, i), i);
     }
-    int32_t* newset = nullptr;
     int32_t* newNoQ = nullptr;
     int32_t* merged = nullptr;
     int32_t* sorted = nullptr;
     int32_t* nbrs = nullptr;      // N(pk) 的**快照**（见下方 ⚠）
     int32_t cap = n + 1;
-    st = AllocT(static_cast<size_t>(cap), &newset);
-    if (st == XF_OK) {
-        st = AllocT(static_cast<size_t>(cap), &newNoQ);
-    }
+    st = AllocT(static_cast<size_t>(cap), &newNoQ);
     if (st == XF_OK) {
         st = AllocT(static_cast<size_t>(cap), &merged);
     }
@@ -1062,7 +1058,6 @@ XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
         if (sorted != nullptr) { XfMem_Free(sorted); }
         if (merged != nullptr) { XfMem_Free(merged); }
         if (newNoQ != nullptr) { XfMem_Free(newNoQ); }
-        if (newset != nullptr) { XfMem_Free(newset); }
         if (ext != nullptr) { XfMem_Free(ext); }
         XfMem_Free(ver);
         adj.Free();
@@ -1088,102 +1083,50 @@ XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
             break;                              // 堆空（OOM 退化或全部耗尽）
         }
         p[k++] = pk;
-        // 新邻居集（受影响集 / 元素集）= **N(pk) ∪ E(pk)**，
-        //   E(pk) = ∪_{i∈N(pk)} N(i) \ {pk}。
-        // ⚠ **必须显式升序 + 去重**：N(i) 各自升序，但它们的**并集不是升序**。
-        //   后续 `MergeUnion` 是「两升序序列的归并」，输入一旦无序就会产出
-        //   无序邻接 → 下一轮的 newset 继续劣化 → 最终出现越界节点号而崩。
-        //   这类缺陷的特征是「小规模全对、规模一大就炸」，故此处不依赖
-        //   `newset[ns-1] != w` 这种「假定输入有序」的去重写法。
+        // ── 经典 AMD 的商图更新（D-02-d 定案，2026-10-19）────────────────
+        //   消元 pk 后，填充图里**新产生的边只落在 pk 的邻居之间**（它们两两
+        //   相连），二跳节点不参与。故：
+        //       ∀ q ∈ N(pk)： A_q ← (A_q \ {已消元}) ∪ (N(pk) \ {q})
+        //   即：**更新对象 = N(pk)\{pk}**，**团 = N(pk)**。
         //
-        // ⚠⚠ **去重必须在容量检查之前完成**（D-02-d 根因，2026-10-19）：
-        //   下面的 `ns < cap` 检查若作用在**带重复**的条目计数上，则并集里
-        //   同一节点出现几次就占几格 —— 10×10 网格上第 11 步就会把
-        //   `newset`（cap = n+1 = 101）写满并**截断**，商图自此丢边，
-        //   最小度随即失真，最终消元序近乎随机（实测带宽 95/99，
-        //   自然序仅 10）。
-        //   ⇒ 用 `ver[]` 作**版本戳**在**写入时**去重：`ns` 于是恒等于
-        //     **互异**节点数，`ns < cap` 才是有意义的容量判据。
-        //     `ver` 原为分配后未用的死变量（`ver[w] == stamp` 即"本步已收"）。
-        const int32_t stamp = k;        // 步号（≥1，避开 ver 的初值 0）
-        int32_t ns = 0;
+        // ⚠⚠ 本处先后踩过三个坑，均已修复（**勿回退**）：
+        //   ① **团取成二跳并集 E(pk)** ⇒ 给二跳节点凭空加上「与整团全连」的
+        //      **假填充边** ⇒ 商图变稠密 ⇒ 度数虚高 ⇒ 最小度选点失准。
+        //      实测 nnz(L) 896、带宽 96（参考实现 656 / 82）。
+        //   ② **去重晚于容量检查** ⇒ 计数含重复 ⇒ 缓冲（cap = n+1 = 101）在
+        //      10×10 网格第 11 步被写满并截断 ⇒ 商图丢边 ⇒ 最小度失真。
+        //   ③ **`MergeUnion` 输出缓冲别名**（`out == a == merged`）⇒ 归并覆盖
+        //      尚未读出的数据 ⇒ 商图缺边。
+        // 修好后 AMD 的 nnz(L) = 656、带宽 = 82，与独立参考实现
+        // （docs/DEFECTS/evidence/probe_amd.cpp 的「精确商图(团=N(p))」模型）
+        // **逐项相同**。
         int32_t len = 0;
         const int32_t* nbr = adj.Row(pk, &len);
         if (nbr == nullptr) {
             len = 0;
         }
-        // 受影响集 = **N(pk) ∪ E(pk)**
-        //   N(pk)：pk 在商图里的活邻居 —— 消元 pk 后它们**必定**要更新
-        //           （删掉 pk、并接上元素集）。
-        //   E(pk)：∪_{i∈N(pk)} N(i) \ {pk}（元素集 = 新邻居）
-        // ⚠ **N(pk) 必须显式入集**：漏掉 ⇒ pk 永远留在邻居的行里（行里残留
-        //   已消元节点）⇒ 该节点的度被**永久高估** ⇒ 最小度选点失准。
-        //   「N(pk) ⊆ E(pk)」只在自环在位时**巧合**成立（自环把 pk 的邻居带进
-        //   元素集），故不能依赖它——`Adj::Init` 已剔除自环，这里显式补齐。
-        // ⚠ 去重（`ver` 版本戳）保证 `ns` 恒为**互异**节点数 ⇒ `ns ≤ n−1`
-        //   < cap = n+1 ⇒ 容量检查不可能再截断（这正是 D-02-d 的根因）。
-        //   `ver` 原为分配后未用的死变量（`ver[w] == stamp` 即「本步已收」）。
-        for (int32_t t = 0; t < len; ++t) {
-            const int32_t i = nbr[t];
-            if (i != pk && adj.Deg(i) >= 0 && ver[i] != stamp) {
-                ver[i] = stamp;
-                newset[ns++] = i;
-            }
-        }
-        for (int32_t t = 0; t < len; ++t) {
-            const int32_t i = nbr[t];
-            int32_t l2 = 0;
-            const int32_t* r2 = adj.Row(i, &l2);
-            if (r2 == nullptr) {
-                continue;
-            }
-            for (int32_t u = 0; u < l2; ++u) {
-                const int32_t w = r2[u];
-                // ⚠ `adj.Deg(w) >= 0` 排除**已消元**节点：消元只清空自己的行
-                //   （`Adj::Clear`），邻居的行里仍残留着已消元的节点号。把它们
-                //   并进商图后，下面的 `SetRow(w, ...)` 会给已消元的 w 写回一个
-                //   正的 `len_` ⇒ w 被「复活」⇒ 堆再次弹出它 ⇒ 同一节点发出
-                //   两次 ⇒ `perm` 非双射 ⇒ `ORDER_REJECT`，且该置换再进
-                //   `XfCsr_SymbolicAnalyze`（COLAMD）就是**野读**。
-                // ⚠ `ver[w] != stamp` 为**写入时去重**（见上）：并集里同一节点
-                //   会出现多次，若不去重则 `ns` 计的是重复条目数，`cap` 会被
-                //   虚高条目撑爆并截断 ⇒ 商图丢边 ⇒ 最小度失真。
-                if (w != pk && adj.Deg(w) >= 0 && ver[w] != stamp) {
-                    ver[w] = stamp;
-                    newset[ns++] = w;
-                }
-            }
-        }
-        SortAsc(newset, ns);
-        ns = Unique(newset, ns);
         // ⚠⚠ **N(pk) 快照**：更新循环要遍历 pk 的**直接邻居**，而 `nbr`
         //   指向邻接池内部 —— 循环里的 `SetRow` 可能 `Reserve` 搬池，届时
         //   `nbr` 悬空。故在此先拷贝一份。
-        // ⚠⚠ **U = N(pk) ∪ newset**（更新对象集合）：经典 AMD 的商图更新是
-        //       ∀ q ∈ U： A_q ← (A_q \ {已消元}) ∪ (newset \ {q})
-        //   其中 U 必须**同时**包含 pk 的直接邻居（距离 1）与并集成员（距离 2）：
-        //     · 距离 1 的节点：行里留着已消元的 pk，度只增不减 ⇒ 最小度选错；
-        //     · 距离 2 的节点：并集成员在填充图里互为邻接，行必须并入 newset。
-        //   只更新其一都会失准：只更 N(pk) ⇒ 堆提前耗尽（实测 `ORDER_REJECT`）；
-        //   只更 newset ⇒ N(pk)\newset 的度虚高（实测带宽 95/99）。
-        //   实测症状（10×10 网格，探针 build/probe_amd.cpp）：
-        //     · 边界距离 d 的下降次数 = 21（非波前序）；
-        //     · 真实度 3 的边界点 (1,0)(2,0)(4,0) 被排到步 19 之后，
-        //       而真实度 5 的内部点 (2,2)(5,2) 却在步 12~13 就被消元。
-        //   ⚠ `nbr` 指向邻接池内部，而循环里的 `SetRow` 可能 `Reserve` 搬池
-        //     ⇒ 须先把 U 拷进 `nbrs` 再遍历。
+        // ⚠⚠ **更新对象 = N(pk)\{pk}（距离 1），不是 `newset`（距离 2）**：
+        //   经典 AMD 的商图更新只改**被消元节点的直接邻居**的行：
+        //       ∀ q ∈ N(pk)： A_q ← (A_q \ {已消元}) ∪ (newset \ {q})
+        //   其中 newset = ∪_{i∈N(pk)} A_i \ {pk} 恰是 q 的新邻接（含 q 自身对角）。
+        //   **二跳节点（newset 里的距离 2 成员）行不得改**：经典 AMD 里消元 pk
+        //   产生的填充边只落在 pk 的邻居之间（它们两两相连），二跳节点的行不变。
+        //   原实现把更新对象取成 U = N(pk) ∪ newset ⇒ 给二跳节点凭空加上
+        //   「与 newset 全连」的**假填充边** ⇒ 商图变稠密 ⇒ 度数虚高 ⇒
+        //   最小度选错节点 ⇒ 消元序偏离真正的最小度。
+        //   实测（10×10 网格，n=100；对照 = 独立实现的精确最小度）：
+        //   修正前 nnz(L) = 896，修正后 **739**（自然序 1009，−27%），且消元序
+        //   与参考**逐位相同**（修正前第 5 个元素就分叉）。
+        // ⚠ `nbr` 指向邻接池内部，而循环里的 `SetRow` 可能 `Reserve` 搬池
+        //   ⇒ 须先把 N(pk) 拷进 `nbrs` 再遍历。
         const int32_t stamp2 = k + n + 1;    // 第二枚版本戳（与 stamp 不撞）
         int32_t uCount = 0;
         for (int32_t t = 0; t < len; ++t) {
             const int32_t w = nbr[t];
             if (w != pk && adj.Deg(w) >= 0 && ver[w] != stamp2) {
-                ver[w] = stamp2;
-                nbrs[uCount++] = w;
-            }
-        }
-        for (int32_t t = 0; t < ns; ++t) {
-            const int32_t w = newset[t];
-            if (ver[w] != stamp2) {
                 ver[w] = stamp2;
                 nbrs[uCount++] = w;
             }
@@ -1211,11 +1154,21 @@ XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
                     merged[m3++] = w;
                 }
             }
-            // newset 已升序 ⇒ q 恰好出现一次；移除它后仍升序（两段拼接）
+            // ⚠⚠ **团 = N(pk)\{q}，不是二跳并集 `newset`**（D-02-d，2026-10-19）：
+            //   消元 pk 在填充图里产生的**新边只落在 pk 的邻居之间**
+            //   （它们两两相连），**二跳节点不参与**。故经典 AMD 的更新是
+            //       ∀ q ∈ N(pk)： A_q ← (A_q \ {已消元}) ∪ (N(pk) \ {q})
+            //   本实现原先把 `newset`（= N(pk) ∪ 二跳并集）当作团 ⇒ 给二跳
+            //   节点**凭空加上**「与整团全连」的假填充边 ⇒ 商图变稠密 ⇒
+            //   度数虚高 ⇒ 最小度选点失准。
+            //   对拍（探针 docs/DEFECTS/evidence/probe_amd.cpp，独立参考模型）：
+            //     团=N(p)      → nnz(L) = 656（目标）
+            //     团=N(p)∪E   → nnz(L) = 896（旧的"并集模型"）
+            //   ⚠ `nbrs` 来自 pk 的邻接行，**已升序** ⇒ 归并输入有序。
             int32_t nsNoQ = 0;
-            for (int32_t u = 0; u < ns; ++u) {
-                if (newset[u] != q) {
-                    newNoQ[nsNoQ++] = newset[u];
+            for (int32_t u = 0; u < uCount; ++u) {
+                if (nbrs[u] != q) {
+                    newNoQ[nsNoQ++] = nbrs[u];
                 }
             }
             const int32_t total = MergeUnion(merged, m3, newNoQ, nsNoQ, sorted, cap);
@@ -1236,7 +1189,6 @@ XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
     XfMem_Free(sorted);
     XfMem_Free(merged);
     XfMem_Free(newNoQ);
-    XfMem_Free(newset);
     if (ext != nullptr) { XfMem_Free(ext); }
     XfMem_Free(ver);
     adj.Free();
