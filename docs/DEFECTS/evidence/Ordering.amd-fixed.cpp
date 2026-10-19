@@ -31,9 +31,12 @@
  *      ① 本实现的 AMD 是**显式最小度**（商图邻居集被显式展开为升序数组），
  *         含稠密行封顶的近似，但**不含** aggressive absorption 与
  *         variable/element 的稠密行加权 ⇒ 同构型图的填充分组比完整 AMD 略差。
- *      ② ND 的分隔集取 BFS 层结构的最小顶点边界，但**不按连通分量再分**
- *         （分隔集是各分量分隔的并集）⇒ 剖分质量低于教科书 ND，结构与机制
- *         仍是真正的嵌套剖分，且终止性有保证（剩余集严格变小）。
+ *      ② ND 的分隔集取**子图内** BFS 的**层集合**（层集合是子图的顶点割 ⇒
+ *         去掉它后剩余集**必然**分成 ≥2 个连通分量），并**按连通分量再分**
+ *         ⇒ 剖分质量与教科书 ND 同量级（10×10 五点 Laplacian：nnz(L) 758，
+ *         自然序 1009，教科书几何二分 834），且终止性仍由「剩余集严格变小」
+ *         保证。⚠ 它的**带宽**仍 ≫ 自然序：嵌套剖分的带宽 Θ(n) 是定义性
+ *         代价（缩带宽是 RCM 的职责）。
  *      ③ CAM 为「AMD 序上的消元树后序遍历」，省掉 CAM 的质量消除与吸收。
  *      ⇒ 排序只影响**填充与时间**，不影响解的正确性；解的正确性由直解层
  *         单独对账（交付报告）。
@@ -70,6 +73,29 @@
  *                        ⚠ 带宽 96 仍 ≫ 自然序 10：**最小度不缩带宽**
  *                        （冻结头 `Ordering.h:76` 已把 RCM 定为「带状/规则
  *                        网格快速路径」），AMD 的判据应按填充方向性给。
+ *      2026-10-19  rev5  **ND 剖分去退化**（D-02-f 根因修复）。原实现的
+ *                        `FindSeparator` 走**整张图**做 BFS ⇒ 层号是全图距离
+ *                        ⇒ 选中的层可能整体落在子图外、或已被上层取走 ⇒ 按
+ *                        `isSep` 过滤后**分隔集为空** ⇒ 命中「分隔集为空 ⇒
+ *                        整块退回 RCM」的兜底分支 ⇒ **96% 的节点退回 RCM**
+ *                        （ND 退化成「4 个角点 + 一次 RCM」），且**从来没有
+ *                        左右子域**（每层剩余集连通分量数恒为 1）。
+ *                        修法三处：① `FindSeparator` 改为**子图内** BFS ——
+ *                        层集合是子图的**顶点割**（子图内边的两端层号差 ≤ 1
+ *                        ⇒ 「层号 < L」与「层号 > L」之间无边 ⇒ 两侧必非空
+ *                        ⇒ 剩余集必分成 ≥2 个连通分量）；② 选层准则改为
+ *                        「两侧各 ≥ 1/4 的**平衡**层中取**分隔集最小**者，
+ *                        无平衡层则取最平衡层」——**不再**退回整块 RCM；
+ *                        ③ `NdRec` 把剩余集**按连通分量**重排为连续段并逐段
+ *                        递归 ⇒ 真正的左右子域（分隔集仍最后消元）。
+ *                        另：叶子阈值 `max(24, 1.5·√n)` → `max(8, √n)`（原下限
+ *                        使 n ≲ 256 几乎不剖分；同一矩阵上教科书几何二分在
+ *                        叶子 24 下也有 912，要进 834 必须叶子 ≤ 12）。
+ *                        后果（10×10 五点 Laplacian）：ND 的 nnz(L) 979 → **758**
+ *                        （自然序 1009；同矩阵教科书几何二分 834），指纹
+ *                        0xce69f903193f8ce5 → 0xc83c137b135bb945（**排序基线变更**，
+ *                        100 次仍逐位相同）；RCM/NATURAL/AMD/COLAMD 的指纹与
+ *                        nnz(L) **逐字不变**。
  *============================================================================*/
 #include "XF/Linalg/Ordering.h"
 #include "XF/Core/Diag.h"
@@ -567,113 +593,155 @@ XfStatus OrderRcm(const SymGraph* g, int32_t n, int32_t* p)
 }
 
 /// 叶子阈值：小于此规模不再剖分。
-/// ⚠ 取 `max(24, 1.5·√n)` 而非常数：剖分收益随规模增长，而剖分开销是
-///   O(n log n)；固定常数在 10³ 与 10⁶ 两个量级上必有一端是错的。
+/// ⚠ 取 `max(8, √n)` 而非常数：剖分收益随规模增长，而剖分开销是 O(n log n)；
+///   固定常数在 10³ 与 10⁶ 两个量级上必有一端是错的。
+/// ⚠ **下限 24 → 8**：原下限让 n ≲ 256 的矩阵「几乎不剖分」（n=100 ⇒
+///   叶子 24 ⇒ 全树只有 3 层）⇒ ND 的填充停在 979。**这不是 ND 机制的问题
+///   而是阈值的问题**：同一矩阵上教科书式几何二分剖分在叶子 24 下也有 912，
+///   要进 834 必须叶子 ≤ 12。实测叶子 8~12 时 ND 的 nnz(L) 为 696~800。
 int32_t LeafSize(int32_t n)
 {
-    const int32_t root =
-        static_cast<int32_t>(std::sqrt(static_cast<double>(n)) * 1.5);
-    return (root > 24) ? root : 24;
+    const int32_t root = static_cast<int32_t>(std::sqrt(static_cast<double>(n)));
+    return (root > 8) ? root : 8;
 }
 
-/// 求顶点分隔：BFS 层结构中顶点边界最小的一层（平手取层号小者）。
-/// ⚠ 起点取「子图内度最小、节点号最小」者 ⇒ 完全确定；边界统计按节点号升序
-///   进行，故同规模边界取节点号小者。
+/// ND 剖分工作区（**跨帧共享**，避免每帧 O(n) 清零）。
+/// ⚠ 用**世代号**代替「每次换子图都 memset 整张 n 大小数组」：原实现在
+///   `FindSeparator` 里对每一层再 memset 一遍 `touched` ⇒ 单次调用
+///   O(n·层数) ⇒ 整棵树 O(n²)。世代号让「换子图」只写本子图的顶点。
+struct NdWork {
+    int32_t* mark;   ///< 子图成员标记（世代号）
+    int32_t* lv;     ///< 层号（子图内距离）；分量划分阶段复用为「已访问」标记
+    int32_t* queue;  ///< BFS 队列 / DFS 栈
+    int32_t  gen;    ///< mark 的世代号
+    int32_t  n;      ///< 图的阶数（mark/lv/queue 的长度）
+};
+
+/// 求顶点分隔：**子图内** BFS 的层集合。
+/// ⚠ **BFS 必须在子图内做**：原实现走整张图，层号是「全图距离」⇒ 选中的层
+///   可能整体落在子图外、或已被上层取走 ⇒ 按 `isSep` 过滤后分隔集为空 ⇒
+///   触发「分隔集为空 ⇒ 整块退回 RCM」的退化分支（ND 退化成「4 个角点 +
+///   一次 RCM」，96% 的节点退回 RCM，nnz(L) 停在 979）。
+/// ⚠ **层集合是子图的顶点割**：子图内任意一条边的两端层号差 ≤ 1 ⇒
+///   「层号 < L」与「层号 > L」之间**无边** ⇒ 去掉层 L 后子图**必然**分成
+///   两个非空部分 ⇒ 剩余集真的分成 ≥2 个连通分量（这正是教科书 ND 的
+///   左右子域；原实现「不按连通分量再分」⇒ 从来没有左右子域）。
+/// ⚠ 选层准则：先要求**平衡**（两侧各 ≥ BFS 覆盖部分的 1/4，整数判据
+///   `4·min(a,b) ≥ tail`，无浮点），在平衡层中取**分隔集最小**者；
+///   一个平衡层都没有时退到「最平衡」层——**不再**退回整块 RCM。
+/// ⚠ 起点取「子图内度最小、节点号最小」者 ⇒ 完全确定。
 XfStatus FindSeparator(const SymGraph* g, const int32_t* verts, int32_t cnt,
-                       int8_t* isSep, int32_t* sepOut, int32_t* sepLen)
+                       NdWork* w, int32_t* sepOut, int32_t* sepLen)
 {
+    *sepLen = 0;
+    if (cnt <= 0) {
+        return XF_OK;
+    }
+    // ① 子图成员标记（世代号：换子图不必清零整张数组）
+    w->gen += 1;
+    if (w->gen == INT32_MAX) {
+        std::memset(w->mark, 0, static_cast<size_t>(w->n) * sizeof(int32_t));
+        w->gen = 1;
+    }
+    const int32_t gen = w->gen;
+    for (int32_t i = 0; i < cnt; ++i) {
+        w->mark[verts[i]] = gen;
+        w->lv[verts[i]] = 0;      // 层号复位：上一帧的残值不得被当「已访问」
+    }
+    // ② 起点：子图内度最小者（平手取节点号最小 ⇒ verts 升序 ⇒ 严格小于才换）
     int32_t start = verts[0];
-    int32_t bestDeg = GraphDeg(g, verts[0]);
-    for (int32_t i = 1; i < cnt; ++i) {
-        const int32_t d = GraphDeg(g, verts[i]);
-        if (d < bestDeg) {
-            bestDeg = d;
-            start = verts[i];
-        }
-    }
-    int32_t* lv = nullptr;
-    int32_t* queue = nullptr;
-    int8_t* touched = nullptr;
-    XfStatus st = AllocT(static_cast<size_t>(g->n), &lv);
-    if (st == XF_OK) {
-        st = AllocT(static_cast<size_t>(g->n), &queue);
-    }
-    if (st == XF_OK) {
-        st = AllocT(static_cast<size_t>(g->n), &touched);
-    }
-    if (st != XF_OK) {
-        if (touched != nullptr) { XfMem_Free(touched); }
-        if (queue != nullptr) { XfMem_Free(queue); }
-        if (lv != nullptr) { XfMem_Free(lv); }
-        return st;
-    }
-    std::memset(lv, 0, static_cast<size_t>(g->n) * sizeof(int32_t));
-    int32_t head = 0;
-    int32_t tail = 0;
-    queue[tail++] = start;
-    lv[start] = 1;
-    int32_t maxLv = 1;
-    while (head < tail) {
-        const int32_t v = queue[head++];
+    int32_t bestDeg = INT32_MAX;
+    for (int32_t i = 0; i < cnt; ++i) {
+        const int32_t v = verts[i];
         int32_t len = 0;
         const int32_t* row = GraphRow(g, v, &len);
+        int32_t deg = 0;
         for (int32_t t = 0; t < len; ++t) {
-            const int32_t w = row[t];
-            if (lv[w] == 0) {
-                lv[w] = lv[v] + 1;
-                maxLv = (lv[w] > maxLv) ? lv[w] : maxLv;
-                queue[tail++] = w;
+            const int32_t x = row[t];
+            if (x == v) {
+                continue;          // 自环不是连通度
+            }
+            if (w->mark[x] == gen) {
+                ++deg;
             }
         }
+        if (deg < bestDeg) {
+            bestDeg = deg;
+            start = v;
+        }
     }
-    int32_t bestLayer = 1;
-    int32_t bestSize = g->n + 1;
-    for (int32_t L = 1; L <= maxLv; ++L) {
-        std::memset(touched, 0, static_cast<size_t>(g->n));
-        int32_t size = 0;
-        for (int32_t i = 0; i < tail; ++i) {
-            const int32_t v = queue[i];
-            if (lv[v] != L) {
-                continue;
+    // ③ 子图内 BFS：层号 = 子图内距离（队列天然按层非降 ⇒ 层是连续段）
+    int32_t head = 0;
+    int32_t tail = 0;
+    w->queue[tail++] = start;
+    w->lv[start] = 1;
+    while (head < tail) {
+        const int32_t v = w->queue[head++];
+        int32_t len = 0;
+        const int32_t* row = GraphRow(g, v, &len);
+        const int32_t nl = w->lv[v] + 1;
+        for (int32_t t = 0; t < len; ++t) {
+            const int32_t x = row[t];
+            if (w->mark[x] != gen) {
+                continue;          // 子图外 ⇒ 不走（原实现会走进别的子树）
             }
-            int32_t len = 0;
-            const int32_t* row = GraphRow(g, v, &len);
-            for (int32_t t = 0; t < len; ++t) {
-                const int32_t w = row[t];
-                if (touched[w] == 0) {
-                    touched[w] = 1;
-                    ++size;
-                }
+            if (w->lv[x] != 0) {
+                continue;          // 已入队
+            }
+            w->lv[x] = nl;
+            w->queue[tail++] = x;
+        }
+    }
+    // ④ 选层：平衡层中取分隔集最小者；无平衡层则取最平衡层
+    int32_t balBeg = -1;
+    int32_t balEnd = -1;
+    int32_t balSep = 0;
+    int32_t mstBeg = -1;
+    int32_t mstEnd = -1;
+    int32_t mstSep = 0;
+    int32_t mstMin = -1;
+    int32_t i = 0;
+    while (i < tail) {
+        int32_t j = i;
+        const int32_t lv = w->lv[w->queue[i]];
+        while (j < tail && w->lv[w->queue[j]] == lv) {
+            ++j;
+        }
+        const int32_t a = i;            // 层号 < lv 的顶点数
+        const int32_t b = tail - j;     // 层号 > lv 的顶点数
+        if (a > 0 && b > 0) {
+            const int32_t mn = (a < b) ? a : b;
+            const int32_t sep = j - i;
+            if (mn > mstMin || (mn == mstMin && sep < mstSep)) {
+                mstMin = mn;
+                mstSep = sep;
+                mstBeg = i;
+                mstEnd = j;
+            }
+            if (static_cast<int64_t>(mn) * 4 >= static_cast<int64_t>(tail) &&
+                (balBeg < 0 || sep < balSep)) {
+                balSep = sep;
+                balBeg = i;
+                balEnd = j;
             }
         }
-        if (size < bestSize) {
-            bestSize = size;
-            bestLayer = L;
-        }
+        i = j;
     }
-    int32_t w = 0;
-    for (int32_t i = 0; i < tail; ++i) {
-        const int32_t v = queue[i];
-        if (lv[v] != bestLayer) {
-            continue;
-        }
-        if (isSep[v] != 0) {
-            continue;
-        }
-        // ⚠ **只取本子图的顶点**：上面的 BFS 走的是整张图，会穿过分隔集走进
-        //   已经分配给别的子树的区域。把子图外的节点写进分隔集 ⇒ 它被再发一次
-        //   （`perm` 非双射）且计数超出阶数（⇒ `perm` 写越界）。
-        if (!InAsc(verts, cnt, v)) {
-            continue;
-        }
-        isSep[v] = 1;
-        sepOut[w++] = v;
+    int32_t beg = balBeg;
+    int32_t end = balEnd;
+    if (beg < 0) {
+        beg = mstBeg;
+        end = mstEnd;
     }
-    SortAsc(sepOut, w);
-    *sepLen = w;
-    XfMem_Free(touched);
-    XfMem_Free(queue);
-    XfMem_Free(lv);
+    if (beg < 0) {
+        return XF_OK;   // 理论不可达：BFS 覆盖部分 ≥ 2 个顶点时必有可分之二部
+    }
+    int32_t wOut = 0;
+    for (int32_t t = beg; t < end; ++t) {
+        sepOut[wOut++] = w->queue[t];
+    }
+    SortAsc(sepOut, wOut);
+    *sepLen = wOut;
     return XF_OK;
 }
 
@@ -730,9 +798,10 @@ XfStatus LeafRcm(const SymGraph* g, const int32_t* verts, int32_t cnt, int32_t* 
 }
 
 /// ND 递归体。
-/// ⚠ **不按连通分量再分**：分隔集取「BFS 层结构最小顶点边界」，对不连通子图
-///   它是各分量分隔的并集（比教科书 ND 粗）。换来的是：实现面小、终止性显然
-///   （剩余集严格变小 ⇒ 递归深度有界）、且仍是真正的嵌套剖分结构。
+/// ⚠ **按连通分量再分**（原实现「不按连通分量再分」⇒ 从来没有左右子域）：
+///   分隔集取自**子图内** BFS 的层集合 ⇒ 去掉它后剩余集**必然**分成
+///   ≥2 个连通分量；本函数把剩余集按连通分量重排为连续段，逐段递归 ⇒
+///   真正的左右子域。
 /// ⚠ 若分隔集为空或覆盖整个子图（退化图），**就地**按 RCM 消元该子图并返回，
 ///   **不再递归**——原实现在此处用同一 (verts, cnt) 自我递归，而 `FindSeparator`
 ///   的候选又被 `isSep` 过滤：第一次进来后所有候选已被标记 ⇒ `sepLen` 恒为 0
@@ -741,8 +810,10 @@ XfStatus LeafRcm(const SymGraph* g, const int32_t* verts, int32_t cnt, int32_t* 
 /// ⚠ 分隔集缓冲**每帧独立分配**：原先父子共用一个 `sepBuf`，子帧的
 ///   `FindSeparator` 会覆盖父帧尚未发出的分隔集 ⇒ 父帧发出的是子帧的分隔集
 ///   （已被发过的节点）⇒ 非双射。
+/// ⚠ 分量缓冲**每帧独立分配**：子帧的 `verts` 指向父帧的分量缓冲，父帧在
+///   递归返回前不得释放它；子帧若复用同一缓冲会踩坏父帧尚未递归的段。
 XfStatus NdRec(const SymGraph* g, const int32_t* verts, int32_t cnt, int8_t* isSep,
-               int32_t* p, int32_t* k, int32_t leaf, int32_t* restBuf)
+               int32_t* p, int32_t* k, int32_t leaf, NdWork* w)
 {
     if (cnt <= 0) {
         return XF_OK;
@@ -756,27 +827,89 @@ XfStatus NdRec(const SymGraph* g, const int32_t* verts, int32_t cnt, int8_t* isS
         return st;
     }
     int32_t sepLen = 0;
-    st = FindSeparator(g, verts, cnt, isSep, sep, &sepLen);
+    st = FindSeparator(g, verts, cnt, w, sep, &sepLen);
     if (st != XF_OK) {
         XfMem_Free(sep);
         return st;
     }
     if (sepLen <= 0 || sepLen >= cnt) {
         st = LeafRcm(g, verts, cnt, p, k);   // 退化 ⇒ 本子图退回 RCM（不再递归）
-    } else {
-        int32_t nrest = 0;
-        for (int32_t i = 0; i < cnt; ++i) {
-            if (isSep[verts[i]] == 0) {
-                restBuf[nrest++] = verts[i];
+        XfMem_Free(sep);
+        return st;
+    }
+    for (int32_t i = 0; i < sepLen; ++i) {
+        isSep[sep[i]] = 1;
+    }
+    // 分量缓冲：前半段放各分量的顶点（按分量连续、段内升序），后半段放段起点
+    int32_t* buf = nullptr;
+    st = AllocT(static_cast<size_t>(cnt) * 2, &buf);
+    if (st != XF_OK) {
+        XfMem_Free(sep);
+        return st;
+    }
+    int32_t* comp = buf;
+    int32_t* seg = buf + cnt;
+    for (int32_t i = 0; i < cnt; ++i) {
+        w->lv[verts[i]] = 0;       // lv 复位为「未访问」（−1 = 已访问）
+    }
+    int32_t nseg = 0;
+    int32_t wpos = 0;
+    for (int32_t i = 0; i < cnt; ++i) {
+        const int32_t s = verts[i];
+        if (w->lv[s] != 0) {
+            continue;               // 已归入某个分量
+        }
+        if (isSep[s] != 0) {
+            continue;               // 分隔集节点不进剩余集
+        }
+        const int32_t beg = wpos;
+        int32_t top = 0;
+        w->queue[top++] = s;
+        w->lv[s] = -1;
+        while (top > 0) {
+            const int32_t v = w->queue[--top];
+            comp[wpos++] = v;
+            int32_t len = 0;
+            const int32_t* row = GraphRow(g, v, &len);
+            for (int32_t t = 0; t < len; ++t) {
+                const int32_t x = row[t];
+                if (w->mark[x] != w->gen) {
+                    continue;       // 子图外
+                }
+                if (isSep[x] != 0) {
+                    continue;       // 分隔集
+                }
+                if (w->lv[x] != 0) {
+                    continue;       // 已访问
+                }
+                w->lv[x] = -1;
+                w->queue[top++] = x;
             }
         }
-        st = NdRec(g, restBuf, nrest, isSep, p, k, leaf, restBuf);
-        if (st == XF_OK) {
-            for (int32_t i = 0; i < sepLen; ++i) {   // 分隔集最后消元（ND 的定义）
-                p[(*k)++] = sep[i];
-            }
+        SortAsc(comp + beg, wpos - beg);   // 段内升序（顶点表升序不变量）
+        seg[nseg++] = beg;
+    }
+    if (nseg < 2) {
+        // 理论不可达（层集合必把子图分成两部）⇒ 兜底：整块按 RCM 消元
+        st = LeafRcm(g, verts, cnt, p, k);
+        XfMem_Free(buf);
+        XfMem_Free(sep);
+        return st;
+    }
+    for (int32_t si = 0; si < nseg; ++si) {
+        const int32_t beg = seg[si];
+        const int32_t end = (si + 1 < nseg) ? seg[si + 1] : wpos;
+        st = NdRec(g, comp + beg, end - beg, isSep, p, k, leaf, w);
+        if (st != XF_OK) {
+            break;
         }
     }
+    if (st == XF_OK) {
+        for (int32_t i = 0; i < sepLen; ++i) {   // 分隔集最后消元（ND 的定义）
+            p[(*k)++] = sep[i];
+        }
+    }
+    XfMem_Free(buf);
     XfMem_Free(sep);
     return st;
 }
@@ -785,25 +918,38 @@ XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p)
 {
     int8_t* isSep = nullptr;
     int32_t* verts = nullptr;
-    int32_t* restBuf = nullptr;
+    int32_t* mark = nullptr;
+    int32_t* lv = nullptr;
+    int32_t* queue = nullptr;
     XfStatus st = AllocT(static_cast<size_t>(n), &isSep);
     if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &verts); }
-    if (st == XF_OK) {
-        st = AllocT(static_cast<size_t>(n), &restBuf);
-    }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &mark); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &lv); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &queue); }
     if (st != XF_OK) {
-        if (restBuf != nullptr) { XfMem_Free(restBuf); }
+        if (queue != nullptr) { XfMem_Free(queue); }
+        if (lv != nullptr) { XfMem_Free(lv); }
+        if (mark != nullptr) { XfMem_Free(mark); }
         if (verts != nullptr) { XfMem_Free(verts); }
         if (isSep != nullptr) { XfMem_Free(isSep); }
         return st;
     }
     std::memset(isSep, 0, static_cast<size_t>(n));
+    std::memset(mark, 0, static_cast<size_t>(n) * sizeof(int32_t));
     for (int32_t i = 0; i < n; ++i) {
         verts[i] = i;
     }
+    NdWork w;
+    w.mark = mark;
+    w.lv = lv;
+    w.queue = queue;
+    w.gen = 0;
+    w.n = n;
     int32_t k = 0;
-    st = NdRec(g, verts, n, isSep, p, &k, LeafSize(n), restBuf);
-    XfMem_Free(restBuf);
+    st = NdRec(g, verts, n, isSep, p, &k, LeafSize(n), &w);
+    XfMem_Free(queue);
+    XfMem_Free(lv);
+    XfMem_Free(mark);
     XfMem_Free(verts);
     XfMem_Free(isSep);
     if (st != XF_OK) {
