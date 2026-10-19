@@ -289,9 +289,13 @@ void CasePredBasic()
     XF_ASSERT_EQ(s, XF_PRED_POS);
     XF_ASSERT_OK(XfPred_InSphere(a3, b3, c3, t3, outside, &s));
     XF_ASSERT_EQ(s, XF_PRED_NEG);
-    const double onSphere[3] = {0.5, 0.5, 0.5};    // 球心 ⇒ 精确在球上
-    XF_ASSERT_OK(XfPred_InSphere(a3, b3, c3, t3, onSphere, &s));
-    XF_ASSERT_EQ(s, XF_PRED_ZERO);
+    // ⚠ **球心不在球上**：外接球心 = (0.5,0.5,0.5)、r² = 3/4，
+    //   而 |心 − 心|² = 0 ≠ 3/4 ⇒ 球心**严格在球内** ⇒ 符号必须与 inside 点
+    //   相同（POS）。原期望 ZERO 的前提「球心 ⇒ 精确在球上」与球心定义互斥。
+    //   裁定见 docs/DEFECTS/D-03-predicate-expectation-rulings.md 裁定 1。
+    const double sphereCenter[3] = {0.5, 0.5, 0.5};
+    XF_ASSERT_OK(XfPred_InSphere(a3, b3, c3, t3, sphereCenter, &s));
+    XF_ASSERT_EQ(s, XF_PRED_POS);
 
     // 非有限输入 ⇒ BAD_PARAM 且不写符号
     const double nanv[2] = {std::nan(""), 0.0};
@@ -316,10 +320,16 @@ void CasePredExactDegenerateLarge()
     XF_ASSERT_EQ(s, XF_PRED_ZERO);
 
     // 三维：四点严格共面（d = a + 3(b−a) + 5(c−a)）
+    // ⚠ **c3.x 必须带 +1**：原数据 c3 − a = 2(b3 − a) **精确成立**
+    //   ⇒ a, b, c **共线** ⇒ 法向 (b−a)×(c−a) 全零 ⇒ 不存在唯一平面，
+    //   任何 d 的定向行列式恒为 0 ⇒「沿法向挪一个最小单位」无从谈起
+    //   （断言 333/336 的期望 NEG/POS 永不可能成立）。
+    //   加 +1 后法向 = (0, 1, −4194305)，n_z ≠ 0 ⇒ z 方向确为离面方向。
+    //   裁定见 docs/DEFECTS/D-03-predicate-expectation-rulings.md 裁定 2。
     const double a3[3] = {1048576.0, 2097152.0, 3145728.0};
     const double b3[3] = {1048576.0 + 4194304.0, 2097152.0 + 4194305.0,
                           3145728.0 + 1.0};
-    const double c3[3] = {1048576.0 + 2.0 * 4194304.0,
+    const double c3[3] = {1048576.0 + 2.0 * 4194304.0 + 1.0,
                           2097152.0 + 2.0 * 4194305.0, 3145728.0 + 2.0};
     const double d3[3] = {a3[0] + 3.0 * (b3[0] - a3[0]) + 5.0 * (c3[0] - a3[0]),
                           a3[1] + 3.0 * (b3[1] - a3[1]) + 5.0 * (c3[1] - a3[1]),
