@@ -20,10 +20,8 @@
  *
  *------------------------------------------------------------------------------
  *  依赖:   linalg/dense、core/diag（include/XF/Linalg/Dense.h）
- *  导出:   XfDense_Axpy、XfDense_Scal、XfDense_Dot、XfDense_Nrm2、XfDense_Gemv、XfDense_Symv、
- *          XfDense_Trsv、XfDense_Gemm、XfDense_Syrk、XfDense_Trsm、XfDense_LuFactor、
- *          XfDense_LuSolve、XfDense_LdltFactor、XfDense_LdltSolve、XfDense_QrFactor、
- *          XfDense_QrSolve、XfDense_QrApply、XfDense_QrApplyT、XfDense_CheckSymmetry
+ *  导出:   XfDense_Gemv、XfDense_Trsv、XfDense_Gemm、XfDense_Syrk、XfDense_Trsm、
+ *          XfDense_QrFactor、XfDense_QrSolve、XfDense_QrApply、XfDense_QrApplyT
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
  *  线程:   immutable（桩期无状态）
  *------------------------------------------------------------------------------
@@ -38,41 +36,10 @@
 
 extern "C" {
 
-XfStatus XfDense_Axpy(int64_t n, XfScalar alpha, const XfScalar* x, XfScalar* y)
-{
-    (void)n; (void)alpha; (void)x; (void)y;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_Scal(int64_t n, XfScalar alpha, XfScalar* x)
-{
-    (void)n; (void)alpha; (void)x;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_Dot(int64_t n, const XfScalar* x, const XfScalar* y, XfScalar* out)
-{
-    (void)n; (void)x; (void)y; (void)out;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_Nrm2(int64_t n, const XfScalar* x, XfScalar* out)
-{
-    (void)n; (void)x; (void)out;
-    return XF_NOT_IMPLEMENTED;
-}
-
 XfStatus XfDense_Gemv(XfDenseTrans trans, int64_t m, int64_t n, XfScalar alpha, const XfScalar* a,
                       int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y)
 {
     (void)trans; (void)m; (void)n; (void)alpha; (void)a; (void)lda; (void)x; (void)beta; (void)y;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_Symv(int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x,
-                      XfScalar beta, XfScalar* y)
-{
-    (void)n; (void)alpha; (void)a; (void)lda; (void)x; (void)beta; (void)y;
     return XF_NOT_IMPLEMENTED;
 }
 
@@ -107,30 +74,6 @@ XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n
     return XF_NOT_IMPLEMENTED;
 }
 
-XfStatus XfDense_LuFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t lda, XfDenseLu** out)
-{
-    (void)arena; (void)n; (void)a; (void)lda; (void)out;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_LuSolve(const XfDenseLu* lu, int64_t n, const XfScalar* b, XfScalar* x)
-{
-    (void)lu; (void)n; (void)b; (void)x;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_LdltFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t lda, XfDenseLdlt** out)
-{
-    (void)arena; (void)n; (void)a; (void)lda; (void)out;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_LdltSolve(const XfDenseLdlt* ldlt, int64_t n, const XfScalar* b, XfScalar* x)
-{
-    (void)ldlt; (void)n; (void)b; (void)x;
-    return XF_NOT_IMPLEMENTED;
-}
-
 XfStatus XfDense_QrFactor(XfArena* arena, int64_t m, int64_t n, const XfScalar* a, int64_t lda,
                           XfDenseQr** out)
 {
@@ -153,12 +96,6 @@ XfStatus XfDense_QrApply(const XfDenseQr* qr, int64_t m, int64_t n, const XfScal
 XfStatus XfDense_QrApplyT(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x, XfScalar* y)
 {
     (void)qr; (void)m; (void)n; (void)x; (void)y;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_CheckSymmetry(int64_t n, const XfScalar* a, int64_t lda, XfScalar tol)
-{
-    (void)n; (void)a; (void)lda; (void)tol;
     return XF_NOT_IMPLEMENTED;
 }
 

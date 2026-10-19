@@ -2399,12 +2399,19 @@ XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out)
     void* oRaw = nullptr;
     int64_t oLen = 0;
     XfValueKind oKind = XF_VALUE_F64;
-    /* ⚠ 未绑定数据段的场返回 XF_STALE_HANDLE；本入口的失败矩阵（头文件冻结）
-     *   只列 BAD_PARAM / OVERFLOW，故在此**归一为 BAD_PARAM**（调用方的场没
-     *   绑定数据，本就是参数不可用）。 */
-    if (XfField_ViewMut(residual, &rRaw, &rLen, &rKind) != XF_OK ||
-        XfField_ViewMut(out, &oRaw, &oLen, &oKind) != XF_OK) {
-        return XF_BAD_PARAM;
+    /* ⚠ **D-08 裁定 31（Precond.h rev4）**：未绑定数据段的场**原样透传**
+     *   `XF_STALE_HANDLE`（**不再归一为 BAD_PARAM**）——「场未绑定」是
+     *   **句柄/绑定生命周期**问题，不是「参数值非法」：调用方该查的是建场与
+     *   绑定次序，而不是「参数传错了」⇒ 两种情形的排查路径完全不同，混成一个码
+     *   就把诊断信息丢了。同层 `Oper.h` / `Sparse.h` / `Iter.h` 均用
+     *   `XF_STALE_HANDLE` 表达同一情形 ⇒ 同层同错必须同码（D-06 裁定 4）。 */
+    XfStatus viewSt = XfField_ViewMut(residual, &rRaw, &rLen, &rKind);
+    if (viewSt != XF_OK) {
+        return viewSt;
+    }
+    viewSt = XfField_ViewMut(out, &oRaw, &oLen, &oKind);
+    if (viewSt != XF_OK) {
+        return viewSt;
     }
     if (rRaw == nullptr || oRaw == nullptr) {
         return XF_BAD_PARAM;

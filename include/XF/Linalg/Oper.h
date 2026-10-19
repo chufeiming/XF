@@ -43,6 +43,18 @@
  *      2026-10-12  rev1  初版（接口先行批次 B2.1：补 G-04-7 SpMV、G-04-9 行归属，
  *                        并把 `Sparse.h` 文件头承诺的对称性校验做成入口）
  *      2026-10-12  rev2  新增 L2 段状态码 `XF_LINALG_SHAPE`（序号 4）
+ *      2026-10-20  rev3  **失败矩阵按实现事实补齐**（D-08 裁定 30）：13 个入口的
+ *                        逐入口 `@return` 与本文件的汇总矩阵**双层**补写
+ *                        `XF_STALE_HANDLE`（句柄失效 / 场未绑定数据段）与
+ *                        `XF_NOT_IMPLEMENTED`（场值型非 F64）。⚠ **纯注释订正**
+ *                        （接口、字段、枚举成员均未动 ⇒ ABI 快照零变化）：此前
+ *                        逐入口 `@return` 与汇总矩阵**都**漏了这两个码，而实现
+ *                        实际会返回它们 ⇒ 调用方读头文件无法得知会收到什么
+ *                        （ADR-0028）。补写依据是**实现取数路径的逐条实测**
+ *                        （`Oper.cpp` 的 `AcquireMatView` / `AcquireVecView` /
+ *                        `AcquireVecViewMut` / `CheckBlock` 与 `Csr.cpp` 的
+ *                        `XfCsr_DomainNums` / `RowOwnerOf` / `DomainRange`），
+ *                        **不是**按惯例推断。
  *============================================================================*/
 #ifndef XF_LINALG_OPER_H
 #define XF_LINALG_OPER_H
@@ -84,8 +96,14 @@ typedef struct XfSymmetryProbe {
  * @param[out] y     输出/累加向量场（`beta == 0` 时覆写，否则累加）。
  * @param[in]  alpha 标量因子（`beta == 0` 时忽略）。
  * @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
- * @return XF_OK；句柄或向量为空返回 XF_BAD_PARAM；x/y 长度与阶数不符返回
- *         `XF_LINALG_SHAPE`；出现非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；句柄或向量为空返回 XF_BAD_PARAM；**矩阵句柄失效**或**场未绑定
+ *         数据段**返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回
+ *         `XF_NOT_IMPLEMENTED`；x/y 长度与阶数不符返回 `XF_LINALG_SHAPE`；出现
+ *         非有限值返回 XF_OVERFLOW。
+ * @retval XF_STALE_HANDLE 矩阵句柄悬空/失效，或 x/y 场**从未绑定或已注销**数据段
+ *         （不是伪成功、也不清零 y —— 调用方该查的是绑定生命周期，不是参数值）。
+ * @retval XF_NOT_IMPLEMENTED 场的数据段值型不是 F64（把 F32 段当 `double` 读会
+ *         得到**静默错误**的乘积 —— 比报错糟得多 ⇒ 本层不代为转换）。
  * @retval XF_LINALG_SHAPE x/y 长度不等于矩阵阶数（长度错配是本层最常见的
  *         调用错误，且在超大模型上表现为越界读，必须在入口拦）。
  * @note **确定性契约**：每行累加严格按 `colIdx` 升序串行执行，**无并行归约
@@ -106,8 +124,10 @@ XfStatus XfMat_SpMV(XfMat mat, XfField x, XfField y,
  * @param[in]  mat 矩阵句柄。
  * @param[in]  x   输入向量场（长度 == 矩阵阶数）。
  * @param[out] y   输出向量场（**覆写**）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；长度错配返回 `XF_LINALG_SHAPE`；
- *         非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**或**场未绑定数据段**
+ *         返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；
+ *         长度错配返回 `XF_LINALG_SHAPE`；非有限值返回 XF_OVERFLOW。
+ * @note 本入口是 `XfMat_SpMV` 的转发 ⇒ 失败码集合与它**逐条相同**。
  * @note 单右端热路径（GMRES 每个基向量、AMG 每次平滑都走这里）不应再带两个
  *       标量走通用分支：小 n 时分支预测成本占比不可忽略。
  * @warning 本入口**覆写** y；需要累加时用 `XfMat_SpMV` 并传 `beta = 1`。
@@ -121,9 +141,11 @@ XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y);
  * @param[in]  xBlock    输入向量场数组（长度 ≥ `blockNums`）。
  * @param[in]  blockNums 右端个数（≥1）。
  * @param[out] yBlock    输出向量场数组（长度 ≥ `blockNums`，逐个覆写）。
- * @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；任一向量长度
- *         错配返回 `XF_LINALG_SHAPE`；**`xBlock[k]` 与 `yBlock[k]` 指向同一场
- *         （别名）返回 XF_BAD_PARAM**（rev4 补写）；非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；**矩阵句柄失效**
+ *         或**任一场未绑定数据段**返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回
+ *         `XF_NOT_IMPLEMENTED`；任一向量长度错配返回 `XF_LINALG_SHAPE`；
+ *         **`xBlock[k]` 与 `yBlock[k]` 指向同一场（别名）返回 XF_BAD_PARAM**
+ *         （rev4 补写）；非有限值返回 XF_OVERFLOW。
  * @note **结果与逐个调用 `XfMat_MulVec` 逐位相同**：块乘只是把同一循环按列
  *       重排以改善寄存器复用，**不引入跨列累加**。若实现改成分块部分和再合并，
  *       这一等式立即失效——门禁以本等式为准。
@@ -144,8 +166,10 @@ XfStatus XfMat_MulVecBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
  * @param[out] yBlock    输出向量场数组（长度 ≥ `blockNums`）。
  * @param[in]  alpha     标量因子（`beta == 0` 时忽略）。
  * @param[in]  beta      标量因子（0 = 覆写，1 = 累加）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；长度错配返回 `XF_LINALG_SHAPE`；
- *         非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**或**任一场未绑定
+ *         数据段**返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回
+ *         `XF_NOT_IMPLEMENTED`；长度错配返回 `XF_LINALG_SHAPE`；非有限值返回
+ *         XF_OVERFLOW。
  * @note **每列仍是独立 SpMV**，列间不共享累加器：AMG 粗层求解要把多右端摊到
  *       超节点面板上（BLAS-3 路径），而确定性要求列内顺序不变。真正的跨列
  *       BLAS-3 打包在**因子侧**做，不在本入口。
@@ -163,8 +187,9 @@ XfStatus XfMat_SpMVBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
  * @param[out] y     输出/累加向量场。
  * @param[in]  alpha 标量因子（`beta == 0` 时忽略）。
  * @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；长度错配返回 `XF_LINALG_SHAPE`；
- *         非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**或**场未绑定数据段**
+ *         返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；
+ *         长度错配返回 `XF_LINALG_SHAPE`；非有限值返回 XF_OVERFLOW。
  * @note 实现须走**转置访问**（按列扫行），**不得**显式构造 Aᵀ 再乘：后者在
  *       3D 规模上多占一份矩阵本体（`Mem.h` 的 17 GB 量级），并让模式与数值
  *       出现第二份真相。
@@ -181,8 +206,11 @@ XfStatus XfMat_SpMVTranspose(XfMat mat, XfField x, XfField y,
  * @param[in]  mat   矩阵句柄（数值须已装配）。
  * @param[in]  tol   判定容差（相对不对称度上限；须 > 0）。
  * @param[out] probe 出参诊断（`structSize` 须 == sizeof(XfSymmetryProbe)）。
- * @return XF_OK；参数非法（含 `tol <= 0`）返回 XF_BAD_PARAM 且不写 probe；
+ * @return XF_OK；参数非法（含 `tol <= 0`、`structSize` 不符）返回 XF_BAD_PARAM 且
+ *         不写 probe；**矩阵句柄失效**返回 `XF_STALE_HANDLE` 且不写 probe；
  *         抽样中出现非有限值返回 XF_OVERFLOW 且不写 probe。
+ * @note 本入口**不检查矩阵的数值值型**（只抽样比对称性）⇒ 不返
+ *       `XF_NOT_IMPLEMENTED`；值型受限的是走数值通道的入口（`XfMat_SpMV` 等）。
  * @note **抽样向量按行号的固定散列生成**（无状态、逐位可复现），刻意**不用
  *       RNG**：RNG 的种子与调用次序会成为新的不可复现来源。散列只用于决定取样
  *       哪些元素，不用于定序——后者才是确定性风险所在（`04 篇 §5.4` 禁的是
@@ -200,8 +228,9 @@ XfStatus XfMat_ProbeSymmetry(XfMat mat, XfScalar tol, XfSymmetryProbe* probe);
  * @brief 对称性抽样强制校验（`Sparse.h` 文件头承诺能力的正式入口）。[STABLE]
  * @param[in] mat 矩阵句柄（数值须已装配）。
  * @param[in] tol 判定容差（相对不对称度上限；须 > 0）。
- * @return XF_OK 观测与声明一致；参数非法返回 XF_BAD_PARAM；观测与声明不符返回
- *         `XF_LINALG_ILL_COND`；出现非有限值返回 XF_OVERFLOW。
+ * @return XF_OK 观测与声明一致；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**返回
+ *         `XF_STALE_HANDLE`；观测与声明不符返回 `XF_LINALG_ILL_COND`；出现非有限值
+ *         返回 XF_OVERFLOW。
  * @retval XF_LINALG_ILL_COND 声明的对称性与抽样观测不符——**调用方应改声明
  *         或查装配**，不是调容差（`Sparse.h` 文件头：声明错会得到看似合理但
  *         错误的结果，故本层做一次代价可忽略的抽查）。
@@ -219,7 +248,8 @@ XfStatus XfMat_CheckSymmetry(XfMat mat, XfScalar tol);
  * @param[in] mat        矩阵句柄（模式须已建立；本入口**不改变模式**）。
  * @param[in] owner      行归属域号数组（长度 == 阶数，取值 ∈ [0, domainNums)）。
  * @param[in] domainNums 域数（须与建模式时声明的 `XfMatDesc.domainNums` 一致）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；`domainNums` 与建模式时声明不符
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**返回
+ *         `XF_STALE_HANDLE`；`domainNums` 与建模式时声明不符
  *         返回 XF_BAD_PARAM；`owner` 为 NULL 时按全部属域 0 处理。
  * @retval XF_BAD_PARAM 归属数组含越界域号，或 `domainNums` 与建模式时声明不符
  *         ——**两者都不改矩阵**：装配到一半才发现归属非法的代价远高于入口拦住。
@@ -243,7 +273,8 @@ XfStatus XfMat_SetRowOwner(XfMat mat, const int32_t* owner, int32_t domainNums);
  * @param[in]  mat    矩阵句柄。
  * @param[in]  row    行号（0 ≤ row < 阶数）。
  * @param[out] domain 出参归属域号（0 .. domainNums-1）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；行号越界返回 XF_BAD_PARAM。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**返回
+ *         `XF_STALE_HANDLE`；行号越界返回 XF_BAD_PARAM。
  * @note 未设置归属时按**单域 0** 返回（等价于"没并行"的退化情形），而不是
  *       报错——装配顺序里本入口可以先于 `XfMat_SetRowOwner` 调用。
  * @warning 逐行查询不是热路径设计（O(1) 但常数不小），它服务于装配前核对与
@@ -258,7 +289,8 @@ XfStatus XfMat_RowOwner(XfMat mat, int64_t row, int32_t* domain);
  * @param[in]  domain 域号（0 .. domainNums-1）。
  * @param[out] begin  出参区间起始行（含）。
  * @param[out] end    出参区间结束行（不含）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；该域行不构成单一连续区间时返回
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**返回
+ *         `XF_STALE_HANDLE`；该域行不构成单一连续区间时返回
  *         `XF_LINALG_SHAPE` 且不写 begin/end。
  * @retval XF_LINALG_SHAPE 非连续归属（**非错误数据**，只是不满足本入口的连续性
  *         前提）。节点式分区就会出现这种归属，此时调用方应退化为
@@ -275,8 +307,9 @@ XfStatus XfMat_AskDomainRange(XfMat mat, int32_t domain, int64_t* begin, int64_t
  * @param[in]     alpha 标量因子。
  * @param[in,out] y     累加向量场。
  * @param[in]     x     输入向量场（长度须与 y 一致）。
- * @return XF_OK；参数为空返回 XF_BAD_PARAM；长度不等返回 `XF_LINALG_SHAPE`；
- *         出现非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数为空返回 XF_BAD_PARAM；**场未绑定数据段**返回
+ *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；长度不等
+ *         返回 `XF_LINALG_SHAPE`；出现非有限值返回 XF_OVERFLOW。
  * @note 逐元素串行累加，**无归约**故与线程数无关。直解的行更新（frontal 内的
  *       Schur 补回写）走同一循环，故本入口也承载稀疏直解的行更新不并行归约
  *       这条硬纪律（`04 篇 §1.4 D3`）。
@@ -290,7 +323,9 @@ XfStatus XfVec_Axpy(XfScalar alpha, XfField y, XfField x);
  * @brief 向量缩放：x ← α·x。[STABLE]
  * @param[in,out] x     向量场（原地缩放）。
  * @param[in]     alpha 标量因子。
- * @return XF_OK；参数为空返回 XF_BAD_PARAM；出现非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数为空返回 XF_BAD_PARAM；**场未绑定数据段**返回
+ *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；出现非有限值
+ *         返回 XF_OVERFLOW。
  * @note `alpha == 0` 是**合法输入**（把向量清零）且必须成功——把它当参数错误
  *       拦掉会在残差清零这类路径上制造假失败。
  * @warning `alpha == 0` 且 x 含非有限值时结果仍是非有限值（IEEE 语义），
@@ -304,8 +339,9 @@ XfStatus XfVec_Scal(XfField x, XfScalar alpha);
  * @param[in]  a     左向量场。
  * @param[in]  b     右向量场（长度须与 a 一致）。
  * @param[out] value 出参点积（标量）。
- * @return XF_OK；参数为空返回 XF_BAD_PARAM；长度不等返回 `XF_LINALG_SHAPE`；
- *         出现非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数为空返回 XF_BAD_PARAM；**场未绑定数据段**返回
+ *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；长度不等
+ *         返回 `XF_LINALG_SHAPE`；出现非有限值返回 XF_OVERFLOW。
  * @note **确定性是本入口存在的理由**：点积是典型的可并行归约算子，而并行归约树
  *       的折叠顺序随线程调度变化 ⇒ 结果逐位不同 ⇒ G8 门禁红。XF 的做法是
  *       单线程、按域号升序、域内按行号升序串行折叠，代价是长向量的带宽受限，
@@ -321,22 +357,41 @@ XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
  *
- *   入口                    失败状态码                                出参
- *   ---------------------- ----------------------------------------- --------
- *   XfMat_SpMV              BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   XfMat_MulVec            BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   XfMat_MulVecBlock       BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   XfMat_SpMVBlock         BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   XfMat_SpMVTranspose     BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   XfMat_ProbeSymmetry     BAD_PARAM / OVERFLOW                    保持原值
- *   XfMat_CheckSymmetry     BAD_PARAM / LINALG_ILL_COND / OVERFLOW  无出参
- *   XfMat_SetRowOwner       BAD_PARAM                                归属保持原值
- *   XfMat_RowOwner          BAD_PARAM                                保持原值
- *   XfMat_AskDomainRange    BAD_PARAM / LINALG_SHAPE               保持原值
- *   XfVec_Axpy              BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   XfVec_Scal              BAD_PARAM / OVERFLOW                    保持原值
- *   XfVec_Dot               BAD_PARAM / LINALG_SHAPE / OVERFLOW     保持原值
- *   ---------------------- ----------------------------------------- --------
+ *   入口                    失败状态码（逐条 = 实现事实，rev3 补齐）        出参
+ *   ---------------------- --------------------------------------- --------
+ *   XfMat_SpMV              BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfMat_MulVec            BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfMat_MulVecBlock       BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfMat_SpMVBlock         BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfMat_SpMVTranspose     BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfVec_Axpy              BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfVec_Scal              BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           OVERFLOW
+ *   XfVec_Dot               BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
+ *                           LINALG_SHAPE / OVERFLOW
+ *   XfMat_ProbeSymmetry     BAD_PARAM / STALE_HANDLE / OVERFLOW          保持原值
+ *   XfMat_CheckSymmetry     BAD_PARAM / STALE_HANDLE / LINALG_ILL_COND /  无出参
+ *                           OVERFLOW
+ *   XfMat_SetRowOwner       BAD_PARAM / STALE_HANDLE                      归属保持原值
+ *   XfMat_RowOwner          BAD_PARAM / STALE_HANDLE                      保持原值
+ *   XfMat_AskDomainRange    BAD_PARAM / STALE_HANDLE / LINALG_SHAPE       保持原值
+ *   ---------------------- --------------------------------------- --------
+ *
+ *  ⚠ **rev3 补写的两个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
+ *  · `XF_STALE_HANDLE` —— **句柄失效 / 场未绑定数据段**。这不是「参数值非法」：
+ *    调用方该查的是**绑定生命周期**（场建了没？绑了没？注销了没？），而不是
+ *    「参数传错了」⇒ 与 `XF_BAD_PARAM` 分开，排查路径完全不同。
+ *  · `XF_NOT_IMPLEMENTED` —— **场的数据段值型不是 F64**。本层数值内核是
+ *    `double`，把 F32 段当 `double` 读会得到**静默错误**的乘积（比报错糟得多）
+ *    ⇒ 本层不代为转换，明确报「不支持」。
+ *  ⚠ 对称性查询/校验两个入口**不**检查数值值型（只抽样比对称性）⇒ 不返
+ *    `XF_NOT_IMPLEMENTED`；它们只经矩阵句柄路径拿 `XF_STALE_HANDLE`。
  *
  *  共同纪律：`XF_OVERFLOW`（含非有限值）是唯一被豁免的码——它允许写出已算出的
  *  部分结果，因为溢出后部分结果比原值更有诊断价值；其余一律保持出参原值。

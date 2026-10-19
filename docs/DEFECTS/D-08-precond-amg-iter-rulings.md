@@ -427,3 +427,96 @@ GATE-DET 组员用**自写 oracle + 黑盒探针**独立复现了前任上报的
 
 **关联章节**：`include/XF/Linalg/Precond.h`；`include/XF/Linalg/Iter.h`；
 `docs/BACKLOG/queue.json`（`FAILMATRIX-01` / `FAILMATRIX-02`）；裁定 27。
+
+---
+
+## 裁定 30：`Oper.h` 的失败矩阵**按实现事实补齐**（双层漏写，ABI 中性）
+
+- `FAILMATRIX-01` 拆分后本项只负责 `Oper.h` 与 `Precond.h` 的 `XF_STALE_HANDLE`。
+  取证（**逐条读实现取数路径，不按惯例推断**）后确认：`Oper.h` 的漏写是**双层**的 ——
+  ① **逐入口 `@return`** 文档未写 `XF_STALE_HANDLE` / `XF_NOT_IMPLEMENTED`；
+  ② **文件末尾的汇总失败矩阵表**同样未写。
+- ⇒ **裁定**：
+  ① **13 个入口**的逐入口 `@return` 与汇总矩阵**双层**补写两个码；
+  ② 补写**依据是实现的取数路径**，逐条对应：
+
+     | 入口 | 取数路径 | 补入的码 |
+     |---|---|---|
+     | `XfMat_SpMV` / `MulVec` / `SpMVTranspose` / `SpMVBlock` / `MulVecBlock` | `AcquireMatView` + `AcquireVecView` + `AcquireVecViewMut` | `STALE_HANDLE` + `NOT_IMPLEMENTED` |
+     | `XfVec_Axpy` / `Scal` / `Dot` | `AcquireVecView` / `AcquireVecViewMut` | `STALE_HANDLE` + `NOT_IMPLEMENTED` |
+     | `XfMat_ProbeSymmetry` / `CheckSymmetry` | `XfCsr_PatternView` + `XfCsr_ProbeSymmetry` | `STALE_HANDLE`（**不**含 `NOT_IMPLEMENTED`：不检查数值值型） |
+     | `XfMat_SetRowOwner` | `XfCsr_DomainNums` + `PatternView` + `StoreRowOwner` | `STALE_HANDLE` |
+     | `XfMat_RowOwner` | `XfCsr_RowOwnerOf` | `STALE_HANDLE` |
+     | `XfMat_AskDomainRange` | `XfCsr_DomainRange` | `STALE_HANDLE` |
+
+  ③ **`NOT_IMPLEMENTED` 的语义写进头注**：场的数据段值型不是 F64 时，本层数值内核
+     （`double`）无法直接使用 —— 把 F32 段当 `double` 读会得到**静默错误**的乘积
+     ⇒ 本层**不代为转换**，明确报「不支持」。
+  ④ **`STALE_HANDLE` 的语义写进头注**：句柄失效 / 场未绑定数据段 ⇒ 调用方该查的是
+     **绑定生命周期**（建了没？绑了没？注销了没？），不是「参数传错了」⇒ 与
+     `XF_BAD_PARAM` 分码，排查路径完全不同。
+  ⑤ **纯注释订正**（接口、字段、枚举成员均未动 ⇒ **ABI 快照零变化**）。
+
+**关联章节**：`include/XF/Linalg/Oper.h`（rev3）；`src/Linalg/Oper/Oper.cpp`
+（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut` / `CheckBlock`）；
+`src/Linalg/Sparse/Csr.cpp`（`XfCsr_DomainNums` / `RowOwnerOf` / `DomainRange`）；裁定 16。
+
+---
+
+## 裁定 31：`XfPrecond_Apply` 的「场未绑定数据段」⇒ 撤回归一，改返 `XF_STALE_HANDLE`
+
+- 事实：`src/Linalg/Precond/Precond.cpp` 曾把「场未绑定数据段」**归一为 `XF_BAD_PARAM`**，
+  代码里的理由是「本入口的失败矩阵（头文件冻结）只列 BAD_PARAM / OVERFLOW」。
+  底层 `Core/Service/Field.cpp` 的 `XfField_ViewMut` 对「登记表中找不到」的场
+  **本来就返 `XF_STALE_HANDLE`** ⇒ 归一是**主动丢弃**了一个更精确的码。
+- ⇒ **裁定**：
+  ① **撤回该归一**：`XfPrecond_Apply` 对未绑定数据段的场**原样透传**
+     `XF_STALE_HANDLE`（`Precond.h` rev5 已把该码列进失败矩阵与 `@return`）。
+  ② **同层同错同码**（D-06 裁定 4）：同层 `Oper.h` / `Sparse.h` / `Iter.h` 均用
+     `XF_STALE_HANDLE` 表达「句柄/场未绑定」⇒ 本头归队，不再是唯一的例外。
+  ③ **诊断价值**：「绑定生命周期问题」与「参数值非法」的**排查路径完全不同**
+     （前者查建场/绑定次序，后者查入参）⇒ 混成一个码即丢失诊断信息。
+  ④ **判据边界不动**：`XF_BAD_PARAM` 仍留给**参数本身非法**（NULL 指针等）。
+  ⑤ **顺带订正 rev4 的 ③**：rev4 记的「实现尚未对齐（长度/值型仍返 BAD_PARAM）」
+     **已不成立** —— `Precond.cpp` 的长度/值型检查**现已**返回 `XF_LINALG_SHAPE`。
+  ⑥ **既有冻结测试的断言同步订正**：`TestPrecond.cpp` 的
+     `CaseApplyShapeMismatch` 注释（原写「未绑定数据段**仍**是 `XF_BAD_PARAM`」）
+     改为指向新用例；新增 `CaseApplyStaleHandle` 钉住该码，并复验
+     **失败时 `out` 逐位保持哨兵值**（不写出参）。
+- ⚠ **为什么改冻结测试是允许的**：改的是**注释里对码的描述** + **新增一条断言**，
+  既有断言**一条未删未改**；且判据变更由本裁定落档（`docs/DEFECTS/`），不是顺手改。
+
+**关联章节**：`include/XF/Linalg/Precond.h`（rev5）；`src/Linalg/Precond/Precond.cpp`；
+`tests/Unit/Linalg/TestPrecond.cpp`；`src/Core/Service/Field.cpp`（`XfField_ViewMut`）；
+裁定 16、裁定 30。
+
+---
+
+## 裁定 32：`XfVec_DotRaw` 的 `±Inf` **恒漏检**（真实缺陷，已修）
+
+- **报出来源**：DENSE-IMPL-BLAS 批次的组员在实现 `XfDense_Dot` 时发现 —— 复用层内既有核
+  `XfVec_DotRaw` 时，其有限性判据**抓不到 `±Inf`**。
+- **根因（负责人已复核）**：`src/Linalg/Sparse/Csr.cpp` 的 `XfVec_DotRaw` 原判据为
+  ```c
+  if (acc != acc || acc > HUGE_VAL || acc < -HUGE_VAL) { return XF_OVERFLOW; }
+  ```
+  而 `HUGE_VAL` 在 glibc 上**就是 `+Inf`** ⇒ `acc > +Inf` 与 `acc < -Inf` **恒为假**
+  ⇒ **`±Inf` 恒漏检**（只有 NaN 被 `acc != acc` 抓到）⇒ 返回 `XF_OK` 并把 `Inf`
+  **写出参** ⇒ **静默污染**下游的点积 / 预条件 / 迭代。
+- ⇒ **裁定**：
+  ① **登记为真实缺陷**并**已修复**：判据改为 `!std::isfinite(acc)`（NaN 与 `±Inf`
+     一并覆盖，**不依赖 `HUGE_VAL` 的具体取值** —— 换一个平台它就不是 `+Inf` 了）。
+  ② **不影响同文件的 `XfVec_ScalRaw`**：它的写法是 `v < HUGE_VAL`（**严格小于**）
+     ⇒ `+Inf < +Inf` 为假 ⇒ **本来就能捕获** ⇒ 差别只在 `<` 与 `>`。**不动它**
+     （它是对的）。
+  ③ **同层影响面**：稀疏族公共入口 `XfVec_Dot`（`Oper.cpp`）经 `XfVec_DotRaw` ⇒
+     **同洞**；Krylov 族 PCG 的点积（`Iter.cpp`）亦然 ⇒ 一并由本次修复闭合。
+  ④ **契约无需改**：`Oper.h` 的 `XfVec_Dot` 失败矩阵**早已列出** `XF_OVERFLOW`
+     ⇒ 本次是**实现向契约靠拢**，不是契约变更 ⇒ **既有断言一条未改**。
+  ⑤ **组员的本地兜底**（`XfDense_Dot` 自行做了一次 `isfinite` 检查）：**保留**
+     —— 理由不是"修完就该删"，而是**稠密族入口不依赖层内核的有限性判据**，
+     这样的冗余让稠密族的正确性不随共享核的改动而漂移（代价是 O(1)、
+     不产生第二份算术、不增扫描遍数）。
+
+**关联章节**：`src/Linalg/Sparse/Csr.cpp`（`XfVec_DotRaw`）；`src/Linalg/Oper/Oper.cpp`
+（`XfVec_Dot`）；`src/Linalg/Iter/Iter.cpp`（PCG 点积）；裁定 30。

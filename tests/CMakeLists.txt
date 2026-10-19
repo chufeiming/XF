@@ -219,6 +219,48 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_solve CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_solve COMMAND xf_tests_linalg_solve)
 set_tests_properties(unit_linalg_solve PROPERTIES TIMEOUT 900)
 
+# ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
+# ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
+#   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/
+#   `CheckSymmetry`）**全部真实实现**（`src/Linalg/Dense/DenseBlas.cpp` +
+#   `DenseCheck.cpp`）⇒ `Dense/Stub.cpp` 已由 `gen_stub.py` 重生成并摘掉这 6 个桩。
+#   判据实测（组员自验 + 负责人复验）：**asserts=235 failed=0**；axpy/scal/symv
+#   逐元素最大偏差 **0.000e+00**；dot 参考 2.25 相对误差 **0.000e+00**；
+#   nrm2 = 6.2299678971885557；全零矩阵 `CheckSymmetry` ⇒ `XF_OK`（D-10 裁定 52）；
+#   负路径逐条复验「失败时出参保持哨兵」。
+#   ⚠ 该目标**只**链 `xf_linalg`：`Dense` 族走裸 `XfScalar*` 通道，不接 `XfField`。
+add_executable(xf_tests_linalg_dense_blas Unit/Linalg/TestDenseBlas.cpp)
+target_link_libraries(xf_tests_linalg_dense_blas PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_dense_blas PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_blas CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_dense_blas COMMAND xf_tests_linalg_dense_blas)
+set_tests_properties(unit_linalg_dense_blas PROPERTIES TIMEOUT 900)
+
+# ── L2 稠密族单测·批次 2（LU 部分选主元 + LDLᵀ 无 pivot）────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-FACTOR）：4 个公共入口
+#   （`XfDense_LuFactor`/`LuSolve`/`LdltFactor`/`LdltSolve`）**全部真实实现**
+#   （`src/Linalg/Dense/DenseFactor.cpp`）⇒ `Dense/Stub.cpp` 已由 `gen_stub.py`
+#   重生成并摘掉这 4 个桩。
+#   判据实测（组员自验 + 负责人复验）：**asserts=188 failed=0**；DCW-01 LU 残差
+#   **2.220446e-16**、DCW-02 det **−3.683100739e+02**（相对误差 0、符号 −1）、
+#   DCW-03 残差 **2.775558e-17**、DCW-04 ∏dᵢ **7.865521e+06** vs 精确 7865521
+#   （误差 0）；基准为**长双精度独立 oracle** + **Leibniz 精确整数展开**。
+#   负路径：NaN/Inf ⇒ `XF_OVERFLOW`；宿主分配器故意失败 ⇒ `XF_OOM`；哨兵逐位复验；
+#   **输入缓冲分解前后逐位不变**。
+#   ⚠ 该目标**只**链 `xf_linalg`：稠密族走裸 `XfScalar*` 通道。
+add_executable(xf_tests_linalg_dense_factor Unit/Linalg/TestDenseFactor.cpp)
+target_link_libraries(xf_tests_linalg_dense_factor PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_dense_factor PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_factor CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_dense_factor COMMAND xf_tests_linalg_dense_factor)
+set_tests_properties(unit_linalg_dense_factor PROPERTIES TIMEOUT 900)
+
 # ── L2 填充预估单测（AMDe 与真分解同口径，481 断言）─────────────────────────
 # ✅ 2026-10-20 接线（负责人集成验证）：修前 AMDe 预估**系统性低估**填充
 #   （grid2 估 656 / 实际 696 = 低估 5.8%；grid3 估 3218 / 实际 3933 = 低估 18.2%）

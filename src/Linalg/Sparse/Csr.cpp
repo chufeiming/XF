@@ -1048,7 +1048,16 @@ XfStatus XfVec_DotRaw(const double* a, const double* b, int64_t n, double* value
         acc += a[i] * b[i];
     }
     // 有限性在**写标量前**判定：点积没有「部分结果」可言，故不出参
-    if (acc != acc || acc > HUGE_VAL || acc < -HUGE_VAL) {
+    // ⚠ **D-08 裁定 32（2026-10-20，组员报出 + 负责人复核）**：原判据
+    //   `acc != acc || acc > HUGE_VAL || acc < -HUGE_VAL` 有**真实缺陷** ——
+    //   `HUGE_VAL` 在 glibc 上**就是 `+Inf`** ⇒ `acc > +Inf` 与 `acc < -Inf`
+    //   **恒为假** ⇒ `±Inf` **恒漏检**（返回 `XF_OK` 并把 `Inf` 写出参 ⇒
+    //   **静默污染**下游点积/预条件/迭代）。
+    //   ⚠ 同一文件 `XfVec_ScalRaw` 的写法（`v < HUGE_VAL`）**是对的**
+    //   （`+Inf < +Inf` 为假 ⇒ 被捕获）——差别只在 `<` 与 `>`。
+    //   ⇒ 统一改用 `!std::isfinite(acc)`：NaN 与 `±Inf` 一并覆盖，
+    //   **不依赖 `HUGE_VAL` 的具体取值**（换一个平台它就不是 `+Inf` 了）。
+    if (!std::isfinite(acc)) {
         return XF_OVERFLOW;
     }
     *value = acc;

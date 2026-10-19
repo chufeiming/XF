@@ -61,6 +61,16 @@
  *                        （**不**做 SVD、**不**用 Gram —— AᵀA 的条件数是 κ² ⇒
  *                        灾难性抵消 ⇒ σ_min 不可由 Gram 可靠求得）；
  *                        ⑥ 写明**维数上界 `INT32_MAX`**（越界 `XF_BAD_PARAM`）。
+ *      2026-10-20  rev3  **契约缺口补写**（D-10 裁定 59 / 62；纯注释、**ABI 中性**、
+ *                        **零外部调用方** —— 涉改的两个入口 `XfDense_Gemv` /
+ *                        `XfDense_Trsm` 至今仍是桩 ⇒ 属落地前订正，与 rev1→rev2
+ *                        同款）：
+ *                        ① **补 `Trsm` 的 `n == 0` 零维语义**（rev2 只写了
+ *                           `m == 0` ⇒ 契约缺口）：`n == 0` ⇒ 返回 `XF_OK`，
+ *                           X 与 B **均逐位不变**；
+ *                        ② **精确化 `Gemv` 的零维语义表述**：「内维」随 `trans`
+ *                           换角色（`N` ⇒ `n`；`T` ⇒ `m`）⇒ 改成分 `trans` 两行，
+ *                           **语义与 rev2 逐字一致**（只改表述，不改语义）。
  *============================================================================*/
 #ifndef XF_LINALG_DENSE_H
 #define XF_LINALG_DENSE_H
@@ -170,8 +180,11 @@ XfStatus XfDense_Nrm2(int64_t n, const XfScalar* x, XfScalar* out);
  * @param[out] y     目标向量（`N` ⇒ 长度须 >= m；`T` ⇒ 长度须 >= n；**就地写**）。
  * @return XF_OK；参数非法（NULL / 负维数 / 枚举越界 / lda 不足）返回 XF_BAD_PARAM；
  *         输入或结果含非有限值返回 XF_OVERFLOW。
- * @note **零维语义**：`n == 0`（内维为 0）⇒ `y ← β·y`（**按 β 缩放**，不是"不写"）；
- *       `m == 0` ⇒ 没有元素可写，`y` **不写**（DC-13 / DC-14）。
+ * @note **零维语义**（rev3 **表述精确化**：「内维」随 `trans` 换角色，语义与
+ *       rev2 **逐字一致**）：`trans == N` ⇒ 内维 = `n`、`trans == T` ⇒ 内维 = `m`。
+ *       **内维为 0** ⇒ `y ← β·y`（**按 β 缩放**，不是"不写"）；
+ *       **外维为 0**（`N` ⇒ `m == 0`；`T` ⇒ `n == 0`）⇒ 没有元素可写，`y` **不写**
+ *       （DC-13 / DC-14）。
  * @note **转置时 y 与 x 的长度对调**：`trans == T` 时 `op(A)` 是 n×m ⇒ `x` 长 m、`y` 长 n。
  * @note **确定性**：内积按下标升序串行折叠（DC-62）。
  * @see XfDense_Symv(), XfDense_Gemm()
@@ -293,7 +306,10 @@ XfStatus XfDense_Syrk(XfDenseTrans trans, int64_t n, int64_t k, XfScalar alpha,
  *       **右侧求解**（`X·op(A) = B`）**不在本入口**——调用方可自行转置后逐列用
  *       `XfDense_Trsv`；**不**引入 `side` 参数（避免枚举与形状的组合爆炸）。
  * @note **求值顺序**：先算 `α·B`，再解 `op(A)·X = α·B`（BLAS 同款）。
- * @note **零维（m == 0）**：返回 XF_OK，X **逐位不变**。
+ * @note **零维**：`m == 0` ⇒ 返回 XF_OK，X **逐位不变**（没有行可写）；
+ *       `n == 0` ⇒ 返回 XF_OK，X 与 B **均逐位不变**（没有列可写 —— `n == 0` 时
+ *       右端是 0 列矩阵，解唯一为空矩阵）—— **rev3 补写**（D-10 裁定 59，
+ *       原 rev2 只写了 `m == 0` ⇒ 契约缺口）。
  * @see XfDense_Trsv()
  */
 XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n,

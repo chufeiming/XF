@@ -1030,7 +1030,7 @@
     {
       "id": "FAILMATRIX-01",
       "title": "补 7 处既有公共头的失败矩阵漏写（Sparse.h 3 处 / Eigen.h 1 处 / Ordering.h 1 处 / Oper.h 与 Precond.h 的 STALE_HANDLE）",
-      "status": "ready",
+      "status": "done",
       "owner": "mavis",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 16",
       "priority": 6,
@@ -1052,7 +1052,7 @@
         "python3 tools/plancheck.py --root ."
       ],
       "acceptCriteria": "① 7 处漏写逐条补齐（**只补注释与失败矩阵，不动字段与枚举成员** => ABI 既有条目不动）② 同层同错两码（长度错配：Oper.h 用 SHAPE 而 Solve.cpp 用 BAD_PARAM）**必须裁定统一**并改既有冻结测试的断言③ 补完后 Sparse.h 的 @note「PCG 归 Iter.h」在 **Factorize 侧也落地**（现在只落了一半）④ Precond.h 的 STALE_HANDLE 那条**另立**（该头 rev3 本轮刚改过，避免同批两处改动）",
-      "notes": "**为什么立项而不是直接改**：改既有头的失败矩阵会动既有冻结测试的断言（TestSolve.cpp 等）=> 判据变更必须**由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **已知同层分叉**：长度错配在 Oper.h 是 XF_LINALG_SHAPE、在 Solve.cpp 是 XF_BAD_PARAM。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ADR-FINALIZE 交还 `include/XF/Linalg/Oper.h` 与 `Ordering.h`**（ADR 项的 owns 覆盖这两个头）⇒ 并行会互相覆盖。 **【2026-10-20 拆分】** 已拆出 **FAILMATRIX-01A**（`Sparse.h` 3 处 + `Eigen.h` 1 处，纯注释补写，不动实现/测试）⇒ 本项**只剩** `Oper.h` 与 `Precond.h` 的 `XF_STALE_HANDLE` 两条。⚠ 仍 blockedBy `ADR-FINALIZE`（后者 owns 这两个头）。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。",
+      "notes": "**为什么立项而不是直接改**：改既有头的失败矩阵会动既有冻结测试的断言（TestSolve.cpp 等）=> 判据变更必须**由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **已知同层分叉**：长度错配在 Oper.h 是 XF_LINALG_SHAPE、在 Solve.cpp 是 XF_BAD_PARAM。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ADR-FINALIZE 交还 `include/XF/Linalg/Oper.h` 与 `Ordering.h`**（ADR 项的 owns 覆盖这两个头）⇒ 并行会互相覆盖。 **【2026-10-20 拆分】** 已拆出 **FAILMATRIX-01A**（`Sparse.h` 3 处 + `Eigen.h` 1 处，纯注释补写，不动实现/测试）⇒ 本项**只剩** `Oper.h` 与 `Precond.h` 的 `XF_STALE_HANDLE` 两条。⚠ 仍 blockedBy `ADR-FINALIZE`（后者 owns 这两个头）。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。 **【已关闭 2026-10-20，负责人亲办】** ① **裁定 30**：`Oper.h` 的失败矩阵是**双层**漏写（逐入口 `@return` + 汇总矩阵**都**漏了 `XF_STALE_HANDLE` 与 `XF_NOT_IMPLEMENTED`）⇒ 13 个入口**双层**补齐，依据是**实现取数路径的逐条实测**（`AcquireMatView`/`AcquireVecView`/`AcquireVecViewMut`/`CheckBlock` 与 `XfCsr_DomainNums`/`RowOwnerOf`/`DomainRange`），**非按惯例推断**。② **裁定 31**：撤回 `XfPrecond_Apply` 把「场未绑定数据段」**归一成 `XF_BAD_PARAM`** 的做法（归一理由「头文件冻结」已随 rev5 失效）⇒ 改**原样透传 `XF_STALE_HANDLE`**，与同层 `Oper.h`/`Sparse.h`/`Iter.h` 归一（**同层同错同码**）；`Precond.h` **rev5** 已把该码列进失败矩阵与 `@return`；新增 `CaseApplyStaleHandle` 钉住该码并复验**失败时 out 逐位保持哨兵**。③ acceptCriteria ② 的「同层同错两码（长度错配）」**早已收口**（`Sparse.h` rev6 + `Solve.cpp:1350` 已是 `XF_LINALG_SHAPE`）⇒ 本项无需再做。**纯注释 + 实现同步 ⇒ ABI 快照零变化（2521 条一致）。**",
       "blockedBy": []
     },
     {
@@ -1147,7 +1147,7 @@
     {
       "id": "DENSE-CASES",
       "title": "回写稠密族判据 v1（修正不可执行/来源错误的判据，7 条因子判据改白盒，数据集自足可复现）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-dense-cases",
       "source": "docs/DEFECTS/D-09-dense-contract-rulings.md 裁定 27~38",
       "priority": 8,
@@ -1182,7 +1182,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① D-09 裁定 27~38 **逐条**有落点，判据**全部可判定** ② **公共面判据与白盒判据明确分栏**（被移出的 7 条逐条写\"移到哪、怎么取因子\"）③ 每条容差**有来源**且**κ 进容差表达式**④ **数据集自足可复现**（构造式 + 边界条件 + n + κ/谱间隔的来源 ⇒ 第三方能重算）—— D-08 裁定 26 的教训：数据集不给 ⇒ 数字不可采信 ⑤ 期望码与裁定 27~30 **逐字一致**（不得出现 ILL_COND、不得\"秩亏用出参表达\"）⑥ **独立 oracle**（WSL 纯 Python，无 numpy、无 RNG）",
-      "notes": "**负责人已验收通过**（2026-10-20，D-10 裁定 39）：自写独立 oracle（刻意不同算法路径：Fraction 精确消元 + Leibniz 展开对拍 + 闭式特征值 + 自写 Householder）复现 63 条断言，59 条直接通过；余 4 条全部追查为**可复现性缺陷**而非数值错误。**待组员完成 4 处修订**（D-10 裁定 48/49）：① §6 DS-10 补写比较对象（点积=A 第 0 行·B 第 0 列；GEMM=2×2 分块 vs 朴素 p 升序；仅 p 升降序取不到该数）② §6 DS-7a 补右端 b=[1,2] ③ DC-48 的正规方程误差改量级判据（负责人独立实现得 4.441558210110941e-08，与文中 2.221112e-08 差 2× ⇒ 消元顺序相关量不得写死为基线）④ §6 DS-6 的 b 统一 17 位有效数字。另按 D-10 裁定 40 把条数口径改为 8 条、按裁定 41/42/43/46 把 §7 的 ②③④⑪ 问项改为已裁定并写入结论。",
+      "notes": "**负责人已验收通过**（2026-10-20，D-10 裁定 39）：自写独立 oracle（刻意不同算法路径：Fraction 精确消元 + Leibniz 展开对拍 + 闭式特征值 + 自写 Householder）复现 63 条断言，59 条直接通过；余 4 条全部追查为**可复现性缺陷**而非数值错误。**待组员完成 4 处修订**（D-10 裁定 48/49）：① §6 DS-10 补写比较对象（点积=A 第 0 行·B 第 0 列；GEMM=2×2 分块 vs 朴素 p 升序；仅 p 升降序取不到该数）② §6 DS-7a 补右端 b=[1,2] ③ DC-48 的正规方程误差改量级判据（负责人独立实现得 4.441558210110941e-08，与文中 2.221112e-08 差 2× ⇒ 消元顺序相关量不得写死为基线）④ §6 DS-6 的 b 统一 17 位有效数字。另按 D-10 裁定 40 把条数口径改为 8 条、按裁定 41/42/43/46 把 §7 的 ②③④⑪ 问项改为已裁定并写入结论。 **【2026-10-20 修订稿已入档】** 组员完成 D-10 裁定 48/49 的 4 处修订，文件由 523 行扩为 565 行，**已随 `346d83f` 入档** ⇒ 本项关闭。负责人独立 oracle 复现的 4 个关键值（DS-1 det=-3.68310073852539062e+02 / DS-2 κ₂=2.8870494086 / DS-6 正规方程误差 4.441558210110941e-08 / DS-10 GEMM 分块差 8.881784197001252e-16）**已回写进判据**。",
       "blockedBy": []
     },
     {
@@ -1289,7 +1289,7 @@
     {
       "id": "ILU-SYMMETRY",
       "title": "ILU 族对对称存储矩阵的分解非对称 ⇒ 不能当任何对称问题的预条件器（评估：吃全存储 or 限定用途）",
-      "status": "blocked",
+      "status": "done",
       "owner": "mavis",
       "source": "ITER-IMPL 组员查实（对称性探针实测）+ 负责人 D-08 裁定（PCG 路径快失败）",
       "priority": 7,
@@ -1315,7 +1315,7 @@
         "python3 tools/deadopts.py --root ."
       ],
       "acceptCriteria": "① **量化现状**：ILU0/ILUK/ILUT 的 `M⁻¹` 对称性缺陷实测（现状 ILU 族 ≈1.467e-02，IC ≈5.737e-17、SA_AMG ≈2.188e-16、NONE/JACOBI = 0）② **给出处置方案并裁定**：方案 A = ILU 族改吃**全存储**（对称矩阵也补全上三角）⇒ 分解对称 ⇒ 可作对称预条件器（⚠ 代价：存储与内存翻倍、且与 `Sparse.h`「对称只存下三角」的存储契约冲突 ⇒ 属**契约变更**，须走 minor 提升 + 接口评审）；方案 B = **明确限定 ILU 用途**（ILU 只用于非对称问题的预条件器，如将来的 GMRES/BiCGSTAB）⇒ 在 `Precond.h` 写明「ILU 族对对称存储矩阵**不产生对称分解**，不得用于对称预条件器」③  whichever 方案落地后，**对称性探针**须复验（ILU 族若方案 A ⇒ 对称性缺陷应降到机器精度量级）④ 既有 ILU 族的**分解/施加数值行为**（`unit_linalg_precond` 405 断言）**一条不许变**（除非方案 A 明确改变了分解结果 ⇒ 那要逐条列差异）⑤ ABI 门禁：若方案 A 需改 `Precond.h` 的**枚举成员或其行内注释** ⇒ **破坏性变更**（D-08 裁定 1）⇒ 须走 minor 提升 + 接口评审",
-      "notes": "**根因（已实测，非推断）**：XF 的 ILU 只消费矩阵**存储半边**（对称矩阵只存下三角 ⇒ U 段只剩对角）⇒ `M⁻¹ = D⁻¹L⁻¹` **非对称**。⚠ **影响不止 PCG**：任何需要**对称**预条件器的路径（PCG 已落地；将来的对称特征求解、线性弹性迭代）都不能用 ILU 族。⚠ **本项必须先裁定再动手**（方案 A 是**契约变更**）：「对称矩阵只存下三角」是 `Sparse.h` 的存储契约（ABI 面）⇒ 让 ILU 吃全存储会与之冲突 ⇒ 须走 minor 提升 + 接口评审。⚠ **PCG 路径已用快失败兜住**（ILU 族 ⇒ `XF_LINALG_PRECOND_APPLIC`）⇒ 在本项裁定前，XF **不会**静默地用一个非对称的预条件器。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Precond.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。",
+      "notes": "**已关闭（2026-10-20，负责人裁定 27/28/29，见 D-08）**。ILU 对称性证据调查组员实测（口径 = TestPrecondAmg 判据 1c + LDLᵀ 判 SPD，探针链真 libxf_linalg.a）：**方案 A（ILU 吃全存储）对 ILUK/ILUT 无效** —— 全存储下仍不对称（7.142857e-02 ~ 1.554839e-01，比机器精度高 14 个数量级）⇒ 根因是 **ILU 填充只落 U 侧**（Precond.cpp:485,495）⇒ 喂全存储救不回；**对 ILU0 成立但收益为零**（cap=0 无填充 ⇒ 全存储对称；但 A6 上 IC 的 M⁻¹ 与全存储 ILU0 **逐位相同**）⇒ **不为 ILU0 开例外**。⇒ **方案 B 成立**：ILU 族不得用于任何对称问题的预条件，PCG 路径恒返 XF_LINALG_PRECOND_APPLIC；正当用途限于非对称问题的直接法不完全分解。PCG 后果实测：半存储 ILU 200 步不收敛（残差 1.615478e-01、共轭缺陷 0.91）；全存储 ILU0 13 步收敛（与 IC 同值）；全存储 ILUK/ILUT 仍 200 步不收敛。⚠ **负责人数字更正**（按 D-08 裁定 26）：本人此前记录的 ILU 对称性残差基线 **1.467e-02** 在统一口径下**未复现**（同一 Laplacian 族恒为 2.500000e-01）⇒ **不采信**，以 2.5e-01 为准；**结论方向不变且更强**。**公开契约补写**（裁定 29）**本轮不落**：三处注释属既有公共头（Precond.h / Iter.h），与 FAILMATRIX-01 / FAILMATRIX-02 **同批**做（避免同一头被两个写者分两次改）。",
       "blockedBy": [
         "FAILMATRIX-01"
       ]
@@ -1323,31 +1323,28 @@
     {
       "id": "DOC-SYNC2A",
       "title": "设计资料同步（第 2 批 A）：00 篇 §1.3 失败通则订正 + deadopts 证据文档自测输出段更新",
-      "status": "in-flight",
-      "owner": "worker-docsync2a",
+      "status": "done",
+      "owner": "mavis",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 5（推翻 D-07 裁定 7-7）+ 裁定 16",
       "priority": 2,
       "owns": [
-        "txt/XF/00_总纲与架构设计.md",
         "docs/DEFECTS/evidence/deadopts_selftest.md"
       ],
       "readScope": [
-        "docs/DEFECTS/D-07-iter-contract-rulings.md",
-        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
-        "docs/DEFECTS/README.md",
-        "txt/XF/00_总纲与架构设计.md",
-        "include/XF/Core/Status.h"
+        "tools/deadopts.py",
+        "docs/DEFECTS/evidence/deadopts_selftest.md",
+        "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md"
       ],
       "acceptance": [
         "python3 tools/lint.py --root ."
       ],
-      "acceptCriteria": "00 篇 §1.3 的失败通则与 D-08 裁定 5 一致：失败时**数据字段清零、状态字段回填真实状态码**（数据字段清零 ≠ 状态字段清零）；并写明裁定 16 的分叉登记。deadopts 证据文档的**自测输出段必须是 tools/deadopts.py --selftest 的真实运行输出**（不得手写编造）。lint 0 处。",
-      "notes": "00 篇 §1.3 部分**已由组员完成并验收**（2026-10-20）：§1.3 改了 7 处（:27 锚点 / :75-82 通则表改名 / :84-90 新增求解类口径表 / :92-97 新增「数据字段清零 ≠ 状态字段清零」块 / :99-100 调用侧义务 / :105-107 达上限与breakdown 同码的代价 / :109-112 依据 / :114-120 分叉登记）；§8「绝不伪成功」行的「不写出参」由负责人改为「不写结果出参（诊断报告仍回填状态码）」。**剩余**：deadopts_selftest.md 的自测输出段更新。"
+      "acceptCriteria": "把 `docs/DEFECTS/evidence/deadopts_selftest.md` 的**实况数字与分类表**更新为当前树的真实值：① §2 的实跑输出段必须是 `python3 tools/deadopts.py --root .` 的**真实运行输出**（当前实测：公共头 60 个 / 违规 0 处 / **已登记 10 处** / 提示 914 处（未落地 750 / 弱证据 106 / 读取方在 src/ 外 5 / 出参语义 53））——文档现存的「59 个公共头 / 148 结构体 / 1160 字段 / 登记 15 处 / 提示 909」**已过期**；② §4 的分类表按 10 条重新分类并写明**消零条件**（登记项的分类数 6+3+5+1=15 与实际 10 不符）；③ §2/§4 的数字**不得手写编造**，必须来自实跑输出。④ 登记条数变化的原因（Eigen 族落地后 5 条特征类登记项归零等）要**写明**，使文档能回答「为什么从 15 变成 10」。",
+      "notes": "00 篇 §1.3 部分**已由组员完成并验收**（2026-10-20，已随 `e8c2f60` 入档）。**剩余**：deadopts_selftest.md 的实况数字与分类表刷新 ⇒ **由负责人直接做**（属设计资料维护），不占用组员槽位。 **【已关闭 2026-10-20，负责人亲办】** `docs/DEFECTS/evidence/deadopts_selftest.md` 的实况数字与分类表已刷新为当前树的真实值：§2 实跑块（公共头 61 / 结构体 150 / 字段 1181 / src 真实实现 25 文件 / 442 函数 / 登记 10 / 提示 914）与 §4 分类表（预条件 1 + 并行 3 + 特征 4 + 求解选项 2 = 10）**逐条来自实跑输出**，并新增「**为什么从 15 变成 10**」的消零/新增台账（消零 7：5 个 amg* 因 SA-AMG 落地、blockSize 因块 Lanczos 落地、externalDegNums 因长度校验补齐；新增 2：iterativeMax/iterativeTol）。"
     },
     {
       "id": "DENSE-CASES-V2",
       "title": "稠密族判据 v2：把判据扩展到 trans∈{N,T} × uplo∈{LOWER,UPPER} 全矩阵 + 各入口负路径分支",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-dense-cases-v2",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 45（转置引入造成的判据覆盖缺口）",
       "priority": 1,
@@ -1365,13 +1362,13 @@
       "acceptance": [
         "python3 tools/lint.py --root ."
       ],
-      "acceptCriteria": "v1 的 62 条公共面判据**逐条保留**（不得删改阈值）；在此之上**新增**：(a) trans=T 的Gemv/Gemm/Syrk/Trsv/Trsm 判据（含转置后的结果口径与容差来源）；(b) uplo=UPPER 的Trsv/Trsm 判据；(c) 每个入口的负维数/NULL/枚举越界/lda 不足分支的期望码；(d) 全部新增数字必须附**可复现的数据构造式**与**比较对象**（D-10 裁定 48）。lint 0 处。",
-      "notes": "**阻塞『涉及 trans/uplo 的入口』的实现准入**（D-10 裁定 45④）；不涉及 trans/uplo 的入口（Axpy/Scal/Dot/Nrm2/Symv/Lu*/Ldlt*/Qr*/CheckSymmetry）**不受此阻塞**，可先行实现。"
+      "acceptCriteria": "v1 的 62 条公共面判据**逐条保留**（**不得删改任何阈值**），在此之上**新增**：① `trans ∈ {N,T}` × `uplo ∈ {LOWER,UPPER}` 的全矩阵（Gemv/Gemm/Syrk/Trsv/Trsm）；② 每个入口的 `lda`（及 `ldb`/`ldc`/`ldx`）**不足**分支 ⇒ XF_BAD_PARAM（rev2 头注新增的可判负路径）；③ **全零矩阵**的 `CheckSymmetry` 分支（裁定 52：‖A‖max == 0 ⇒ XF_OK，不许算成 NaN）；④ **秩判据口径**边界（`min_i |R_ii|` 恰等于 `rankTol` ⇒ 秩亏；DS-5a/5b/5c 三态）（裁定 53）；⑤ **维数上界**分支（`INT32_MAX + 1` ⇒ XF_BAD_PARAM，裁定 54）；⑥ `Trsm` 的**左侧口径**（A 是 m×m、B/X 是 m×n）与 rev2 订正后的 m/n 形状（裁定 56）。全部新增数字必须附**可复现的数据构造式**与**比较对象**（D-10 裁定 48）。lint 0 处。",
+      "notes": "**阻塞『涉及 trans/uplo 的入口』的实现准入**（D-10 裁定 45④）；不涉及 trans/uplo 的入口**不受此阻塞**，可先行实现。范围已由 D-10 **裁定 57 锁定**（6 类必覆盖项）。⚠ 注意 `Dense.h` 已由 rev1 升到 **rev2**（落地前缺陷订正：Trsm 补 alpha、Trsm 形状改 BLAS 口径、Gemv 补 trans；另裁定 52/53/54/56 写入头注）⇒ **判据必须以 rev2 的签名为准**。 **【已关闭 2026-10-20，负责人验收】** 组员交稿 `docs/DEFECTS/evidence/dense_contract_cases_v2.md`（465 行 / 52 KB）：**新增 66 条**公共面判据（DC2-01~DC2-66，编号连续无缺口），v1 的 62 公共面 + 8 白盒**逐条保留、编号与阈值一个未动**。6 类覆盖：① trans×uplo 全矩阵 16 条 ② leading-dimension 不足 14 条 ③ 全零矩阵 6 条 ④ 秩判据边界 7 条 ⑤ 维数上界 11 条 ⑥ Trsm 左侧口径 7 条；另附裁定 45④ 的 5 条。比较对象统一为**精确有理数参考值**（Fraction 提升 ⇒ 零舍入、与求和序无关）；容差全走推导式，**实测余量 ≥ 39.8×**；Trsm 8 组合**精确残差全为 0**。⇒ **裁定 58~62 已落 D-10**：T-1/T-2/T-6 消解（头注口径已足）、T-3 确认 lda/ldb/ldc/ldx **也**受 INT32_MAX 约束、T-4 补 `Trsm` 的 n==0 语义（⇒ Dense.h **rev3**）、T-5 判据只钉判定不钉中间量（v1 白盒判据订正）。"
     },
     {
       "id": "DENSE-IMPL-BLAS",
-      "title": "稠密族实现·批次 1：BLAS-1（Axpy/Scal/Dot/Nrm2）+ Gemv + Symv + CheckSymmetry",
-      "status": "ready",
+      "title": "稠密族实现·批次 1：BLAS-1（Axpy/Scal/Dot/Nrm2）+ Symv + CheckSymmetry（**不含 Gemv**）",
+      "status": "done",
       "owner": "worker-dense-blas",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 50（Dense.h rev1 已冻结）",
       "priority": 1,
@@ -1396,13 +1393,13 @@
       "acceptance": [
         "bash tools/verify/run_l2.sh"
       ],
-      "acceptCriteria": "6 个入口全部**真实实现**（非桩），逐条满足 dense_contract_cases_v1.md 的 DC-01~DC-15、DC-51~DC-57（含零维 β 缩放、α=0 合法、原地别名逐位相同、全局相对对称判据、tol<=0 取默认 2^-26、只填下三角必报 SHAPE）；**失败时除 XF_OVERFLOW 外不出参**；归约按下标升序串行折叠（禁并行归约树）。单测注册进 ctest 且全绿。",
-      "notes": "**不涉及 trans/uplo** ⇒ 不受 DENSE-CASES-V2 阻塞。⚠ 桩手术与 src/CMakeLists.txt 接线**由负责人统一做**（组员不改这两处）。"
+      "acceptCriteria": "**6 个入口**全部**真实实现**（非桩）：`Axpy`/`Scal`/`Dot`/`Nrm2`（BLAS-1）、`Symv`（对称矩阵向量乘）、`CheckSymmetry`；逐条满足 dense_contract_cases_v1.md 的 DC-01~DC-15、DC-51~DC-57（含零维 β 缩放、α=0 合法、原地别名逐位相同、**全局相对**对称判据、tol<=0 取默认 2^-26、只填下三角必报 SHAPE、**全零矩阵 ⇒ XF_OK**（D-10 裁定 52））；**失败时除 XF_OVERFLOW 外不出参**；归约按下标**升序串行折叠**（禁并行归约树）。**`Dot`/`Axpy`/`Scal` 复用层内既有裸缓冲核**（`XfVec_DotRaw`/`XfVec_AxpyRaw`/`XfVec_ScalRaw`）⇒ 不产生第二份算术；`Nrm2` 无既有核 ⇒ 新写（留在 Dense 实现 TU 内，**不扩**接缝面）。单测注册进 ctest 且全绿。",
+      "notes": "**不涉及 trans/uplo** ⇒ 不受 DENSE-CASES-V2 阻塞。⚠ 桩手术与 src/CMakeLists.txt 接线**由负责人统一做**（组员不改这两处）。 ⚠ **【2026-10-20 负责人重划】`**Gemv` 虽不含 uplo，但**含 `trans`** ⇒ 受 DENSE-CASES-V2 阻塞（裁定 45④）⇒ **本项不做 Gemv**；`Gemv` 归 **DENSE-TRANS**（与 Gemm/Syrk/Trsv/Trsm 同属 trans 族入口，同一文件 `src/Linalg/Dense/DenseTrans.cpp`）⇒ **避免两个写者在两个文件里各写一次 Gemv**。 **【已关闭 2026-10-20，负责人集成验证】** `src/Linalg/Dense/DenseBlas.cpp` + `DenseCheck.cpp` **已接线** ⇒ 6 个入口（Axpy/Scal/Dot/Nrm2/Symv/CheckSymmetry）由**真实实现**承担 ⇒ `Dense/Stub.cpp` 已由 gen_stub 重生成并摘掉这 6 个桩。判据实测 **asserts=235 failed=0**；axpy/scal/symv 逐元素最大偏差 **0.000e+00**；dot 参考 2.25 相对误差 **0.000e+00**；nrm2 = 6.2299678971885557；全零矩阵 CheckSymmetry ⇒ XF_OK（裁定 52）。⚠ **组员报出的真实缺陷 → 负责人裁定 32 并已修**：`XfVec_DotRaw` 的 `acc > HUGE_VAL` 在 glibc 上 HUGE_VAL **就是 +Inf** ⇒ **±Inf 恒漏检**（返 XF_OK 并写出 Inf ⇒ 静默污染下游）⇒ 改为 `!std::isfinite(acc)`。"
     },
     {
       "id": "DENSE-IMPL-FACTOR",
       "title": "稠密族实现·批次 2：LU（部分选主元）+ LDLᵀ（无 pivot）+ 三个层内取因子接缝",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-dense-factor",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 43/44/50",
       "priority": 1,
@@ -1428,12 +1425,12 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "LU（部分选主元 Doolittle）与 LDLᵀ（无 pivot、只读下三角）真实实现，满足 DC-31~DC-43（含真奇异⇒SINGULAR、失败时输入缓冲逐位不变、解向量保持原值、**不做对称性自动检查**）；并按 D-10 裁定 44 在 LinalgInternal.h 落地三个层内接缝声明（XfDense_LuFactors / XfDense_LdltFactors / XfDense_QrFactors）与布局约定，使白盒判据 DCW-01~DCW-08 **可执行**（白盒测试由负责人另派）。",
-      "notes": "本项**独占** src/Linalg/LinalgInternal.h ⇒ 与其它实现项**串行**。⚠ 桩手术与 src/CMakeLists.txt 接线由负责人统一做。"
+      "notes": "本项**独占** src/Linalg/LinalgInternal.h ⇒ 与其它实现项**串行**。⚠ 桩手术与 src/CMakeLists.txt 接线由负责人统一做。 ⚠ **以 `Dense.h` rev2 的签名为准**（rev1 → rev2 落地前缺陷订正：`Trsm` 补 `alpha`、`Trsm` 形状改 BLAS 口径「A 为 m×m、B/X 为 m×n」、`Gemv` 补 `trans`；另裁定 52/53/54/56 写入头注）。实现设计稿见 `docs/DEFECTS/evidence/dense_impl_design.md`（973 行，含 19 入口签名草案、逐入口算法选择、层内接缝、批次切分、12 条实现者须知、17 条数值风险）。 ⚠ **接缝命名已由负责人定**（D-10 裁定 44）：`XfDense_LuFactors` / `XfDense_LdltFactors` / `XfDense_QrFactors` ⇒ **按此命名**（不是建议名）。⚠ **LDLᵀ 只读下三角**（裁定 43）⇒ 输入缓冲逐位不变（不就地分解）。 **【已关闭 2026-10-20，负责人集成验证】** `src/Linalg/Dense/DenseFactor.cpp` **已接线** ⇒ 4 个入口（LuFactor/LuSolve/LdltFactor/LdltSolve）由真实实现承担；3 条层内接缝声明（`XfDense_LuFactors`/`XfDense_LdltFactors`/`XfDense_QrFactors`）已落 `src/Linalg/LinalgInternal.h`（既有内容未改一字）。判据实测 **asserts=188 failed=0**：DCW-01 LU 残差 **2.220446e-16**、DCW-02 det **−3.683100739e+02**（相对误差 0、符号 −1）、DCW-03 残差 **2.775558e-17**、DCW-04 ∏dᵢ **7.865521e+06** vs 精确 7865521（误差 0）。⚠ 组员提的 3 个口径已由**裁定 63** 逐条确认（接缝布局读法 / LDLᵀ 非有限检查只覆盖下三角 / 求解暂存走因子 ⇒ **同一因子不可并发求解**）。"
     },
     {
       "id": "DENSE-IMPL-QR",
       "title": "稠密族实现·批次 3：QR（Householder，R 对角非负 + 严格下三角显式清零 + 秩亏判据）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-dense-qr",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 44/50",
       "priority": 1,
@@ -1458,12 +1455,12 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "QR 真实实现，满足 DC-44~DC-50（含秩亏⇒SINGULAR 且不用出参表达秩、欠定 m<n⇒SHAPE、R 对角非负、R 严格下三角显式写 0.0、QrApply/QrApplyT 的正交性代理可被公共面观测）。",
-      "notes": "⚠ 需要 DENSE-IMPL-FACTOR 在 LinalgInternal.h 落地 XfDense_QrFactors 声明⇒ 若该声明未就位，本项**先只做不依赖接缝的部分**（R 与秩判据），接缝部分待声明就位后补。桩手术与 CMake 接线由负责人统一做。"
+      "notes": "⚠ 需要 DENSE-IMPL-FACTOR 在 LinalgInternal.h 落地 XfDense_QrFactors 声明⇒ 若该声明未就位，本项**先只做不依赖接缝的部分**（R 与秩判据），接缝部分待声明就位后补。桩手术与 CMake 接线由负责人统一做。 ⚠ **以 `Dense.h` rev2 的签名为准**（rev1 → rev2 落地前缺陷订正：`Trsm` 补 `alpha`、`Trsm` 形状改 BLAS 口径「A 为 m×m、B/X 为 m×n」、`Gemv` 补 `trans`；另裁定 52/53/54/56 写入头注）。实现设计稿见 `docs/DEFECTS/evidence/dense_impl_design.md`（973 行，含 19 入口签名草案、逐入口算法选择、层内接缝、批次切分、12 条实现者须知、17 条数值风险）。 ⚠ **秩判据用 `min_i |R_ii| ≤ rankTol`**（裁定 53：不做 SVD、不用 Gram —— AᵀA 的条件数是 κ² ⇒ 灾难性抵消）⇒ **R 的对角线**是判据的输入，**清零/翻符号的顺序**会改判定（实现者须知第 2、3 条：先清零、后翻整行）。⚠ **Q 的累积方向是 `Z ← H_k·Z` 后 `Q = Zᵀ`**（写反 ⇒ 反序的 Q ⇒ 残差判据炸；2×2 退化数据会**掩盖**该 bug ⇒ 白盒残差判据必须用 DS-1/DS-2 这类多反射子数据集）。"
     },
     {
       "id": "DENSE-TRANS",
-      "title": "稠密族实现·批次 4：trans=T / uplo=UPPER 路径（依赖 DENSE-CASES-V2）",
-      "status": "blocked",
+      "title": "稠密族实现·批次 4：trans 族入口（Gemv / Gemm / Syrk / Trsv / Trsm）",
+      "status": "ready",
       "owner": "worker-dense-trans",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 45",
       "priority": 2,
@@ -1488,11 +1485,9 @@
       "acceptance": [
         "bash tools/verify/run_l2.sh"
       ],
-      "acceptCriteria": "按 dense_contract_cases_v2.md 的 trans/uplo 判据逐条实现并全绿。",
-      "blockedBy": [
-        "DENSE-CASES-V2"
-      ],
-      "notes": "**无判据不得实现**：本项是 D-10 裁定 45 ④ 的直接后果。"
+      "acceptCriteria": "**5 个含 trans 的入口**全部真实实现：`Gemv`/`Gemm`/`Syrk`/`Trsv`/`Trsm`；逐条满足 `docs/DEFECTS/evidence/dense_contract_cases_v2.md` 的全矩阵判据（`trans∈{N,T}` × `uplo∈{LOWER,UPPER}`，DC2-01~DC2-66 中属这 5 入口的条数）+ `dense_contract_cases_v1.md` 的公共面判据（**逐条保留，不得删改阈值**）；含 `Trsm` 的**左侧口径**（A 为 m×m、B/X 为 m×n）与 `alpha` 缩放、`lda`/`ldb`/`ldc`/`ldx` 不足 ⇒ XF_BAD_PARAM、维数与 leading dimension 上界 `INT32_MAX` ⇒ XF_BAD_PARAM（裁定 54 + 裁定 60）、`Trsm` 的 `n == 0` 零维语义（裁定 59）、`Gemv` 分 trans 的零维语义（裁定 62）。失败时除 XF_OVERFLOW 外不出参；归约按下标升序串行折叠（禁并行归约树）。单测注册进 ctest 且全绿。",
+      "blockedBy": [],
+      "notes": "blockedBy **已解除**（DENSE-CASES-V2 已关闭，裁定 58）。⚠ **本项 owns 含 `Gemv`**：`Gemv` 含 `trans` ⇒ 与 Gemm/Syrk/Trsv/Trsm 同属 trans 族入口 ⇒ 统一放 `src/Linalg/Dense/DenseTrans.cpp`（**DENSE-IMPL-BLAS 不做 Gemv**，两边零重叠）。⚠ **`Syrk` 的口径已由裁定 58 ③ 定死**：C **读全**（不是 BLAS uplo='U' 的只读上三角）且**写满两三角**（稠密对称矩阵「整填」纪律）。⚠ **`lda`/`ldb`/`ldc`/`ldx` 也受 `INT32_MAX` 约束**（裁定 60），且元素下标**必须**用 `int64_t` 计算 `i*lda + j`（不得用 int32_t 中间量）。桩手术与 CMake 接线由负责人统一做。"
     },
     {
       "id": "GATE-FAILMATRIX",
@@ -1575,6 +1570,57 @@
         "DOC-SYNC2"
       ],
       "notes": "负责人裁定（2026-10-20）：**拆分**。执行随 DOC-SYNC2 一批做（19 篇是 DOC-SYNC2 的 owns）。"
+    },
+    {
+      "id": "ILU-NEGPIVOT",
+      "title": "ILU 路径只查零主元、不查负主元 ⇒ 可构造「对称但不定」的 M⁻¹（负主元的语义需定义）",
+      "status": "ready",
+      "owner": "worker-ilu-negpivot",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 28（负责人裁定，组员实测报出）",
+      "priority": 2,
+      "owns": [
+        "docs/DEFECTS/evidence/ilu_negpivot.md"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp:440-560",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Sparse.h",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/evidence/ilu_symmetry.md",
+        "tests/Unit/Linalg/TestPrecond.cpp"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "**先定性再动手**：① 写明「负主元」在 XF 的 ILU 语境下**是不是缺陷** —— 对**一般非对称**问题，LU 型分解的负主元**合法**（不要求正定）⇒ 真正的问题只在于「ILU 被当作**对称问题**的预条件器时，其 M⁻¹ 可能不定」。② 给出三选一的**契约提案**（负主元 ⇒ 失败 / 继续但带符号语义 / 明确不支持对称路径）并**逐条给理由与代价**，**由负责人裁定**（组员**无权**自行选定语义）。③ 产出一份**可复现的证据文档**（含构造矩阵与实测）。⚠ **若结论是「负主元合法、不必改」**，则**不要动 `src/`**（登记为「已确认行为」即可）——**不得**为了「看起来更严谨」而改数值行为。",
+      "notes": "裁定 28 已写明：缺陷登记与「是否改」的裁定**分批**；本项只做**定性 + 提案 + 证据**。 ⚠ **【2026-10-20 负责人收窄】** owns 去掉 `src/Linalg/Precond/Precond.cpp` 与 `tests/Unit/Linalg/TestPrecond.cpp` —— 本项**只产出证据文档**，**不动实现、不动测试**（避免与 `Precond.cpp` 的其他在飞改动冲突）。若结论需要改数值行为 ⇒ **另立实现项**并交由负责人裁定后再动。"
+    },
+    {
+      "id": "DENSE-CASES-WB",
+      "title": "稠密族**白盒判据**落地（DCW-01~DCW-08）：经层内接缝直接检查因子内部布局",
+      "status": "ready",
+      "owner": "worker-dense-wb",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 44 / 63",
+      "priority": 2,
+      "owns": [
+        "tests/Unit/Linalg/TestDenseWhitebox.cpp"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/dense_contract_cases_v1.md",
+        "docs/DEFECTS/evidence/dense_contract_cases_v2.md",
+        "docs/DEFECTS/D-10-dense-rulings.md",
+        "include/XF/Linalg/Dense.h",
+        "src/Linalg/LinalgInternal.h",
+        "src/Linalg/Dense/DenseFactor.cpp",
+        "src/Linalg/Dense/DenseQr.cpp",
+        "tests/Unit/Linalg/TestDenseFactor.cpp",
+        "tests/Framework/Assert.h"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "把 v1 的**白盒判据** DCW-01~DCW-08 落成可执行测试：经**层内接缝**（`XfDense_LuFactors` / `XfDense_LdltFactors` / `XfDense_QrFactors`）**直接检查因子内部布局** ⇒ 公共面**零变化**（不碰 `include/XF/**`）。⚠ **测试层不引用层内私有头**（lint L001 的「层内私有头」分支只放行 `src/` 下的引用者）⇒ 在测试文件里**自备 `extern \"C\"` 声明**（照 `TestOperHandle.cpp` / `TestDenseFactor.cpp` 的既有做法），签名须与 `LinalgInternal.h` **逐字一致**。⚠ **布局读法已由裁定 63 定死**：LU 合并阵 = 严格下三角（L，单位对角隐含）+ 上三角（含对角）= U；LDLᵀ 合并阵 = 严格下三角（L）+ 对角 = D；QR = 瘦形 Q（m×n）+ 上三角 R（对角非负、**严格下三角显式写 0.0**）。⚠ **秩判据的中间量不得写死**（裁定 61）：`R₁₁` 的**逐位值是实现相关的** （Householder 路径下实测 4.440892098500626e-16）⇒ 白盒只钉**判定**（`min_i |R_ii| ≤ rankTol` ⇒ 秩亏），中间量只钉**量级**。lint 0 处。",
+      "notes": "白盒判据 v1 里已写但**尚无测试**（因子布局是契约的一部分，公共面看不到）。⚠ **文件所有权零冲突**：本项只写一个测试文件。桩手术与 CMake 接线由负责人统一做。"
     }
   ]
 }

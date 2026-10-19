@@ -1072,8 +1072,11 @@ void CaseRefactor()
 /// ⚠ **码的来源**：`Precond.h` rev4 已按 D-06 裁定 4「以冻结头为准（同层同错
 ///   同码）」+ D-08 裁定 16「同层同错两码」把 `XfPrecond_Apply` 的长度/值型
 ///   错配写进失败矩阵 ⇒ 实现此前仍返 `XF_BAD_PARAM`（头与实现口径不一致）。
-/// ⚠ **参数本身非法**（NULL 指针 / 越界枚举 / 未绑定数据段）**仍**是
-///   `XF_BAD_PARAM` ⇒ 本用例只钉**错配**这两条。
+///   ⚠ **该口径已于 rev5 收口**：`Precond.cpp` 的长度/值型检查**现已**返回
+///   `XF_LINALG_SHAPE`（本用例即钉住它）。
+/// ⚠ **「场未绑定数据段」已由 `XF_BAD_PARAM` 改为 `XF_STALE_HANDLE`**
+///   （D-08 裁定 31，见 `CaseApplyStaleHandle`）——本用例**不再**把它归入
+///   `XF_BAD_PARAM`；本用例只钉**错配**这两条。
 void CaseApplyShapeMismatch()
 {
     XfArena* arena = nullptr;
@@ -1105,6 +1108,53 @@ void CaseApplyShapeMismatch()
     XfArena_Destroy(arena);
 }
 
+/// 用例 6（判据 ⑥ · D-08 裁定 31）：「场未绑定数据段」⇒ `XF_STALE_HANDLE`，
+/// 且**失败时 out 逐位保持原值**。
+/// ⚠ **码的来源**：`Precond.h` rev5 撤回了此前的归一（实现曾把「场未绑定」
+///   归一成 `XF_BAD_PARAM`，理由写的是「头文件冻结，只列 BAD_PARAM /
+///   OVERFLOW」——该理由已随 rev5 失效）。同层 `Oper.h` / `Sparse.h` /
+///   `Iter.h` 均用 `XF_STALE_HANDLE` 表达同一情形 ⇒ 同层同错必须同码
+///   （D-06 裁定 4 + D-08 裁定 31）。
+/// ⚠ **独立 oracle**：期望码不取自被测实现自己的分支——底层
+///   `XfField_ViewMut` 对「登记表中找不到」的场**直接**返 `XF_STALE_HANDLE`
+///   （`Core/Service/Field.cpp` 的 `FindLocked` 未命中分支）⇒ 期望码由该处的
+///   既定契约给出。
+void CaseApplyStaleHandle()
+{
+    XfArena* arena = nullptr;
+    XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 20, &arena));
+
+    const Grid g = MakeGrid(4);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_ASSERT_TRUE(mat != XF_HANDLE_NULL);
+
+    XfPrecondOpts opts;
+    MakeOpts(&opts, XF_PRECOND_JACOBI, 0);
+    PrecondSlot jac;
+    XF_REQUIRE_ST("Create(JACOBI)", XfPrecond_Create(arena, mat, &opts, jac.As()));
+
+    /* ① 残差场**从未绑定**数据段 ⇒ XF_STALE_HANDLE，且 out 逐位保持哨兵 */
+    const XfField unbound = XF_MAKE_HANDLE(1, 199, 1);
+    TestField out;
+    InitField(out, g.n, 12);
+    for (int64_t i = 0; i < g.n; ++i) {
+        out.buf[static_cast<size_t>(i)] = -12345.0;
+    }
+    XF_ASSERT_ST(XfPrecond_Apply(jac.AsC(), unbound, out.handle), XF_STALE_HANDLE);
+    for (int64_t i = 0; i < g.n; ++i) {
+        XF_ASSERT_EQ(out.buf[static_cast<size_t>(i)], -12345.0);
+    }
+
+    /* ② 输出场**从未绑定**数据段 ⇒ XF_STALE_HANDLE（残差侧合法） */
+    const XfField unboundOut = XF_MAKE_HANDLE(1, 200, 1);
+    TestField res;
+    InitField(res, g.n, 11);
+    XF_ASSERT_ST(XfPrecond_Apply(jac.AsC(), res.handle, unboundOut), XF_STALE_HANDLE);
+
+    XfMat_Destroy(mat);
+    XfArena_Destroy(arena);
+}
+
 }  // namespace
 
 int main()
@@ -1121,6 +1171,7 @@ int main()
     CaseMemoryModel();
     CaseRefactor();
     CaseApplyShapeMismatch();
+    CaseApplyStaleHandle();
     XfTest::Report("LinalgPrecond");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }

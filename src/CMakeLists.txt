@@ -95,6 +95,9 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Solve/Solve.cpp
     Linalg/Iter/Iter.cpp
     Linalg/Dense/Stub.cpp
+    Linalg/Dense/DenseBlas.cpp
+    Linalg/Dense/DenseCheck.cpp
+    Linalg/Dense/DenseFactor.cpp
 )
 # ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、
@@ -110,6 +113,19 @@ xf_add_library(xf_linalg SOURCES
 #   承担 ⇒ 恒返 `XF_NOT_IMPLEMENTED`（MILD）且不出参（**不伪装成功**）。
 #   真实实现按批次落地（见 `docs/BACKLOG/queue.json` 的 DENSE-IMPL-*），
 #   落地后**必须**从本文件摘掉对应桩（生成器拒绝覆盖手写实现文件）。
+# ✅ **批次 1（2026-10-20，负责人集成验证，DENSE-IMPL-BLAS）**：
+#   `Linalg/Dense/DenseBlas.cpp` + `Linalg/Dense/DenseCheck.cpp` **已接线** ⇒
+#   6 个公共入口由**真实实现**承担（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/
+#   `CheckSymmetry`）⇒ `Dense/Stub.cpp` 已由 `gen_stub.py` 重生成，**这 6 个桩
+#   已被摘掉**（余 13 个仍由桩承担）。
+#   判据实测（组员自验 + 负责人复验）：`asserts=235 failed=0`；axpy/scal/symv
+#   逐元素最大偏差 **0.000e+00**；dot 参考 2.25 相对误差 **0.000e+00**；
+#   nrm2 = 6.2299678971885557；全零矩阵 `CheckSymmetry` ⇒ `XF_OK`（裁定 52）。
+#   ⚠ **组员报出的真实缺陷（负责人已裁定处理，见 `Csr.cpp` 的 `XfVec_DotRaw`）**：
+#   共享核的有限性判据 `acc > HUGE_VAL` 在 glibc 上 `HUGE_VAL` **就是 `+Inf`**
+#   ⇒ `±Inf` 恒漏检（返回 `XF_OK` 并写出 `Inf`）⇒ 已改为 `!std::isfinite(acc)`。
+# ⚠ **批次 2/3（LU+LDLᵀ / QR）的实现文件已在树，但本批**未**接线** ⇒ 其 8 个
+#   入口仍由桩承担（**不伪装成功**）；待各批次组员交稿后由负责人统一接线。
 # ✅ `Linalg/Precond/Precond.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   8 个公共入口全部真实实现（NONE/JACOBI/ILU0/ILUK/ILUT/IC 真实；
 #   ILUB/SA_AMG/HM_AMG 恒返 XF_NOT_IMPLEMENTED 且**不退回**其它族），

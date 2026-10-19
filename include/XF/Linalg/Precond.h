@@ -77,6 +77,25 @@
  *                           ⇒ **本头写的是裁定后的目标契约，实现落后一个码**；
  *                           收口条件：`Precond.cpp` 的 Apply 长度/值型检查改返
  *                           `XF_LINALG_SHAPE` + 补一条断言钉住该码。
+ *      2026-10-20  rev5  **「场未绑定数据段」的码由 `XF_BAD_PARAM` 归一回
+ *                        `XF_STALE_HANDLE`**（D-08 裁定 31；纯文档 + 实现同步；
+ *                        接口、字段、枚举成员均未变 ⇒ ABI 快照零变化）：
+ *                        ① **订正 rev4 的 ③**：rev4 记的「实现尚未对齐」**已不成立**
+ *                           ——`Precond.cpp` 的长度/值型错配检查**现已**返回
+ *                           `XF_LINALG_SHAPE`（与 `Oper.h` / `Sparse.h` 同码）；
+ *                        ② **撤回此前的归一**：实现曾把「场未绑定数据段」归一成
+ *                           `XF_BAD_PARAM`（理由写的是「头文件冻结，只列
+ *                           BAD_PARAM / OVERFLOW」）——该理由**已失效**（本头
+ *                           rev5 已把 `XF_STALE_HANDLE` 列进矩阵）；
+ *                        ③ **同层同错同码**：「场未绑定」在同层 `Oper.h` /
+ *                           `Sparse.h` / `Iter.h` 均是 `XF_STALE_HANDLE`
+ *                           （`Iter.h` 的 `@return` 明写「场未绑定
+ *                           `XF_STALE_HANDLE`」）⇒ 本头归队；
+ *                        ④ **诊断价值**：绑定生命周期问题与「参数值非法」的排查
+ *                           路径完全不同（前者查建场/绑定次序，后者查入参）⇒
+ *                           混成一个码即丢失诊断信息；
+ *                        ⑤ **判据边界不动**：`XF_BAD_PARAM` 仍留给**参数本身
+ *                           非法**（NULL 指针等）。
  *============================================================================*/
 #ifndef XF_LINALG_PRECOND_H
 #define XF_LINALG_PRECOND_H
@@ -216,12 +235,18 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
  * @param[in]  pre      预条件器句柄。
  * @param[in]  residual 输入残差/右端向量场。
  * @param[out] out      输出向量场（**覆写**；与 residual 可为同一场）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；**长度/值型错配返回
- *         `XF_LINALG_SHAPE`**；数值出现非有限值返回 XF_OVERFLOW。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；**场未绑定数据段返回
+ *         `XF_STALE_HANDLE`**；**长度/值型错配返回 `XF_LINALG_SHAPE`**；数值出现
+ *         非有限值返回 XF_OVERFLOW。
  * @retval XF_LINALG_SHAPE 长度/值型错配（长度 ≠ 阶数、值型非 F64）——与同层
  *         `Oper.h` / `Sparse.h` **同码**（D-06 裁定 4「以冻结头为准」+ D-08
  *         裁定 16「同层同错两码」）；该情形**不写出参**，调用方据此改用两个
  *         独立场重试。
+ * @retval XF_STALE_HANDLE 场**未绑定数据段**（从未绑定或已注销）——与同层
+ *         `Oper.h` / `Sparse.h` / `Iter.h` **同码**（D-08 裁定 31）；**不写出参**。
+ *         ⚠ rev5 之前此处被**归一为 `XF_BAD_PARAM`**，现已撤回该归一（理由见
+ *         `Precond.cpp` 的同处注释）：「场未绑定」是**绑定生命周期**问题，与
+ *         「参数值非法」的排查路径完全不同。
  * @retval XF_BAD_PARAM 参数**本身**非法（NULL 指针、越界枚举、`structSize`
  *         不符等），或实现不支持 `out` 与 `residual` 原地——两种情形都
  *         **不写出参**。
@@ -354,7 +379,8 @@ XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt);
  *   -------------------------- --------------------------------------- --------
  *   XfPrecond_Create            BAD_PARAM / PRECOND_APPLIC / OOM /      保持原值
  *                              NOT_IMPLEMENTED
- *   XfPrecond_Apply             BAD_PARAM / LINALG_SHAPE / OVERFLOW    保持原值
+ *   XfPrecond_Apply             BAD_PARAM / STALE_HANDLE /              保持原值
+ *                              LINALG_SHAPE / OVERFLOW
  *   XfPrecond_Refactor          BAD_PARAM / NOT_IMPLEMENTED            保持原值
  *   XfPrecond_AskMem            BAD_PARAM                              保持原值
  *   XfPrecond_AskAmgConfig      BAD_PARAM / NOT_IMPLEMENTED            保持原值

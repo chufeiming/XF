@@ -32,15 +32,16 @@
  *      在 `src/` 下**确实存在**）——故拼错文件名仍会判红。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/sparse（XfMat / XfArena / XfStatus 的类型与句柄语义）、
- *          linalg/precond（XfPrecond 句柄类型）
+ *          linalg/precond（XfPrecond 句柄类型）、math/value（XfScalar）
  *  导出:   XfCsr_PatternView、XfCsr_PatternWrite、XfCsr_ValueView、
  *          XfCsr_ValueWrite、XfCsr_Arena、XfCsr_AttachFactor、
  *          XfCsr_FactorBlock、XfCsr_StoreRowOwner、XfCsr_DomainNums、
  *          XfCsr_RowOwnerOf、XfCsr_DomainRange、XfCsr_ProbeSymmetry、
  *          XfCsr_SpMVRaw、XfCsr_SpMVTransposeRaw、XfCsr_SpMVRawSym、
- *          XfCsr_SpMVTransposeRawSym、XfCsr_SymbolicAnalyze、
- *          XfCsr_BandwidthOf、XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、
- *          XfOper_SpMV、XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe
+ *          XfCsr_SpMVTransposeRawSym、XfCsr_SymbolicAnalyze、XfCsr_BandwidthOf、
+ *          XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、XfOper_SpMV、
+ *          XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe、
+ *          XfDense_LuFactors、XfDense_LdltFactors、XfDense_QrFactors
  *  不变量: 本头**只声明不定义**；每条声明与定义处签名**逐字一致**
  *  线程:   immutable（纯声明，无共享可变状态）
  *------------------------------------------------------------------------------
@@ -52,12 +53,21 @@
  *                        供 Iter 族的 PCG 施加内建预条件器 ⇒ **公共面零变化**
  *                        （D-07 裁定 1 / D-08 裁定 11：vtable 槽集已冻结，
  *                        追加槽即破坏性变更 ⇒ 裸通道只能走层内私有头）
+ *      2026-10-20  rev3  增补**稠密族取因子接缝**（`XfDense_LuFactors` /
+ *                        `XfDense_LdltFactors` / `XfDense_QrFactors`）：白盒判据
+ *                        DCW-01~DCW-08 要**直接检查因子内部布局**（残差、行列式、
+ *                        R 的三角性与对角符号），而公共面的因子句柄是不透明的 ⇒
+ *                        只能经层内私有头取数（D-10 裁定 44 / 55 的定名与布局
+ *                        约定）。⇒ **公共面零变化、ABI 快照零变化**；符号定义在
+ *                        `Dense/DenseFactor.cpp` 与 `Dense/DenseQr.cpp`。
  *============================================================================*/
 #ifndef XF_LINALG_LINALGINTERNAL_H
 #define XF_LINALG_LINALGINTERNAL_H
 
 #include "XF/Linalg/Sparse.h"
 #include "XF/Linalg/Precond.h"
+// `XfScalar`（稠密族取因子接缝的因子元素类型；`Sparse.h` 不提供）。
+#include "XF/Math/Value.h"
 
 #include <cstdint>
 
@@ -182,6 +192,47 @@ XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
 /// @param[out] n    阶数（可空）。
 /// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
 XfStatus XfPrec_Describe(const XfPrecond* pre, int32_t* kind, int64_t* n);
+
+// ── 稠密族的取因子接缝（定义于 Dense/DenseFactor.cpp 与 Dense/DenseQr.cpp）────
+//
+//  ⚠ **为什么走层内私有头（公共面零变化）**：稠密族的白盒判据（DCW-01~DCW-08）
+//    要**直接检查因子内部布局**（残差、行列式、R 的三角性与对角符号），而公共面
+//    的因子句柄是**不透明**的 ⇒ 只能经层内接缝取数。公共面**不暴露**这些符号
+//    ⇒ 不进 ABI 快照、不构成对 L3+ 的承诺。
+//  ⚠ **布局约定是契约的一部分**（D-10 裁定 44 / 55）：
+//    ① **LU**：`factors` = `n×n` 行主序**合并阵** ⇒ 下严格三角 = L 的列（对角
+//       隐含为 1）、上三角（含对角）= U；`piv[i]` = 置换后第 i 行对应的**原行号**
+//       ⇒ `A[piv[i]][j] = (L·U)[i][j]`。
+//    ② **LDLᵀ**：`factors` = `n×n` 行主序**合并阵** ⇒ 下三角 = L（对角隐含为 1）、
+//       对角 = D ⇒ `A = L·D·Lᵀ`。
+//    ③ **QR**：`q` = `m×n` **瘦形 Q**；`r` = `n×n` 上三角 R，**对角非负**、
+//       **严格下三角必须显式写 `0.0`**（不是"很小"）。
+/// 白盒接缝：取 LU 因子的置换与合并阵（LU 为部分选主元 Doolittle）。
+/// @param[in]  lu      LU 因子句柄（由 `XfDense_LuFactor` 产出）。
+/// @param[out] n       因子阶数（可空）。
+/// @param[out] piv     置换数组（`piv[i]` = 置换后第 i 行对应的原行号；可空）。
+/// @param[out] factors n×n 行主序合并阵（下严格三角 = L、上三角含对角 = U；可空）。
+/// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
+XfStatus XfDense_LuFactors (const void* lu,   int64_t* n,
+                            const int32_t** piv, const XfScalar** factors);
+
+/// 白盒接缝：取 LDLᵀ 因子的合并阵（LDLᵀ 为无 pivot 分解）。
+/// @param[in]  ldlt    LDLᵀ 因子句柄（由 `XfDense_LdltFactor` 产出）。
+/// @param[out] n       因子阶数（可空）。
+/// @param[out] factors n×n 行主序合并阵（下三角 = L、对角 = D；可空）。
+/// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
+XfStatus XfDense_LdltFactors(const void* ldlt, int64_t* n,
+                            const XfScalar** factors);
+
+/// 白盒接缝：取 QR 因子的瘦形 Q 与上三角 R（QR 为 Householder 分解）。
+/// @param[in]  qr      QR 因子句柄（由 `XfDense_QrFactor` 产出）。
+/// @param[out] m       因子行数（可空）。
+/// @param[out] n       因子列数（可空）。
+/// @param[out] q       m×n 瘦形 Q（行主序；可空）。
+/// @param[out] r       n×n 上三角 R（行主序；对角非负、严格下三角显式为 0；可空）。
+/// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
+XfStatus XfDense_QrFactors (const void* qr,   int64_t* m, int64_t* n,
+                            const XfScalar** q, const XfScalar** r);
 
 }  // extern "C"
 
