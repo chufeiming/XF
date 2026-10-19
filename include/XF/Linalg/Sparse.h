@@ -88,6 +88,25 @@
  *                           kind 返 `XF_NOT_IMPLEMENTED`（不伪装成功）。
  *                        ④ **写明 `Factorize` 不降级**（降级只归 `XfMat_Solve`）。
  *                        ⚠ 以上均为**契约兑现与自洽性修正**，非新增能力。
+ *      2026-10-20  rev5  **`XfMat_Solve` 失败矩阵补写**（纯文档，接口与 ABI 未动；
+ *                        依据 ADR-0028：冻结头的失败矩阵必须与实现**实际返回**的
+ *                        状态码逐条对账 ⇒ 矩阵漏写 = 调用方无从知道会收到什么）：
+ *                        ① **补 `XF_NOT_IMPLEMENTED`**：迭代族（`XF_ITER_PCG` 等）
+ *                           归 `Linalg/Iter.h`，本入口**实际返回**该码
+ *                           （`Solve.cpp:1265`）——rev4 只在 @note 写了该行为，
+ *                           @return 矩阵未列该码；
+ *                        ② **补 `XF_OOM`**：`opts.memoryLimitBytes` 超限**实际返回**
+ *                           该码（`Solve.cpp:1043` 工作缓冲超限、`:1159` 因子超限）
+ *                           ——rev4 的矩阵只有 `Factorize` 侧写了 OOM；
+ *                        ③ **补长度/值型错配的码**：实现**当前返回** `XF_BAD_PARAM`
+ *                           （`Solve.cpp:1342-1345`）⇒ 本头如实写实现事实；⚠ 同层
+ *                           `Oper.h` 对同一类错误用 `XF_LINALG_SHAPE` ⇒ **同层同错
+ *                           两码**，统一到哪个码**由负责人裁定**（D-08 裁定 16 已
+ *                           登记），本轮**不改实现、不改既有测试断言**；
+ *                        ④ **连带订正 @warning**：本层**无后端注册表** ⇒ 超限**不降级**
+ *                           （`report->fallback` 恒 0）而是报 `XF_OOM` ⇒ 原 @warning
+ *                           描述的"降级即置 1"在当前版本**不可达**。
+ *                        ⚠ 均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
 #define XF_LINALG_SPARSE_H
@@ -242,7 +261,17 @@ typedef struct XfSolveReport {
  *         因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
  *         无可用求解后端返回 `XF_LINALG_NO_BACKEND`，已注册后端能力不满足返回
  *         `XF_LINALG_BACKEND_CAP`；矩阵/场句柄失效返回 `XF_STALE_HANDLE`；
- *         对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`。
+ *         对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`；
+ *         **迭代族（`XF_ITER_PCG` 等）返回 `XF_NOT_IMPLEMENTED`**（rev5 补入本
+ *         矩阵：该族归 `Linalg/Iter.h`，本入口不承担；实现 `Solve.cpp:1265`
+ *         **实际返回**该码，**不伪装成功、不静默改跑别的算法**）；
+ *         **`opts.memoryLimitBytes` 超限返回 `XF_OOM`**（rev5 补入本矩阵：实现
+ *         `Solve.cpp:1043`/`:1159` **实际返回**该码，**不静默降级**）；
+ *         **解场长度 ≠ 矩阵阶数、或场值型非 F64，返回 `XF_BAD_PARAM`**（rev5 补入
+ *         本矩阵：实现 `Solve.cpp:1342-1345` **当前返回**该码；⚠ 同层 `Oper.h` 对
+ *         同一类错误用 `XF_LINALG_SHAPE` ⇒ **同层同错两码**，统一到哪个码**由
+ *         负责人裁定**（D-08 裁定 16 已登记）——本头只如实写实现事实，不预判裁定
+ *         结果）。
  * @note ⚠ **`XF_ITER_PCG` 不由本入口承担**（rev4）：本入口的**冻结签名**里
  *       **没有预条件器通道**，而预条件共轭梯度必须拿到一个预条件器 ⇒ PCG 的
  *       执行入口**另立新头** `Linalg/Iter.h`（`XfIter_Solve`，**待建**，见队列
@@ -251,9 +280,12 @@ typedef struct XfSolveReport {
  * @note **求解失败绝不清零解向量**：XF 的"绝不返回部分正确结果"纪律要求
  *       失败时 x 保持调用方原值，避免上层误用"半解"继续算（这类 bug 在
  *       非线性迭代里会以"收敛到错误答案"的形式出现，极难定位）。
- * @warning 若 `opts.memoryLimitBytes` 触发降级，report->fallback 被置 1；
- *         调用方**必须**在结果不可信时检查该位——降级的结果在物理上
- *         通常仍可用（迭代法也收敛），但精度不同。
+ * @warning ⚠ **降级路径当前不可达**：本层**无后端注册表** ⇒ `memoryLimitBytes`
+ *         超限**不降级**，而是直接返回 `XF_OOM`（`report->fallback` 恒 0）。
+ *         下面这句描述的是**后端接入后**才成立的语义（`Backend.h` 的
+ *         `XfFallbackPolicy.onMemory`）：那时降级的结果在物理上通常仍可用
+ *         （迭代法也收敛），但精度不同 ⇒ 调用方**必须**在结果不可信时检查
+ *         `report->fallback` 该位。**当前版本不要依赖该位为 1。**
  */
 XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x,
                      const XfSolverOpts* opts, XfSolveReport* report);

@@ -62,6 +62,22 @@
  *                        ⇒ 返回的特征向量矩阵数据不可用；列距取 rows 才是列主序的
  *                        唯一自洽布局）。
  *                        ⚠ 两者均为**契约兑现与自洽性修正**，非新增能力。
+ *      2026-10-20  rev8  **`XfEigen_Create` 失败矩阵补写**（纯文档，接口与 ABI
+ *                        未动；依据 ADR-0028：冻结头的失败矩阵必须与实现**实际
+ *                        返回**的状态码逐条对账 ⇒ 矩阵漏写 = 调用方无从知道会
+ *                        收到什么）：
+ *                        ① **补 `XF_NOT_IMPLEMENTED`**：未实现的四个 kind
+ *                           （`XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` /
+ *                           `XF_EIGEN_KRYLOV_SCHUR` / `XF_EIGEN_INVERSE_ITER`）
+ *                           在实现里**实际返回**该码（`Eigen.cpp:1664-1665`）
+ *                           ——rev5 只在 @note 写了该行为，矩阵行只有
+ *                           `BAD_PARAM / OOM` ⇒ **头内自相矛盾**；
+ *                        ② **连带订正 `@retval XF_OOM`**：原句建议"改用 LOBPCG
+ *                           以省内存"，而 LOBPCG **本身未实现**（照做只会拿到
+ *                           `XF_NOT_IMPLEMENTED`）⇒ 改为指向已实现的族。
+ *                        ⚠ 均为**契约兑现与自洽性修正**，非新增能力。
+ *                        （⚠ 本变更表缺 rev6/rev7 两条：rev6 = 移位求逆族落地、
+ *                        rev7 = 块 Lanczos 落地，详见 `Eigen.cpp` 的变更表。）
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -158,10 +174,16 @@ typedef struct XfEigenReport {
  * @param[in]  opts  求解选项（`structSize` 须 == sizeof(XfEigenOpts)）。
  * @param[out] eigen 出参求解器句柄。
  * @return XF_OK；参数非法（含 `kind` 为 `XF_EIGEN_NONE`、区间非法）返回
- *         XF_BAD_PARAM 且不写 eigen；Arena 不足返回 XF_OOM。
- * @retval XF_OOM Krylov 基与工作向量超出 Arena 配额——**调 Arena 提示值或改用
- *         LOBPCG**（无需完整 Krylov 基），而不是减 `howMany`：后者会让调用方
- *         以为"要 20 阶"却只拿到 12 阶。
+ *         XF_BAD_PARAM 且不写 eigen；Arena 不足返回 XF_OOM；**`kind` 属未实现族
+ *         时返回 `XF_NOT_IMPLEMENTED`**（rev8 补入本矩阵：`XF_EIGEN_LOBPCG` /
+ *         `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` / `XF_EIGEN_INVERSE_ITER`
+ *         四个 kind 在实现里**实际返回**该码，`Eigen.cpp:1664-1665`）。
+ * @retval XF_NOT_IMPLEMENTED 该 `kind` 尚未落地——**改用已实现的
+ *         `XF_EIGEN_LANCZOS_SYM` / `XF_EIGEN_BLOCK_LANCZOS`**，而不是等本层补齐：
+ *         四族要的谱语义不同（块 / 非对称 / 区间 / 移位），**静默代跑比直接报错
+ *         难查**（拿到对称 Lanczos 的结果却以为拿到了块结果）。
+ * @retval XF_OOM Krylov 基与工作向量超出 Arena 配额——**调 Arena 提示值**，
+ *         而不是减 `howMany`：后者会让调用方以为"要 20 阶"却只拿到 12 阶。
  * @note 选项里的 `which`/`sigma`/`区间` 只在**建求解器时**读取一次：Krylov
  *       迭代的中途改谱区间会让已展开的子空间失去意义，故本层不提供运行期改写。
  * @note `reorth == 0` 时由实现按 m 选：`m <= 200` 取完全重正交，更大取厚重启 +
@@ -287,7 +309,7 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
  *
  *   入口                      失败状态码                                 出参
  *   ------------------------ ------------------------------------------ --------
- *   XfEigen_Create            BAD_PARAM / OOM                            保持原值
+ *   XfEigen_Create            BAD_PARAM / OOM / NOT_IMPLEMENTED          保持原值
  *   XfEigen_BuildShifted      BAD_PARAM / OOM                            保持原值
  *   XfEigen_AttachFactor      BAD_PARAM                                  挂接不变
  *   XfEigen_Solve             BAD_PARAM / LINALG_NO_CONVERGE /           保持原值
