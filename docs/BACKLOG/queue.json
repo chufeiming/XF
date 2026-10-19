@@ -195,6 +195,71 @@
       "notes": "R-01（零依赖自研线性代数）的核心对账证据。依赖 L2 稀疏直解落地，故随 L2-ADOPT 顺延。"
     },
     {
+      "id": "PRECOND-ILU",
+      "title": "L2 预条件实现：ILU(0)/ILU(k)/ILUT/Jacobi/IC + vtable 通道",
+      "status": "ready",
+      "owner": null,
+      "source": "txt/XF/19 篇 S1 退出条件 1.5（Krylov + ILU 预条件）",
+      "priority": 7,
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "tests/Unit/Linalg/TestPrecond.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Sparse.h"
+      ],
+      "acceptance": [
+        "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Linalg/Precond/Precond.cpp tests/Unit/Linalg/TestPrecond.cpp src/Core/Service/*.cpp -o /tmp/tprec && /tmp/tprec"
+      ],
+      "acceptCriteria": "① ILU(0) 在 10×10 网格上 |A − M|_max ≤ 1e-12·|A|_max（ILU(0) 无丢弃 ⇒ M=A 精确）② ILU(k)/ILUT/IC 各自可用且对角元为 0 的行**不产生除零**（须报明确状态码而非返回 inf/NaN）③ XF_PRECOND_ILUB / _SA_AMG / _HM_AMG 三种**未实现** kind 必须返回 XF_NOT_IMPLEMENTED，**禁止**静默退回 ILU(0) ④ XF_PRECOND_USER 路径：经 XfPrecond_RegisterVtable 注册后 Apply 被正确调用、参数原样传递 ⑤ 确定性：同一矩阵两次构造的分解逐位相同 ⑥ XfPrecond_AskMem / AskAmgConfig / EstimateMemory 的出参自洽",
+      "notes": "⚠ **CMake 接线由负责人做**（src/CMakeLists.txt 里 Linalg/Precond/Stub.cpp → Precond.cpp），本项**不许**改任何 CMakeLists.txt。⚠ 实现文件须按**头目录镜像**命名 `Linalg/Precond/Precond.cpp`（`src/CMakeLists.txt` 的布局约定），且落地后 `Linalg/Precond/Stub.cpp` 必须移除，否则链接期重复符号。⚠ 契约已冻结：kind 枚举见 Precond.h（XF_PRECOND_NONE/JACOBI/ILU0/ILUK/ILUT/ILUB/IC/SA_AMG/HM_AMG/USER 共 10 种）。"
+    },
+    {
+      "id": "EIGEN-SYM",
+      "title": "L2 对称特征实现：Lanczos + 三对角化（S1 退出条件 1.6）",
+      "status": "ready",
+      "owner": null,
+      "source": "txt/XF/19 篇 S1 退出条件 1.6（对称特征 Lanczos）",
+      "priority": 8,
+      "owns": [
+        "src/Linalg/Eigen/Eigen.cpp",
+        "tests/Unit/Linalg/TestEigen.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Sparse.h"
+      ],
+      "acceptance": [
+        "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Linalg/Eigen/Eigen.cpp tests/Unit/Linalg/TestEigen.cpp src/Core/Service/*.cpp -o /tmp/teig && /tmp/teig"
+      ],
+      "acceptCriteria": "① 对 k×k 二维五点 Laplacian（k=6, n=36），Lanczos 前 20 阶特征值与**解析值** λ_pq = 4 − 2cos(pπ/(k+1)) − 2cos(qπ/(k+1)) 逐阶相对误差 < 1e-8（解析式是天然**独立 oracle**，不依赖任何参考实现）② XF_EIGEN_NONE 必须报参数错误，不得静默返回 0 阶 ③ which=XF_EIGEN_WHICH_SMALL/LARGE/ALL 的谱区间语义正确 ④ 特征向量：与解析特征向量（余弦模态）夹角的 1−|cos θ| < 1e-6 ⑤ 确定性：两次运行特征向量逐位相同 ⑥ 收敛性：m 增大时特征值单调逼近且残差 ‖Av−λv‖ ≤ 1e-10",
+      "notes": "⚠ **CMake 接线由负责人做**（Linalg/Eigen/Stub.cpp → Eigen.cpp），本项**不许**改任何 CMakeLists.txt。⚠ 实现文件须按头目录镜像命名 `Linalg/Eigen/Eigen.cpp`，落地后 Stub.cpp 必须移除。⚠ 契约已冻结：mode 枚举见 Eigen.h（NONE/LANCZOS_SYM/BLOCK_LANCZOS/LOBPCG/ARNOLDI/INVERSE_ITER/KRYLOV_SCHUR 共 7 种），reorth 枚举 NONE/FULL/PART。⚠ 本项只做**对称**路径（LANCZOS_SYM）；BLOCK_LANCZOS/LOBPCG/ARNOLDI/KRYLOV_SCHUR 未实现时须返回 XF_NOT_IMPLEMENTED，**禁止**静默退回 Lanczos。"
+    },
+    {
+      "id": "DENSE-CONTRACT",
+      "title": "新建冻结头 include/XF/Linalg/Dense.h（稠密 BLAS 1/2/3 + LU/LDLT/QR）",
+      "status": "ready",
+      "owner": "mavis",
+      "source": "txt/XF/19 篇 S1 退出条件 1.2；ADR-0016（新增入口一律新建头）",
+      "priority": 9,
+      "owns": [
+        "include/XF/Linalg/Dense.h",
+        "docs/ABI/XF_0.1.0-abi.txt"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Math/Value.h"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/gen_stub.py --check"
+      ],
+      "acceptCriteria": "Dense.h 冻结且通过 ABI 对账（gen_stub 报桩同步 0 处、契约缺口 0 处）；覆盖 GEMM/GEMV（BLAS 1/2/3）+ LU/LDLT/QR 的**正路径与负路径**（维数 0/1、非方阵、奇异矩阵、秩亏），且与 Sparse.h 的句柄风格（XfArena/XfMat/XfField/XfStatus）**一致**；入口清单写进「导出」字段并与实际声明双向一致（P005/P006 通过）",
+      "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。"
+    },
+    {
       "id": "D02-A",
       "title": "修转置 SpMV 的 Aᵀᵀ≠A（结构性错误）",
       "status": "done",
