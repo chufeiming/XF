@@ -708,34 +708,9 @@
       "notes": "**同族问题**：`coarsenRatio` 的头注写「须 ∈ (0,1)」但实现 `(void)coarsen;` 丢弃 ⇒ **越界值被静默接受**（与 `externalDegNums` 同族：承诺了但没兑现）。`deep` 读入即丢弃 ⇒ 头注承诺的「允许更久的排序换更少填充」旋钮**无效果**。⚠ **两条都要落到「要么实现、要么写明无效果并登记」**——**契约里留一个假的旋钮比没有旋钮更坏**（调用方会以为它有用）。⚠ **本项与 ORDER-ESTFILL 同文件** ⇒ 二者串行。 **已串行化（2026-10-20，W3-O113）**：与 `ORDER-ESTFILL` **同文件** (`src/Linalg/Ordering/Ordering.cpp`) ⇒ 派工门禁 G13 判「所有权重叠」⇒ 本项 blockedBy `ORDER-ESTFILL`（先预估口径，再选项有效性）。 **已解阻并派工（2026-10-20，W3-O115）**：ORDER-ESTFILL 收工并**交还** `src/Linalg/Ordering/Ordering.cpp` ⇒ 本项可开工。"
     },
     {
-      "id": "STATUS-ARCHIVE",
-      "title": "状态码登记收口：EIGEN_REALITY 语义订正 + ELEM_GEOM_MISMATCH 归档进 Status.h + 严重级逐码定档",
-      "status": "ready",
-      "owner": "mavis",
-      "source": "STATUS-TEXT 组员查证上报（负责人裁定 → 立项）",
-      "priority": 6,
-      "owns": [
-        "include/XF/Core/Status.h",
-        "include/XF/Elem/Eval.h",
-        "src/Core/Service/Status.cpp"
-      ],
-      "readScope": [
-        "include/XF/Core/Status.h",
-        "include/XF/Linalg/Eigen.h",
-        "include/XF/Elem/Eval.h",
-        "src/Core/Service/Status.cpp"
-      ],
-      "acceptance": [
-        "python3 tools/abi.py --check --root .",
-        "python3 tools/lint.py --root ."
-      ],
-      "acceptCriteria": "① `XF_LINALG_EIGEN_REALITY` 的语义以 `Eigen.h` 为准（『实 Schur 未收敛出完整复共轭对，无法实化』）⇒ `Status.h` 的注释订正（**码值不变**）② `XF_ELEM_GEOM_MISMATCH` **归档进 `Status.h`**（L5 段 4 号）⇒ `Elem/Eval.h` 改为 include `Status.h` 并保留一行指向（**码值不变 ⇒ ABI 条目数不变**）③ **严重级逐码定档**：31 个此前落默认 SERIOUS 的码按语义逐条定（含 `XF_FIELD_PERM_VERIFY_FAILED` ⇒ FATAL：内核一致性故障不可继续计算）④ 两处过时注释订正（`Linalg/Oper.h:61`、`Mesh/Sew.h:63` 说某码「尚未归档进 Status.h」，实际已归档）⑤ 订正后 `unit_core` 的状态码文本自证仍绿",
-      "notes": "**为什么是负责人做**：公共头的**冻结与语义裁定**是负责人职责（接口先行 ADR-0016）；本项只改**注释、宏的位置（码值不变）、严重级表**⇒ **ABI 条目数不变**。⚠ **归档动作有编译期强制点**：宏搬进 `Status.h` 后，`Elem/Eval.h` 必须 include `Status.h`（否则使用方看不到该宏）⇒ 若两处都留定义会**重定义编译错**（有意的强制同步点）。⚠ **depscan 方向**：`Elem/Eval.h`（L5）include `Core/Status.h`（L0）是**向下**依赖 ⇒ 合规；而 `Status.cpp`（L0）**不许** include L5 头 ⇒ 归档后它才能用宏名（现在只能写『段号+序号』）。"
-    },
-    {
       "id": "DOC-SYNC",
       "title": "把 D-04/D-05/D-06 的裁定同步进设计资料（04 篇 / 19 篇）+ 起草 ADR-0027~0030",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-docsync",
       "source": "docs/DEFECTS/D-04/D-05/D-06 三篇裁定",
       "priority": 6,
@@ -759,7 +734,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 04 篇：随机向量对称性抽查已删的说法**逐处**订正、`XF_LINALG_ILL_COND` 严重级改为 FATAL（与 Status.h 一致）、PCG 归 `Linalg/Iter.h`、稠密层入口口径（19 冻结 + 4 延后）、目录树反映「层内私有头」形态 ② 19 篇：S1 退出条件 1.2/1.5/1.6 的现状与**实测数字**（ILU 404/0、Lanczos 636/0、PCG 未落地）③ ADR 草案 4 条（0027 预条件器通道走新头 / 0028 失败矩阵必须与 Status.h 对账 / 0029 层内私有头形态 / 0030 确定性优先于防御性抽查），每条含背景·决策·依据·**反向风险**·影响面 ④ **保留原文有效信息**（订正与补充，不重写）⑤ 发现的矛盾写进交付说明交我裁定，不自己下新决策",
-      "notes": "**为什么重要**：**设计资料与实现脱节本身就是缺陷**——04 篇还写着「随机抽样对称性抽查」与「ILL_COND = SERIOUS」，与刚落地的契约相反；19 篇的 S1 退出条件状态也过期。⚠ **ADR 正式表（`txt/XF/21 篇`）归负责人定稿**⇒ 组员只产出草案文件 `docs/DEFECTS/adr_draft_d04_d06.md`。⚠ 公共头冻结 = 负责人职责 ⇒ 本项**不许改 `include/XF/**`**。"
+      "notes": "**为什么重要**：**设计资料与实现脱节本身就是缺陷**——04 篇还写着「随机抽样对称性抽查」与「ILL_COND = SERIOUS」，与刚落地的契约相反；19 篇的 S1 退出条件状态也过期。⚠ **ADR 正式表（`txt/XF/21 篇`）归负责人定稿**⇒ 组员只产出草案文件 `docs/DEFECTS/adr_draft_d04_d06.md`。⚠ 公共头冻结 = 负责人职责 ⇒ 本项**不许改 `include/XF/**`**。 **已关闭（2026-10-20，W3-O116）**：① `txt/XF/04 篇` 接手时**有 11 处不一致**（上一位组员死在改到一半）⇒ **全部补齐**：ILL_COND 严重级改 FATAL（与 `Status.h:125` 一致）、对称性触发条件改指 `Oper.h` 的 `XfMat_CheckSymmetry`、补 10 个 kind 的落地表、补 §12 漏写的 9 个**已存在**的段内码、修 §11.1 头文件树（`Prec.h`→`Precond.h`、补 `Oper.h`/`Ordering.h`/`Backend.h`、BLAS+Dense 合成单头 `Dense.h`）、修 §11.3 漏 `XfMatDesc.rowOwner`、修 §15 的 9 条过期状态、附录 A 的 4 条过期登记、修 2 处被未转义 `|` 破掉的表格。② `txt/XF/19 篇` 新增「S1 退出条件当前实况」：1.2 ❌ 未完成（`Dense.h` 待建）/ 1.4 🟡 直解入口已落地（`unit_linalg_solve` **150/0**，稀疏 LU/LDLᵀ + 因子缓存，**但多 frontal 与 100 万 DOF 未落地**）/ 1.5 ❌ 未完成（**ILU 侧 404/0 已落地、PCG 未落地** ⇒ `Iter.h` 待建）/ 1.6 对称侧 636/0（λ_pq 1.121e-14、残差 6.557e-15、主角 1.110e-16、跨进程逐字节相同）、**Arnoldi 未落地** / 1.7 跨进程与指纹 100 次逐位相同（**1/2/4/8 线程未实测**）/ 1.8 ctest 项数与各套件断言数齐列。③ **ADR 草案 4 条**落 `docs/DEFECTS/adr_draft_d04_d06.md`（36 KB，各含背景/决策/依据/**反向风险**/影响面）：0027 预条件器走新头 / 0028 失败矩阵必须与 Status.h 对账 / 0029 层内私有头形态 / 0030 确定性优先于防御性抽查。⚠ **ADR 正式表（`21 篇`）未动**（定稿是负责人的职责）。⚠ **组员查出的关键点**：`Oper.h` 的 `XfMat_CheckSymmetry` 是**确定性抽样**（抽样向量按行号固定散列生成）⇒ 随 `Sparse.h` rev4 删掉的**只是随机抽样**⇒ 两者不冲突（正是 ADR-0030 的判据）。 **已关闭（2026-10-20，W3-O116）**：① `txt/XF/04 篇` 接手时**有 11 处不一致**（上一位组员死在改到一半）⇒ **全部补齐**：ILL_COND 严重级改 FATAL（与 `Status.h:125` 一致）、对称性触发条件改指 `Oper.h` 的 `XfMat_CheckSymmetry`、补 10 个 kind 的落地表、补 §12 漏写的 9 个**已存在**的段内码、修 §11.1 头文件树（`Prec.h`→`Precond.h`、补 `Oper.h`/`Ordering.h`/`Backend.h`、BLAS+Dense 合成单头 `Dense.h`）、修 §11.3 漏 `XfMatDesc.rowOwner`、修 §15 的 9 条过期状态、附录 A 的 4 条过期登记、修 2 处被未转义 `|` 破掉的表格。② `txt/XF/19 篇` 新增「S1 退出条件当前实况」：1.2 ❌ 未完成（`Dense.h` 待建）/ 1.4 🟡 直解入口已落地（`unit_linalg_solve` **150/0**，稀疏 LU/LDLᵀ + 因子缓存，**但多 frontal 与 100 万 DOF 未落地**）/ 1.5 ❌ 未完成（**ILU 侧 404/0 已落地、PCG 未落地** ⇒ `Iter.h` 待建）/ 1.6 对称侧 636/0（λ_pq 1.121e-14、残差 6.557e-15、主角 1.110e-16、跨进程逐字节相同）、**Arnoldi 未落地** / 1.7 跨进程与指纹 100 次逐位相同（**1/2/4/8 线程未实测**）/ 1.8 ctest 项数与各套件断言数齐列。③ **ADR 草案 4 条**落 `docs/DEFECTS/adr_draft_d04_d06.md`（36 KB，各含背景/决策/依据/**反向风险**/影响面）：0027 预条件器走新头 / 0028 失败矩阵必须与 Status.h 对账 / 0029 层内私有头形态 / 0030 确定性优先于防御性抽查。⚠ **ADR 正式表（`21 篇`）未动**（定稿是负责人的职责）。⚠ **组员查出的关键点**：`Oper.h` 的 `XfMat_CheckSymmetry` 是**确定性抽样**（抽样向量按行号固定散列生成）⇒ 随 `Sparse.h` rev4 删掉的**只是随机抽样**⇒ 两者不冲突（正是 ADR-0030 的判据）。"
     },
     {
       "id": "ITER-USE-CASE",
@@ -787,6 +762,45 @@
       ],
       "acceptCriteria": "① 入口与 `XfIterOpts`/`XfIterReport` 的**逐字段**表（含义/类型/默认/谁写/谁读/容差来源）② 用例逐条给判据·容差·**独立 oracle**·负路径（独立 oracle 建议：测试内现写朴素共轭梯度或稠密 Cholesky；**先独立算 cond₂ 再断言**）③ 确定性：同输入两次 + **跨进程**逐位相同 ④ 不收敛 ⇒ `XF_LINALG_NO_CONVERGE` 且**出参不被写成成功值** ⑤ 预条件器不适用 ⇒ `XF_LINALG_PRECOND_APPLIC` ⑥ vtable 版本语义：version<2 ⇒ 宿主**不读**新槽（不越界）；版本不符 ⇒ `XF_BAD_PARAM` ⑦ `applyRaw` 与场级 `Apply` 在同一输入上**逐位相同**（两通道同源的可证事实）⑧ 失败矩阵草案**与 `Core/Status.h` 的段内码逐条对账**（不许出现不存在的码、不许漏写）",
       "notes": "⚠ **不写 `include/XF/Linalg/Iter.h`**（冻结头 = 负责人职责，接口先行 ADR-0016）⇒ 本项只产出**素材与用例设计**。⚠ 在飞文件（`src/Linalg/Solve/`、`Ordering.cpp`）只读，且**结论引用符号名而非行号**（行号是移动靶）。⚠ **独立 oracle 是硬要求**（`docs/DEFECTS/README.md` 经验 2：自写探针替 bug 作证）。 **已关闭（2026-10-20，W3-O114）**：产出 `docs/DEFECTS/evidence/iter_contract_cases.md`（70 KB）。**1 个入口** `XfIter_Solve` + **建议追加 1 个** `XfPrecond_ApplyRaw`（裸通道，否则 TC-11/TC-13 不可写）；`XfIterOpts` 6 字段 / `XfIterReport` 13 字段 / 新枚举 `XfIterInit`（2 值）/ `XfPrecondVtable` 追加 1 槽 + 1 typedef。**用例 33 条**（6 组：A 正路径 5 / B 第二 oracle 2 / C 预条件通道 8 / D 失败矩阵 12 / E 确定性 3 / F 契约纪律 3），**独立 oracle 9 类**（稠密 Cholesky / 朴素 CG / 测试内 CSR SpMV / cond₂(稠密 Jacobi) / 解析闭式 / 已知解构造 / 逐位+FNV-1a / 固定整数数据(无 RNG) / 槽调用计数器）⇒ 全部**不引用被测实现的中间量**。**失败矩阵** 1 入口 × 8 失败码，**与 `Status.h` 逐条对账**：L2 段 11 码**逐条有交代**（用 3 / 不用 8，8 个不用的分 6 组给理由）、Core 段用到的 5 码全在矩阵内 ⇒ **不新增状态码**（守裁定 1「状态码一个不加」）。⚠ **抓到一个硬阻塞（C-2）**：`XfPrecondVtable` 的注册门与取用门**都是严格相等**⇒ 我裁定 4 的「`version < 2` 时不读 `applyRaw`」**按字面不可达**（老 vtable 直接被拒，而不是被降级使用）⇒ 需负责人裁一次**门语义**（见 ITER-CONTRACT 条目的 8 条未决项）。⚠ **冲突 11 处**：🔴C-1 `Backend.h` 的槽签名冻结在 `XfSolverOpts`/`XfSolveReport` 上、**带不了预条件器** ⇒ Krylov 不能走后端登记表；🔴C-2 vtable 双门；🟠C-3 `XfFallbackReason` 无「迭代路径预条件器失效」成员、C-4 预条件施加是场级⇒`Precond.h` 必然要改、C-5 `ILL_COND`=FATAL 表达「矩阵非 SPD」惩罚过重、C-8 头注「末尾只追加」与 `structSize` 门不自洽、C-9 `valueKind` 错配无既有码；🟡C-6 报告字段重叠、C-7 `PRECOND_APPLIC` 双定义、C-10 G10 约束字段集、C-11 `applyRaw` 原地语义未定。"
+    },
+    {
+      "id": "ADR-FINALIZE",
+      "title": "ADR-0027~0030 定稿 + DOC-SYNC 报出的 9 条待裁项（负责人）",
+      "status": "ready",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/adr_draft_d04_d06.md（草案）+ DOC-SYNC 交付报告",
+      "priority": 7,
+      "owns": [
+        "txt/XF/21_架构决策记录.md",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Mesh/Sew.h",
+        "txt/XF/20_风险登记册.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/adr_draft_d04_d06.md",
+        "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md",
+        "docs/DEFECTS/D-05-linalg-directsolve-contract-rulings.md",
+        "docs/DEFECTS/D-06-eigen-oper-criterion-rulings.md",
+        "docs/DEFECTS/evidence/iter_contract_cases.md",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Mesh/Sew.h",
+        "txt/XF/21_架构决策记录.md",
+        "txt/XF/20_风险登记册.md"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① ADR-0027~0030 **正式入库** `21 篇`（含背景/决策/依据/反向风险/影响面）② **vtable 门语义**裁定并写进 ADR-0027（老 vtable 是**严格拒**还是**降级用**）③ `Precond.h` 的 `XfPrecond_Create` @return **补 `XF_NOT_IMPLEMENTED`**（实现恒返）④ `XF_LINALG_PRECOND_APPLIC` 的**双定义**收口（`Precond.h:66` 与 `Status.h:152`）⑤ `Oper.h:61` / `Mesh/Sew.h:63` 两处**过期文案**订正（说某码「尚未归档」但已归档）⑥ **失败矩阵对账器**是否立项（决策：立 / 不立）⑦ `19 篇` 的 **1.4 拆分**（1.4a 已落地：稀疏 LU/LDLᵀ；1.4b 多 frontal + 100 万 DOF）⑧ ADR-0030 的风险在 `20 篇` **登记「已接受」**（声明错给静默错误解）⑨ `21 篇:295` 有一行表格被未转义 `|` 破表 ⇒ 修⑩ `Core/Status.h` 收口：`XF_LINALG_EIGEN_REALITY` 的语义**以 `Eigen.h` 为准**（『实 Schur 未收敛出完整复共轭对，无法实化』）⇒ 订正 `Status.h` 注释（**码值不变**）；`XF_ELEM_GEOM_MISMATCH` **归档进 `Status.h`**（L5 段 4 号，`Elem/Eval.h` 改为 include `Status.h` 并保留一行指向 ⇒ **码值不变 ⇒ ABI 条目数不变**；⚠ 两处都留定义会**重定义编译错**，这是有意的强制同步点）；**31 个此前落默认 SERIOUS 的码逐码定档**（含 `XF_FIELD_PERM_VERIFY_FAILED` ⇒ **FATAL**：内核一致性故障不可继续计算）",
+      "notes": "**这是负责人活**（公共头冻结 + 架构决策记录 = 负责人职责，接口先行 ADR-0016）。⚠ **ADR-0027 在「vtable 门语义」裁定前不能定稿**（ITER-USE-CASE 抓到的硬阻塞：`XfPrecondVtable` 的注册门与取用门**都是严格相等** ⇒ 裁定 4 的「version<2 时不读 applyRaw」按字面**不可达**，老 vtable 会被直接拒而不是被降级用）⇒ **这是我的下一个决策**。⚠ 附带的连带决策：`Precond.h` 必然要改（`XfPrecond_ApplyRaw`）⇒ 但 ADR-0016 规定**新增入口一律新建头** ⇒ 「applyRaw 做成 vtable 槽（不加公共入口）」是我的倾向（保持公共面不变）。 ⚠ **本项已吸收原 `STATUS-ARCHIVE` 项**（两者都拥有 `include/XF/Core/Status.h` ⇒ 派工门禁 G13 判「所有权重叠」；且两者本都是负责人活 ⇒ 合并）。⚠ `Status.cpp`（L0）**不许** include L5 头 ⇒ 归档后它才能用宏名（现在只能写『段号+序号』）。"
     }
   ]
 }
