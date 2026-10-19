@@ -250,7 +250,7 @@
     {
       "id": "DENSE-CONTRACT",
       "title": "新建冻结头 include/XF/Linalg/Dense.h（稠密 BLAS 1/2/3 + LU/LDLT/QR）",
-      "status": "ready",
+      "status": "done",
       "owner": "mavis",
       "source": "txt/XF/19 篇 S1 退出条件 1.2；ADR-0016（新增入口一律新建头）",
       "priority": 9,
@@ -271,7 +271,7 @@
       "blockedBy": [
         "XF-FIELD-DOWN"
       ],
-      "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。 **阻塞源已解除（2026-10-19，W3-O105）**：唯一阻塞项 `XF-FIELD-DOWN` 已关闭 ⇒ 本项状态由 blocked 改为 **ready**，成为**下一项**（owner = 负责人）。⚠ 实施要点：① 公共头的**冻结**是负责人职责 ⇒ 草案由我出；可派 worker 做**调研与用例设计**（不含写头）；② 入口清单必须覆盖 **BLAS 1/2/3 + LU/LDLT/QR 的正路径与负路径**（维数 0/1、非方阵、奇异矩阵、秩亏）；③ 风格须与 `Sparse.h` 一致（`XfArena`/`XfMat`/`XfField`/`XfStatus`）；④ **入口数会进 ABI 快照** ⇒ 冻结后**只增不改**；⑤ 与 ADR-0026 的通道划分保持一致：需要**可写**数据段的入口走 `XfField_ViewMut`（计算通道），检查类入口走 `XfField_View`（只读通道）。 **素材已就绪（2026-10-20，W3-O110）**：`docs/DEFECTS/evidence/dense_contract_research.md`（646 行，19 入口 + 99 判据 + 9 类独立 oracle + 11 处冲突）。⚠ **我必须裁定的 8 条**（组员给了倾向意见，我要独立判断后落进 D-06）：① 秩亏是否独立占 L2 段新码（倾向：不占，走成功路径出参 + 复用 `XF_LINALG_SINGULAR`）；② 因子句柄是否给 `Destroy`（倾向：不给，随 Arena 整体释放）；③ 稠密对称性检查的返回码（倾向：沿用 `XF_LINALG_ILL_COND`）；④ `19 篇` 1.2 是否要求覆盖 `04 篇 §2.1` 全表（倾向：按 19 冻结，其余登记延后）；⑤ `n == 0` 的返回码（倾向：`XF_OK` 空操作）；⑥ 是否补对称不定的 Bunch–Kaufman 变体（倾向：不补）；⑦ `04 篇` 目录树如何收口（需同步修订 04 篇）；⑧ `LdltFactor` 是否自动做精确对称性检查（倾向：做——与 rev4 删除随机抽样的三条理由不冲突，因为精确检查是确定性的）。⚠ **本项由我亲自起草冻结头**（公共头冻结 = 负责人职责，接口先行 ADR-0016）。"
+      "notes": "**调研已完成**（2026-10-20）：`docs/DEFECTS/evidence/dense_contract_research.md`（646 行）。⚠ **独立复核组员判 VERDICT: FAIL**（4 类硬伤：ILL_COND 与 D-07 裁定 5 冲突 / 3 处内部自相矛盾 / 9 条判据在拟议 API 上不可执行 / 最小二乘容差来源错误且实测放行坏实现）⇒ **不能按现状起草冻结头** ⇒ 负责人已出 `docs/DEFECTS/D-09-dense-contract-rulings.md`（**裁定 27~38，共 12 条**）定案。⚠ **D-09 裁定的要点**：① 前提/形状不符用 **XF_LINALG_SHAPE**（**不用** ILL_COND —— FATAL 会丢弃整个 Analysis）② 对称性**不自动检查**（由入口选择承担）+ CheckSymmetry 改**全局相对**判据 ③ QR 秩亏 ⇒ **XF_LINALG_SINGULAR**（不装作成功、不新占码）④ 稠密 LU 用**部分选主元** ⇒ SINGULAR 意为\"真奇异\"（与稀疏无 pivot 的含义不同，头注须并列写明）⑤ 删 2 条**构造上不可达**的负路径（否则永远为绿 = 假覆盖）⑥ **7 条因子类判据移出公共契约**改白盒内部测试（因子不透明 ⇒ 公共面不承诺分解精度）⑦ 最小二乘容差改 **c·ε·κ**（κ² 属实现不属问题）⑧ 判据须**先算 κ 再定容差** ⑨ 秩判据须带 **σ_min > rankTol 的间隔证明**⑩ **枚举不留空洞**（追加枚举成员 = 破坏性变更，D-08 裁定 1 实测）⑪ 命名分界（XfDense_* 一律裸 XfScalar*，不接 XfField；稠密对称矩阵必须整填且对称）⑫ 调研报告的行号与计数**已漂移**，引用须重新核对。⚠ **Dense.h 要且必须是新头**（既有 Sparse/Oper/Precond/Iter 已冻结且语义是「稀疏 + 场」；并进既有头 = 破坏既有 ABI 快照）⇒ **既有公共面零变化**。"
     },
     {
       "id": "XF-FIELD-DOWN",
@@ -1149,6 +1149,115 @@
       "acceptCriteria": "① 4 处漏写**逐条**补进失败矩阵与 @return（每处都要给实现的实际返回码 + 源码行号）② **只补注释与矩阵文字**：不动字段、枚举成员、函数签名 ⇒ **ABI 2495 条逐字不变** ③ **不改实现、不改既有测试断言**（「长度错配该用哪个码」是负责人的裁定）④ 盒式头 8 字段仍落在**前 46 行**内（P004 不判红）⑤ lint / plancheck 各 0 处",
       "notes": "**为什么是缺陷不是洁癖**：ADR-0028 要求冻结头失败矩阵与实现实际返回的码**逐条对账** ⇒ 漏写 = 调用方无从知道会收到什么。⚠ 已知分叉（**不在本项**）：长度错配在 `Oper.h` 是 `XF_LINALG_SHAPE`、在 `Solve.cpp` 是 `XF_BAD_PARAM` ⇒ 统一口径由负责人裁定（D-08 裁定 16 已登记）。",
       "blockedBy": []
+    },
+    {
+      "id": "DENSE-CONTRACT-REVIEW",
+      "title": "独立复核稠密族契约调研（dense_contract_research.md），出冻结前定案",
+      "status": "done",
+      "owner": "verifier",
+      "source": "docs/DEFECTS/evidence/dense_contract_research.md",
+      "priority": 8,
+      "owns": [],
+      "readScope": [
+        "docs/DEFECTS/evidence/dense_contract_research.md",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Core/Status.h",
+        "src/Linalg/Solve/Solve.cpp",
+        "src/Linalg/Oper/Oper.cpp",
+        "src/Core/Service/Status.cpp",
+        "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md"
+      ],
+      "acceptance": [
+        "（只读复核，无构建目标）"
+      ],
+      "acceptCriteria": "① 19 入口逐条给契约自洽性结论 ② 与既有公共头的冲突点 + **分界规则**③ 状态码逐条对账（严重级**实测**取自 Status.cpp，不得按名猜）④ 判据可执行性（容差来源是否充分、是否可判定）⑤ **独立 oracle 实跑**（纯 Python 无 numpy 无 RNG）⑥ 「Dense.h 要不要存在」的明确结论",
+      "notes": "**已交付**（2026-10-20）：**VERDICT: FAIL** —— 架构方向可用，但**不能按现状起草**：ILL_COND 与 D-07 裁定 5 冲突 / R1 与 β 缩放、Trsv 的 α、精确检查 vs tol 三处自相矛盾 / 9 条判据在拟议的不透明句柄 API 上不可执行 / 最小二乘容差来源错误（实测放行\"用正规方程\"的坏实现）＋ 1 条 ABI 事实错误（枚举追加并非安全）＋ 1 条误读（Status.h 可扩码）。⚠ 另有 4 处引用行号漂移 ⇒ 其**行号与计数不可照抄**。⚠ 其自写 oracle 的 6 项数值**未独立复现**（数据集构造未给出）⇒ 仅采信方向、不引用数字。",
+      "blockedBy": []
+    },
+    {
+      "id": "DENSE-CASES",
+      "title": "回写稠密族判据 v1（修正不可执行/来源错误的判据，7 条因子判据改白盒，数据集自足可复现）",
+      "status": "in-flight",
+      "owner": "worker-dense-cases",
+      "source": "docs/DEFECTS/D-09-dense-contract-rulings.md 裁定 27~38",
+      "priority": 8,
+      "owns": [
+        "docs/DEFECTS/evidence/dense_contract_cases_v1.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/dense_contract_research.md",
+        "docs/DEFECTS/D-09-dense-contract-rulings.md",
+        "docs/DEFECTS/D-07-iter-contract-rulings.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Core/Value.h",
+        "include/XF/Core/Field.h",
+        "include/XF/Core/Entity.h",
+        "src/Linalg/LinalgInternal.h",
+        "src/Linalg/Solve/Solve.cpp",
+        "src/Linalg/Oper/Oper.cpp",
+        "src/Core/Service/Status.cpp",
+        "tests/Unit/Linalg/TestSolve.cpp",
+        "docs/DEFECTS/evidence/iter_contract_cases_v2.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① D-09 裁定 27~38 **逐条**有落点，判据**全部可判定** ② **公共面判据与白盒判据明确分栏**（被移出的 7 条逐条写\"移到哪、怎么取因子\"）③ 每条容差**有来源**且**κ 进容差表达式**④ **数据集自足可复现**（构造式 + 边界条件 + n + κ/谱间隔的来源 ⇒ 第三方能重算）—— D-08 裁定 26 的教训：数据集不给 ⇒ 数字不可采信 ⑤ 期望码与裁定 27~30 **逐字一致**（不得出现 ILL_COND、不得\"秩亏用出参表达\"）⑥ **独立 oracle**（WSL 纯 Python，无 numpy、无 RNG）",
+      "notes": "**为什么前置**：Dense.h 冻结头的**判据依据**。调研报告的 99 条判据里 9 条**不可执行**、6 条**来源错误或不可判定** ⇒ 直接拿它当判据 = 把错误固化进测试。⚠ **体例参考**：`docs/DEFECTS/evidence/iter_contract_cases_v2.md`（同族回写范式）。",
+      "blockedBy": []
+    },
+    {
+      "id": "DENSE-HDR",
+      "title": "负责人出 include/XF/Linalg/Dense.h 冻结头（新头，既有公共面零变化；15 入口，裸 XfScalar* 连续缓冲）",
+      "status": "ready",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/D-09-dense-contract-rulings.md 裁定 27~38",
+      "priority": 8,
+      "owns": [
+        "include/XF/Linalg/Dense.h",
+        "docs/ABI/XF_0.1.0-abi.txt",
+        "src/Linalg/Dense/Stub.cpp",
+        "src/CMakeLists.txt"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Core/Value.h",
+        "include/XF/Core/Entity.h",
+        "src/Linalg/LinalgInternal.h",
+        "src/Linalg/Solve/Solve.cpp",
+        "src/Linalg/Oper/Oper.cpp",
+        "docs/DEFECTS/D-09-dense-contract-rulings.md",
+        "docs/DEFECTS/evidence/dense_contract_cases_v1.md"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/gen_stub.py --check",
+        "python3 tools/plancheck.py --root ."
+      ],
+      "acceptCriteria": "① 新头 ⇒ **ABI 快照既有条目逐字不动**（只增不改）② **不追加任何字段/枚举成员**到既有公共结构/枚举③ **不新占状态码**（Status.h 零改动）④ 枚举**不留空洞**（一次性登记将来要用的全部值）⑤ 失败矩阵与 D-09 裁定 27~30 **逐字一致** ⑥ 命名分界写进文件头（XfDense_* 裸 XfScalar*、不接 XfField；稠密对称必须整填且对称；长度责任在调用方）⑦ **同批出桩**（G11 桩同步 0 处、G9 判红 0）⑧ 盒式头 8 字段落在**前 46 行**内",
+      "notes": "**为什么必须新头**：既有 Sparse/Oper/Precond/Iter 已冻结且语义是「稀疏 + 场」；稠密层是**裸 XfScalar* 连续缓冲**，对象模型/失败矩阵/生命周期都不同 ⇒ 并进既有头 = 破坏既有 ABI 快照。⚠ 既有**裸缓冲核** `XfVec_AxpyRaw/ScalRaw/DotRaw` 已存在于 `src/Linalg/LinalgInternal.h` ⇒ Dense.h 的向量级入口是\"把内部核公开化\" ⇒ 命名须与 `XfVec_*` 划清。⚠ **实现另立 DENSE-IMPL 项**（本头冻结不等于实现完成）。",
+      "blockedBy": [
+        "DENSE-CASES"
+      ]
     }
   ]
 }
