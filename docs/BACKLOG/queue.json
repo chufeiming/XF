@@ -1122,7 +1122,7 @@
     {
       "id": "FAILMATRIX-01A",
       "title": "补 Sparse.h 与 Eigen.h 的失败矩阵漏写（4 处：NOT_IMPLEMENTED ×2 / OOM / 长度错配码）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-failmatrix",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 16（独立复核组员报出）",
       "priority": 6,
@@ -1147,7 +1147,7 @@
         "python3 tools/plancheck.py --root ."
       ],
       "acceptCriteria": "① 4 处漏写**逐条**补进失败矩阵与 @return（每处都要给实现的实际返回码 + 源码行号）② **只补注释与矩阵文字**：不动字段、枚举成员、函数签名 ⇒ **ABI 2495 条逐字不变** ③ **不改实现、不改既有测试断言**（「长度错配该用哪个码」是负责人的裁定）④ 盒式头 8 字段仍落在**前 46 行**内（P004 不判红）⑤ lint / plancheck 各 0 处",
-      "notes": "**为什么是缺陷不是洁癖**：ADR-0028 要求冻结头失败矩阵与实现实际返回的码**逐条对账** ⇒ 漏写 = 调用方无从知道会收到什么。⚠ 已知分叉（**不在本项**）：长度错配在 `Oper.h` 是 `XF_LINALG_SHAPE`、在 `Solve.cpp` 是 `XF_BAD_PARAM` ⇒ 统一口径由负责人裁定（D-08 裁定 16 已登记）。",
+      "notes": "**已交付并入库**（2026-10-20，两批共 7 处补写）：**Sparse.h rev5** —— `XfMat_Solve` 补 `XF_NOT_IMPLEMENTED`（迭代族，注 `Solve.cpp:1265`）、`XF_OOM`（`memoryLimitBytes` 超限，注 `:1043`/`:1159`）、长度/值型错配码（实现当前返 `XF_BAD_PARAM`，注 `:1342-1345`）+ **连带订正** @warning（本层无后端注册表 ⇒ 超限**不降级**而是报 OOM，原\"降级即置 fallback=1\"不可达）+ **`XfMat_Factorize` 的 `XF_NOT_IMPLEMENTED`**（与 Solve 共用 `SolveImpl`，迭代族判断同处 ⇒ **也实际返该码**；把「PCG 归 Iter.h」在冻结头里落全）+ **标注 `NO_BACKEND`/`BACKEND_CAP`「本层当前不可达」**（实现从不返这两码；**不删** —— 删属改契约，须走 minor 提升 + 接口评审）。**Eigen.h rev8** —— `XfEigen_Create` 补 `XF_NOT_IMPLEMENTED`（注 `Eigen.cpp:1664-1665`，覆盖 LOBPCG/ARNOLDI/KRYLOV_SCHUR/INVERSE_ITER 四 kind）+ 新增 @retval（处置建议指向**已实现**的 LANCZOS_SYM/BLOCK_LANCZOS）+ **连带订正** @retval `XF_OOM`（删掉\"改用 LOBPCG\"建议 —— LOBPCG 本身未实现）+ 失败矩阵表行补 `NOT_IMPLEMENTED` + **变更表补记 rev6/rev7**（按 `git show 5cd61ef` / `git show 6519180` 的**真实 diff** 事后补记，并写明\"历史条目未留存\"）。**证据**：ABI **2495 条一致**（只改注释，字段/枚举成员/签名零动）、lint **0 处**、两个头 plancheck **0 处**、盒式头 8 字段位置未动（Sparse.h 线程 L43 / Eigen.h L46，均 ≤46）、`g++ -fsyntax-only` 两头编译通过。⚠ **负责人裁定**：长度错配两码统一方向 = `XF_LINALG_SHAPE`（D-06 裁定 4「同层同错同码」）⇒ 但改实现 + 改既有测试断言属**判据变更** ⇒ **另立 FAILMATRIX-02 项**实施，本轮不动。⚠ **附带发现（反向漏写）**：矩阵列了码但实现从不返（见上 NO_BACKEND/BACKEND_CAP）⇒ 此类同样要清。",
       "blockedBy": []
     },
     {
