@@ -197,8 +197,8 @@
     {
       "id": "PRECOND-ILU",
       "title": "L2 预条件实现：ILU(0)/ILU(k)/ILUT/Jacobi/IC + vtable 通道",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-prec",
       "source": "txt/XF/19 篇 S1 退出条件 1.5（Krylov + ILU 预条件）",
       "priority": 7,
       "owns": [
@@ -218,8 +218,8 @@
     {
       "id": "EIGEN-SYM",
       "title": "L2 对称特征实现：Lanczos + 三对角化（S1 退出条件 1.6）",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-eig",
       "source": "txt/XF/19 篇 S1 退出条件 1.6（对称特征 Lanczos）",
       "priority": 8,
       "owns": [
@@ -332,8 +332,8 @@
     {
       "id": "ND-QUALITY",
       "title": "修 ND 的分隔集退化：96% 节点退回 RCM（nnz(L) 979 → 目标 ≤834）",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-nd2",
       "source": "docs/BACKLOG/queue.json D02-F 的查证结论（2026-10-19）",
       "priority": 6,
       "owns": [
