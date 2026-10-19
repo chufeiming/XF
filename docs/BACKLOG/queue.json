@@ -33,8 +33,8 @@
     {
       "id": "D02-F",
       "title": "查 ND 两侧子域是否被顺序编号（带宽 96@100，期望 ~30~40）",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-nd",
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 2 待查项",
       "priority": 3,
       "owns": [
@@ -55,8 +55,8 @@
     {
       "id": "OPER-SYM",
       "title": "Oper.cpp 句柄级乘法入口必须透传 symmetry 标志",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-oper",
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 1（对称存储隐式展开）",
       "priority": 4,
       "owns": [
@@ -109,8 +109,8 @@
     {
       "id": "MATH-PRED",
       "title": "修精确谓词：实现自带 SelfTest 返回 7 + 体积符号/共面判定错误",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-pred",
       "source": "W3-O100 首次运行 tests/Unit/Math/TestPredicate.cpp 暴露（2026-10-19）",
       "priority": 6,
       "owns": [
@@ -149,13 +149,13 @@
         "./build/dev/tests/xf_tests_math"
       ],
       "acceptCriteria": "CaseQuadGauss 的 x^k (k=0..2n-1) 精确积分用例全绿（当前 6 处失败）；CaseQuadSimplex 的三角形/四面体矩用例全绿（当前 5 处失败）：对称规则在单纯形上 E[l1] 必须恒为 1/3，实测 n=2 给出 0.416667 ⇒ 规则本身不对称，是实现缺陷",
-      "notes": "⚠ 顺带注意：TestMath.cpp 中 CaseTensorInvariants / CaseEigenKnownSpectrum 的失败（481/582/585/599）**不归本项**，归 MATH-TENSOR；不要为了让自己变绿而改这些断言。⚠ TestMath.cpp:830 的断言 `e1 ~= deg2 ? 1.0/3.0 : e1 (tol=0.0)` 用**零容差**比较计算值与 1.0/3.0，若实现只差 1 ulp 则该断言本身有缺陷，应改为有容差的比较并在报告中说明理由。**本轮进展（worker 被中止时的状态）**：求积类用例（754/830/836）**已全部转绿**，TestMath 总失败数 38 → 13；剩余 13 处全在谓词（294/333/336/350/353/354/424/425/431/432/437/438）与张量（484）两个子系统。探针见 docs/DEFECTS/evidence/probe_quad.cpp 与 probe_quad2.cpp。**已关闭（2026-10-19，W3-O101）**：本项范围（区间 Gauss 精确积分 + 单纯形矩）全部转绿，剩余失败归 MATH-PRED / MATH-TENSOR。")
+      "notes": "⚠ 顺带注意：TestMath.cpp 中 CaseTensorInvariants / CaseEigenKnownSpectrum 的失败（481/582/585/599）**不归本项**，归 MATH-TENSOR；不要为了让自己变绿而改这些断言。⚠ TestMath.cpp:830 的断言 `e1 ~= deg2 ? 1.0/3.0 : e1 (tol=0.0)` 用**零容差**比较计算值与 1.0/3.0，若实现只差 1 ulp 则该断言本身有缺陷，应改为有容差的比较并在报告中说明理由。**本轮进展（worker 被中止时的状态）**：求积类用例（754/830/836）**已全部转绿**，TestMath 总失败数 38 → 13；剩余 13 处全在谓词（294/333/336/350/353/354/424/425/431/432/437/438）与张量（484）两个子系统。探针见 docs/DEFECTS/evidence/probe_quad.cpp 与 probe_quad2.cpp。**已关闭（2026-10-19，W3-O101）**：本项范围（区间 Gauss 精确积分 + 单纯形矩）全部转绿，剩余失败归 MATH-PRED / MATH-TENSOR。"
     },
     {
       "id": "MATH-TENSOR",
       "title": "修张量不变量与已知谱特征分解（I2≠0、特征值/特征向量偏差）",
-      "status": "ready",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-tensor",
       "source": "W3-O100 首次运行 tests/Unit/Math/TestMath.cpp 暴露（2026-10-19）",
       "priority": 8,
       "owns": [
