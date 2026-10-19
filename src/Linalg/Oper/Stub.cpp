@@ -21,8 +21,7 @@
  *------------------------------------------------------------------------------
  *  依赖:   linalg/oper、core/diag（include/XF/Linalg/Oper.h）
  *  导出:   XfMat_SpMV、XfMat_MulVec、XfMat_MulVecBlock、XfMat_SpMVBlock、XfMat_SpMVTranspose、
- *          XfMat_ProbeSymmetry、XfMat_CheckSymmetry、XfMat_SetRowOwner、XfMat_RowOwner、
- *          XfMat_AskDomainRange、XfVec_Axpy、XfVec_Scal、XfVec_Dot
+ *          XfVec_Axpy、XfVec_Scal、XfVec_Dot
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
  *  线程:   immutable（桩期无状态）
  *------------------------------------------------------------------------------
@@ -65,36 +64,6 @@ XfStatus XfMat_SpMVBlock(XfMat mat, const XfField* xBlock, int32_t blockNums, Xf
 XfStatus XfMat_SpMVTranspose(XfMat mat, XfField x, XfField y, XfScalar alpha, XfScalar beta)
 {
     (void)mat; (void)x; (void)y; (void)alpha; (void)beta;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_ProbeSymmetry(XfMat mat, XfScalar tol, XfSymmetryProbe* probe)
-{
-    (void)mat; (void)tol; (void)probe;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_CheckSymmetry(XfMat mat, XfScalar tol)
-{
-    (void)mat; (void)tol;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_SetRowOwner(XfMat mat, const int32_t* owner, int32_t domainNums)
-{
-    (void)mat; (void)owner; (void)domainNums;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_RowOwner(XfMat mat, int64_t row, int32_t* domain)
-{
-    (void)mat; (void)row; (void)domain;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_AskDomainRange(XfMat mat, int32_t domain, int64_t* begin, int64_t* end)
-{
-    (void)mat; (void)domain; (void)begin; (void)end;
     return XF_NOT_IMPLEMENTED;
 }
 

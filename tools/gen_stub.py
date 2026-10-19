@@ -50,6 +50,14 @@ GEN_VERSION = "rev1"
 GEN_MARK = "tools/gen_stub.py"      # 盒式头「生成」行的识别标记
 STUB_MARK = "XF_STUB_GENERATED"     # 文件内哨兵：--check 区分"生成的桩"与"真实实现"
 
+
+class BuildManifestError(RuntimeError):
+    """构建清单（`src/CMakeLists.txt`）解析失败。
+
+    ⚠ 这类失败**必须判红且不写盘**：退化路径（全树扫描）会把在飞实现算作"已实现"
+    ⇒ 桩被误判多余 ⇒ 门禁假绿，且生成器会批量改桩（裁定 4）。
+    """
+
 # ── 层号表：与 tools/depscan.py 的 LAYERS 同源（层序是三处共同事实源）────
 LAYERS: dict[str, int] = {
     "Core": 0, "Math": 1, "Linalg": 2, "Mesh": 3, "Field": 4, "Elem": 5,
@@ -471,14 +479,65 @@ def defined_in(path: pathlib.Path) -> set:
     return names
 
 
+def built_sources(root: pathlib.Path) -> tuple:
+    """解析 `src/CMakeLists.txt` → (显式构建的 .cpp 相对路径集合, GLOB 前缀列表)。
+
+    **为什么需要它**（裁定 4，见 `docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md`）：
+    「公共头有声明 ⇒ 必须有实现或桩」这条判据里，「实现」必须是**构建里的实现**。
+    在飞实现（`01 篇 §8`「实现未达标就不进构建」允许其存在于树上）若被算作"已实现"，
+    则它对应的桩会被判成「多余的桩」⇒ 照着门禁删桩 ⇒ 公共头声明了、实现里没有
+    ⇒ 链接期 undefined reference（比多一个桩严重得多）。
+
+    解析口径：SOURCES 里逐行列出的 `*.cpp` 是显式成员；`file(GLOB_RECURSE …)`
+    的模式转成**目录前缀规则**（`Math/*.cpp` ⇒ `Math/` 下的 .cpp 全部在构建里）。
+
+    ⚠ **解析失败必须判红且不写任何文件**：若一个构建成员都读不出来，
+      退化成"全树扫描"会把在飞实现重新算作已实现 ⇒ 门禁假绿 + 生成器批量改桩。
+      故此处失败一律 raise，由调用方转成退出码 2（不写盘）。
+    """
+    cm = root / "src" / "CMakeLists.txt"
+    try:
+        text = cm.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BuildManifestError(f"读不到 {cm.as_posix()}：{exc}") from exc
+    lines = []
+    for line in text.splitlines():
+        h = line.find("#")           # CMake 行注释（路径里不含 '#'）
+        lines.append(line[:h] if h >= 0 else line)
+    body = "\n".join(lines)
+    explicit = set(re.findall(r"(?m)^\s*([A-Za-z0-9_][A-Za-z0-9_./-]*\.cpp)\s*$", body))
+    globs = re.findall(
+        r"file\s*\(\s*GLOB(?:_RECURSE)?\s+[^)]*?\$\{CMAKE_CURRENT_SOURCE_DIR\}/"
+        r"([A-Za-z0-9_][A-Za-z0-9_./-]*?)/\*\.cpp", body)
+    if not explicit and not globs:
+        raise BuildManifestError(
+            f"{cm.as_posix()} 里读不出任何构建成员（显式 {len(explicit)} 个 / "
+            f"GLOB {len(globs)} 个）——构建清单解析失败，**不写盘**")
+    return explicit, sorted(set(globs))
+
+
+def in_build(rel: str, explicit: set, globs: list) -> bool:
+    """rel 是相对 `src/` 的 posix 路径（如 `Linalg/Eigen/Eigen.cpp`）。"""
+    if rel in explicit:
+        return True
+    return any(rel.startswith(g + "/") for g in globs)
+
+
 def real_implementations(src: pathlib.Path) -> dict:
-    """扫 `src/**/*.cpp`（不含生成文件）→ {函数名: 定义文件相对路径}。"""
+    """扫**构建成员**里的真实实现（不含生成文件）→ {函数名: 定义文件相对路径}。
+
+    ⚠ 只认**在构建里**的实现（见 `built_sources` 的说明）：树上有、构建外的
+    在飞实现不算"已实现"，否则它的桩会被误判成多余的。
+    """
     real: dict = {}
     if not src.is_dir():
         return real
+    explicit, globs = built_sources(src.parent)
     for f in sorted(src.rglob("*.cpp")):
         if is_generated(f):
             continue
+        if not in_build(f.relative_to(src).as_posix(), explicit, globs):
+            continue          # 在飞实现（树上有、构建外）⇒ 其桩仍必需
         for name in defined_in(f):
             real.setdefault(name, f.as_posix())
     return real
@@ -824,7 +883,13 @@ def run(root: pathlib.Path, check: bool, strict_gaps: bool = False) -> int:
               file=sys.stderr)
         return 1
 
-    wanted, dupes, conflicts = render_all(root, headers)
+    try:
+        wanted, dupes, conflicts = render_all(root, headers)
+    except BuildManifestError as exc:
+        print(f"gen_stub: {exc}", file=sys.stderr)
+        print("  => build members unknown => no file written, gate RED.",
+              file=sys.stderr)
+        return 2
     declared = {d.name for h in headers for d in h.decls}
     total_entries = sum(len(h.decls) for h in headers)
     real = real_implementations(root / "src")

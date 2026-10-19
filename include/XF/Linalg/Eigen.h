@@ -240,7 +240,7 @@ XfStatus XfEigen_AskModes(const XfEigen* eigen, const XfEigenMode** modes, int32
  * @brief 取特征向量矩阵（**零拷贝只读视图**，列主序）。[STABLE]
  * @param[in]  eigen   特征求解器句柄（已 `XfEigen_Solve`）。
  * @param[out] realVec 出参实部矩阵（长度 `rows * count`，**列主序**，即
- *                     `vec[row + count*k]` = 第 k 个特征向量实部；可空）。
+ *                     `vec[row + rows*k]` = 第 k 个特征向量实部；可空）。
  * @param[out] imagVec 出参虚部矩阵（同布局；实问题恒全 0；可空）。
  * @param[out] rows    出参行数（= 矩阵阶数；可空）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不出参；尚未求解时返回

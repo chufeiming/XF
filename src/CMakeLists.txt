@@ -82,14 +82,28 @@ target_link_libraries(xf_math PUBLIC xf_core)
 target_compile_definitions(xf_math PRIVATE XF_LAYER=1)
 
 # ── L2 Linalg：稠密 / 稀疏 / 排序 / 预条件 / 特征（本层不认 FEM 是硬纪律）──
+# ⚠ **真实实现与桩并存**（ADR-0019）：每个模块的公共入口里，「已实现」的部分
+#   由 `*<模块>.cpp` 提供，「未实现」的部分由生成器产出的 `Stub.cpp` 提供
+#   （恒返 XF_NOT_IMPLEMENTED）。故两者**同时**在 SOURCES 里，不是二选一。
 xf_add_library(xf_linalg SOURCES
+    Linalg/Sparse/Csr.cpp
     Linalg/Sparse/Stub.cpp
+    Linalg/Oper/Oper.cpp
     Linalg/Oper/Stub.cpp
-    Linalg/Ordering/Stub.cpp
+    Linalg/Ordering/Ordering.cpp
     Linalg/Backend/Stub.cpp
     Linalg/Eigen/Stub.cpp
-    Linalg/Precond/Stub.cpp
+    Linalg/Precond/Precond.cpp
 )
+# ⚠ `Linalg/Eigen/Eigen.cpp`（真实实现）**仍未接线**：组员收工前的中间态
+#   （特征值判据尚有 15 处断言未过），按 `01 篇 §8`「实现未达标就不进构建」
+#   留在树外，其公共入口仍由 `Linalg/Eigen/Stub.cpp` 承担（恒返
+#   XF_NOT_IMPLEMENTED，**不伪装成功**）。收工并经负责人集成验证后，
+#   再把 Stub 换成真实实现。
+# ✅ `Linalg/Precond/Precond.cpp` **已接线**（2026-10-20，负责人集成验证）：
+#   8 个公共入口全部真实实现（NONE/JACOBI/ILU0/ILUK/ILUT/IC 真实；
+#   ILUB/SA_AMG/HM_AMG 恒返 XF_NOT_IMPLEMENTED 且**不退回**其它族），
+#   `tests/Unit/Linalg/TestPrecond.cpp` 已注册为 ctest 项 `unit_linalg_precond`。
 target_link_libraries(xf_linalg PUBLIC xf_math xf_core)
 target_compile_definitions(xf_linalg PRIVATE XF_LAYER=2)
 

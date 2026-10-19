@@ -13,7 +13,6 @@
  *      解耦——稀疏求解器只认向量不认识 FEM；②它让并行成为纯数据布局问题
  *      （域=场分片，halo=交换模板）；③它让增量求解、亚步循环、映射插值
  *      （co-simulation）都变成"场的运算"而非特殊分支。
- *
  *      **三种位置（Location）**——本头最重要的分类决策：
  *      · NODE  节点插值（位移、温度、速度）：场向量按节点自由度编号
  *      · GP    积分点（应力、应变、塑性应变率）：**不在场向量里**，而是在
@@ -24,29 +23,20 @@
  *      （Bauschinger 效应必需）。若 GP 进场向量，历史量与工作集的内存同阶，
  *      且每次增量的读写带宽会把求解器拖垮。改法：GP 只在**当前步**驻留于
  *      单元求值缓存，需要历史时才由后处理按需提取。
- *
  *      **场向量是一段裸数据 + 一张表（table-driven）**：dtype、元素数、
  *      分片偏移、halo 索引全在一张 `XfFieldSpec` 里。这样 L2 稀疏求解器
  *      只认 `XfField` 的数据段，**不认 FEM 的任何概念**，从而彻底解耦。
- *
  *      **确定性保证的落点**：halo 交换在**每个时间步/增量的固定位置**发生，
  *      且交换内容是**打包后的定长记录**（而非指针），交换顺序按域号升序。
  *      ⇒ 同一个输入 + 任意域数 ⇒ 逐位相同。设计理由见 `23 篇 §3`。
  *
- *      **取数能力已下移 L0（ADR-0025）**：`XfField` 的句柄类型与
- *      「句柄 → 裸数据段」的解析能力现在住在 `XF/Core/Field.h`（L0），
- *      因为 L2 的**冻结**入口（`XfMat_SpMV` / `XfMat_Solve` …）以 `XfField`
- *      为参数，而取数器若只在 L4，L2 就**拿不到裸缓冲**⇒ 那组成组入口
- *      根本无法实现（依赖向上，depscan D001）。
- *      ⇒ 本头**保留全部业务语义**（建场/规格/域区间/halo/克隆/范数/销毁），
- *        `XfField_Data` 改为**转发**到 L0 的 `XfField_View`（只读通道）。
- *      ⚠ **可写通道**（`XfField_ViewMut`）只在 L0 提供，且**只**授予
- *        「写自己负责的行区间」的权限——分区独占写的责任在调用方，
- *        L0 不做区域判定（域划分是 L4 的语义）。
- *      ⇒ 新增能力一律进**新头**（ADR-0016），本头不新增入口。
+ *      **取数能力已下移 L0（ADR-0025）**：`XfField` 的句柄类型与「句柄 → 裸数据段」
+ *      的解析能力已下移到 `XF/Core/Field.h`（L0）——L2 的**冻结**入口以 `XfField`
+ *      为参数，取数器若只在 L4 则 L2 拿不到裸缓冲（依赖向上，depscan D001）。
+ *      ⇒ 本头**保留全部业务语义**，`XfField_Data` 改为**转发**到 L0 的只读视图；
+ *      可写通道（`XfField_ViewMut`）只在 L0 且只授予「写自己负责的行区间」。
  *------------------------------------------------------------------------------
- *  依赖:   core/status、core/handle、core/mem、core/entity、core/field、
- *          mesh/data
+ *  依赖:   core/status、core/handle、core/mem、core/entity、core/field、mesh/data
  *  导出:   XfFieldSpec、XfFieldLoc、XfField_Create、
  *          XfField_Data、XfField_AskSpec、XfField_DomainRange、
  *          XfField_HaloExchange、XfField_Clone、XfField_Norm、XfField_Destroy

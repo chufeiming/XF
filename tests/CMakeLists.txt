@@ -45,6 +45,37 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_field_view CACHE INTERNAL "" FORCE)
 add_test(NAME unit_field_view COMMAND xf_tests_field_view)
 set_tests_properties(unit_field_view PROPERTIES TIMEOUT 120)
 
+# ── L2 稀疏实现单测：CSR / SpMV / 行归属 / 排序（1103 断言的实测资产）─────
+# ⚠ 该测试**此前一直不在 ctest 里**（实现住在 build/wip-linalg 的临时副本中），
+#   ⇒ 其 1103 条断言从未被 CI 跑到。L2-ADOPT 把它接回受管位置并注册。
+add_executable(xf_tests_linalg_sparse Unit/Linalg/TestSparse.cpp)
+target_link_libraries(xf_tests_linalg_sparse PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_sparse PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_sparse CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_sparse COMMAND xf_tests_linalg_sparse)
+set_tests_properties(unit_linalg_sparse PROPERTIES TIMEOUT 900)
+
+# ── L2 预条件单测（ILU0/ILUK/ILUT/IC + vtable 通道，366 断言）──────────────
+# ⚠ 该目标**只链接 xf_core** 并**自带** `Precond.cpp`：本套件当前用**测试替身**
+#   提供 L2 内部缝 `XfCsr_PatternView` / `XfCsr_ValueView`（替身块在测试文件内，
+#   文件头已注明「Sparse 接入后必须删除」）。若改链 xf_linalg（其内已有
+#   `Linalg/Sparse/Csr.cpp` 定义同名符号），**必须先删替身块**，否则链接期重复定义。
+#   ⇒ 「删替身块 + 改链真 Sparse + 真 `XfMat` 装配」是待办项 PRECOND-INT。
+add_executable(xf_tests_linalg_precond
+    Unit/Linalg/TestPrecond.cpp
+    ${CMAKE_SOURCE_DIR}/src/Linalg/Precond/Precond.cpp)
+target_link_libraries(xf_tests_linalg_precond PRIVATE xf_core)
+target_include_directories(xf_tests_linalg_precond PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_precond COMMAND xf_tests_linalg_precond)
+set_tests_properties(unit_linalg_precond PROPERTIES TIMEOUT 900)
+
 
 # ── T2 数值验证：解析基准集 + 数值原语自检 ─────────────────────────────────
 # 这两个目标**不链接任何 XF 库**：解析解基准不依赖任何实现（裁定 D11），

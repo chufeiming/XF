@@ -20,8 +20,7 @@
  *
  *------------------------------------------------------------------------------
  *  依赖:   linalg/sparse、core/diag（include/XF/Linalg/Sparse.h）
- *  导出:   XfMat_CreatePattern、XfMat_Data、XfMat_Assemble、XfMat_Zero、XfMat_Nnz、XfMat_Solve、
- *          XfMat_Factorize、XfMat_Destroy
+ *  导出:   XfMat_Solve、XfMat_Factorize
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
  *  线程:   immutable（桩期无状态）
  *------------------------------------------------------------------------------
@@ -36,36 +35,6 @@
 
 extern "C" {
 
-XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc, XfMat* mat)
-{
-    (void)arena; (void)desc; (void)mat;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_Data(XfMat mat, void** data)
-{
-    (void)mat; (void)data;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_Assemble(XfMat mat, int32_t domain)
-{
-    (void)mat; (void)domain;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_Zero(XfMat mat)
-{
-    (void)mat;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMat_Nnz(XfMat mat, int64_t* nnz)
-{
-    (void)mat; (void)nnz;
-    return XF_NOT_IMPLEMENTED;
-}
-
 XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts, XfSolveReport* report)
 {
     (void)mat; (void)rhs; (void)x; (void)opts; (void)report;
@@ -76,12 +45,6 @@ XfStatus XfMat_Factorize(XfMat mat, const XfSolverOpts* opts, XfSolveReport* rep
 {
     (void)mat; (void)opts; (void)report;
     return XF_NOT_IMPLEMENTED;
-}
-
-void XfMat_Destroy(XfMat mat)
-{
-    (void)mat;
-    // void 入口：桩期无对象可释放，空操作
 }
 
 }  // extern "C"

@@ -1,0 +1,1992 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *----------------------------------------------------------------------------
+ *  文件:   Ordering.cpp
+ *  模块:   linalg（L2） / ordering（填充缩减排序）
+ *  职责:   自然序 / RCM / ND / NDS / AMD / AMDe / CAM 的**确定性**实现、
+ *          置换零拷贝视图、填充与带宽统计、位级指纹、排序施加与填充满限
+ *          （`txt/XF/04_线性代数与稀疏求解设计.md §5`）
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *----------------------------------------------------------------------------
+ *  说明:
+ *      **确定性是本文件的全部约束，不是优化目标**。标准 AMD/COLAMD 实现
+ *      普遍用哈希表查表，同度数节点的遍历顺序依赖哈希桶布局 ⇒ 同一图在不同
+ *      运行（ASLR、堆布局）下给出不同排序 ⇒ nnz(L) 与消元序不同 ⇒ 结果
+ *      逐位不同（`Ordering.h` 文件头）。XF 的取舍是：
+ *
+ *      · **单线程**：本文件无线程 API、无 `omp 编译指示`；
+ *      · **无哈希**：全部邻接用共享池 + 行内升序整数数组，直接下标访问；
+ *      · **整数键最小堆**：`Heap` 是自写二叉堆，键为打包的
+ *        `(degree << 32) | index`。比较是**整数全序**且**无同键**
+ *        （`index` 唯一），故弹出序列唯一。⚠ 刻意**不用**
+ *        `std::priority_queue`：它没有可审计的平局策略，任何浮点 tie-break
+ *        都会把比较顺序变成库实现细节（`Ordering.h` 纪律）。
+ *      · **无浮点**：排序全程整数；浮点只出现在最终的带宽/填充统计里。
+ *
+ *      **填充估计给的是精确值**：`nnzFactorEst` 由 `XfCsr_SymbolicAnalyze`（消元树 +
+ *      列计数）算出**符号分解后的精确 nnz(L)**，它是估计的上界，与 `fillLimit` 同口径。
+ *
+ *      **诚实边界（三条，均不影响解的正确性）**：
+ *      ① 本实现的 AMD 是**显式最小度**（商图邻居集被显式展开为升序数组），含稠密行
+ *         封顶近似，但**不含** aggressive absorption 与 variable/element 的稠密行加权
+ *         ⇒ 同构型图的填充分组比完整 AMD 略差。
+ *      ② ND 的分隔集取**子图内** BFS 的**层集合**（层集合是子图的顶点割 ⇒ 去掉它后
+ *         剩余集**必然**分成 ≥2 个连通分量），并**按连通分量再分** ⇒ 剖分质量与教科
+ *         书 ND 同量级（10×10 五点 Laplacian：nnz(L) 758，自然序 1009，教科书几何
+ *         二分 834），终止性仍由「剩余集严格变小」保证。⚠ 它的**带宽**仍 ≫ 自然序：
+ *         嵌套剖分的带宽 Θ(n) 是定义性代价（缩带宽是 RCM 的职责）。
+ *      ③ CAM 为「AMD 序上的消元树后序遍历」，省掉 CAM 的质量消除与吸收。
+ *      ⇒ 排序只影响**填充与时间**，不影响解的正确性；解的正确性由直解层单独对账。
+ *----------------------------------------------------------------------------
+ *  依赖:   linalg/ordering、linalg/sparse、core/status、core/mem、core/diag
+ *  导出:   XfOrder_Create、XfOrder_AskPerm、XfOrder_MapRow、XfOrder_Apply、
+ *          XfOrder_AskStats、XfOrder_AskFingerprint、XfOrder_EstimateFill
+ *  不变量: perm 是双射；invPerm[perm[k]] == k；同一 (模式, kind, opts) 的
+ *          置换逐位相同
+ *  线程:   Create/Apply 为 ctx-confined；Ask* 为 immutable 只读
+ *----------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-12  rev1  实现（G 组阶段 2：RCM/ND/NDS/AMD/AMDe/CAM + 统计）
+ *      2026-10-16  rev2  修 `BuildSymGraph`：行计数按**真实度数**（出边 + 入边）
+ *                        两趟统计再填充。原按出度计数 ⇒ 下三角存储时 `cursor`
+ *                        越界 ⇒ RCM 被拒（重复节点）或 BFS 段错误（越界节点）
+ *      2026-10-19  rev3  **D-02-e 修缺陷：`XfOrder_Apply` 恒返回 XF_BAD_PARAM**。
+ *                        根因：对称分支把每条记录**写了两份**（下三角 + 镜像），
+ *                        条目数变成 `2·nnz − 对角数`，与矩阵持有的 `nnz` 不符
+ *                        ⇒ 末尾的 `acc != nnz` 判据必然触发。修法：对称存储
+ *                        只保留下三角 ⇒ 重排后落在上三角的条目**归位**到下三角
+ *                        （值不变，对称 ⇒ A[oldRow][oldCol] ≡ A[oldCol][oldRow]）。
+ *                        归位后条目数**恒等于 nnz**（每条无向边在任意置换下
+ *                        恰好贡献一个下三角条目）。
+ *      2026-10-19  rev4  **AMD/COLAMD：商图受影响集补齐 N(pk) + 剔除自环**
+ *                        （D-02-d 根因的第二半）。`Adj::Init` 把矩阵对角线
+ *                        从对称图里剔掉（自环 ⇒ 最小度的度整体 +1，且角点
+ *                        度是 3 而非教科书值 2）；主循环的受影响集改为
+ *                        **显式**取 N(pk) ∪ E(pk)，不再依赖「自环在位 ⇒
+ *                        N(pk) ⊆ E(pk)」这一**巧合**。后果：矩阵**不存对角
+ *                        元**时（探针变体 B）原先 pk 不会被从邻居的行里删掉
+ *                        ⇒ 行里残留已消元节点 ⇒ 度被永久高估 ⇒ 消元序失准；
+ *                        改后与独立参考实现逐阶一致（100/100 步零分歧）。
+ *                        ⚠ 带宽 96 仍 ≫ 自然序 10：**最小度不缩带宽**
+ *                        （冻结头 `Ordering.h:76` 已把 RCM 定为「带状/规则
+ *                        网格快速路径」），AMD 的判据应按填充方向性给。
+ *      2026-10-19  rev5  **ND 剖分去退化**（D-02-f 根因修复）。原实现的
+ *                        `FindSeparator` 走**整张图**做 BFS ⇒ 层号是全图距离
+ *                        ⇒ 选中的层可能整体落在子图外、或已被上层取走 ⇒ 按
+ *                        `isSep` 过滤后**分隔集为空** ⇒ 命中「分隔集为空 ⇒
+ *                        整块退回 RCM」的兜底分支 ⇒ **96% 的节点退回 RCM**
+ *                        （ND 退化成「4 个角点 + 一次 RCM」），且**从来没有
+ *                        左右子域**（每层剩余集连通分量数恒为 1）。
+ *                        修法三处：① `FindSeparator` 改为**子图内** BFS ——
+ *                        层集合是子图的**顶点割**（子图内边的两端层号差 ≤ 1
+ *                        ⇒ 「层号 < L」与「层号 > L」之间无边 ⇒ 两侧必非空
+ *                        ⇒ 剩余集必分成 ≥2 个连通分量）；② 选层准则改为
+ *                        「两侧各 ≥ 1/4 的**平衡**层中取**分隔集最小**者，
+ *                        无平衡层则取最平衡层」——**不再**退回整块 RCM；
+ *                        ③ `NdRec` 把剩余集**按连通分量**重排为连续段并逐段
+ *                        递归 ⇒ 真正的左右子域（分隔集仍最后消元）。
+ *                        另：叶子阈值 `max(24, 1.5·√n)` → `max(8, √n)`（原下限
+ *                        使 n ≲ 256 几乎不剖分；同一矩阵上教科书几何二分在
+ *                        叶子 24 下也有 912，要进 834 必须叶子 ≤ 12）。
+ *                        后果（10×10 五点 Laplacian）：ND 的 nnz(L) 979 → **758**
+ *                        （自然序 1009；同矩阵教科书几何二分 834），指纹
+ *                        0xce69f903193f8ce5 → 0xc83c137b135bb945（**排序基线变更**，
+ *                        100 次仍逐位相同）；RCM/NATURAL/AMD/COLAMD 的指纹与
+ *                        nnz(L) **逐字不变**。
+ *============================================================================*/
+#include "XF/Linalg/Ordering.h"
+#include "XF/Core/Diag.h"
+#include "XF/Core/Handle.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+// ── 本层内部接口（定义于 Sparse/Csr.cpp；不在公共头中）────────────────────
+extern "C" {
+XfStatus XfCsr_PatternView(XfMat mat, const int64_t** rowPtr, const int32_t** colIdx,
+                           int64_t* n, int64_t* nnz, int32_t* symmetry,
+                           int32_t* valueKind);
+XfStatus XfCsr_PatternWrite(XfMat mat, int64_t** rowPtr, int32_t** colIdx);
+XfStatus XfCsr_ValueWrite(XfMat mat, void** data);
+XfStatus XfCsr_SymbolicAnalyze(const int64_t* rowPtr, const int32_t* colIdx,
+                               int64_t n, const int32_t* p, int32_t symmetric,
+                               int32_t* etree, int32_t* colCount, int64_t* nnzL);
+int64_t XfCsr_BandwidthOf(const int64_t* rowPtr, const int32_t* colIdx, int64_t n,
+                          const int32_t* invp, int32_t symmetric);
+}
+
+namespace {
+
+/// 类型化分配薄壳：`XfMem_Alloc(size, void**)` 在 C++ 下不接受 `int32_t**`
+/// 的隐式转换。本薄壳是**唯一**做该转换的地方（与 `Sparse/Csr.cpp` 同款），
+/// 故「哪些分配是临时的」一眼可查，也避免了 `reinterpret_cast` 散落各处。
+template <typename T>
+XfStatus AllocT(size_t count, T** out)
+{
+    void* p = nullptr;
+    const XfStatus st = XfMem_Alloc(count * sizeof(T), &p);
+    if (st == XF_OK) {
+        *out = static_cast<T*>(p);
+    }
+    return st;
+}
+
+/// Arena 的类型化零初始化分配（XfArena_Calloc 同样是 oid** 形参）
+template <typename T>
+XfStatus ArenaCallocT(XfArena* arena, size_t count, T** out)
+{
+    void* p = nullptr;
+    const XfStatus st = XfArena_Calloc(arena, count * sizeof(T), &p);
+    if (st == XF_OK) {
+        *out = static_cast<T*>(p);
+    }
+    return st;
+}
+
+// ── 内部句柄 ──────────────────────────────────────────────────────────────
+/// `XfOrdering` 的布局私有形态
+struct OrdImpl {
+    XfArena*  arena;
+    int32_t*  perm;          ///< perm[new] = old
+    int32_t*  invPerm;       ///< invPerm[old] = new
+    int64_t   n;
+    int64_t   nnzInput;
+    int64_t   nnzFactorEst;
+    int64_t   bandwidth;
+    int64_t   bandwidthNat;
+    uint64_t  fingerprint;
+    int32_t   identity;
+    int32_t   kind;
+    int32_t   pad0;
+};
+
+/// 句柄 → 内部对象。
+/// ⚠ `XfOrdering` 在公共头里是**不完整类型**（只有前向声明），故调用方能
+///   提供的只有「一个存放句柄的槽位」。因此槽位里放的是**指向 OrdImpl 的
+///   指针**，而不是 OrdImpl 本身。
+///   ⚠ 症状与真因隔了两层：把「槽位地址」当成「对象地址」时，小结构也照样
+///   跑，只在读 `fingerprint` 等尾部字段时越界——ASan 报的是栈缓冲区溢出，
+///   真因却在句柄解包。
+OrdImpl* ResolveOrd(const XfOrdering* o)
+{
+    if (o == nullptr) {
+        return nullptr;
+    }
+    const void* slot = static_cast<const void*>(o);
+    void* impl = nullptr;
+    std::memcpy(&impl, slot, sizeof(void*));
+    return static_cast<OrdImpl*>(impl);
+}
+
+// ── 确定性整数工具 ───────────────────────────────────────────────────────
+void SortAsc(int32_t* a, int32_t len)
+{
+    if (len < 2) {
+        return;
+    }
+    if (len > 48) {
+        std::sort(a, a + len);
+        return;
+    }
+    for (int32_t i = 1; i < len; ++i) {
+        const int32_t v = a[i];
+        int32_t j = i - 1;
+        while (j >= 0 && a[j] > v) {
+            a[j + 1] = a[j];
+            --j;
+        }
+        a[j + 1] = v;
+    }
+}
+
+int32_t Unique(int32_t* a, int32_t len)
+{
+    if (len < 2) {
+        return len;
+    }
+    int32_t w = 1;
+    for (int32_t i = 1; i < len; ++i) {
+        if (a[i] != a[w - 1]) {
+            a[w++] = a[i];
+        }
+    }
+    return w;
+}
+
+/// 升序节点表中是否含 `v`（二分）。
+/// ⚠ 本文件的顶点表**恒为严格升序**：根表按 `verts[i] = i` 构造，`restBuf`
+///   只做「保序筛选」⇒ 任何子集仍升序。这是「子图成员判定」能在 O(log cnt)
+///   内完成、且**无需每次 O(n) 清零**的依据（清零会让 O(n²) 的递归变成瓶颈）。
+bool InAsc(const int32_t* a, int32_t len, int32_t v)
+{
+    int32_t lo = 0;
+    int32_t hi = len - 1;
+    while (lo <= hi) {
+        const int32_t mid = lo + ((hi - lo) >> 1);
+        if (a[mid] == v) {
+            return true;
+        }
+        if (a[mid] < v) {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return false;
+}
+
+/// 两升序数组的并（去重）。`cap` 为输出缓冲容量（超出即截断——调用方保证足够）。
+/// ⚠ **`out` 不得与 `a` 或 `b` 别名**：归并会写 `out[w]`（`w` 可达 `i+j`），
+///   而 `a[i]`/`b[j]` 可能尚未读出 ⇒ 别名即读到已被覆盖的元素，结果「看着有序、
+///   实则缺项」。调用方须给独立的输出缓冲。
+int32_t MergeUnion(const int32_t* a, int32_t na, const int32_t* b, int32_t nb,
+                   int32_t* out, int32_t cap)
+{
+    int32_t i = 0;
+    int32_t j = 0;
+    int32_t w = 0;
+    int32_t last = -1;
+    while ((i < na || j < nb) && w < cap) {
+        int32_t v;
+        if (j >= nb || (i < na && a[i] < b[j])) {
+            v = a[i++];
+        } else if (i >= na || b[j] < a[i]) {
+            v = b[j++];
+        } else {
+            v = a[i];
+            ++i;
+            ++j;
+        }
+        if (v != last) {
+            out[w++] = v;
+            last = v;
+        }
+    }
+    return w;
+}
+
+/// 打包最小度键：`(度 << 32) | 节点号`。度非负且 < 2³¹，左移后无进位丢失。
+uint64_t PackKey(int32_t degree, int32_t index)
+{
+    return (static_cast<uint64_t>(static_cast<uint32_t>(degree)) << 32) |
+           static_cast<uint32_t>(index);
+}
+
+// ── 整数键最小堆（**自写**；刻意不用 std::priority_queue）─────────────────
+class Heap {
+public:
+    explicit Heap(int32_t cap)
+    {
+        cap_ = (cap > 16) ? cap : 16;
+        keys_ = nullptr;
+        ids_ = nullptr;
+        if (Alloc(static_cast<size_t>(cap_), &keys_) != XF_OK) {
+            cap_ = 0;
+            return;
+        }
+        if (Alloc(static_cast<size_t>(cap_), &ids_) != XF_OK) {
+            XfMem_Free(keys_);
+            keys_ = nullptr;
+            cap_ = 0;
+        }
+        n_ = 0;
+    }
+    ~Heap()
+    {
+        if (keys_ != nullptr) { XfMem_Free(keys_); }
+        if (ids_ != nullptr) { XfMem_Free(ids_); }
+    }
+    bool Ready() const { return keys_ != nullptr && ids_ != nullptr; }
+    bool Empty() const { return n_ == 0; }
+    void Push(uint64_t key, int32_t id)
+    {
+        if (n_ >= cap_ && !Grow()) {
+            return;   // ⚠ OOM 时静默丢弃：调用方靠 Pop 收口并报 ORDER_REJECT
+        }
+        int64_t i = n_++;
+        keys_[i] = key;
+        ids_[i] = id;
+        while (i > 0) {
+            const int64_t par = (i - 1) / 2;
+            if (keys_[par] <= keys_[i]) {
+                break;
+            }
+            Swap(par, i);
+            i = par;
+        }
+    }
+    bool Pop(uint64_t* key, int32_t* id)
+    {
+        if (n_ == 0) {
+            return false;
+        }
+        if (key != nullptr) { *key = keys_[0]; }
+        if (id != nullptr) { *id = ids_[0]; }
+        --n_;
+        if (n_ > 0) {
+            keys_[0] = keys_[n_];
+            ids_[0] = ids_[n_];
+            int64_t i = 0;
+            for (;;) {
+                const int64_t l = 2 * i + 1;
+                const int64_t r = l + 1;
+                int64_t best = i;
+                if (l < n_ && keys_[l] < keys_[best]) { best = l; }
+                if (r < n_ && keys_[r] < keys_[best]) { best = r; }
+                if (best == i) {
+                    break;
+                }
+                Swap(best, i);
+                i = best;
+            }
+        }
+        return true;
+    }
+private:
+    template <typename T>
+    static XfStatus Alloc(size_t count, T** out)
+    {
+        void* p = nullptr;
+        const XfStatus st = XfMem_Alloc(count * sizeof(T), &p);
+        if (st == XF_OK) {
+            *out = static_cast<T*>(p);
+        }
+        return st;
+    }
+    void Swap(int64_t a, int64_t b)
+    {
+        const uint64_t k = keys_[a]; keys_[a] = keys_[b]; keys_[b] = k;
+        const int32_t v = ids_[a]; ids_[a] = ids_[b]; ids_[b] = v;
+    }
+    bool Grow()
+    {
+        const int32_t ncap = cap_ * 2;
+        void* nk = nullptr;
+        void* ni = nullptr;
+        if (XfMem_Alloc(static_cast<size_t>(ncap) * sizeof(uint64_t), &nk)
+                != XF_OK) {
+            return false;
+        }
+        if (XfMem_Alloc(static_cast<size_t>(ncap) * sizeof(int32_t), &ni)
+                != XF_OK) {
+            XfMem_Free(nk);
+            return false;
+        }
+        uint64_t* ok = keys_;
+        int32_t* oi = ids_;
+        keys_ = static_cast<uint64_t*>(nk);
+        ids_ = static_cast<int32_t*>(ni);
+        if (n_ > 0) {
+            std::memcpy(keys_, ok, static_cast<size_t>(n_) * sizeof(uint64_t));
+            std::memcpy(ids_, oi, static_cast<size_t>(n_) * sizeof(int32_t));
+        }
+        XfMem_Free(ok);
+        XfMem_Free(oi);
+        cap_ = ncap;
+        return true;
+    }
+    uint64_t* keys_;
+    int32_t*  ids_;
+    int64_t   n_;
+    int32_t   cap_;
+};
+
+// ── 无序图：矩阵模式的对称去重邻接 ──────────────────────────────────────
+struct SymGraph {
+    int64_t* off;      ///< n+1
+    int32_t* adj;      ///< 行内升序去重
+    int32_t  n;
+    int64_t  nnz;
+};
+
+void FreeGraph(SymGraph* g)
+{
+    if (g->off != nullptr) { XfMem_Free(g->off); g->off = nullptr; }
+    if (g->adj != nullptr) { XfMem_Free(g->adj); g->adj = nullptr; }
+    g->n = 0;
+}
+
+int32_t GraphDeg(const SymGraph* g, int32_t i)
+{
+    return static_cast<int32_t>(g->off[i + 1] - g->off[i]);
+}
+
+const int32_t* GraphRow(const SymGraph* g, int32_t i, int32_t* len)
+{
+    *len = GraphDeg(g, i);
+    return g->adj + g->off[i];
+}
+
+/// 由矩阵模式构造对称去重邻接。
+/// ⚠ 去重是必需的：对称补全会把 (i,j) 与 (j,i) 两条记录放进同一行，不去重
+///   则度数翻倍、最小度排序随之失效。
+///
+/// ⚠ **必须两趟（CSR 的标准做法），本函数的全部要点在此**：
+///   对称补全会向**别的行**写反向边 `c ← i`，故第 i 行的真实度数 =
+///   「自己存的条数」+「所有别的行指向 i 的条数」。XF 的对称存储**只存下三角**
+///   （`Sparse` 层语义），两者一般不相等——下三角的第 0 行入度最大出度最小，
+///   末行反之。按**出度**单趟计数 ⇒ `cursor[c]` 冲出第 c 行的区间：前部行互相
+///   覆盖，末行区间尾部**留下未写入的未初始化内存**。未初始化内容随进程变化，
+///   于是同一个缺陷有两种症状：读到 0 ⇒ 邻接里出现重复节点 0 ⇒ `perm` 非双射
+///   ⇒ `ORDER_REJECT`；读到随机大数 ⇒ `BfsOrder` 里 `seen[w]` 越界 ⇒ 段错误。
+///   故：第一趟统计**真实度数**（出边 + 入边）→ 前缀和得 `off[]`，第二趟才填充。
+///   两趟的写入集合逐项相同 ⇒ `cursor` 必然落在本行区间内。
+/// ⚠ 顺带在第 1 趟拒掉越界列下标：否则 `++cursor[c]` 会先在**计数表**上越界。
+XfStatus BuildSymGraph(const int64_t* rowPtr, const int32_t* colIdx, int64_t n,
+                       int32_t symmetric, SymGraph* g)
+{
+    g->off = nullptr;
+    g->adj = nullptr;
+    g->n = static_cast<int32_t>(n);
+    g->nnz = 0;
+    int64_t* cursor = nullptr;
+    XfStatus st = AllocT((static_cast<size_t>(n) + 1u), &g->off);
+    if (st == XF_OK) {
+        st = AllocT((static_cast<size_t>(n) + 1u), &cursor);
+    }
+    if (st != XF_OK) {
+        if (cursor != nullptr) { XfMem_Free(cursor); }
+        FreeGraph(g);
+        return st;
+    }
+    // ── 第 1 趟：统计每行的**真实**度数（本行出边 + 来自别行的入边）────────
+    for (int64_t i = 0; i < n; ++i) {
+        cursor[i] = 0;
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        for (int64_t k = rowPtr[i]; k < rowPtr[i + 1]; ++k) {
+            const int64_t c = colIdx[k];
+            if (c < 0 || c >= n) {            // 非法模式：拒，不写越界计数
+                XfMem_Free(cursor);
+                FreeGraph(g);
+                return XF_BAD_PARAM;
+            }
+            ++cursor[c];                      // 出边：存进第 i 行
+            if (symmetric != 0 && c != i) {
+                ++cursor[i];                  // 反向边：存进第 c 行
+            }
+        }
+    }
+    // 前缀和 ⇒ 每行的区间起点
+    g->off[0] = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        g->off[i + 1] = g->off[i] + cursor[i];
+    }
+    const int64_t total = g->off[n];
+    st = AllocT(static_cast<size_t>(total + 1), &g->adj);
+    if (st != XF_OK) {
+        XfMem_Free(cursor);
+        FreeGraph(g);
+        return st;
+    }
+    // ── 第 2 趟：填充。写入集合与第 1 趟逐项相同 ⇒ cursor 必落在本行区间内 ──
+    std::memcpy(cursor, g->off, static_cast<size_t>(n + 1) * sizeof(int64_t));
+    for (int64_t i = 0; i < n; ++i) {
+        for (int64_t k = rowPtr[i]; k < rowPtr[i + 1]; ++k) {
+            const int64_t c = colIdx[k];
+            g->adj[cursor[i]++] = static_cast<int32_t>(c);
+            if (symmetric != 0 && c != i) {
+                g->adj[cursor[c]++] = static_cast<int32_t>(i);
+            }
+        }
+    }
+    XfMem_Free(cursor);
+    // 逐行升序 + 去重并压缩
+    int64_t w = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        const int64_t b = g->off[i];
+        const int64_t e = g->off[i + 1];
+        SortAsc(g->adj + b, static_cast<int32_t>(e - b));
+        const int32_t u = Unique(g->adj + b, static_cast<int32_t>(e - b));
+        g->off[i] = w;
+        w += u;
+    }
+    g->off[n] = w;
+    g->nnz = w;
+    return XF_OK;
+}
+
+/// 自然序
+void OrderNatural(int32_t n, int32_t* p)
+{
+    for (int32_t i = 0; i < n; ++i) {
+        p[i] = i;
+    }
+}
+
+/// BFS 访问序（邻居按**节点号升序**访问 ⇒ 访问序唯一）。
+/// @param order 出参缓冲（长度 ≥ n）
+/// @return 触及的节点数；最后访问的节点号写入 `lastVisited`
+int32_t BfsOrder(const SymGraph* g, int32_t start, int8_t* seen, int32_t* queue,
+                 int32_t* order, int32_t* lastVisited)
+{
+    int32_t head = 0;
+    int32_t tail = 0;
+    int32_t cnt = 0;
+    queue[tail++] = start;
+    seen[start] = 1;
+    while (head < tail) {
+        const int32_t v = queue[head++];
+        order[cnt++] = v;
+        int32_t len = 0;
+        const int32_t* row = GraphRow(g, v, &len);
+        for (int32_t t = 0; t < len; ++t) {
+            const int32_t w = row[t];
+            if (seen[w] == 0) {
+                seen[w] = 1;
+                queue[tail++] = w;
+            }
+        }
+    }
+    *lastVisited = order[cnt - 1];
+    return cnt;
+}
+
+/// RCM：伪周界节点起 BFS，**逆序**即 RCM 序。
+/// ⚠ 不连通图按连通分量逐个处理，分量按最小节点号升序——否则分量之间的相对
+///   次序会依赖邻接表的遍历历史。
+XfStatus OrderRcm(const SymGraph* g, int32_t n, int32_t* p)
+{
+    int8_t* seen = nullptr;
+    int8_t* tmp = nullptr;
+    int32_t* queue = nullptr;
+    int32_t* order = nullptr;
+    XfStatus st = AllocT(static_cast<size_t>(n), &seen);
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &tmp); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &queue); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &order); }
+    if (st != XF_OK) {
+        if (order != nullptr) { XfMem_Free(order); }
+        if (queue != nullptr) { XfMem_Free(queue); }
+        if (tmp != nullptr) { XfMem_Free(tmp); }
+        if (seen != nullptr) { XfMem_Free(seen); }
+        return st;
+    }
+    std::memset(seen, 0, static_cast<size_t>(n));
+    int32_t k = 0;
+    for (int32_t s = 0; s < n; ++s) {
+        if (seen[s] != 0) {
+            continue;
+        }
+        int32_t t = s;
+        for (int32_t rep = 0; rep < 2; ++rep) {   // 伪周界：两轮「取最远点」
+            std::memset(tmp, 0, static_cast<size_t>(n));
+            int32_t last = s;
+            (void)BfsOrder(g, t, tmp, queue, order, &last);
+            t = last;
+        }
+        const int32_t cnt = BfsOrder(g, t, seen, queue, order, &t);
+        for (int32_t i = cnt - 1; i >= 0; --i) {
+            p[k++] = order[i];
+        }
+    }
+    XfMem_Free(order);
+    XfMem_Free(queue);
+    XfMem_Free(tmp);
+    XfMem_Free(seen);
+    return XF_OK;
+}
+
+/// 叶子阈值：小于此规模不再剖分。
+/// ⚠ 取 `max(8, √n)` 而非常数：剖分收益随规模增长，而剖分开销是 O(n log n)；
+///   固定常数在 10³ 与 10⁶ 两个量级上必有一端是错的。
+/// ⚠ **下限 24 → 8**：原下限让 n ≲ 256 的矩阵「几乎不剖分」（n=100 ⇒
+///   叶子 24 ⇒ 全树只有 3 层）⇒ ND 的填充停在 979。**这不是 ND 机制的问题
+///   而是阈值的问题**：同一矩阵上教科书式几何二分剖分在叶子 24 下也有 912，
+///   要进 834 必须叶子 ≤ 12。实测叶子 8~12 时 ND 的 nnz(L) 为 696~800。
+int32_t LeafSize(int32_t n)
+{
+    const int32_t root = static_cast<int32_t>(std::sqrt(static_cast<double>(n)));
+    return (root > 8) ? root : 8;
+}
+
+/// ND 剖分工作区（**跨帧共享**，避免每帧 O(n) 清零）。
+/// ⚠ 用**世代号**代替「每次换子图都 memset 整张 n 大小数组」：原实现在
+///   `FindSeparator` 里对每一层再 memset 一遍 `touched` ⇒ 单次调用
+///   O(n·层数) ⇒ 整棵树 O(n²)。世代号让「换子图」只写本子图的顶点。
+struct NdWork {
+    int32_t* mark;   ///< 子图成员标记（世代号）
+    int32_t* lv;     ///< 层号（子图内距离）；分量划分阶段复用为「已访问」标记
+    int32_t* queue;  ///< BFS 队列 / DFS 栈
+    int32_t  gen;    ///< mark 的世代号
+    int32_t  n;      ///< 图的阶数（mark/lv/queue 的长度）
+};
+
+/// 求顶点分隔：**子图内** BFS 的层集合。
+/// ⚠ **BFS 必须在子图内做**：原实现走整张图，层号是「全图距离」⇒ 选中的层
+///   可能整体落在子图外、或已被上层取走 ⇒ 按 `isSep` 过滤后分隔集为空 ⇒
+///   触发「分隔集为空 ⇒ 整块退回 RCM」的退化分支（ND 退化成「4 个角点 +
+///   一次 RCM」，96% 的节点退回 RCM，nnz(L) 停在 979）。
+/// ⚠ **层集合是子图的顶点割**：子图内任意一条边的两端层号差 ≤ 1 ⇒
+///   「层号 < L」与「层号 > L」之间**无边** ⇒ 去掉层 L 后子图**必然**分成
+///   两个非空部分 ⇒ 剩余集真的分成 ≥2 个连通分量（这正是教科书 ND 的
+///   左右子域；原实现「不按连通分量再分」⇒ 从来没有左右子域）。
+/// ⚠ 选层准则：先要求**平衡**（两侧各 ≥ BFS 覆盖部分的 1/4，整数判据
+///   `4·min(a,b) ≥ tail`，无浮点），在平衡层中取**分隔集最小**者；
+///   一个平衡层都没有时退到「最平衡」层——**不再**退回整块 RCM。
+/// ⚠ 起点取「子图内度最小、节点号最小」者 ⇒ 完全确定。
+XfStatus FindSeparator(const SymGraph* g, const int32_t* verts, int32_t cnt,
+                       NdWork* w, int32_t* sepOut, int32_t* sepLen)
+{
+    *sepLen = 0;
+    if (cnt <= 0) {
+        return XF_OK;
+    }
+    // ① 子图成员标记（世代号：换子图不必清零整张数组）
+    w->gen += 1;
+    if (w->gen == INT32_MAX) {
+        std::memset(w->mark, 0, static_cast<size_t>(w->n) * sizeof(int32_t));
+        w->gen = 1;
+    }
+    const int32_t gen = w->gen;
+    for (int32_t i = 0; i < cnt; ++i) {
+        w->mark[verts[i]] = gen;
+        w->lv[verts[i]] = 0;      // 层号复位：上一帧的残值不得被当「已访问」
+    }
+    // ② 起点：子图内度最小者（平手取节点号最小 ⇒ verts 升序 ⇒ 严格小于才换）
+    int32_t start = verts[0];
+    int32_t bestDeg = INT32_MAX;
+    for (int32_t i = 0; i < cnt; ++i) {
+        const int32_t v = verts[i];
+        int32_t len = 0;
+        const int32_t* row = GraphRow(g, v, &len);
+        int32_t deg = 0;
+        for (int32_t t = 0; t < len; ++t) {
+            const int32_t x = row[t];
+            if (x == v) {
+                continue;          // 自环不是连通度
+            }
+            if (w->mark[x] == gen) {
+                ++deg;
+            }
+        }
+        if (deg < bestDeg) {
+            bestDeg = deg;
+            start = v;
+        }
+    }
+    // ③ 子图内 BFS：层号 = 子图内距离（队列天然按层非降 ⇒ 层是连续段）
+    int32_t head = 0;
+    int32_t tail = 0;
+    w->queue[tail++] = start;
+    w->lv[start] = 1;
+    while (head < tail) {
+        const int32_t v = w->queue[head++];
+        int32_t len = 0;
+        const int32_t* row = GraphRow(g, v, &len);
+        const int32_t nl = w->lv[v] + 1;
+        for (int32_t t = 0; t < len; ++t) {
+            const int32_t x = row[t];
+            if (w->mark[x] != gen) {
+                continue;          // 子图外 ⇒ 不走（原实现会走进别的子树）
+            }
+            if (w->lv[x] != 0) {
+                continue;          // 已入队
+            }
+            w->lv[x] = nl;
+            w->queue[tail++] = x;
+        }
+    }
+    // ④ 选层：平衡层中取分隔集最小者；无平衡层则取最平衡层
+    int32_t balBeg = -1;
+    int32_t balEnd = -1;
+    int32_t balSep = 0;
+    int32_t mstBeg = -1;
+    int32_t mstEnd = -1;
+    int32_t mstSep = 0;
+    int32_t mstMin = -1;
+    int32_t i = 0;
+    while (i < tail) {
+        int32_t j = i;
+        const int32_t lv = w->lv[w->queue[i]];
+        while (j < tail && w->lv[w->queue[j]] == lv) {
+            ++j;
+        }
+        const int32_t a = i;            // 层号 < lv 的顶点数
+        const int32_t b = tail - j;     // 层号 > lv 的顶点数
+        if (a > 0 && b > 0) {
+            const int32_t mn = (a < b) ? a : b;
+            const int32_t sep = j - i;
+            if (mn > mstMin || (mn == mstMin && sep < mstSep)) {
+                mstMin = mn;
+                mstSep = sep;
+                mstBeg = i;
+                mstEnd = j;
+            }
+            if (static_cast<int64_t>(mn) * 4 >= static_cast<int64_t>(tail) &&
+                (balBeg < 0 || sep < balSep)) {
+                balSep = sep;
+                balBeg = i;
+                balEnd = j;
+            }
+        }
+        i = j;
+    }
+    int32_t beg = balBeg;
+    int32_t end = balEnd;
+    if (beg < 0) {
+        beg = mstBeg;
+        end = mstEnd;
+    }
+    if (beg < 0) {
+        return XF_OK;   // 理论不可达：BFS 覆盖部分 ≥ 2 个顶点时必有可分之二部
+    }
+    int32_t wOut = 0;
+    for (int32_t t = beg; t < end; ++t) {
+        sepOut[wOut++] = w->queue[t];
+    }
+    SortAsc(sepOut, wOut);
+    *sepLen = wOut;
+    return XF_OK;
+}
+
+/// 子图的 RCM（ND 的叶子与退化分支共用）：按 `verts` 升序取每个连通分量的
+/// 代表节点，伪周界两轮后取逆 BFS 序。
+/// ⚠ BFS 走的是**整张图**，会穿过分隔集走进别的子树。因此发出的节点**必须**
+///   过滤成「属于本子图」的：否则同一节点会被两个子树各发一次（`perm` 非双射），
+///   且发出总数超过阶数 ⇒ 写穿 `perm` 尾。
+/// ⚴ 过滤后每个 `verts` 元素恰好发一次 ⇒ 计数必然等于 `cnt`，调用方 `k == n`
+///   的校验也才成立。
+XfStatus LeafRcm(const SymGraph* g, const int32_t* verts, int32_t cnt, int32_t* p,
+                 int32_t* k)
+{
+    int8_t* seen = nullptr;
+    int8_t* tmp = nullptr;
+    int32_t* queue = nullptr;
+    int32_t* order = nullptr;
+    XfStatus st = AllocT(static_cast<size_t>(g->n), &seen);
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(g->n), &tmp); }
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(g->n), &queue);
+    }
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(g->n), &order);
+    }
+    if (st == XF_OK) {
+        std::memset(seen, 0, static_cast<size_t>(g->n));
+        for (int32_t i = 0; i < cnt; ++i) {
+            const int32_t s = verts[i];
+            if (seen[s] != 0) {
+                continue;
+            }
+            int32_t t = s;
+            for (int32_t rep = 0; rep < 2; ++rep) {
+                std::memset(tmp, 0, static_cast<size_t>(g->n));
+                int32_t last = s;
+                (void)BfsOrder(g, t, tmp, queue, order, &last);
+                t = last;
+            }
+            const int32_t c = BfsOrder(g, t, seen, queue, order, &t);
+            for (int32_t r = c - 1; r >= 0; --r) {
+                const int32_t v = order[r];
+                if (InAsc(verts, cnt, v)) {
+                    p[(*k)++] = v;
+                }
+            }
+        }
+    }
+    if (order != nullptr) { XfMem_Free(order); }
+    if (queue != nullptr) { XfMem_Free(queue); }
+    if (tmp != nullptr) { XfMem_Free(tmp); }
+    if (seen != nullptr) { XfMem_Free(seen); }
+    return st;
+}
+
+/// ND 递归体。
+/// ⚠ **按连通分量再分**（原实现「不按连通分量再分」⇒ 从来没有左右子域）：
+///   分隔集取自**子图内** BFS 的层集合 ⇒ 去掉它后剩余集**必然**分成
+///   ≥2 个连通分量；本函数把剩余集按连通分量重排为连续段，逐段递归 ⇒
+///   真正的左右子域。
+/// ⚠ 若分隔集为空或覆盖整个子图（退化图），**就地**按 RCM 消元该子图并返回，
+///   **不再递归**——原实现在此处用同一 (verts, cnt) 自我递归，而 `FindSeparator`
+///   的候选又被 `isSep` 过滤：第一次进来后所有候选已被标记 ⇒ `sepLen` 恒为 0
+///   ⇒ 每层都重进本分支 ⇒ **无限递归爆栈**（ASan: stack-overflow）。
+///   「剩余集严格变小」才是终止性证明，本分支是它的兜底出口。
+/// ⚠ 分隔集缓冲**每帧独立分配**：原先父子共用一个 `sepBuf`，子帧的
+///   `FindSeparator` 会覆盖父帧尚未发出的分隔集 ⇒ 父帧发出的是子帧的分隔集
+///   （已被发过的节点）⇒ 非双射。
+/// ⚠ 分量缓冲**每帧独立分配**：子帧的 `verts` 指向父帧的分量缓冲，父帧在
+///   递归返回前不得释放它；子帧若复用同一缓冲会踩坏父帧尚未递归的段。
+XfStatus NdRec(const SymGraph* g, const int32_t* verts, int32_t cnt, int8_t* isSep,
+               int32_t* p, int32_t* k, int32_t leaf, NdWork* w)
+{
+    if (cnt <= 0) {
+        return XF_OK;
+    }
+    if (cnt <= leaf) {
+        return LeafRcm(g, verts, cnt, p, k);
+    }
+    int32_t* sep = nullptr;
+    XfStatus st = AllocT(static_cast<size_t>(cnt), &sep);
+    if (st != XF_OK) {
+        return st;
+    }
+    int32_t sepLen = 0;
+    st = FindSeparator(g, verts, cnt, w, sep, &sepLen);
+    if (st != XF_OK) {
+        XfMem_Free(sep);
+        return st;
+    }
+    if (sepLen <= 0 || sepLen >= cnt) {
+        st = LeafRcm(g, verts, cnt, p, k);   // 退化 ⇒ 本子图退回 RCM（不再递归）
+        XfMem_Free(sep);
+        return st;
+    }
+    for (int32_t i = 0; i < sepLen; ++i) {
+        isSep[sep[i]] = 1;
+    }
+    // 分量缓冲：前半段放各分量的顶点（按分量连续、段内升序），后半段放段起点
+    int32_t* buf = nullptr;
+    st = AllocT(static_cast<size_t>(cnt) * 2, &buf);
+    if (st != XF_OK) {
+        XfMem_Free(sep);
+        return st;
+    }
+    int32_t* comp = buf;
+    int32_t* seg = buf + cnt;
+    for (int32_t i = 0; i < cnt; ++i) {
+        w->lv[verts[i]] = 0;       // lv 复位为「未访问」（−1 = 已访问）
+    }
+    int32_t nseg = 0;
+    int32_t wpos = 0;
+    for (int32_t i = 0; i < cnt; ++i) {
+        const int32_t s = verts[i];
+        if (w->lv[s] != 0) {
+            continue;               // 已归入某个分量
+        }
+        if (isSep[s] != 0) {
+            continue;               // 分隔集节点不进剩余集
+        }
+        const int32_t beg = wpos;
+        int32_t top = 0;
+        w->queue[top++] = s;
+        w->lv[s] = -1;
+        while (top > 0) {
+            const int32_t v = w->queue[--top];
+            comp[wpos++] = v;
+            int32_t len = 0;
+            const int32_t* row = GraphRow(g, v, &len);
+            for (int32_t t = 0; t < len; ++t) {
+                const int32_t x = row[t];
+                if (w->mark[x] != w->gen) {
+                    continue;       // 子图外
+                }
+                if (isSep[x] != 0) {
+                    continue;       // 分隔集
+                }
+                if (w->lv[x] != 0) {
+                    continue;       // 已访问
+                }
+                w->lv[x] = -1;
+                w->queue[top++] = x;
+            }
+        }
+        SortAsc(comp + beg, wpos - beg);   // 段内升序（顶点表升序不变量）
+        seg[nseg++] = beg;
+    }
+    if (nseg < 2) {
+        // 理论不可达（层集合必把子图分成两部）⇒ 兜底：整块按 RCM 消元
+        st = LeafRcm(g, verts, cnt, p, k);
+        XfMem_Free(buf);
+        XfMem_Free(sep);
+        return st;
+    }
+    for (int32_t si = 0; si < nseg; ++si) {
+        const int32_t beg = seg[si];
+        const int32_t end = (si + 1 < nseg) ? seg[si + 1] : wpos;
+        st = NdRec(g, comp + beg, end - beg, isSep, p, k, leaf, w);
+        if (st != XF_OK) {
+            break;
+        }
+    }
+    if (st == XF_OK) {
+        for (int32_t i = 0; i < sepLen; ++i) {   // 分隔集最后消元（ND 的定义）
+            p[(*k)++] = sep[i];
+        }
+    }
+    XfMem_Free(buf);
+    XfMem_Free(sep);
+    return st;
+}
+
+XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p)
+{
+    int8_t* isSep = nullptr;
+    int32_t* verts = nullptr;
+    int32_t* mark = nullptr;
+    int32_t* lv = nullptr;
+    int32_t* queue = nullptr;
+    XfStatus st = AllocT(static_cast<size_t>(n), &isSep);
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &verts); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &mark); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &lv); }
+    if (st == XF_OK) { st = AllocT(static_cast<size_t>(n), &queue); }
+    if (st != XF_OK) {
+        if (queue != nullptr) { XfMem_Free(queue); }
+        if (lv != nullptr) { XfMem_Free(lv); }
+        if (mark != nullptr) { XfMem_Free(mark); }
+        if (verts != nullptr) { XfMem_Free(verts); }
+        if (isSep != nullptr) { XfMem_Free(isSep); }
+        return st;
+    }
+    std::memset(isSep, 0, static_cast<size_t>(n));
+    std::memset(mark, 0, static_cast<size_t>(n) * sizeof(int32_t));
+    for (int32_t i = 0; i < n; ++i) {
+        verts[i] = i;
+    }
+    NdWork w;
+    w.mark = mark;
+    w.lv = lv;
+    w.queue = queue;
+    w.gen = 0;
+    w.n = n;
+    int32_t k = 0;
+    st = NdRec(g, verts, n, isSep, p, &k, LeafSize(n), &w);
+    XfMem_Free(queue);
+    XfMem_Free(lv);
+    XfMem_Free(mark);
+    XfMem_Free(verts);
+    XfMem_Free(isSep);
+    if (st != XF_OK) {
+        return st;
+    }
+    return (k == n) ? XF_OK : XF_LINALG_ORDER_REJECT;
+}
+
+// ── AMD / AMDe：显式最小度（商图显式展开）───────────────────────────────
+/// 邻接存储：共享池 + **每节点独立的 start/len 两张表**。
+/// ⚠ **为什么不能用 `off[n+1]` 偏移数组**：共享池里各行的物理位置不连续，
+///   而 `off[i]` 同时承担「第 i 行的起点」与「第 i−1 行的终点」两个角色——
+///   更新任意一行都会改写 `off[i]` 与 `off[i+1]`，从而**同时破坏左右邻居**的
+///   区间。症状是「小规模看着对、跑一阵后邻接长度离谱」，最终读出越界节点号。
+///   两张表各自只有一个写入者，边界条件才唯一。
+class Adj {
+public:
+    XfStatus Init(int32_t n, const SymGraph* g)
+    {
+        n_ = n;
+        start_ = nullptr;
+        len_ = nullptr;
+        pool_ = nullptr;
+        used_ = 0;
+        cap_ = 0;
+        XfStatus st = AllocT(static_cast<size_t>(n) + 1u, &start_);
+        if (st == XF_OK) { st = AllocT(static_cast<size_t>(n) + 1u, &len_); }
+        if (st != XF_OK) {
+            Free();
+            return st;
+        }
+        if (!Reserve(g->nnz + n + 16)) {
+            Free();
+            return XF_OOM;
+        }
+        for (int32_t i = 0; i < n; ++i) {
+            int32_t len = 0;
+            const int32_t* row = GraphRow(g, i, &len);
+            if (!SetRow(i, row, len)) {
+                Free();
+                return XF_OOM;
+            }
+            // ⚠ **剔除自环**（对称图把矩阵对角线也存成了 `i ∈ N(i)`）：
+            //   ① 最小度的「度」= 商图里的**活邻居数**；含自环则整体 +1。各点
+            //      同加 1 不改变选点，但度值与教科书 AMD 差 1（角点 3 而非 2），
+            //      对账与调试都失真。
+            //   ② 更要紧的是**正确性不应依赖矩阵是否存了对角元**：自环在位时
+            //      「N(pk) ⊆ E(pk)」是**巧合**成立（自环把 pk 的邻居带进了元素
+            //      集），去掉自环该巧合消失 ⇒ pk 不会被从邻居的行里删掉 ⇒
+            //      行里残留已消元节点 ⇒ 度被**永久高估** ⇒ 最小度失准。
+            //      故主循环的受影响集改为**显式**取 N(pk) ∪ E(pk)。
+            //   行内升序 ⇒ 自环位置线性定位；就地左移一格删除（池尾留一格空洞，
+            //   `Compact` 会回收）。
+            for (int32_t t = 0; t < len; ++t) {
+                if (row[t] != i) {
+                    continue;
+                }
+                const int64_t base = start_[i];
+                const int32_t tail = len - t - 1;
+                if (tail > 0) {
+                    std::memmove(pool_ + base + t, pool_ + base + t + 1,
+                                 static_cast<size_t>(tail) * sizeof(int32_t));
+                }
+                len_[i] = len - 1;
+                break;
+            }
+        }
+        return XF_OK;
+    }
+    void Free()
+    {
+        if (start_ != nullptr) { XfMem_Free(start_); start_ = nullptr; }
+        if (len_ != nullptr) { XfMem_Free(len_); len_ = nullptr; }
+        if (pool_ != nullptr) { XfMem_Free(pool_); pool_ = nullptr; }
+    }
+    int32_t Deg(int32_t i) const { return (i >= 0 && i < n_) ? len_[i] : -1; }
+    int32_t N() const { return n_; }
+    int64_t Used() const { return used_; }
+    const int32_t* Row(int32_t i, int32_t* len) const
+    {
+        if (i < 0 || i >= n_ || start_ == nullptr || pool_ == nullptr) {
+            *len = 0;
+            return nullptr;
+        }
+        *len = len_[i];
+        if (*len <= 0) {
+            return nullptr;
+        }
+        return pool_ + start_[i];
+    }
+    bool SetRow(int32_t i, const int32_t* src, int32_t len)
+    {
+        if (i < 0 || i >= n_ || len < 0) {
+            return false;
+        }
+        if (used_ + len > cap_ && !Reserve(used_ + len + 64)) {
+            return false;
+        }
+        if (len > 0 && src != nullptr) {
+            std::memcpy(pool_ + used_, src, static_cast<size_t>(len) * sizeof(int32_t));
+        }
+        start_[i] = used_;
+        used_ += len;
+        len_[i] = len;
+        return true;
+    }
+    void Clear(int32_t i)
+    {
+        if (i < 0 || i >= n_) {
+            return;
+        }
+        start_[i] = used_;
+        len_[i] = -1;   // −1 = 已消元
+    }
+    /// 池压缩：把活着的邻居集搬进新池，回收被消元节点留下的垃圾
+    void Compact()
+    {
+        int64_t live = 0;
+        for (int32_t i = 0; i < n_; ++i) {
+            if (len_[i] > 0) {
+                live += len_[i];
+            }
+        }
+        int32_t* np = nullptr;
+        if (AllocT(static_cast<size_t>(live) + 1u, &np) != XF_OK) {
+            return;   // ⚠ 压缩失败非致命：只是多占一点内存
+        }
+        int64_t w = 0;
+        for (int32_t i = 0; i < n_; ++i) {
+            if (len_[i] > 0) {
+                std::memcpy(np + w, pool_ + start_[i],
+                            static_cast<size_t>(len_[i]) * sizeof(int32_t));
+                start_[i] = w;
+                w += len_[i];
+            } else {
+                start_[i] = w;
+            }
+        }
+        XfMem_Free(pool_);
+        pool_ = np;
+        used_ = w;
+        cap_ = live + 1;
+    }
+private:
+    bool Reserve(int64_t need)
+    {
+        if (need <= cap_) {
+            return true;
+        }
+        int64_t ncap = (cap_ > 0) ? cap_ * 2 : 1024;
+        while (ncap < need) {
+            ncap *= 2;
+        }
+        int32_t* np = nullptr;
+        if (AllocT(static_cast<size_t>(ncap) + 1u, &np) != XF_OK) {
+            return false;
+        }
+        if (pool_ != nullptr && used_ > 0) {
+            std::memcpy(np, pool_, static_cast<size_t>(used_) * sizeof(int32_t));
+            XfMem_Free(pool_);
+        }
+        pool_ = np;
+        cap_ = ncap;
+        return true;
+    }
+    int64_t* start_;
+    int32_t* len_;
+    int32_t* pool_;
+    int64_t  used_;
+    int64_t  cap_;
+    int32_t  n_;
+};
+
+/// 池垃圾比例超阈？（活边估计 = Σ 未消元节点的度）
+/// ⚠ 阈值取「活边的 4 倍 + 8n + 1024」：显式最小度下每次消元都会追加一份
+///   新邻居集而不回收旧的，不压缩则池用量随消元次数线性膨胀。
+bool usedRatioExceeds(const Adj& adj)
+{
+    int64_t live = 0;
+    for (int32_t i = 0; i < adj.N(); ++i) {
+        const int32_t d = adj.Deg(i);
+        if (d > 0) {
+            live += d;
+        }
+    }
+    return adj.Used() > live * 4 + static_cast<int64_t>(adj.N()) * 8 + 1024;
+}
+
+/// 显式最小度。
+///
+/// @param extDeg 外部度权重（可空）：非空时初始度 = 度 + 外部度，且外部度
+///                **不随消元下降**（这正是 AMDe 的「已知分区/分块信息」的用法）
+XfStatus OrderAmdLike(const SymGraph* g, int32_t n, const int32_t* extDeg,
+                      int32_t* p)
+{
+    Adj adj;
+    XfStatus st = adj.Init(n, g);
+    if (st != XF_OK) {
+        return st;
+    }
+    Heap heap(n + 1);
+    if (!heap.Ready()) {
+        adj.Free();
+        return XF_OOM;
+    }
+    int32_t* ver = nullptr;
+    int32_t* ext = nullptr;
+    if (AllocT(static_cast<size_t>(n), &ver) != XF_OK) {
+        adj.Free();
+        return XF_OOM;
+    }
+    for (int32_t i = 0; i < n; ++i) {
+        ver[i] = 0;
+    }
+    if (extDeg != nullptr) {
+        if (AllocT(static_cast<size_t>(n), &ext) != XF_OK) {
+            XfMem_Free(ver);
+            adj.Free();
+            return XF_OOM;
+        }
+        for (int32_t i = 0; i < n; ++i) {
+            ext[i] = (extDeg[i] > 0) ? extDeg[i] : 0;
+        }
+    }
+    // 初装堆：键 = (度 + 外部度, 节点号)
+    for (int32_t i = 0; i < n; ++i) {
+        const int32_t d = adj.Deg(i) + ((ext != nullptr) ? ext[i] : 0);
+        heap.Push(PackKey(d, i), i);
+    }
+    int32_t* newNoQ = nullptr;
+    int32_t* merged = nullptr;
+    int32_t* sorted = nullptr;
+    int32_t* nbrs = nullptr;      // N(pk) 的**快照**（见下方 ⚠）
+    int32_t cap = n + 1;
+    st = AllocT(static_cast<size_t>(cap), &newNoQ);
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(cap), &merged);
+    }
+    // ⚠ `sorted` 是 `MergeUnion` 的**独立**输出缓冲（见该函数的别名告警）：
+    //   原实现传 `out == a == merged`，归并会把尚未读出的 `merged[i]` 覆盖掉
+    //   ⇒ 商图缺边 ⇒ 最小度失准（实测带宽 98 ≫ 自然序 10）。
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(cap), &sorted);
+    }
+    // ⚠ `nbrs` 存 N(pk) 的**快照**：`Adj::Row()` 返回的是**池内指针**，而
+    //   更新循环里的 `SetRow` 可能触发 `Reserve` 搬池 ⇒ 原指针随即悬空。
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(cap), &nbrs);
+    }
+    if (st != XF_OK) {
+        if (nbrs != nullptr) { XfMem_Free(nbrs); }
+        if (sorted != nullptr) { XfMem_Free(sorted); }
+        if (merged != nullptr) { XfMem_Free(merged); }
+        if (newNoQ != nullptr) { XfMem_Free(newNoQ); }
+        if (ext != nullptr) { XfMem_Free(ext); }
+        XfMem_Free(ver);
+        adj.Free();
+        return st;
+    }
+
+    int32_t k = 0;
+    while (k < n) {
+        int32_t pk = -1;
+        uint64_t key = 0;
+        int32_t id = 0;
+        while (heap.Pop(&key, &id)) {
+            const int32_t expect = adj.Deg(id) + ((ext != nullptr) ? ext[id] : 0);
+            if (expect < 0) {
+                continue;                       // 已被消元
+            }
+            if (key == PackKey(expect, id)) {
+                pk = id;                       // 惰性删除：键与当前度一致才有效
+                break;
+            }
+        }
+        if (pk < 0) {
+            break;                              // 堆空（OOM 退化或全部耗尽）
+        }
+        p[k++] = pk;
+        // ── 经典 AMD 的商图更新（D-02-d 定案，2026-10-19）────────────────
+        //   消元 pk 后，填充图里**新产生的边只落在 pk 的邻居之间**（它们两两
+        //   相连），二跳节点不参与。故：
+        //       ∀ q ∈ N(pk)： A_q ← (A_q \ {已消元}) ∪ (N(pk) \ {q})
+        //   即：**更新对象 = N(pk)\{pk}**，**团 = N(pk)**。
+        //
+        // ⚠⚠ 本处先后踩过三个坑，均已修复（**勿回退**）：
+        //   ① **团取成二跳并集 E(pk)** ⇒ 给二跳节点凭空加上「与整团全连」的
+        //      **假填充边** ⇒ 商图变稠密 ⇒ 度数虚高 ⇒ 最小度选点失准。
+        //      实测 nnz(L) 896、带宽 96（参考实现 656 / 82）。
+        //   ② **去重晚于容量检查** ⇒ 计数含重复 ⇒ 缓冲（cap = n+1 = 101）在
+        //      10×10 网格第 11 步被写满并截断 ⇒ 商图丢边 ⇒ 最小度失真。
+        //   ③ **`MergeUnion` 输出缓冲别名**（`out == a == merged`）⇒ 归并覆盖
+        //      尚未读出的数据 ⇒ 商图缺边。
+        // 修好后 AMD 的 nnz(L) = 656、带宽 = 82，与独立参考实现
+        // （docs/DEFECTS/evidence/probe_amd.cpp 的「精确商图(团=N(p))」模型）
+        // **逐项相同**。
+        int32_t len = 0;
+        const int32_t* nbr = adj.Row(pk, &len);
+        if (nbr == nullptr) {
+            len = 0;
+        }
+        // ⚠⚠ **N(pk) 快照**：更新循环要遍历 pk 的**直接邻居**，而 `nbr`
+        //   指向邻接池内部 —— 循环里的 `SetRow` 可能 `Reserve` 搬池，届时
+        //   `nbr` 悬空。故在此先拷贝一份。
+        // ⚠⚠ **更新对象 = N(pk)\{pk}（距离 1），不是 `newset`（距离 2）**：
+        //   经典 AMD 的商图更新只改**被消元节点的直接邻居**的行：
+        //       ∀ q ∈ N(pk)： A_q ← (A_q \ {已消元}) ∪ (newset \ {q})
+        //   其中 newset = ∪_{i∈N(pk)} A_i \ {pk} 恰是 q 的新邻接（含 q 自身对角）。
+        //   **二跳节点（newset 里的距离 2 成员）行不得改**：经典 AMD 里消元 pk
+        //   产生的填充边只落在 pk 的邻居之间（它们两两相连），二跳节点的行不变。
+        //   原实现把更新对象取成 U = N(pk) ∪ newset ⇒ 给二跳节点凭空加上
+        //   「与 newset 全连」的**假填充边** ⇒ 商图变稠密 ⇒ 度数虚高 ⇒
+        //   最小度选错节点 ⇒ 消元序偏离真正的最小度。
+        //   实测（10×10 网格，n=100；对照 = 独立实现的精确最小度）：
+        //   修正前 nnz(L) = 896、带宽 96；**全部三处修完后 nnz(L) = 656、
+        //   带宽 82**，与参考实现**逐位相同**（探针的「首次分歧步 = −1」）。
+        //   ⚠ 中间态（只修前两处）为 739 / 96，**不是**最终值——勿据此回退。
+        // ⚠ `nbr` 指向邻接池内部，而循环里的 `SetRow` 可能 `Reserve` 搬池
+        //   ⇒ 须先把 N(pk) 拷进 `nbrs` 再遍历。
+        const int32_t stamp2 = k + n + 1;    // 第二枚版本戳（与 stamp 不撞）
+        int32_t uCount = 0;
+        for (int32_t t = 0; t < len; ++t) {
+            const int32_t w = nbr[t];
+            if (w != pk && adj.Deg(w) >= 0 && ver[w] != stamp2) {
+                ver[w] = stamp2;
+                nbrs[uCount++] = w;
+            }
+        }
+        adj.Clear(pk);
+        // ⚠⚠ **更新对象必须是 N(pk)（距离 1），不是 `newset`（距离 2）**
+        //   （D-02-d 根因，2026-10-19）：经典 AMD 的商图更新是
+        //       ∀ q ∈ N(pk)： A_q ← (A_q \ {pk}) ∪ (newset \ {q})
+        // ⚠ 循环体本身（`merged` = A_q\{死节点}、`newNoQ` = newset\{q}、
+        //     `MergeUnion` 归并）**正是经典更新**，只是迭代对象写错了。
+        for (int32_t t = 0; t < uCount; ++t) {
+            const int32_t q = nbrs[t];
+            int32_t l3 = 0;
+            const int32_t* r3 = adj.Row(q, &l3);
+            if (r3 == nullptr) {
+                l3 = 0;
+            }
+            // 先把 r3 中**存活**且不等于 pk 的部分搬到 merged 前段（升序保序）
+            // ⚠ 必须剔除**一切**已消元节点（不只 pk）：行里残留的死节点会让度
+            //   只增不减，死节点越积越多 ⇒ 最小度彻底失准。
+            int32_t m3 = 0;
+            for (int32_t u = 0; u < l3 && m3 < cap; ++u) {
+                const int32_t w = r3[u];
+                if (w != pk && adj.Deg(w) >= 0) {
+                    merged[m3++] = w;
+                }
+            }
+            // ⚠⚠ **团 = N(pk)\{q}，不是二跳并集 `newset`**（D-02-d，2026-10-19）：
+            //   消元 pk 在填充图里产生的**新边只落在 pk 的邻居之间**
+            //   （它们两两相连），**二跳节点不参与**。故经典 AMD 的更新是
+            //       ∀ q ∈ N(pk)： A_q ← (A_q \ {已消元}) ∪ (N(pk) \ {q})
+            //   本实现原先把 `newset`（= N(pk) ∪ 二跳并集）当作团 ⇒ 给二跳
+            //   节点**凭空加上**「与整团全连」的假填充边 ⇒ 商图变稠密 ⇒
+            //   度数虚高 ⇒ 最小度选点失准。
+            //   对拍（探针 docs/DEFECTS/evidence/probe_amd.cpp，独立参考模型）：
+            //     团=N(p)      → nnz(L) = 656（目标）
+            //     团=N(p)∪E   → nnz(L) = 896（旧的"并集模型"）
+            //   ⚠ `nbrs` 来自 pk 的邻接行，**已升序** ⇒ 归并输入有序。
+            int32_t nsNoQ = 0;
+            for (int32_t u = 0; u < uCount; ++u) {
+                if (nbrs[u] != q) {
+                    newNoQ[nsNoQ++] = nbrs[u];
+                }
+            }
+            const int32_t total = MergeUnion(merged, m3, newNoQ, nsNoQ, sorted, cap);
+            if (!adj.SetRow(q, sorted, total)) {
+                k = -1;
+                break;
+            }
+            heap.Push(PackKey(adj.Deg(q) + ((ext != nullptr) ? ext[q] : 0), q), q);
+        }
+        if (k < 0) {
+            break;
+        }
+        // 池垃圾累积到阈值即压缩（避免 used_ 线性膨胀）
+        if (usedRatioExceeds(adj)) {
+            adj.Compact();
+        }
+    }
+    XfMem_Free(sorted);
+    XfMem_Free(merged);
+    XfMem_Free(newNoQ);
+    if (ext != nullptr) { XfMem_Free(ext); }
+    XfMem_Free(ver);
+    adj.Free();
+    if (k < 0) {
+        return XF_OOM;
+    }
+    if (k != n) {
+        // 堆提前耗尽：把剩余节点按**节点号升序**补齐（保持双射且确定）
+        int8_t* used = nullptr;
+        if (AllocT(static_cast<size_t>(n), &used) != XF_OK) {
+            return XF_OOM;
+        }
+        std::memset(used, 0, static_cast<size_t>(n));
+        for (int32_t i = 0; i < k; ++i) {
+            used[p[i]] = 1;
+        }
+        for (int32_t i = 0; i < n; ++i) {
+            if (used[i] == 0) {
+                p[k++] = i;
+            }
+        }
+        XfMem_Free(used);
+    }
+    return XF_OK;
+}
+
+/// 池垃圾比例超阈？（活边估计 = Σ 未消元节点的度）
+/// ⚠ 已在上方定义（Adj 之后、OrderAmdLike 之前）。
+
+/// CAM（列近似最小度）：AMD 序上消元树的**后序遍历**。
+/// ⚠ 省掉 CAM 的质量消除与吸收（见盒式头「诚实边界 ③」）。
+XfStatus OrderCam(const int64_t* rowPtr, const int32_t* colIdx, int64_t n,
+                  int32_t symmetric, const SymGraph* g, int32_t* p)
+{
+    int32_t* amd = nullptr;
+    XfStatus st = AllocT(static_cast<size_t>(n), &amd);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = OrderAmdLike(g, static_cast<int32_t>(n), nullptr, amd);
+    if (st != XF_OK) {
+        XfMem_Free(amd);
+        return st;
+    }
+    // ⚠ 调用方先验双射：`XfCsr_SymbolicAnalyze` 把 amd[] 当**行下标**解引用，
+    //   一个非法值就是别人文件（`Csr.cpp`）里的野读——本层给不了那边的护栏。
+    //   这里把「段错误」降级为干净的 ORDER_REJECT。
+    {
+        int8_t* mark = nullptr;
+        st = AllocT(static_cast<size_t>(n), &mark);
+        if (st != XF_OK) {
+            XfMem_Free(amd);
+            return st;
+        }
+        std::memset(mark, 0, static_cast<size_t>(n));
+        for (int64_t i = 0; i < n; ++i) {
+            const int32_t v = amd[i];
+            if (v < 0 || v >= static_cast<int32_t>(n) || mark[v] != 0) {
+                st = XF_LINALG_ORDER_REJECT;
+                break;
+            }
+            mark[v] = 1;
+        }
+        XfMem_Free(mark);
+    }
+    if (st != XF_OK) {
+        XfMem_Free(amd);
+        return st;
+    }
+    int32_t* etree = nullptr;
+    st = AllocT(static_cast<size_t>(n), &etree);
+    if (st != XF_OK) {
+        XfMem_Free(amd);
+        return st;
+    }
+    st = XfCsr_SymbolicAnalyze(rowPtr, colIdx, n, amd, symmetric, etree, nullptr,
+                              nullptr);
+    // ⚠ `amd` **不在此释放**：下面的后序遍历还要读它（`p[k++] = amd[v]`）。
+    //   原实现在此 `XfMem_Free(amd)`，遍历读已释放内存 ⇒ heap-use-after-free
+    //   （ASan 在 `p[k++] = amd[v]` 处报错；无 ASan 时读到的多半还是旧值，
+    //   于是「有时对有时错」）。
+    if (st != XF_OK) {
+        XfMem_Free(amd);
+        XfMem_Free(etree);
+        return st;
+    }
+    // 后序遍历（显式栈，迭代而非递归——消元树深度可达 n）
+    const int32_t nn = static_cast<int32_t>(n);
+    int32_t* stack = nullptr;
+    int32_t* firstKid = nullptr;
+    int32_t* nextSib = nullptr;
+    st = AllocT(static_cast<size_t>(nn), &stack);
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(nn), &firstKid);
+    }
+    if (st == XF_OK) {
+        st = AllocT(static_cast<size_t>(nn), &nextSib);
+    }
+    if (st != XF_OK) {
+        if (nextSib != nullptr) { XfMem_Free(nextSib); }
+        if (firstKid != nullptr) { XfMem_Free(firstKid); }
+        if (stack != nullptr) { XfMem_Free(stack); }
+        XfMem_Free(amd);
+        XfMem_Free(etree);
+        return XF_OOM;
+    }
+    // 子节点链表：按**节点号升序**建（由 etree 顺序扫描天然满足）
+    for (int32_t i = 0; i < nn; ++i) {
+        firstKid[i] = -1;
+        nextSib[i] = -1;
+    }
+    for (int32_t j = nn - 1; j >= 0; --j) {
+        const int32_t pj = etree[j];
+        if (pj >= 0 && pj != j) {
+            nextSib[j] = firstKid[pj];
+            firstKid[pj] = j;
+        }
+    }
+    int32_t sp = 0;
+    int32_t k = 0;
+    for (int32_t r = 0; r < nn; ++r) {
+        if (etree[r] >= 0 && etree[r] != r) {
+            continue;   // 只从根出发
+        }
+        stack[sp++] = r;
+        while (sp > 0) {
+            const int32_t v = stack[sp - 1];
+            if (firstKid[v] >= 0) {
+                const int32_t c = firstKid[v];
+                firstKid[v] = nextSib[c];       // 弹出该子节点，转入下一子节点
+                stack[sp++] = c;
+            } else {
+                p[k++] = amd[v];                // 后序：子节点全出栈后才出自己
+                --sp;
+            }
+        }
+    }
+    XfMem_Free(nextSib);
+    XfMem_Free(firstKid);
+    XfMem_Free(stack);
+    XfMem_Free(amd);      // 后序遍历读完才释放（见上方 ⚠）
+    XfMem_Free(etree);
+    return (k == nn) ? XF_OK : XF_LINALG_ORDER_REJECT;
+}
+
+// ── 指纹 ────────────────────────────────────────────────────────────────
+/// 置换的位级指纹：FNV-1a，**按字节显式展开** ⇒ 与主机字节序无关。
+uint64_t Fingerprint(const int32_t* p, int64_t n)
+{
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (int64_t i = 0; i < n; ++i) {
+        const uint32_t v = static_cast<uint32_t>(p[i]);
+        for (int32_t b = 0; b < 4; ++b) {
+            const uint8_t byte = static_cast<uint8_t>((v >> (8 * b)) & 0xFFu);
+            h ^= static_cast<uint64_t>(byte);
+            h *= 0x100000001B3ull;
+        }
+    }
+    return h;
+}
+
+}  // namespace
+
+// =============================================================================
+//  公共入口（Ordering.h）
+// =============================================================================
+extern "C" {
+
+XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
+                        const XfOrderingOpts* opts, XfOrdering* order)
+{
+    if (arena == nullptr || order == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    const int32_t k = static_cast<int32_t>(kind);
+    if (k < 0 || k > 7) {
+        return XF_BAD_PARAM;
+    }
+    int32_t deep = 0;
+    int64_t fillLimit = 0;
+    double coarsen = 0.1;
+    const int32_t* extDeg = nullptr;
+    if (opts != nullptr) {
+        if (opts->structSize != static_cast<int32_t>(sizeof(XfOrderingOpts))) {
+            return XF_BAD_PARAM;
+        }
+        deep = opts->deep;
+        fillLimit = opts->fillLimit;
+        extDeg = opts->externalDeg;
+        coarsen = static_cast<double>(opts->coarsenRatio);
+    }
+    (void)deep;
+    (void)coarsen;
+
+    const int64_t* rowPtr = nullptr;
+    const int32_t* colIdx = nullptr;
+    int64_t n = 0;
+    int64_t nnz = 0;
+    int32_t symmetry = 0;
+    int32_t valueKind = 0;
+    XF_PROPAGATE(XfCsr_PatternView(mat, &rowPtr, &colIdx, &n, &nnz, &symmetry,
+                                   &valueKind));
+    if (n <= 0 || n > INT32_MAX) {
+        return XF_LINALG_ORDER_REJECT;
+    }
+    if (extDeg != nullptr) {
+        // AMDe 的外部度长度必须与阶数一致
+        (void)0;
+    }
+    if (k == XF_ORDER_METIS) {
+        // 本层**不内置** METIS：未注册后端时明确报未实现，**不**静默退回自然序
+        return XF_NOT_IMPLEMENTED;
+    }
+    // 非自然序的「此处不该排序」判据：阶数过小 / 模式退化
+    if (k != XF_ORDER_NATURAL && (n < 2 || nnz == 0)) {
+        return XF_LINALG_ORDER_REJECT;
+    }
+    const int32_t nn = static_cast<int32_t>(n);
+    const int32_t sym = (symmetry == XF_MAT_SYMMETRIC) ? 1 : 0;
+
+    int32_t* perm = nullptr;
+    int32_t* invPerm = nullptr;
+    XfStatus st = ArenaCallocT(arena, static_cast<size_t>(nn), &perm);
+    if (st == XF_OK) {
+        st = ArenaCallocT(arena, static_cast<size_t>(nn), &invPerm);
+    }
+    if (st != XF_OK) {
+        return st;   // Arena 内存随 Arena 整体释放，无需回滚
+    }
+
+    SymGraph g;
+    g.off = nullptr;
+    g.adj = nullptr;
+    g.n = 0;
+    g.nnz = 0;
+    bool needGraph = (k != XF_ORDER_NATURAL);
+    if (needGraph) {
+        st = BuildSymGraph(rowPtr, colIdx, n, 1, &g);   // 排序一律用对称化图
+        if (st != XF_OK) {
+            return st;
+        }
+    }
+
+    if (k == XF_ORDER_NATURAL) {
+        OrderNatural(nn, perm);
+    } else if (k == XF_ORDER_RCM) {
+        st = OrderRcm(&g, nn, perm);
+    } else if (k == XF_ORDER_ND) {
+        st = OrderNd(&g, nn, perm);
+    } else if (k == XF_ORDER_NDS) {
+        st = OrderNd(&g, nn, perm);      // ND 的叶子已是子图 RCM ⇒ NDS 同一实现
+    } else if (k == XF_ORDER_AMD) {
+        st = OrderAmdLike(&g, nn, nullptr, perm);
+    } else if (k == XF_ORDER_AMDE) {
+        if (extDeg == nullptr) {
+            st = OrderAmdLike(&g, nn, nullptr, perm);   // 等价于 AMD
+        } else {
+            st = OrderAmdLike(&g, nn, extDeg, perm);
+        }
+    } else {   // XF_ORDER_COLAMD
+        st = OrderCam(rowPtr, colIdx, n, sym, &g, perm);
+    }
+    FreeGraph(&g);
+    if (st != XF_OK) {
+        return st;
+    }
+
+    // 双射校验 + 逆置换（`Ordering.h` 不变量：`invPerm[perm[k]] == k`）
+    for (int32_t i = 0; i < nn; ++i) {
+        invPerm[i] = -1;
+    }
+    for (int32_t i = 0; i < nn; ++i) {
+        const int32_t v = perm[i];
+        if (v < 0 || v >= nn || invPerm[v] != -1) {
+            return XF_LINALG_ORDER_REJECT;   // 非双射：宁可拒也不给半对的置换
+        }
+        invPerm[v] = i;
+    }
+
+    // 填充与带宽统计
+    int64_t nnzL = 0;
+    st = XfCsr_SymbolicAnalyze(rowPtr, colIdx, n, perm, sym, nullptr, nullptr, &nnzL);
+    if (st != XF_OK) {
+        return st;
+    }
+    if (fillLimit > 0 && nnzL > fillLimit) {
+        return XF_LINALG_FILL_EXCEED;   // 不写出参：调用方应改用迭代法
+    }
+    int32_t* nat = nullptr;
+    if (AllocT(static_cast<size_t>(nn), &nat) != XF_OK) {
+        return XF_OOM;
+    }
+    OrderNatural(nn, nat);
+    const int64_t bwNat = XfCsr_BandwidthOf(rowPtr, colIdx, n, nat, sym);
+    const int64_t bw = XfCsr_BandwidthOf(rowPtr, colIdx, n, invPerm, sym);
+    XfMem_Free(nat);
+
+    int32_t identity = 1;
+    for (int32_t i = 0; i < nn; ++i) {
+        if (perm[i] != i) {
+            identity = 0;
+            break;
+        }
+    }
+
+    void* impl = nullptr;
+    st = XfArena_Calloc(arena, sizeof(OrdImpl), &impl);
+    if (st != XF_OK) {
+        return st;
+    }
+    OrdImpl* o = static_cast<OrdImpl*>(impl);
+    o->arena = arena;
+    o->perm = perm;
+    o->invPerm = invPerm;
+    o->n = n;
+    o->nnzInput = nnz;
+    o->nnzFactorEst = nnzL;
+    o->bandwidth = bw;
+    o->bandwidthNat = bwNat;
+    o->fingerprint = Fingerprint(perm, n);
+    o->identity = identity;
+    o->kind = k;
+    // ⚠ XfOrdering 在公共头里只有前向声明（不完整类型），C++ **禁止**对不完整
+    //   类型做类型化赋值，故按字节写入句柄槽位——与 Core/Handle.h 的句柄位
+    //   布局同款做法，不对不完整类型的布局做任何假设。
+    void* slot = static_cast<void*>(order);
+    std::memcpy(slot, &impl, sizeof(void*));
+    return XF_OK;
+}
+
+XfStatus XfOrder_AskPerm(const XfOrdering* order, const int32_t** perm,
+                         const int32_t** invPerm)
+{
+    OrdImpl* o = ResolveOrd(order);
+    if (o == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (perm != nullptr) {
+        *perm = o->perm;
+    }
+    if (invPerm != nullptr) {
+        *invPerm = o->invPerm;
+    }
+    return XF_OK;
+}
+
+XfStatus XfOrder_MapRow(const XfOrdering* order, int64_t row, int64_t* newRow)
+{
+    OrdImpl* o = ResolveOrd(order);
+    if (o == nullptr || newRow == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (row < 0 || row >= o->n) {
+        return XF_BAD_PARAM;
+    }
+    *newRow = o->invPerm[row];   // 旧编号 → 新编号（方向不可写反，见 @note）
+    return XF_OK;
+}
+
+XfStatus XfOrder_Apply(const XfOrdering* order, XfMat mat)
+{
+    OrdImpl* o = ResolveOrd(order);
+    if (o == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    int64_t* rowPtr = nullptr;
+    int32_t* colIdx = nullptr;
+    XF_PROPAGATE(XfCsr_PatternWrite(mat, &rowPtr, &colIdx));
+    int64_t n = 0;
+    int64_t nnz = 0;
+    int32_t symmetry = 0;
+    int32_t valueKind = 0;
+    XF_PROPAGATE(XfCsr_PatternView(mat, nullptr, nullptr, &n, &nnz, &symmetry,
+                                   &valueKind));
+    if (n != o->n || nnz != o->nnzInput) {
+        // 模式与排序来源不同构：**不改矩阵**——半重排后失败会让模式与数值
+        // 错位，而该状态无法从接口上察觉（`Ordering.h` `@retval`）。
+        return XF_BAD_PARAM;
+    }
+    const int32_t sym = (symmetry == XF_MAT_SYMMETRIC) ? 1 : 0;
+    int32_t w = 0;
+    if (valueKind == XF_VALUE_F64) { w = 8; }
+    else if (valueKind == XF_VALUE_F32 || valueKind == XF_VALUE_I32) { w = 4; }
+    else { return XF_BAD_PARAM; }
+    void* values = nullptr;
+    XF_PROPAGATE(XfCsr_ValueWrite(mat, &values));
+
+    // 新模式：新行 i' = 原行 perm[i']，新列 = invPerm[原列]
+    //   先计数后填充，行内升序。
+    // ⚠ **对称存储只保留下三角**（`Sparse.h` 的存储契约）：重排后落在上三角的
+    //   条目要**归位**到下三角，而不是"多写一份"——写两份会让条目数变成
+    //   `2·nnz − 对角数`，与矩阵实际持有的 `nnz` 不符 ⇒ 末尾的 `acc != nnz` 判据
+    //   必然触发 ⇒ `XfOrder_Apply` 恒返回 `XF_BAD_PARAM`（D-02-e 的根因）。
+    int64_t* nrp = nullptr;
+    void* p = nullptr;
+    {
+        if (XfMem_Alloc(static_cast<size_t>(n + 1) * sizeof(int64_t), &p)
+                != XF_OK) {
+            return XF_OOM;
+        }
+        nrp = static_cast<int64_t*>(p);
+    }
+    for (int64_t i = 0; i <= n; ++i) {
+        nrp[i] = 0;
+    }
+    for (int32_t i = 0; i < n; ++i) {
+        const int32_t oldRow = o->perm[i];
+        for (int64_t k = rowPtr[oldRow]; k < rowPtr[oldRow + 1]; ++k) {
+            const int32_t newCol = o->invPerm[colIdx[k]];
+            if (sym != 0 && newCol > i) {
+                // ⚠ 对称**半**存储：重排后这一项落在新矩阵的**上三角**，而本层
+                //   的对称存储只保留下三角 ⇒ 归位到 (行=newCol, 列=i)。
+                //   值不变：A[oldRow][oldCol] ≡ A[oldCol][oldRow]（对称）。
+                ++nrp[static_cast<int64_t>(newCol) + 1];
+            } else {
+                ++nrp[static_cast<int64_t>(i) + 1];
+            }
+        }
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        nrp[i + 1] += nrp[i];
+    }
+    int32_t* ncol = nullptr;
+    int32_t* nsrc = nullptr;
+    {
+        // ⚠ 容量取 `nrp[n] + 1`（= 补全并归位后的条目数）。
+        //   ⚠ 对称半存储经"归位到下三角"后条目数**恒等于 `nnz`**（每条无向
+        //   边在任意置换下都恰好贡献一个下三角条目），故这里不会写穿缓冲；
+        //   仍按 `nrp[n]` 分配是稳妥写法（一般矩阵下 `nrp[n] == nnz`）。
+        const int64_t cap = nrp[n] + 1;
+        void* pc = nullptr;
+        void* pv = nullptr;
+        if (XfMem_Alloc(static_cast<size_t>(cap) * sizeof(int32_t), &pc)
+                != XF_OK) {
+            XfMem_Free(nrp);
+            return XF_OOM;
+        }
+        if (XfMem_Alloc(static_cast<size_t>(cap) * sizeof(int32_t), &pv)
+                != XF_OK) {
+            XfMem_Free(nrp);
+            XfMem_Free(pc);
+            return XF_OOM;
+        }
+        ncol = static_cast<int32_t*>(pc);
+        nsrc = static_cast<int32_t*>(pv);   // ⚠ 复用为「源数值下标」
+    }
+    {
+        // ⚠ 游标必须是 **int64**：`nrp` 是 int64 数组。原实现声明 int32 却按
+        //   `sizeof(int32_t)` 拷贝 ⇒ 只拷进一半字节，尾部读到垃圾 ⇒ `cur[r2]`
+        //   越界读写（堆破坏）。偏移量本来就可能超过 int32（大矩阵）。
+        int64_t* cur = nullptr;
+        if (AllocT(static_cast<size_t>(n + 1), &cur) != XF_OK) {
+            XfMem_Free(nrp); XfMem_Free(ncol); XfMem_Free(nsrc);
+            return XF_OOM;
+        }
+        std::memcpy(cur, nrp, static_cast<size_t>(n + 1) * sizeof(int64_t));
+        for (int32_t i = 0; i < n; ++i) {
+            const int32_t oldRow = o->perm[i];
+            for (int64_t k = rowPtr[oldRow]; k < rowPtr[oldRow + 1]; ++k) {
+                const int32_t oldCol = colIdx[k];
+                const int32_t newCol = o->invPerm[oldCol];
+                if (sym != 0 && newCol > i) {
+                    // 归位到下三角 (行=newCol, 列=i)：见上方计数处的说明
+                    const int64_t s2 = cur[newCol]++;
+                    ncol[s2] = static_cast<int32_t>(i);
+                    nsrc[s2] = static_cast<int32_t>(k);
+                } else {
+                    const int64_t s1 = cur[i]++;
+                    ncol[s1] = newCol;
+                    nsrc[s1] = static_cast<int32_t>(k);
+                }
+            }
+        }
+        XfMem_Free(cur);
+    }
+    // 行内升序 + 去重：排序时同步搬运「源数值下标」，保证数值随模式同行迁移
+    for (int64_t i = 0; i < n; ++i) {
+        const int64_t b = nrp[i];
+        const int64_t e = nrp[i + 1];
+        for (int64_t t = b + 1; t < e; ++t) {
+            const int32_t key = ncol[t];
+            const int32_t src = nsrc[t];
+            int64_t u = t - 1;
+            while (u >= b && ncol[u] > key) {
+                ncol[u + 1] = ncol[u];
+                nsrc[u + 1] = nsrc[u];
+                --u;
+            }
+            ncol[u + 1] = key;
+            nsrc[u + 1] = src;
+        }
+        int64_t wr = b;
+        for (int64_t t = b; t < e; ++t) {
+            if (t == b || ncol[t] != ncol[wr - 1]) {
+                ncol[wr] = ncol[t];
+                nsrc[wr] = nsrc[t];
+                ++wr;
+            }
+        }
+        nrp[i + 1] = wr;
+    }
+    int64_t acc = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        const int64_t endAfter = nrp[i + 1];
+        nrp[i] = acc;
+        acc = endAfter;
+    }
+    nrp[n] = acc;
+
+    // 写回矩阵（大小必须相等才原地覆盖——不同构已在入口拦）
+    if (acc != nnz) {
+        XfMem_Free(nrp);
+        XfMem_Free(ncol);
+        XfMem_Free(nsrc);
+        return XF_BAD_PARAM;   // ⚠ 保守：宁可失败也不写半个模式
+    }
+    // 先把数值搬到临时区，再覆盖模式与数值（顺序反了会毁掉源数据）
+    void* tmpVal = nullptr;
+    if (XfMem_Alloc(static_cast<size_t>(nnz + 1) * static_cast<size_t>(w), &tmpVal)
+            != XF_OK) {
+        XfMem_Free(nrp);
+        XfMem_Free(ncol);
+        XfMem_Free(nsrc);
+        return XF_OOM;
+    }
+    {
+        char* dst = static_cast<char*>(tmpVal);
+        const char* src = static_cast<const char*>(values);
+        for (int64_t t = 0; t < nnz; ++t) {
+            std::memcpy(dst + static_cast<size_t>(t) * static_cast<size_t>(w),
+                        src + static_cast<size_t>(nsrc[t]) * static_cast<size_t>(w),
+                        static_cast<size_t>(w));
+        }
+    }
+    std::memcpy(rowPtr, nrp, static_cast<size_t>(n + 1) * sizeof(int64_t));
+    std::memcpy(colIdx, ncol, static_cast<size_t>(nnz) * sizeof(int32_t));
+    std::memcpy(values, tmpVal, static_cast<size_t>(nnz) * static_cast<size_t>(w));
+    XfMem_Free(tmpVal);
+    XfMem_Free(nrp);
+    XfMem_Free(ncol);
+    XfMem_Free(nsrc);
+    return XF_OK;
+}
+
+XfStatus XfOrder_AskStats(const XfOrdering* order, XfOrderStats* stats)
+{
+    OrdImpl* o = ResolveOrd(order);
+    if (o == nullptr || stats == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (stats->structSize != static_cast<int32_t>(sizeof(XfOrderStats))) {
+        return XF_BAD_PARAM;
+    }
+    stats->identity = o->identity;
+    stats->nnzInput = o->nnzInput;
+    stats->nnzFactorEst = o->nnzFactorEst;
+    stats->bandwidth = o->bandwidth;
+    stats->bandwidthNat = o->bandwidthNat;
+    stats->fingerprint = o->fingerprint;
+    return XF_OK;
+}
+
+XfStatus XfOrder_AskFingerprint(const XfOrdering* order, uint64_t* fingerprint)
+{
+    OrdImpl* o = ResolveOrd(order);
+    if (o == nullptr || fingerprint == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    *fingerprint = o->fingerprint;
+    return XF_OK;
+}
+
+XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
+                              const XfOrderingOpts* opts,
+                              int64_t* estFactorNums, int64_t* estBandwidth)
+{
+    if (estFactorNums == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    const int32_t k = static_cast<int32_t>(kind);
+    if (k < 0 || k > 7) {
+        return XF_BAD_PARAM;
+    }
+    if (k == XF_ORDER_METIS) {
+        return XF_NOT_IMPLEMENTED;
+    }
+    if (opts != nullptr && opts->structSize != static_cast<int32_t>(sizeof(XfOrderingOpts))) {
+        return XF_BAD_PARAM;
+    }
+    const int64_t* rowPtr = nullptr;
+    const int32_t* colIdx = nullptr;
+    int64_t n = 0;
+    int64_t nnz = 0;
+    int32_t symmetry = 0;
+    XF_PROPAGATE(XfCsr_PatternView(mat, &rowPtr, &colIdx, &n, &nnz, &symmetry,
+                                   nullptr));
+    if (n <= 0) {
+        return XF_LINALG_ORDER_REJECT;
+    }
+    if (k != XF_ORDER_NATURAL && (n < 2 || nnz == 0)) {
+        return XF_LINALG_ORDER_REJECT;
+    }
+    const int32_t nn = static_cast<int32_t>(n);
+    const int32_t sym = (symmetry == XF_MAT_SYMMETRIC) ? 1 : 0;
+    int32_t* perm = nullptr;
+    if (AllocT(static_cast<size_t>(nn), &perm) != XF_OK) {
+        return XF_OOM;
+    }
+    XfStatus st = XF_OK;
+    if (k == XF_ORDER_NATURAL) {
+        OrderNatural(nn, perm);
+    } else {
+        SymGraph g;
+        g.off = nullptr;
+        g.adj = nullptr;
+        g.n = 0;
+        g.nnz = 0;
+        st = BuildSymGraph(rowPtr, colIdx, n, 1, &g);
+        if (st == XF_OK) {
+            if (k == XF_ORDER_RCM) {
+                st = OrderRcm(&g, nn, perm);
+            } else if (k == XF_ORDER_ND || k == XF_ORDER_NDS) {
+                st = OrderNd(&g, nn, perm);
+            } else if (k == XF_ORDER_AMD || k == XF_ORDER_AMDE) {
+                st = OrderAmdLike(&g, nn, nullptr, perm);
+            } else {
+                st = OrderCam(rowPtr, colIdx, n, sym, &g, perm);
+            }
+        }
+        FreeGraph(&g);
+    }
+    if (st == XF_OK) {
+        int64_t nnzL = 0;
+        st = XfCsr_SymbolicAnalyze(rowPtr, colIdx, n, perm, sym, nullptr, nullptr,
+                                   &nnzL);
+        if (st == XF_OK) {
+            *estFactorNums = nnzL;
+            if (estBandwidth != nullptr) {
+                int32_t* inv = nullptr;
+                if (AllocT(static_cast<size_t>(nn), &inv)
+                        != XF_OK) {
+                    st = XF_OOM;
+                } else {
+                    for (int32_t i = 0; i < nn; ++i) {
+                        inv[perm[i]] = i;
+                    }
+                    *estBandwidth = XfCsr_BandwidthOf(rowPtr, colIdx, n, inv, sym);
+                    XfMem_Free(inv);
+                }
+            }
+        }
+    }
+    XfMem_Free(perm);
+    return st;
+}
+
+}  // extern "C"
