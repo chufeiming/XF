@@ -229,7 +229,7 @@
       "id": "EIGEN-SYM",
       "title": "L2 对称特征实现：Lanczos + 三对角化（S1 退出条件 1.6）",
       "status": "in-flight",
-      "owner": "worker-eig",
+      "owner": "worker-eig2",
       "source": "txt/XF/19 篇 S1 退出条件 1.6（对称特征 Lanczos）",
       "priority": 8,
       "owns": [
@@ -385,7 +385,7 @@
       "id": "GATE-DEADOPT",
       "title": "实现 G10 死选项门禁工具 tools/deadopts.py（形参/结构体字段「写了从不读」）",
       "status": "in-flight",
-      "owner": "worker-deadopt",
+      "owner": "worker-deadopt2",
       "source": "txt/XF/01 篇 §门禁表 G10（门禁盘点 2026-10-19：13 道门禁里 G6/G7/G8/G9/G10 只有承诺没有实现）",
       "priority": 6,
       "owns": [
@@ -406,7 +406,7 @@
     {
       "id": "G9-SEAM",
       "title": "L2 内部接缝收敛到私有头 src/Linalg/LinalgInternal.h（消 G9 的 34 处判红）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-seam",
       "source": "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md §裁定 3",
       "priority": 7,
@@ -438,7 +438,7 @@
     {
       "id": "PRECOND-INT",
       "title": "PRECOND 对真 Sparse 层集成：删接缝替身 + 链 xf_linalg + 真 XfMat 装配 + 判据①落地",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-prec2",
       "source": "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md §裁定 2",
       "priority": 7,
