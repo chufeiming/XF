@@ -980,7 +980,7 @@
     {
       "id": "ITER-CASES-V2",
       "title": "回写迭代法用例设计 v2（修正 6 条实测不成立/不可判定判据 + 4 条不可执行 + O-6 数据退化）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-cases",
       "source": "docs/DEFECTS/evidence/iter_contract_cases.md + 独立复核组员 VERDICT: FAIL",
       "priority": 8,
@@ -1000,7 +1000,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 33 条用例的判据**全部可判定**（无残留不可判定项）② 所有期望码与 Iter.h 失败矩阵**逐字一致**（无「或 XF_BAD_PARAM」这类未定期望）③ 每条容差都有**来源**（闭式解残差 / IEEE-754 误差界 / 迭代收敛率上界 / 条件数放大），无拍脑袋常数 ④ **O-6 数据退化**写死：sin 模态作 x* 会让 CG 一步收敛（实测 iters=1）=> 迭代数类判据必须用**非特征向量** ⑤ 全部数字来自**实跑**（WSL 纯 Python，无 numpy、无 RNG）",
-      "notes": "**为什么前置**：独立复核组员实跑发现 TC-01/05/09/10/22 的判据在默认参数下**不成立或不可判定**，TC-11/12/13/14 **不可执行**（公共面无 ApplyRaw / v1 表登记即拒）=> 直接拿 v1 当实现判据= 把错误**固化进测试**（DEFECTS README 经验 3）。",
+      "notes": "**已交付并验收**（2026-10-20）：`docs/DEFECTS/evidence/iter_contract_cases_v2.md` 落盘。33 条回写成 **37 条**（+4 条新增：breakdown / 非 SPD 确定性判据 / 单次调用内 M 固定 / 后向误差口径），分 7 组。**逐条修正**：6 条实测不成立或不可判定的判据（TC-01/05/09/10/22 + G-1/G-3 的来源链）+ 4 条不可执行（TC-11/12/13/14，归属 ITER-VTABLE2）+ O-6 数据退化（sin 模态作 x* ⇒ CG **一步收敛** ⇒ 迭代数类判据必须用非特征向量）。**实测纪律**：WSL 纯 Python（无 numpy、无 RNG）；5 个 PYTHONHASHSEED 输出 md5 全等；文档自检脚本核对 **50 个实测数字全部命中实验输出**。**负责人裁定 D-08 裁定 20~26**：① 对账容差系数 **C = max(κ,2)**（前向误差界的最小合法值）② 失败时 **report.structSize 不清零**（照既有 XfMat_Solve）③ 对称性不符只读调用方声明 + 确定性 breakdown（**禁止抽样**）④ XF_OVERFLOW 的确定性构造（b 含 Inf/NaN）⑤ XF_OOM 用极小 Arena 配额（**不钉死字节数**）⑥ **失败检查顺序** SHAPE → PRECOND_APPLIC → NOT_IMPLEMENTED（已落进 Iter.h rev2 的 @note）⑦ **采信 D-1 为 v2 基线**，复核组员的数字标为「不可复现」（根因：其数据集构造未在 v1 给出）⇒ **方法论缺口已登记**：组员交付的实测数字必须附带可复现的数据构造，否则数字不可采信。⚠ **未实测**：37 条全部尚未在 XF 实现上跑过（XfIter_Solve 尚不存在）⇒ v2 的数字是 **oracle 侧基线**，不是实现证据 ⇒ 实现验收归 ITER-IMPL。",
       "blockedBy": []
     },
     {
