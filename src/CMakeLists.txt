@@ -94,6 +94,7 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Precond/Precond.cpp
     Linalg/Solve/Solve.cpp
     Linalg/Iter/Iter.cpp
+    Linalg/Dense/Stub.cpp
 )
 # ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、
@@ -104,6 +105,11 @@ xf_add_library(xf_linalg SOURCES
 #   ⇒ `Linalg/Eigen/Stub.cpp` **已删除**（7 个公共入口全部由真实实现承担）。
 #   ⚠ 仍恒返 `XF_NOT_IMPLEMENTED` 的：`XF_EIGEN_LOBPCG`/`ARNOLDI`/`KRYLOV_SCHUR`/
 #   `INVERSE_ITER` 四个 kind ⇒ 契约已由 `Eigen.h` rev7 写明该约定（**不伪装成功**）。
+# ✅ `Linalg/Dense/Stub.cpp` **已接线**（2026-10-20，负责人冻结 `Dense.h` rev1）：
+#   稠密族 19 个公共入口（BLAS-1/2/3、LU、LDLᵀ、QR、对称性诊断）**全部**由生成桩
+#   承担 ⇒ 恒返 `XF_NOT_IMPLEMENTED`（MILD）且不出参（**不伪装成功**）。
+#   真实实现按批次落地（见 `docs/BACKLOG/queue.json` 的 DENSE-IMPL-*），
+#   落地后**必须**从本文件摘掉对应桩（生成器拒绝覆盖手写实现文件）。
 # ✅ `Linalg/Precond/Precond.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   8 个公共入口全部真实实现（NONE/JACOBI/ILU0/ILUK/ILUT/IC 真实；
 #   ILUB/SA_AMG/HM_AMG 恒返 XF_NOT_IMPLEMENTED 且**不退回**其它族），

@@ -697,6 +697,32 @@ FL backendNums
 FL _pad0
 FL provider
 FL backends
+# include/XF/Linalg/Dense.h
+FN XfStatus XfDense_Axpy(int64_t n, XfScalar alpha, const XfScalar* x, XfScalar* y);
+FN XfStatus XfDense_Scal(int64_t n, XfScalar alpha, XfScalar* x);
+FN XfStatus XfDense_Dot(int64_t n, const XfScalar* x, const XfScalar* y, XfScalar* out);
+FN XfStatus XfDense_Nrm2(int64_t n, const XfScalar* x, XfScalar* out);
+FN XfStatus XfDense_Gemv(int64_t m, int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y);
+FN XfStatus XfDense_Symv(int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y);
+FN XfStatus XfDense_Trsv(XfDenseUplo uplo, XfDenseTrans trans, int64_t n, const XfScalar* a, int64_t lda, const XfScalar* b, XfScalar* x);
+FN XfStatus XfDense_Gemm(XfDenseTrans transA, XfDenseTrans transB, int64_t m, int64_t n, int64_t k, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb, XfScalar beta, XfScalar* c, int64_t ldc);
+FN XfStatus XfDense_Syrk(XfDenseTrans trans, int64_t n, int64_t k, XfScalar alpha, const XfScalar* a, int64_t lda, XfScalar beta, XfScalar* c, int64_t ldc);
+FN XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n, const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb, XfScalar* x, int64_t ldx);
+FN XfStatus XfDense_LuFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t lda, XfDenseLu** out);
+FN XfStatus XfDense_LuSolve(const XfDenseLu* lu, int64_t n, const XfScalar* b, XfScalar* x);
+FN XfStatus XfDense_LdltFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t lda, XfDenseLdlt** out);
+FN XfStatus XfDense_LdltSolve(const XfDenseLdlt* ldlt, int64_t n, const XfScalar* b, XfScalar* x);
+FN XfStatus XfDense_QrFactor(XfArena* arena, int64_t m, int64_t n, const XfScalar* a, int64_t lda, XfDenseQr** out);
+FN XfStatus XfDense_QrSolve(const XfDenseQr* qr, int64_t n, const XfScalar* b, XfScalar* x);
+FN XfStatus XfDense_QrApply(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x, XfScalar* y);
+FN XfStatus XfDense_QrApplyT(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x, XfScalar* y);
+FN XfStatus XfDense_CheckSymmetry(int64_t n, const XfScalar* a, int64_t lda, XfScalar tol);
+EN XfDenseUplo.XF_DENSE_UPLO_LOWER = 0
+EN XfDenseUplo.///< 下三角（含对角线）
+    XF_DENSE_UPLO_UPPER = 1   ///< 上三角（含对角线）
+EN XfDenseTrans.XF_DENSE_TRANS_N = 0
+EN XfDenseTrans.///< 不转置
+    XF_DENSE_TRANS_T = 1   ///< 转置
 # include/XF/Linalg/Eigen.h
 FN XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen);
 FN XfStatus XfEigen_BuildShifted(XfArena* arena, XfMat mat, XfScalar sigmaRe, XfScalar sigmaIm, XfMat* shifted);
