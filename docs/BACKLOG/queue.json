@@ -1265,7 +1265,7 @@
     {
       "id": "OPER-VALUETYPE",
       "title": "统一 Oper 层的值型错配码（当前走 XF_NOT_IMPLEMENTED(MILD)，与 Solve 的 SHAPE(SERIOUS) 同类错误两码）",
-      "status": "ready",
+      "status": "blocked",
       "owner": "mavis",
       "source": "docs/BACKLOG/queue.json 的 FAILMATRIX-02 遗留 2（组员核对 Oper.cpp 时发现）",
       "priority": 6,
@@ -1287,8 +1287,10 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① `Oper.cpp` 的**值型错配**三处（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`）由 `XF_NOT_IMPLEMENTED` 改为 `XF_LINALG_SHAPE` ② 既有断言按新口径改，**逐条列出**（改前/改后期望码 + 依据）③ `Oper.h` 的失败矩阵同步 ④ 严重级变化**如实登记**（MILD → SERIOUS ⇒ 调用方须更重视 ⇒ 属**变严**）⑤ ctest 全绿、ABI 2495 条一致",
-      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。",
-      "blockedBy": []
+      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Oper.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。",
+      "blockedBy": [
+        "ADR-FINALIZE"
+      ]
     }
   ]
 }
