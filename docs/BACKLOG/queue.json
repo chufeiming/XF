@@ -608,7 +608,7 @@
         "python3 tools/gen_stub.py --check"
       ],
       "acceptCriteria": "Iter.h 冻结且通过 ABI 对账（条目数**只增不改**既有条目）；覆盖 PCG 的正路径与负路径（不收敛、预条件器不适用、场长度不符、矩阵非 SPD）；`XfIterOpts`/`XfIterReport` 版本化；**预条件器是显式参数**（不放进选项结构体）",
-      "notes": "**为什么必须新头**（裁定 4）：`Sparse.h` rev3 的自述写死「**ABI 快照一旦入库打 tag，再动既有结构体即为破坏性变更**」⇒ **不能**给 `XfSolverOpts` 追加 `precond` 字段；且 Krylov 与直接法是不同算法族（失败矩阵/报告语义都不同）⇒ 分头更清晰。⚠ **配套**：`XfPrecondVtable` 末尾追加 `applyRaw` 槽（裸缓冲通道）+ `version` 语义明确为「布局版本」（host 先读 version，< 2 时不读新槽 ⇒ 旧插件不被越界读取）——**这让 `version` 字段第一次有了用途**（它此前从未被读取，是 G10 抓出的真实缺陷）。⚠ `Sparse.h` 的 `XfMat_Solve` 对 `kind == XF_ITER_PCG` 已写明返 `XF_NOT_IMPLEMENTED` 并指向本头。⚠ **公共头的冻结是负责人职责**（接口先行 ADR-0016）⇒ 本项由我起草，可派 worker 做调研与用例设计。⚠ **实现另立 ITER-IMPL 项**（本头冻结后）。 **已串行化（2026-10-20，W3-O109）**：派工门禁 G13 判「`DENSE-CONTRACT` 与本项在 `docs/ABI/XF_0.1.0-abi.txt` 上文件所有权重叠 ⇒ 并行会互相覆盖」⇒ 本项 blockedBy `DENSE-CONTRACT`（先出 Dense.h，再出 Iter.h）。 ⚠ **素材已就绪**（2026-10-20，W3-O114）：`docs/DEFECTS/evidence/iter_contract_cases.md`（70 KB / 33 条用例 / 9 类独立 oracle / 失败矩阵已与 `Status.h` 对账）。⚠ **我必须裁定的 8 条**（组员给了倾向意见，我要独立判断后落进 D-07）：① **vtable 双门语义（硬阻塞）**：组员推荐**方案 A** = 保留严格相等门 + `kVtableVersion` 1→2 + **唯一解引用点**加 `version<2` 防御 ⇒ 我要判断「老 vtable 是该被拒（严格）还是该被降级使用（宽松）」；② `XfIterOpts` 带不带 `kind`（倾向带）；③ 裁定 4.3「是否复用上一解」是否与 `initPolicy` **合并**（倾向合并，否则 G10 判红）；④ `iterativeTol` 的量纲问题（照裁定实现 + 登记）；⑤ 报告「降级原因」取值域（倾向追加 `XF_FALLBACK_PRECOND=6`）；⑥ 非 SPD / 长度 / 值型错配的码（倾向 `XF_LINALG_SHAPE`，**不新增码**）；⑦ 失败时 `report` 写不写（倾向**不写**）；⑧ 新头的实现/桩与冻结头**同批出**（否则 G11/P005 长期红）。⚠ **连带影响**：`Precond.h` 必然要改（`XfPrecond_ApplyRaw` 入口）⇒ 但 ADR-0016 规定**新增入口一律新建头** ⇒ 要么新建 `Linalg/PrecondRaw.h`，要么把 `applyRaw` 做成**vtable 槽**（不加公共入口）——这是我的决定。",
+      "notes": "**为什么必须新头**（裁定 4）：`Sparse.h` rev3 的自述写死「**ABI 快照一旦入库打 tag，再动既有结构体即为破坏性变更**」⇒ **不能**给 `XfSolverOpts` 追加 `precond` 字段；且 Krylov 与直接法是不同算法族（失败矩阵/报告语义都不同）⇒ 分头更清晰。⚠ **配套**：`XfPrecondVtable` 末尾追加 `applyRaw` 槽（裸缓冲通道）+ `version` 语义明确为「布局版本」（host 先读 version，< 2 时不读新槽 ⇒ 旧插件不被越界读取）——**这让 `version` 字段第一次有了用途**（它此前从未被读取，是 G10 抓出的真实缺陷）。⚠ `Sparse.h` 的 `XfMat_Solve` 对 `kind == XF_ITER_PCG` 已写明返 `XF_NOT_IMPLEMENTED` 并指向本头。⚠ **公共头的冻结是负责人职责**（接口先行 ADR-0016）⇒ 本项由我起草，可派 worker 做调研与用例设计。⚠ **实现另立 ITER-IMPL 项**（本头冻结后）。 **已串行化（2026-10-20，W3-O109）**：派工门禁 G13 判「`DENSE-CONTRACT` 与本项在 `docs/ABI/XF_0.1.0-abi.txt` 上文件所有权重叠 ⇒ 并行会互相覆盖」⇒ 本项 blockedBy `DENSE-CONTRACT`（先出 Dense.h，再出 Iter.h）。 ⚠ **素材已就绪**（2026-10-20，W3-O114）：`docs/DEFECTS/evidence/iter_contract_cases.md`（70 KB / 33 条用例 / 9 类独立 oracle / 失败矩阵已与 `Status.h` 对账）。⚠ **我必须裁定的 8 条**（组员给了倾向意见，我要独立判断后落进 D-07）：① **vtable 双门语义（硬阻塞）**：组员推荐**方案 A** = 保留严格相等门 + `kVtableVersion` 1→2 + **唯一解引用点**加 `version<2` 防御 ⇒ 我要判断「老 vtable 是该被拒（严格）还是该被降级使用（宽松）」；② `XfIterOpts` 带不带 `kind`（倾向带）；③ 裁定 4.3「是否复用上一解」是否与 `initPolicy` **合并**（倾向合并，否则 G10 判红）；④ `iterativeTol` 的量纲问题（照裁定实现 + 登记）；⑤ 报告「降级原因」取值域（倾向追加 `XF_FALLBACK_PRECOND=6`）；⑥ 非 SPD / 长度 / 值型错配的码（倾向 `XF_LINALG_SHAPE`，**不新增码**）；⑦ 失败时 `report` 写不写（倾向**不写**）；⑧ 新头的实现/桩与冻结头**同批出**（否则 G11/P005 长期红）。⚠ **连带影响**：`Precond.h` 必然要改（`XfPrecond_ApplyRaw` 入口）⇒ 但 ADR-0016 规定**新增入口一律新建头** ⇒ 要么新建 `Linalg/PrecondRaw.h`，要么把 `applyRaw` 做成**vtable 槽**（不加公共入口）——这是我的决定。 ⚠ **口径已由负责人裁定（2026-10-20，`docs/DEFECTS/D-07-iter-contract-rulings.md`）**，共 8 条，摘要：**① 公共结构的字段与枚举成员都进 ABI 快照**（`tools/abi.py` 的 `FIELD_RE`/`ENUM_RE`）⇒ 给已冻结的公共结构追加字段/枚举成员 = **破坏性变更** ⇒ **裁定：0.1.0 的 PCG 只支持内置预条件器**（ILU0/ILUK/ILUT/IC/JACOBI），经**层内私有头**的裸缓冲施加 ⇒ **公共面零变化、ABI 零变化**；**用户 vtable 通道暂不支持 PCG** ⇒ 另立 ITER-VTABLE2 项（届时**新建** `Linalg/PrecondRaw.h` 承载 vtable v2）。② **Krylov 不走后端登记表**（`Backend.h` 的槽冻结在 `XfSolverOpts`/`XfSolveReport` 上、带不了预条件器）⇒ `NO_BACKEND`/`BACKEND_CAP` **不进** Iter.h 的失败矩阵。③ **vtable 门语义 = 方案 A**（严格相等门 + `kVtableVersion` 1→2 + 唯一解引用点防御）——为 ITER-VTABLE2 定调，本里程碑不动 vtable。④ 订正 `Precond.h` 的 vtable 头注（「末尾只追加」与 `structSize` 严格相等门不自洽 ⇒ 必须改成「结构体增长 ⇒ 旧 vtable 被登记拒绝」）。⑤ 降级原因**用 Iter.h 自己的枚举**（追加 `XfFallbackReason` 成员同样改 ABI ⇒ 不可行）。⑥ 本族**不用** `ILL_COND`（=FATAL，惩罚过重）⇒ 错配一律 `XF_LINALG_SHAPE`（不新增码，**口径分叉要在头注显式写明**）。⑦ Iter.h **只 include `Status.h`**，不重复定义状态码；`XfIterReport` 同名字段与 `XfSolveReport` **逐字对齐**且不带直解专属字段；裸通道**允许 in-place**。⑧ `XfIterOpts` **带 `kind`**；「复用上一解」与 `initPolicy` **合并**（否则 G10 判红）；`iterativeTol` 是**相对残差**容差；失败时 `report` **不写**；**新头的实现/桩与冻结头同批出**（否则 G11/P005 长期红）⇒ 我冻结后立刻派工。⚠ **下一项负责人活**：`include/XF/Linalg/Iter.h` 冻结草案 + 同批派实现。",
       "blockedBy": [
         "DENSE-CONTRACT"
       ]
@@ -801,6 +801,36 @@
       ],
       "acceptCriteria": "① ADR-0027~0030 **正式入库** `21 篇`（含背景/决策/依据/反向风险/影响面）② **vtable 门语义**裁定并写进 ADR-0027（老 vtable 是**严格拒**还是**降级用**）③ `Precond.h` 的 `XfPrecond_Create` @return **补 `XF_NOT_IMPLEMENTED`**（实现恒返）④ `XF_LINALG_PRECOND_APPLIC` 的**双定义**收口（`Precond.h:66` 与 `Status.h:152`）⑤ `Oper.h:61` / `Mesh/Sew.h:63` 两处**过期文案**订正（说某码「尚未归档」但已归档）⑥ **失败矩阵对账器**是否立项（决策：立 / 不立）⑦ `19 篇` 的 **1.4 拆分**（1.4a 已落地：稀疏 LU/LDLᵀ；1.4b 多 frontal + 100 万 DOF）⑧ ADR-0030 的风险在 `20 篇` **登记「已接受」**（声明错给静默错误解）⑨ `21 篇:295` 有一行表格被未转义 `|` 破表 ⇒ 修⑩ `Core/Status.h` 收口：`XF_LINALG_EIGEN_REALITY` 的语义**以 `Eigen.h` 为准**（『实 Schur 未收敛出完整复共轭对，无法实化』）⇒ 订正 `Status.h` 注释（**码值不变**）；`XF_ELEM_GEOM_MISMATCH` **归档进 `Status.h`**（L5 段 4 号，`Elem/Eval.h` 改为 include `Status.h` 并保留一行指向 ⇒ **码值不变 ⇒ ABI 条目数不变**；⚠ 两处都留定义会**重定义编译错**，这是有意的强制同步点）；**31 个此前落默认 SERIOUS 的码逐码定档**（含 `XF_FIELD_PERM_VERIFY_FAILED` ⇒ **FATAL**：内核一致性故障不可继续计算）",
       "notes": "**这是负责人活**（公共头冻结 + 架构决策记录 = 负责人职责，接口先行 ADR-0016）。⚠ **ADR-0027 在「vtable 门语义」裁定前不能定稿**（ITER-USE-CASE 抓到的硬阻塞：`XfPrecondVtable` 的注册门与取用门**都是严格相等** ⇒ 裁定 4 的「version<2 时不读 applyRaw」按字面**不可达**，老 vtable 会被直接拒而不是被降级用）⇒ **这是我的下一个决策**。⚠ 附带的连带决策：`Precond.h` 必然要改（`XfPrecond_ApplyRaw`）⇒ 但 ADR-0016 规定**新增入口一律新建头** ⇒ 「applyRaw 做成 vtable 槽（不加公共入口）」是我的倾向（保持公共面不变）。 ⚠ **本项已吸收原 `STATUS-ARCHIVE` 项**（两者都拥有 `include/XF/Core/Status.h` ⇒ 派工门禁 G13 判「所有权重叠」；且两者本都是负责人活 ⇒ 合并）。⚠ `Status.cpp`（L0）**不许** include L5 头 ⇒ 归档后它才能用宏名（现在只能写『段号+序号』）。"
+    },
+    {
+      "id": "ITER-VTABLE2",
+      "title": "用户自定义预条件器（vtable 通道）支持 Krylov：新建 Linalg/PrecondRaw.h 承载 vtable v2",
+      "status": "blocked",
+      "owner": "worker-iterraw",
+      "source": "docs/DEFECTS/D-07-iter-contract-rulings.md 裁定 1/2/3",
+      "priority": 7,
+      "owns": [
+        "include/XF/Linalg/PrecondRaw.h",
+        "src/Linalg/Precond/PrecondRaw.cpp",
+        "docs/ABI/XF_0.1.0-abi.txt"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Field.h",
+        "docs/DEFECTS/D-07-iter-contract-rulings.md",
+        "docs/DEFECTS/evidence/iter_contract_cases.md"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/gen_stub.py --check"
+      ],
+      "acceptCriteria": "① **新建** `include/XF/Linalg/PrecondRaw.h`（ADR-0016：新增入口一律新建头）承载 vtable v2（追加 `applyRaw` 槽）⇒ **ABI 只增不改**（既有条目逐字不动）② `kVtableVersion` 1→2 ⇒ **v1 表在登记时被大声拒绝**（`XF_BAD_PARAM`）③ **唯一解引用新槽的函数里加防御**：`version < 2` ⇒ 不读该槽 ⇒ 旧表不被越界读取④ 订正 `Precond.h` 的 vtable 头注（「末尾只追加」与 `structSize` 严格相等门不自洽）⑤ 裸通道与场级通道在**同一矩阵同一向量**上结果**逐位相同**（两通道同源的可证事实）⑥ 新头的实现/桩与冻结头**同批出**（G11 桩同步 0 处）",
+      "notes": "**为什么是新建头而不是追加槽**：`tools/abi.py` 记录**公共结构体的字段**与**枚举成员** ⇒ 追加即改 ABI 快照条目 ⇒ 违反「已冻结头只增不改」（`Sparse.h` rev3 自述：快照一旦入库打 tag，再动既有结构体即为破坏性变更）。⇒ 0.1.0 的 PCG 只支持**内置**预条件器（走层内私有头的裸缓冲通道，公共面零变化），本项负责把**用户 vtable 通道**也接上。⚠ **门语义已裁定 = 方案 A**（严格相等门 + version 1→2 + 解引用点防御）⇒ 拒绝优先于静默降级。⚠ **公共头的冻结是负责人职责**⇒ 本项的头由负责人起草，组员只做实现与用例。",
+      "blockedBy": [
+        "ITER-CONTRACT"
+      ]
     }
   ]
 }
