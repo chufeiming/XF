@@ -21,11 +21,15 @@
  *      两遍法把"模式"与"数值"分离，模式一旦建立，**整个分析步复用**——
  *      非线性迭代的每一增量都只是重填数值。
  *
- *      **对称性只由调用方声明，不由本层推断**：`XfMatSymmetry` 决定直解器
+ *      **对称性只由调用方声明，本层不推断、不抽查**：`XfMatSymmetry` 决定直解器
  *      只存下三角还是全矩阵。声明错（把非对称矩阵标成对称）会得到**看起来
- *      合理但错误**的结果，故本层在 `XfMat_Solve` 前做一次**代价可忽略的
- *      随机向量对称性抽查**（O(nnz)，1e-3 抽样）并在偏差超阈值时报
- *      XF_LINALG_ILL_COND。这是 XF 对"用户可以犯这个错"的显式防御。
+ *      合理但错误**的结果。⚠ **本头原写的「Solve 前做 1e-3 随机向量对称性抽查」
+ *      已删除（rev4）**，三条理由：① **随机抽样违反确定性纪律**（`23 篇 §3`：
+ *      同一输入必须逐位相同，而抽样点不同会让同一矩阵的结论不同——同一个矩阵
+ *      在两次求解里可能一次通过、一次报 ILL_COND）；② 它与本段「只由调用方
+ *      声明、不由本层推断」**自相矛盾**（抽查本身就是一种推断）；③ 它给每次
+ *      求解加 O(nnz) 开销。⇒ **显式校验走 `Oper.h` 的 `XfMat_CheckSymmetry`
+ *      （确定性、调用方按需自行调用）**；本层不自动做。
  *
  *      **确定性**：矩阵非零元顺序由**装配顺序**决定，而装配顺序由域号与
  *      单元号的固定排序决定。直解中的填充（fill-in）由排序算法决定，
@@ -64,6 +68,26 @@
  *                        隐式填充（G-04-6），本字段是 8 字节指针，不触发该问题。
  *                        ⚠ 该追加需在**下一次 ABI 快照生成前**合入；快照一旦入库
  *                        打 tag，再动 `XfMatDesc` 即为破坏性变更。
+ *      2026-10-20  rev4  **冻结头与 Status.h 的段内码对账**（纯文档修正，接口与
+ *                        ABI 未动；`abi.py --check` 条目数不变）：
+ *                        ① **补齐 `XfMat_Solve` / `XfMat_Factorize` 的失败矩阵**：
+ *                           原矩阵只承诺 `BAD_PARAM`/`NO_CONVERGE`/`OOM`，而
+ *                           `Core/Status.h` 的 L2 段**早已存在** `SINGULAR`(1)、
+ *                           `ILL_COND`(3)、`FILL_EXCEED`(6)、`NO_BACKEND`(8)、
+ *                           `BACKEND_CAP`(9) 五个码，`Backend.h` 的
+ *                           `XfFallbackPolicy.onSingular` 与 `XF_BACKEND_WHY_*`
+ *                           也**早已按「奇异可降级」设计** ⇒ 原矩阵是**漏写**，
+ *                           不是「禁止使用」。补写后 GATE-UNI 的「奇阵必须报
+ *                           XF_LINALG_SINGULAR」才在冻结契约下**可满足**。
+ *                        ② **删除随机向量对称性抽查**（见文件头说明段）：它违反
+ *                           确定性纪律（`23 篇 §3`），且与「对称性只由调用方声明」
+ *                           自相矛盾；显式校验改由 `Oper.h` 的
+ *                           `XfMat_CheckSymmetry` 承担。
+ *                        ③ **写明 `XF_ITER_PCG` 的归属**：本入口无预条件器通道
+ *                           ⇒ PCG 另立新头 `Linalg/Iter.h`（待建），本入口对该
+ *                           kind 返 `XF_NOT_IMPLEMENTED`（不伪装成功）。
+ *                        ④ **写明 `Factorize` 不降级**（降级只归 `XfMat_Solve`）。
+ *                        ⚠ 以上均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
 #define XF_LINALG_SPARSE_H
@@ -213,7 +237,17 @@ typedef struct XfSolveReport {
  * @param[in]  opts   求解选项（structSize 须等于 sizeof(XfSolverOpts)）。
  * @param[out] report 求解报告（可空）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；迭代未达容差返回
- *         XF_LINALG_NO_CONVERGE（**这是可诊断的数值结果，不是崩溃**）。
+ *         XF_LINALG_NO_CONVERGE（**这是可诊断的数值结果，不是崩溃**）；
+ *         直解遇零/近零主元返回 `XF_LINALG_SINGULAR`（rev4 补入本矩阵）；
+ *         因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
+ *         无可用求解后端返回 `XF_LINALG_NO_BACKEND`，已注册后端能力不满足返回
+ *         `XF_LINALG_BACKEND_CAP`；矩阵/场句柄失效返回 `XF_STALE_HANDLE`；
+ *         对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`。
+ * @note ⚠ **`XF_ITER_PCG` 不由本入口承担**（rev4）：本入口的**冻结签名**里
+ *       **没有预条件器通道**，而预条件共轭梯度必须拿到一个预条件器 ⇒ PCG 的
+ *       执行入口**另立新头** `Linalg/Iter.h`（`XfIter_Solve`，**待建**，见队列
+ *       项 ITER-CONTRACT）；本入口对 `kind == XF_ITER_PCG` 返回
+ *       `XF_NOT_IMPLEMENTED`（**不伪装成功**，也不静默改跑别的算法）。
  * @note **求解失败绝不清零解向量**：XF 的"绝不返回部分正确结果"纪律要求
  *       失败时 x 保持调用方原值，避免上层误用"半解"继续算（这类 bug 在
  *       非线性迭代里会以"收敛到错误答案"的形式出现，极难定位）。
@@ -229,7 +263,14 @@ XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x,
  * @param[in]  mat  矩阵句柄。
  * @param[in]  opts 求解选项。
  * @param[out] report 分解报告（可空）。
- * @return XF_OK；内存超限返回 XF_OOM（**不静默降级**，由调用方决定）。
+ * @return XF_OK；内存超限返回 XF_OOM（**不静默降级**，由调用方决定）；
+ *         因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
+ *         遇零/近零主元返回 `XF_LINALG_SINGULAR`；无可用后端返回
+ *         `XF_LINALG_NO_BACKEND`（rev4 补入本矩阵）。
+ * @note ⚠ **本入口不降级**：`Backend.h` 的 `XfFallbackPolicy.onMemory/onFill`
+ *       只作用于 `XfMat_Solve`。`Factorize` 失败时由调用方决定是改选项重试、
+ *       还是改走迭代路径——**把降级藏进分解里会让 `report->fallback` 的语义
+ *       不可信**（本层的报告纪律：每个指标都要能对回一个事实）。
  * @note 非线性迭代的标准用法：①首增量 Factorize；②后续每增量 Assemble 后
  *       直接 Factorize（符号分解已缓存，只做数值分解）→ 单增量成本降至
  *       约 1/3。这是 XF 相对 Abaqus 默认流程的性能杠杆之一。

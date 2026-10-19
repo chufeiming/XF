@@ -196,13 +196,14 @@
         "include/XF/Linalg/Sparse.h"
       ],
       "acceptance": [
+        "ctest --preset dev -R unit_linalg_solve",
         "bash tools/verify/hdrcheck.sh"
       ],
-      "acceptCriteria": "稀疏直解解与稠密直解解在 SPD 问题上一致（相对误差 < 1e-10）；奇阵必须报 XF_LINALG_SINGULAR 而非返回错解",
+      "acceptCriteria": "① 稀疏直解解与**测试内现写的稠密朴素解**在 SPD 问题上一致（相对误差 < 1e-10，且先独立验 cond₂ < 1e3 再断言）；② 奇阵必须报 `XF_LINALG_SINGULAR` 而非返回错解（**该判据在 `Sparse.h` rev4 补齐失败矩阵后才可满足**）",
       "blockedBy": [
         "L2-ADOPT"
       ],
-      "notes": "R-01（零依赖自研线性代数）的核心对账证据。依赖 L2 稀疏直解落地，故随 L2-ADOPT 顺延。"
+      "notes": "R-01（零依赖自研线性代数）的核心对账证据。依赖 L2 稀疏直解落地，故随 L2-ADOPT 顺延。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。"
     },
     {
       "id": "PRECOND-ILU",
@@ -229,7 +230,7 @@
       "id": "EIGEN-SYM",
       "title": "L2 对称特征实现：Lanczos + 三对角化（S1 退出条件 1.6）",
       "status": "in-flight",
-      "owner": "worker-eig2",
+      "owner": "worker-eig3",
       "source": "txt/XF/19 篇 S1 退出条件 1.6（对称特征 Lanczos）",
       "priority": 8,
       "owns": [
@@ -244,7 +245,7 @@
         "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Linalg/Eigen/Eigen.cpp tests/Unit/Linalg/TestEigen.cpp src/Core/Service/*.cpp -o /tmp/teig && /tmp/teig"
       ],
       "acceptCriteria": "① 对 k×k 二维五点 Laplacian（k=6, n=36），Lanczos 前 20 阶特征值与**解析值** λ_pq = 4 − 2cos(pπ/(k+1)) − 2cos(qπ/(k+1)) 逐阶相对误差 < 1e-8（解析式是天然**独立 oracle**，不依赖任何参考实现）② XF_EIGEN_NONE 必须报参数错误，不得静默返回 0 阶 ③ which=XF_EIGEN_WHICH_SMALL/LARGE/ALL 的谱区间语义正确 ④ 特征向量：与解析特征向量（余弦模态）夹角的 1−|cos θ| < 1e-6 ⑤ 确定性：两次运行特征向量逐位相同 ⑥ 收敛性：m 增大时特征值单调逼近且残差 ‖Av−λv‖ ≤ 1e-10",
-      "notes": "⚠ **CMake 接线由负责人做**（Linalg/Eigen/Stub.cpp → Eigen.cpp），本项**不许**改任何 CMakeLists.txt。⚠ 实现文件须按头目录镜像命名 `Linalg/Eigen/Eigen.cpp`，落地后 Stub.cpp 必须移除。⚠ 契约已冻结：mode 枚举见 Eigen.h（NONE/LANCZOS_SYM/BLOCK_LANCZOS/LOBPCG/ARNOLDI/INVERSE_ITER/KRYLOV_SCHUR 共 7 种），reorth 枚举 NONE/FULL/PART。⚠ 本项只做**对称**路径（LANCZOS_SYM）；BLOCK_LANCZOS/LOBPCG/ARNOLDI/KRYLOV_SCHUR 未实现时须返回 XF_NOT_IMPLEMENTED，**禁止**静默退回 Lanczos。 **续派记录（2026-10-20，R5 例外条款：组员中途死亡但产出已落盘 ⇒ 续派同一项，不是新指令）**。上一位组员死于 `rate limit exceeded(TPM) (1039)`，产出已落盘（`src/Linalg/Eigen/Eigen.cpp` 40391 B、`tests/Unit/Linalg/TestEigen.cpp` 37890 B）。**断点信息（其自述，非我的复核）**：① 判据① 实测最大相对误差 5.835e-01（58%）⇒ **未达标，且该组员明确拒绝放宽阈值**；② 根因是**单向量 Lanczos 结构上交付不了计重数的谱**（Laplacian 只有 19 个不同特征值 ⇒ Krylov 空间维数 19，Lanczos 在 j=18 饱和 ⇒ 17 个舍入放大的鬼向量污染三对角阵）⇒ 修法是**去正交重启**（breakdown 后换初值重启，T 变块对角三对角，同一套 QL 可解 ⇒ 重数正确）+ breakdown 判据改相对量 β_j ≤ 1e-10·‖Aq_j‖；③ 其间修掉两个**真实缺陷**：**冻结头 `Eigen.h` 的索引公式自相矛盾**（长度 rows*count 却写行主序式 `vec[row+count*k]`，rows>count 时相邻两列重叠 ⇒ 返回的向量矩阵数据不可用）⇒ **已由负责人裁定并修正文档为 `vec[row + rows*k]`**（rev3，接口与 ABI 未动，见 `docs/DEFECTS/D-04-…md` §裁定 1）；④ **Lanczos 基的列距曾错用 `mCap` （应为 `n`）** ⇒ 单元重叠，只在 mCap==n 时碰巧正确；⑤ 其报告「剩余 15 处失败」全部源于同一根因（内层特征值 λ=3.11 残差 6.97e-10 vs 1e-10 阈值），且其**自述**：短块更差（187 处失败）、长块必须跑到饱和。⚠ **以上是组员主张，我未独立复现** ⇒ 续派组员须给出**独立 oracle** 证据（解析闭式 λ_pq = 4−2cos(pπ/(k+1))−2cos(qπ/(k+1)) 逐阶对比 + 稠密残差），**不得放宽任何阈值**。"
+      "notes": "⚠ **CMake 接线由负责人做**（Linalg/Eigen/Stub.cpp → Eigen.cpp），本项**不许**改任何 CMakeLists.txt。⚠ 实现文件须按头目录镜像命名 `Linalg/Eigen/Eigen.cpp`，落地后 Stub.cpp 必须移除。⚠ 契约已冻结：mode 枚举见 Eigen.h（NONE/LANCZOS_SYM/BLOCK_LANCZOS/LOBPCG/ARNOLDI/INVERSE_ITER/KRYLOV_SCHUR 共 7 种），reorth 枚举 NONE/FULL/PART。⚠ 本项只做**对称**路径（LANCZOS_SYM）；BLOCK_LANCZOS/LOBPCG/ARNOLDI/KRYLOV_SCHUR 未实现时须返回 XF_NOT_IMPLEMENTED，**禁止**静默退回 Lanczos。 **续派记录（2026-10-20，R5 例外条款：组员中途死亡但产出已落盘 ⇒ 续派同一项，不是新指令）**。上一位组员死于 `rate limit exceeded(TPM) (1039)`，产出已落盘（`src/Linalg/Eigen/Eigen.cpp` 40391 B、`tests/Unit/Linalg/TestEigen.cpp` 37890 B）。**断点信息（其自述，非我的复核）**：① 判据① 实测最大相对误差 5.835e-01（58%）⇒ **未达标，且该组员明确拒绝放宽阈值**；② 根因是**单向量 Lanczos 结构上交付不了计重数的谱**（Laplacian 只有 19 个不同特征值 ⇒ Krylov 空间维数 19，Lanczos 在 j=18 饱和 ⇒ 17 个舍入放大的鬼向量污染三对角阵）⇒ 修法是**去正交重启**（breakdown 后换初值重启，T 变块对角三对角，同一套 QL 可解 ⇒ 重数正确）+ breakdown 判据改相对量 β_j ≤ 1e-10·‖Aq_j‖；③ 其间修掉两个**真实缺陷**：**冻结头 `Eigen.h` 的索引公式自相矛盾**（长度 rows*count 却写行主序式 `vec[row+count*k]`，rows>count 时相邻两列重叠 ⇒ 返回的向量矩阵数据不可用）⇒ **已由负责人裁定并修正文档为 `vec[row + rows*k]`**（rev3，接口与 ABI 未动，见 `docs/DEFECTS/D-04-…md` §裁定 1）；④ **Lanczos 基的列距曾错用 `mCap` （应为 `n`）** ⇒ 单元重叠，只在 mCap==n 时碰巧正确；⑤ 其报告「剩余 15 处失败」全部源于同一根因（内层特征值 λ=3.11 残差 6.97e-10 vs 1e-10 阈值），且其**自述**：短块更差（187 处失败）、长块必须跑到饱和。⚠ **以上是组员主张，我未独立复现** ⇒ 续派组员须给出**独立 oracle** 证据（解析闭式 λ_pq = 4−2cos(pπ/(k+1))−2cos(qπ/(k+1)) 逐阶对比 + 稠密残差），**不得放宽任何阈值**。 **第二次续派（2026-10-20，R5 例外：组员第三次死于 TPM 限流，但根因已定位并**验证**）**：**根因**（独立探针实测，非推测）：Lanczos 基在**每个块的饱和点**失去正交性（‖QᵀQ−I‖ = **4.2e-10**）⇒ `(I−QQᵀ)AQ ≠ 0` ⇒ Ritz 残差被钉在 **~7e-10**（判据⑥要求 ≤ 1e-10）。**修法已原型验证**：**CholeskyQR 正交化 + 显式 Rayleigh–Ritz** ⇒ 残差 **7e-10 → 2.5e-14**；**已落盘**：`OrthonormalizeBasis`（Eigen.cpp 约 332 行）+ `RayleighRitz`（约 550 行），文件 40391 → 49328 B。**剩余三件**（已写进续派 brief）：① 盒式头 4 个字段名行仍在 **49–54 行** ⇒ P004 判红（窗口 = 前 46 行）⇒ 压缩说明段；② `TestEigen.cpp` 自 00:56 未动 ⇒ 须与新实现对齐；③ `Eigen.cpp` 那处本地接缝声明改为 include 已落地的 `LinalgInternal.h`。⚠ **我的 brief 有误已更正**：组员说「Lanczos 饱和」时我漏了**正交性丢失**这一层 ⇒ 只换重启策略解决不了残差（组员实测：换策略后残差仍 7e-10）⇒ **根因是正交性，不是饱和**。 **第二次续派（2026-10-20，R5 例外：组员第三次死于 TPM 限流，但根因已定位并**验证**）**：**根因**（独立探针实测，非推测）：Lanczos 基在**每个块的饱和点**失去正交性（‖QᵀQ−I‖ = **4.2e-10**）⇒ `(I−QQᵀ)AQ ≠ 0` ⇒ Ritz 残差被钉在 **~7e-10**（判据⑥要求 ≤ 1e-10）。**修法已原型验证**：**CholeskyQR 正交化 + 显式 Rayleigh–Ritz** ⇒ 残差 **7e-10 → 2.5e-14**；**已落盘**：`OrthonormalizeBasis`（Eigen.cpp 约 332 行）+ `RayleighRitz`（约 550 行），文件 40391 → 49328 B。**剩余三件**（已写进续派 brief）：① 盒式头 4 个字段名行仍在 **49–54 行** ⇒ P004 判红（窗口 = 前 46 行）⇒ 压缩说明段；② `TestEigen.cpp` 自 00:56 未动 ⇒ 须与新实现对齐；③ `Eigen.cpp` 那处本地接缝声明改为 include 已落地的 `LinalgInternal.h`。⚠ **我的 brief 有误已更正**：组员说「Lanczos 饱和」时我漏了**正交性丢失**这一层 ⇒ 只换重启策略解决不了残差（组员实测：换策略后残差仍 7e-10）⇒ **根因是正交性，不是饱和**。 **第二次续派（2026-10-20，R5 例外：组员第三次死于 TPM 限流，但根因已定位并**验证**）**：**根因**（独立探针实测，非推测）：Lanczos 基在**每个块的饱和点**失去正交性（‖QᵀQ−I‖ = **4.2e-10**）⇒ `(I−QQᵀ)AQ ≠ 0` ⇒ Ritz 残差被钉在 **~7e-10**（判据⑥要求 ≤ 1e-10）。**修法已原型验证**：**CholeskyQR 正交化 + 显式 Rayleigh–Ritz** ⇒ 残差 **7e-10 → 2.5e-14**；**已落盘**：`OrthonormalizeBasis`（Eigen.cpp 约 332 行）+ `RayleighRitz`（约 550 行），文件 40391 → 49328 B。**剩余三件**（已写进续派 brief）：① 盒式头 4 个字段名行仍在 **49–54 行** ⇒ P004 判红（窗口 = 前 46 行）⇒ 压缩说明段；② `TestEigen.cpp` 自 00:56 未动 ⇒ 须与新实现对齐；③ `Eigen.cpp` 那处本地接缝声明改为 include 已落地的 `LinalgInternal.h`。⚠ **我的 brief 有误已更正**：组员说「Lanczos 饱和」时我漏了**正交性丢失**这一层 ⇒ 只换重启策略解决不了残差（组员实测：换策略后残差仍 7e-10）⇒ **根因是正交性，不是饱和**。"
     },
     {
       "id": "DENSE-CONTRACT",
@@ -406,7 +407,7 @@
     {
       "id": "G9-SEAM",
       "title": "L2 内部接缝收敛到私有头 src/Linalg/LinalgInternal.h（消 G9 的 34 处判红）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-seam",
       "source": "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md §裁定 3",
       "priority": 7,
@@ -433,7 +434,7 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "① `ghostapi --check` 判红 **0 处**（34 → 0；`XfCsr_*`/`XfVec_*` 转为『层内接缝』单列计数、不判红）② `lint` 0 处，且新增的『私有头白名单』规则**有反例测试**（引用不存在的私有头 ⇒ L001 仍判红）③ `Csr.cpp`/`Oper.cpp`/`Ordering.cpp` 里的本地接缝声明**全部删除**改为 include 私有头，**签名与实现逐字不变** ④ 私有头**不进 ABI 快照**（`abi.py --check` 条目数不变）⑤ L2 单测仍 1103 断言 0 失败",
-      "notes": "**裁定 3（负责人，2026-10-20，见 D-04 篇）**：G9 报的 34 处**不是误报**，是真实结构缺陷——L2 内部接缝 `XfCsr_*`/`XfVec_*` 有 21 个外部链接符号却无任何头声明（G901 反向幽灵：实现外泄，全仓无人可调），且 `XfCsr_PatternView` 在 4 个 .cpp 各有一份本地声明（G905：签名无单一事实源，漂移只在链接期暴露）。**落地形态与同级工程 XK 同构**（`E:\\MiniMax\\XK\\src\\Algo\\Bool\\Classify.cpp` 的 `SolidImpl.h` 范式）：私有头与使用者同层放置、不入 `include/`、以**裸文件名** include（`#include \"LinalgInternal.h\"`），include 路径由 `xf_linalg` 目标加 `src/Linalg` 提供。⚠ **私有头不是公共头** ⇒ 不进 ABI 快照 ⇒ 内部符号保持内部（**否决**『公共头 + [INTERNAL] 标注』：会把实现细节冻结成对外契约）。⚠ lint L001 扩展必须**路径感知 + 存在性校验**（引用者在 `src/` 下 且 该 basename 在 `src/` 下确实存在）⇒ 不可被用来 include 任意文件；且按 lint 头注纪律，**新增即红的规则必须配反例测试**（在 `tests/CMakeLists.txt` 的沙箱布局加 `lint/L001_priv_neg`/`_pos`）。⚠ **不许动 `src/Linalg/Eigen/Eigen.cpp` 与 `src/Linalg/Precond/Precond.cpp`**（另有组员在飞），它们各自的本地声明由各组员收工时收敛。⚠ **CMake 接线（给 `xf_linalg` 加 include 路径）由负责人做**，本项可改 `src/CMakeLists.txt` 之外的任何文件。"
+      "notes": "**裁定 3（负责人，2026-10-20，见 D-04 篇）**：G9 报的 34 处**不是误报**，是真实结构缺陷——L2 内部接缝 `XfCsr_*`/`XfVec_*` 有 21 个外部链接符号却无任何头声明（G901 反向幽灵：实现外泄，全仓无人可调），且 `XfCsr_PatternView` 在 4 个 .cpp 各有一份本地声明（G905：签名无单一事实源，漂移只在链接期暴露）。**落地形态与同级工程 XK 同构**（`E:\\MiniMax\\XK\\src\\Algo\\Bool\\Classify.cpp` 的 `SolidImpl.h` 范式）：私有头与使用者同层放置、不入 `include/`、以**裸文件名** include（`#include \"LinalgInternal.h\"`），include 路径由 `xf_linalg` 目标加 `src/Linalg` 提供。⚠ **私有头不是公共头** ⇒ 不进 ABI 快照 ⇒ 内部符号保持内部（**否决**『公共头 + [INTERNAL] 标注』：会把实现细节冻结成对外契约）。⚠ lint L001 扩展必须**路径感知 + 存在性校验**（引用者在 `src/` 下 且 该 basename 在 `src/` 下确实存在）⇒ 不可被用来 include 任意文件；且按 lint 头注纪律，**新增即红的规则必须配反例测试**（在 `tests/CMakeLists.txt` 的沙箱布局加 `lint/L001_priv_neg`/`_pos`）。⚠ **不许动 `src/Linalg/Eigen/Eigen.cpp` 与 `src/Linalg/Precond/Precond.cpp`**（另有组员在飞），它们各自的本地声明由各组员收工时收敛。⚠ **CMake 接线（给 `xf_linalg` 加 include 路径）由负责人做**，本项可改 `src/CMakeLists.txt` 之外的任何文件。 **已关闭（2026-10-20，W3-O109，负责人复验）**：私有头 `src/Linalg/LinalgInternal.h` 落地，收容 **23 个** L2 跨 TU 接缝声明（矩阵本体 12 + 数值内核 4 + 符号统计 2 + 向量裸缓冲 3 + 句柄级乘法 2），**声明与定义处逐字一致**。✅ **G9 判红 34 → 0**（0 判红 / 23 处层内接缝 / 0 登记）。✅ **lint L001 的「层内私有头」分支**：两条并列充要条件（① 路径感知：引用者在 `src/` 下；② 存在性校验：该裸文件名在 `src/` 下确实存在）⇒ 未放宽成「任何裸文件名都允许」；反例测试已配（`tests/Gate/cases/L001_priv_neg.cpp.in` 取反第②条），门禁反例集 asserts=105 failed=0。✅ **数值逐位不变**：`src/` 直编（严格告警集零告警）⇒ 1103 断言 0 失败，SpMV 对拍 max\\|Δ\\|=0.000e+00，指纹/nnz(L)/带宽与改前完全一致。⚠ **已由负责人接线**（`xf_linalg` 加 `src/Linalg` 包含路径 + `tests/CMakeLists.txt` 补 `lint/L001_priv_neg|pos` 沙箱目录）。⚠ **组员报告的两处遗留（负责人已知）**：① `tools/verify/run_l2.sh` 编的是 `build/wip-linalg/` 的**旧副本**（与 HEAD 的 `Oper.cpp` 差 76 行、`Ordering.cpp` 差 37 行）⇒ **该验收脚本不覆盖本树**，已登记为待修项（VER-SCRIPT）；② `tests/Unit/Linalg/TestSparse.cpp` 仍本地声明 7 个接缝符号（测试层，G9 不扫 `tests/`）⇒ 彻底单一事实源需给 `xf_tests_linalg_sparse` 加包含路径（已登记为待接线项）。 **已关闭（2026-10-20，W3-O109，负责人复验）**：私有头 `src/Linalg/LinalgInternal.h` 落地，收容 **23 个** L2 跨 TU 接缝声明（矩阵本体 12 + 数值内核 4 + 符号统计 2 + 向量裸缓冲 3 + 句柄级乘法 2），**声明与定义处逐字一致**。✅ **G9 判红 34 → 0**（0 判红 / 23 处层内接缝 / 0 登记）。✅ **lint L001 的「层内私有头」分支**：两条并列充要条件（① 路径感知：引用者在 `src/` 下；② 存在性校验：该裸文件名在 `src/` 下确实存在）⇒ 未放宽成「任何裸文件名都允许」；反例测试已配（`tests/Gate/cases/L001_priv_neg.cpp.in` 取反第②条），门禁反例集 asserts=105 failed=0。✅ **数值逐位不变**：`src/` 直编（严格告警集零告警）⇒ 1103 断言 0 失败，SpMV 对拍 max\\|Δ\\|=0.000e+00，指纹/nnz(L)/带宽与改前完全一致。⚠ **已由负责人接线**（`xf_linalg` 加 `src/Linalg` 包含路径 + `tests/CMakeLists.txt` 补 `lint/L001_priv_neg|pos` 沙箱目录）。⚠ **组员报告的两处遗留（负责人已知）**：① `tools/verify/run_l2.sh` 编的是 `build/wip-linalg/` 的**旧副本**（与 HEAD 的 `Oper.cpp` 差 76 行、`Ordering.cpp` 差 37 行）⇒ **该验收脚本不覆盖本树**，已登记为待修项（VER-SCRIPT）；② `tests/Unit/Linalg/TestSparse.cpp` 仍本地声明 7 个接缝符号（测试层，G9 不扫 `tests/`）⇒ 彻底单一事实源需给 `xf_tests_linalg_sparse` 加包含路径（已登记为待接线项）。 **已关闭（2026-10-20，W3-O109，负责人复验）**：私有头 `src/Linalg/LinalgInternal.h` 落地，收容 **23 个** L2 跨 TU 接缝声明（矩阵本体 12 + 数值内核 4 + 符号统计 2 + 向量裸缓冲 3 + 句柄级乘法 2），**声明与定义处逐字一致**。✅ **G9 判红 34 → 0**（0 判红 / 23 处层内接缝 / 0 登记）。✅ **lint L001 的「层内私有头」分支**：两条并列充要条件（① 路径感知：引用者在 `src/` 下；② 存在性校验：该裸文件名在 `src/` 下确实存在）⇒ 未放宽成「任何裸文件名都允许」；反例测试已配（`tests/Gate/cases/L001_priv_neg.cpp.in` 取反第②条），门禁反例集 asserts=105 failed=0。✅ **数值逐位不变**：`src/` 直编（严格告警集零告警）⇒ 1103 断言 0 失败，SpMV 对拍 max\\|Δ\\|=0.000e+00，指纹/nnz(L)/带宽与改前完全一致。⚠ **已由负责人接线**（`xf_linalg` 加 `src/Linalg` 包含路径 + `tests/CMakeLists.txt` 补 `lint/L001_priv_neg|pos` 沙箱目录）。⚠ **组员报告的两处遗留（负责人已知）**：① `tools/verify/run_l2.sh` 编的是 `build/wip-linalg/` 的**旧副本**（与 HEAD 的 `Oper.cpp` 差 76 行、`Ordering.cpp` 差 37 行）⇒ **该验收脚本不覆盖本树**，已登记为待修项（VER-SCRIPT）；② `tests/Unit/Linalg/TestSparse.cpp` 仍本地声明 7 个接缝符号（测试层，G9 不扫 `tests/`）⇒ 彻底单一事实源需给 `xf_tests_linalg_sparse` 加包含路径（已登记为待接线项）。"
     },
     {
       "id": "PRECOND-INT",
@@ -462,7 +463,7 @@
     {
       "id": "OPER-HANDLE-IMPL",
       "title": "ADR-0025 落地后：Oper.h/Sparse.h 的 8 个冻结句柄级入口终于可实现",
-      "status": "blocked",
+      "status": "in-flight",
       "owner": "worker-handle",
       "source": "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md §裁定 5",
       "priority": 8,
@@ -479,15 +480,12 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "① `XfMat_SpMV`/`XfMat_SpMVTranspose`/`XfMat_MulVec`/`XfMat_MulVecBlock`/`XfMat_SpMVBlock`/`XfVec_Axpy`/`XfVec_Scal`/`XfVec_Dot` 八个**已冻结**入口全部真实实现（**签名一个都不动**）② 数据段取用走 L0 的 `XfField_View`（只读）/ `XfField_ViewMut`（计算通道），**不走** L4 的 `XfField_Data`（否则 depscan D001 判红）③ 句柄未绑定时返回 `XF_STALE_HANDLE`（**不是**伪成功）④ 句柄级与 Raw 级**同参数逐位相同** ⑤ ctest 仍全绿",
-      "notes": "**裁定 5（负责人，2026-10-20，见 D-04 篇）**：`Oper.cpp` 的盒式头说明写着「①② 都需要公共头层面的裁定……本组无权改」——**该说明已过期**：ADR-0025 已落地（`include/XF/Core/Field.h` 提供 L0 的 `XfField_ViewMut` 可写通道 + `XfField_BindData` 句柄→数据段映射）⇒ 缺口①②**已闭合** ⇒ 这 8 个冻结入口**现在可以实现**（补形状校验 + 转发即可）。⚠ **阻塞于 G9-SEAM**（两者都要改 `Oper.cpp` ⇒ 文件所有权冲突，按 R5 串行化：先 G9-SEAM）。⚠ **落地后 `Oper.h` 的 8 个桩入口会从 `Oper/Stub.cpp` 消失** ⇒ 需重跑 `gen_stub.py`（生成器已改为**按构建成员**判定真实实现，裁定 4）。⚠ **CMake 接线由负责人做**。",
-      "blockedBy": [
-        "G9-SEAM"
-      ]
+      "notes": "**裁定 5（负责人，2026-10-20，见 D-04 篇）**：`Oper.cpp` 的盒式头说明写着「①② 都需要公共头层面的裁定……本组无权改」——**该说明已过期**：ADR-0025 已落地（`include/XF/Core/Field.h` 提供 L0 的 `XfField_ViewMut` 可写通道 + `XfField_BindData` 句柄→数据段映射）⇒ 缺口①②**已闭合** ⇒ 这 8 个冻结入口**现在可以实现**（补形状校验 + 转发即可）。⚠ **阻塞于 G9-SEAM**（两者都要改 `Oper.cpp` ⇒ 文件所有权冲突，按 R5 串行化：先 G9-SEAM）。⚠ **落地后 `Oper.h` 的 8 个桩入口会从 `Oper/Stub.cpp` 消失** ⇒ 需重跑 `gen_stub.py`（生成器已改为**按构建成员**判定真实实现，裁定 4）。⚠ **CMake 接线由负责人做**。 **已解阻并派工（2026-10-20，W3-O109）**：G9-SEAM 已收工交还 `src/Linalg/Oper/Oper.cpp`。⚠ 8 个入口的**签名一个都不许改**；数据段取用走 **L0** 的 `XfField_View`/`XfField_ViewMut`（**不走** L4 的 `XfField_Data` ⇒ 否则 depscan D001 判红）；句柄未绑定 ⇒ `XF_STALE_HANDLE`（不是伪成功）；**对称性只由调用方声明**、展开逻辑**不得另写一份**（唯一实现在 `Csr.cpp` 的 `SpMVRawSym`）；**句柄级与 Raw 级同参数必须逐位相同**（核心判据）。⚠ **CMake 接线由负责人做**（`Oper/Stub.cpp` 里这 8 个桩入口被真实实现顶掉 ⇒ 必须删）。 **已解阻并派工（2026-10-20，W3-O109）**：G9-SEAM 已收工交还 `src/Linalg/Oper/Oper.cpp`。⚠ 8 个入口的**签名一个都不许改**；数据段取用走 **L0** 的 `XfField_View`/`XfField_ViewMut`（**不走** L4 的 `XfField_Data` ⇒ 否则 depscan D001 判红）；句柄未绑定 ⇒ `XF_STALE_HANDLE`（不是伪成功）；**对称性只由调用方声明**、展开逻辑**不得另写一份**（唯一实现在 `Csr.cpp` 的 `SpMVRawSym`）；**句柄级与 Raw 级同参数必须逐位相同**（核心判据）。⚠ **CMake 接线由负责人做**（`Oper/Stub.cpp` 里这 8 个桩入口被真实实现顶掉 ⇒ 必须删）。 **已解阻并派工（2026-10-20，W3-O109）**：G9-SEAM 已收工交还 `src/Linalg/Oper/Oper.cpp`。⚠ 8 个入口的**签名一个都不许改**；数据段取用走 **L0** 的 `XfField_View`/`XfField_ViewMut`（**不走** L4 的 `XfField_Data` ⇒ 否则 depscan D001 判红）；句柄未绑定 ⇒ `XF_STALE_HANDLE`（不是伪成功）；**对称性只由调用方声明**、展开逻辑**不得另写一份**（唯一实现在 `Csr.cpp` 的 `SpMVRawSym`）；**句柄级与 Raw 级同参数必须逐位相同**（核心判据）。⚠ **CMake 接线由负责人做**（`Oper/Stub.cpp` 里这 8 个桩入口被真实实现顶掉 ⇒ 必须删）。"
     },
     {
       "id": "ORDER-EXTDEG",
       "title": "补 XfOrderingOpts.externalDegNums 的长度校验（公共头承诺 vs 实现不符）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "worker-extdeg",
       "source": "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md §裁定 6（G10 死选项门禁发现）",
       "priority": 7,
@@ -503,10 +501,7 @@
         "python3 tools/deadopts.py --root ."
       ],
       "acceptCriteria": "① `XfOrderingOpts.externalDegNums` 的外部度数组**长度必须与阶数一致**，不一致时返回 XF_BAD_PARAM 且不写出参（公共头承诺的长度语义必须兑现）② 长度一致时行为与现状**逐位相同**（不得改变已登记的排序指纹与 nnz(L)）③ `deadopts.py --root .` 违规 0 处、该条登记**自动消失**（字段被读 ⇒ 工具不再报）④ L2 单测仍 1103 断言 0 失败",
-      "notes": "**G10 死选项门禁抓出的真实契约缺口**：`Ordering.cpp:1541-1544` 的 `if (extDeg != nullptr) { (void)0; }` 是**占位**——公共头承诺「AMDe 的外部度长度必须与阶数一致」但实现**从未校验** ⇒ 调用方传错长度不会被发现（症状是排序结果错且不报错，与 D-02 系列「对称存储静默忽略」同族）。⚠ **已裁定派工补校验**（不是改契约）：公共头的承诺是对的，实现欠账。⚠ **阻塞于 G9-SEAM**（两者都要改 `Ordering.cpp` ⇒ 文件所有权冲突，按 R5 串行化：先 G9-SEAM 交还文件，再派本项）。⚠ **CMake 接线由负责人做**；**不许改公共头**。",
-      "blockedBy": [
-        "G9-SEAM"
-      ]
+      "notes": "**G10 死选项门禁抓出的真实契约缺口**：`Ordering.cpp:1541-1544` 的 `if (extDeg != nullptr) { (void)0; }` 是**占位**——公共头承诺「AMDe 的外部度长度必须与阶数一致」但实现**从未校验** ⇒ 调用方传错长度不会被发现（症状是排序结果错且不报错，与 D-02 系列「对称存储静默忽略」同族）。⚠ **已裁定派工补校验**（不是改契约）：公共头的承诺是对的，实现欠账。⚠ **阻塞于 G9-SEAM**（两者都要改 `Ordering.cpp` ⇒ 文件所有权冲突，按 R5 串行化：先 G9-SEAM 交还文件，再派本项）。⚠ **CMake 接线由负责人做**；**不许改公共头**。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。 **已解阻（2026-10-20，W3-O109）**：G9-SEAM 收工后 `src/Linalg/Ordering/Ordering.cpp` 交还 ⇒ 本项可派工（当前无空槽，待下一批）。"
     },
     {
       "id": "DENSE-RESEARCH",
@@ -537,7 +532,7 @@
     {
       "id": "KRYLOV-RESEARCH",
       "title": "L2 直解器（Krylov/直接法）落地前的契约缺口清单与用例设计",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-krylov-research",
       "source": "docs/BACKLOG/queue.json GATE-UNI / OPER-HANDLE-IMPL（ADR-0025 落地后缺口已闭合）",
       "priority": 8,
@@ -559,7 +554,64 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 逐条解读 `XfMat_Factorize`/`XfMat_Solve`/`XfSolverOpts`/`XfSolveReport` 的冻结契约，产出**契约缺口清单**（含「未收敛时是否出参」「报告字段语义」「选项优先级」等）② **失败矩阵一致性检查**：头注写的状态码与 `Core/Status.h` 的段内编号是否对得上③ 至少两种实现路径的**代价与风险对比**（直接法 / Krylov(PCG) / 双轨）④ 与 `Precond.h` 的同层接线方案 + vtable 通道可用性 ⑤ 用例设计（稀疏直解 vs **测试内现写的稠密朴素解**对账 < 1e-10；奇阵必须报 XF_LINALG_SINGULAR；不收敛不得写成成功值；确定性逐位；预条件开/关的**相对**迭代数对照）",
-      "notes": "**为什么现在能做**：`XfMat_Solve`/`XfMat_Factorize` 曾在 L2 **无法实现**（`XfField` 取数器在 L4 ⇒ 依赖向上），**ADR-0025 落地后缺口已闭合**（L0 `Core/Field.h` 的 `XfField_View`/`XfField_ViewMut`）⇒ 这 8 个句柄级入口现在可实现。⚠ **本项只做调研，不写实现**（`src/**` 一个字节都不许改）——产出是后续实现项的规格书。⚠ **在飞文件只读**：`Eigen.cpp`/`Csr.cpp`/`Ordering.cpp`/`Precond.cpp` 正被组员改 ⇒ 结论里引用**符号名**而非行号（行号是移动靶）。⚠ oracle 必须是**独立的**（稀疏解 vs 测试内现写的稠密朴素解），不得用实现自己的中间量自证。"
+      "notes": "**为什么现在能做**：`XfMat_Solve`/`XfMat_Factorize` 曾在 L2 **无法实现**（`XfField` 取数器在 L4 ⇒ 依赖向上），**ADR-0025 落地后缺口已闭合**（L0 `Core/Field.h` 的 `XfField_View`/`XfField_ViewMut`）⇒ 这 8 个句柄级入口现在可实现。⚠ **本项只做调研，不写实现**（`src/**` 一个字节都不许改）——产出是后续实现项的规格书。⚠ **在飞文件只读**：`Eigen.cpp`/`Csr.cpp`/`Ordering.cpp`/`Precond.cpp` 正被组员改 ⇒ 结论里引用**符号名**而非行号（行号是移动靶）。⚠ oracle 必须是**独立的**（稀疏解 vs 测试内现写的稠密朴素解），不得用实现自己的中间量自证。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：���不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：���不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：���不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。"
+    },
+    {
+      "id": "L2-SOLVE-IMPL",
+      "title": "实现 Sparse.h 的直解族入口 XfMat_Factorize / XfMat_Solve（XF 现在解不了任何方程组）",
+      "status": "in-flight",
+      "owner": "worker-solve",
+      "source": "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md 裁定 6（实施顺序：第一批）",
+      "priority": 9,
+      "owns": [
+        "src/Linalg/Solve/Solve.cpp",
+        "tests/Unit/Linalg/TestSolve.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Core/Field.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Linalg/Ordering.h",
+        "src/Linalg/LinalgInternal.h",
+        "src/Linalg/Sparse/Csr.cpp:1-60",
+        "src/Linalg/Ordering/Ordering.cpp:1-60",
+        "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md"
+      ],
+      "acceptance": [
+        "bash tools/verify/hdrcheck.sh"
+      ],
+      "acceptCriteria": "① 稀疏直解 vs **测试内现写的稠密朴素解**在 SPD 上一致（相对误差 < 1e-10，先独立验 cond₂ < 1e3）② 奇阵报 XF_LINALG_SINGULAR（rev4 补矩阵后才可满足）③ fillLimit 超限报 XF_LINALG_FILL_EXCEED（不静默截断）④ 内存超限报 XF_OOM（Factorize 不降级）⑤ 失败时 x 保持调用方原值 ⑥ 确定性逐位相同 ⑦ report 字段自洽、fallback 位语义正确 ⑧ reuseSymbolic=1 时第二次不重做符号分解 ⑨ `XF_ITER_PCG` ⇒ XF_NOT_IMPLEMENTED（不伪装成功）",
+      "notes": "**路线图上最靠前的实现缺口**：`XfMat_Solve`/`XfMat_Factorize` 至今是桩 ⇒ XF **解不了任何线性方程组**。⚠ 契约刚由负责人补齐（`Sparse.h` rev4，**纯文档**：补写 5 个已存在的码 + 删随机对称性抽查 + 写明 PCG 归属 + 写明 Factorize 不降级）⇒ 签名与 ABI **未动**。⚠ **零公共头改动**（与 `Backend.h` 的槽逐字一致）⇒ 不受 CS-03/CS-04 阻塞。⚠ **对称存储语义**：`XF_MAT_SYMMETRIC` 只存下三角 ⇒ 直解按**存储的一半**参与，**不得**自行补全（补全逻辑在 `Csr.cpp` 的 `SpMVRawSym` 那一处，是唯一实现处）。⚠ **CMake 接线由负责人做**（L2 段加 `Linalg/Solve/Solve.cpp` + `Sparse/Stub.cpp` 里那 2 个桩入口被真实实现顶掉 ⇒ 必须删，否则链接期重复符号）。⚠ 排序是 AMD **显式最小度近似**（无 absorption）⇒ 填充量只能给**方向性**判据（与自然序比），不许写死数值。"
+    },
+    {
+      "id": "ITER-CONTRACT",
+      "title": "负责人出 include/XF/Linalg/Iter.h 冻结草案（Krylov 族入口 + 预条件器显式参数）",
+      "status": "blocked",
+      "owner": "mavis",
+      "source": "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md 裁定 4（公共头是负责人职责）",
+      "priority": 8,
+      "owns": [
+        "include/XF/Linalg/Iter.h",
+        "docs/ABI/XF_0.1.0-abi.txt"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Core/Field.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Math/Value.h"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/gen_stub.py --check"
+      ],
+      "acceptCriteria": "Iter.h 冻结且通过 ABI 对账（条目数**只增不改**既有条目）；覆盖 PCG 的正路径与负路径（不收敛、预条件器不适用、场长度不符、矩阵非 SPD）；`XfIterOpts`/`XfIterReport` 版本化；**预条件器是显式参数**（不放进选项结构体）",
+      "notes": "**为什么必须新头**（裁定 4）：`Sparse.h` rev3 的自述写死「**ABI 快照一旦入库打 tag，再动既有结构体即为破坏性变更**」⇒ **不能**给 `XfSolverOpts` 追加 `precond` 字段；且 Krylov 与直接法是不同算法族（失败矩阵/报告语义都不同）⇒ 分头更清晰。⚠ **配套**：`XfPrecondVtable` 末尾追加 `applyRaw` 槽（裸缓冲通道）+ `version` 语义明确为「布局版本」（host 先读 version，< 2 时不读新槽 ⇒ 旧插件不被越界读取）——**这让 `version` 字段第一次有了用途**（它此前从未被读取，是 G10 抓出的真实缺陷）。⚠ `Sparse.h` 的 `XfMat_Solve` 对 `kind == XF_ITER_PCG` 已写明返 `XF_NOT_IMPLEMENTED` 并指向本头。⚠ **公共头的冻结是负责人职责**（接口先行 ADR-0016）⇒ 本项由我起草，可派 worker 做调研与用例设计。⚠ **实现另立 ITER-IMPL 项**（本头冻结后）。 **已串行化（2026-10-20，W3-O109）**：派工门禁 G13 判「`DENSE-CONTRACT` 与本项在 `docs/ABI/XF_0.1.0-abi.txt` 上文件所有权重叠 ⇒ 并行会互相覆盖」⇒ 本项 blockedBy `DENSE-CONTRACT`（先出 Dense.h，再出 Iter.h）。",
+      "blockedBy": [
+        "DENSE-CONTRACT"
+      ]
     }
   ]
 }
