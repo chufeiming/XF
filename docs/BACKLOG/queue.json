@@ -831,6 +831,37 @@
       "blockedBy": [
         "ITER-CONTRACT"
       ]
+    },
+    {
+      "id": "GATE-DET",
+      "title": "实现 G8 确定性门禁 tools/determinism.py（01 篇承诺过，但工具不存在）",
+      "status": "in-flight",
+      "owner": "worker-det",
+      "source": "txt/XF/01 篇 §门禁表 G8（门禁盘点：13 道门禁里 G6/G7/G8/G9/G10 只有承诺没有实现）",
+      "priority": 7,
+      "owns": [
+        "tools/determinism.py",
+        "docs/DEFECTS/evidence/determinism_selftest.md"
+      ],
+      "readScope": [
+        "tools/gen_stub.py",
+        "tools/ghostapi.py",
+        "tools/lint.py",
+        "include/XF/Core/Thread.h",
+        "src/Core/Service/Thread.cpp",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Precond.h",
+        "src/Linalg/Solve/Solve.cpp",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "docs/DEFECTS/README.md"
+      ],
+      "acceptance": [
+        "python3 tools/determinism.py --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① 覆盖 1/2/4/8 **线程**下的 SpMV / 排序 / ILU 施加 / 直解 ⇒ **逐位相同**（⚠ XF 的 XfPool 现在是**在调用线程直接执行**（不真并行）⇒ **必须自搭 std::thread 并发执行器**来验证，并发下结果与串行逐位相同）② 同一输入重复 100 次 ⇒ 逐位相同 ③ **跨进程**两次运行 ⇒ 输出**逐字节相同**④ 域划分不变性（有条路径带域参数时）⑤ 工具零第三方依赖、幂等、**基数为 0 判红**、退出码语义明确（0 = 通过）⑥ **自证反例**：造一个故意不确定的样本 ⇒ 工具必须抓到（触发输出贴进证据文档）⑦ **逐位比较而非容差比较**（比输出缓冲的**原始字节**，不格式化后再比 —— 文本格式化会掩盖位差异）",
+      "notes": "**为什么重要**：XF 的头号技术主张是**确定性优先于峰值并行效率**（代价 5–15% 显式登记），而 `19 篇` 的 S1 退出条件 **1.7** 至今写着「跨进程/指纹 100 次逐位相同 ✓，**1/2/4/8 线程未实测**」⇒ **这条主张目前没有任何门禁在看**。⚠ 本门禁只管**逐位**，不管数值精度（精度由各单测的容差负责）⇒ 两者职责不重叠。⚠ 编译临时产物必须落 `build/`（**不许**在仓库根留 `.o` —— 上一轮有组员误建 7 个 0 字节垃圾文件到仓库根，是我清退的）。⚠ **CMake 接线由负责人做**。"
     }
   ]
 }
