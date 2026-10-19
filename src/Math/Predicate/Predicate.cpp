@@ -329,8 +329,9 @@ int32_t cross2(const double* p, const double* q, const double* r,
 
 /// 3×3 行列式（行向量 u,v,w 的各分量都是 2 元素差分 expansion）：
 /// out = u₀·(v₁w₂−v₂w₁) + u₁·(v₂w₀−v₀w₂) + u₂·(v₀w₁−v₁w₀) = u·(v×w)
+/// @note 形状约定：**[分量][{低,高}]**，即 u[0] 是 x 分量的 2 元素 expansion。
 /// @return 长度或 -1（超容量）
-int32_t det3Exp(const double u[2][3], const double v[2][3], const double w[2][3],
+int32_t det3Exp(const double u[3][2], const double v[3][2], const double w[3][2],
                 double* out, int32_t cap)
 {
     // NOTE the three minors are the components of v x w:
@@ -368,8 +369,16 @@ int32_t det3Exp(const double u[2][3], const double v[2][3], const double w[2][3]
     return b2;
 }
 
-/// 组装"点相对基点"的 2 元素差分 expansion：out[i] = {高, 低}
-void diffExp3(const double p[3], const double base[3], double out[2][3])
+/// 组装"点相对基点"的 2 元素差分 expansion：out[i] = {低, 高}
+///
+/// @note 形状约定：**[分量][{低,高}]**——out[0]/out[1]/out[2] 分别是 x/y/z 分量，
+///       每个分量的两个槽是 {低, 高}。
+/// @warning ⚠ **形状必须写成 [3][2] 而不是 [2][3]**：写成 [2][3] 时
+///       `out[2][*]` 越界写（把 z 分量写到了相邻栈内存），而 `out[0]`/`out[1]`
+///       实际装的是 {x低,y低,z低}/{x高,y高,z高}——自适应路径拿到的
+///       "expansion" 完全是别的变量的残片，共面/退化样例的符号随之随机。
+///       这类"形状错位"编译器不会报（参数退化为指针），只能靠形状约定自审。
+void diffExp3(const double p[3], const double base[3], double out[3][2])
 {
     twoDiff(p[0], base[0], &out[0][1], &out[0][0]);
     twoDiff(p[1], base[1], &out[1][1], &out[1][0]);
@@ -377,8 +386,9 @@ void diffExp3(const double p[3], const double base[3], double out[2][3])
 }
 
 /// 3 分量平方和 expansion：out = |p|²
+/// @note 形状约定：**[分量][{低,高}]**（与 `diffExp3` 一致）
 /// @return 长度或 -1
-int32_t normSqExp3(const double p[2][3], double* out, int32_t cap)
+int32_t normSqExp3(const double p[3][2], double* out, int32_t cap)
 {
     double x2[kCapQuad];
     double y2[kCapQuad];
@@ -427,9 +437,9 @@ int32_t normSqExp2(const double p[2][2], double* out, int32_t cap)
 int32_t orient3dAdaptive(const double a[3], const double b[3], const double c[3],
                          const double d[3], int32_t* maxElen)
 {
-    double u[2][3];
-    double v[2][3];
-    double w[2][3];
+    double u[3][2];
+    double v[3][2];
+    double w[3][2];
     diffExp3(a, d, u);
     diffExp3(b, d, v);
     diffExp3(c, d, w);
@@ -512,10 +522,10 @@ int32_t inSphereAdaptive(const double a[3], const double b[3], const double c[3]
                          const double d[3], const double e[3],
                          int32_t* maxElen)
 {
-    double pa[2][3];
-    double pb[2][3];
-    double pc[2][3];
-    double pd[2][3];
+    double pa[3][2];
+    double pb[3][2];
+    double pc[3][2];
+    double pd[3][2];
     diffExp3(a, e, pa);
     diffExp3(b, e, pb);
     diffExp3(c, e, pc);

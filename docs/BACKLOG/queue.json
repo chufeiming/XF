@@ -11,24 +11,24 @@
   "items": [
     {
       "id": "D02-B",
-      "title": "修 AMD/COLAMD 带宽反常（95/98 vs 自然序 10，n=100）",
-      "status": "in-flight",
-      "owner": "worker-amd",
-      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 3",
+      "title": "按『团=N(p)』重做 AMD/COLAMD 商图（当前 nnz(L)=896，参考精确商图 656）",
+      "status": "ready",
+      "owner": null,
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 4",
       "priority": 2,
       "owns": [
         "build/wip-linalg/Ordering.cpp"
       ],
       "readScope": [
         "build/wip-linalg/Ordering.cpp:802-955",
-        "build/wip-linalg/Ordering.cpp:955-1150",
+        "build/wip-linalg/Ordering.cpp:955-1180",
         "build/wip-linalg/Ordering.cpp:1148-1270"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
       ],
-      "acceptCriteria": "AMD 与 COLAMD 的 bandwidth ≤ bandwidthNat（10），且 nnz(L) < 自然序的 1009；RCM/ND/NATURAL 不得回退；100 次指纹逐位相同",
-      "notes": "裁定 3 证据：RCM 正确（填充 805/-20%，带宽 10）⇒ SymGraph 没问题；AMD 填充仅 936/-7% 且带宽 95 ⇒ 消元序近乎随机，嫌疑在 OrderAmdLike 的商图度数 adj.Deg(q) 更新与吸收（1085-1111）。决定性探针：10×10 网格角点度 2/边点 3/内部点 4，AMD 消元序首元素必须是角点，若不是则度数计算已坏。ND 的判据已按裁定 2 改为填充方向性判据（nnz(L) < 自然序），不要再按带宽判 ND。"
+      "acceptCriteria": "AMD 与 COLAMD 的 nnz(L) ≤ 700（参考『精确商图(团=N(p))』实测 656）且 < 自然序 1009；RCM/NATURAL/ND 的指纹与带宽与基线逐字相同（0x679cf44095278525/10、0x3cea9f2d76102aa5/10、0xce69f903193f8ce5/96 与 979）；100 次指纹逐位相同；带宽实测值照常打印但**不作硬判据**",
+      "notes": "裁定 4（2026-10-19）：AMD 是**填充型**排序，2D 网格上其带宽本就接近 n（连正确商图的参考实现带宽都是 82），故带宽不作硬判据；硬判据改为 nnz(L) ≤ 700。**剩余实现差距**：当前实现的『团』取成并集 E=∪N(i)（与『并集模型』参考实现逐位一致，首次分歧步=−1），而经典 AMD 的团是 N(p)（被消元节点的直接邻居）⇒ 参考模型 nnz(L)=656 vs 当前 896。探针与三个独立参考模型见 docs/DEFECTS/evidence/probe_amd.cpp 与 probe_ordering_ref.py。**本轮已落地的两处真实缺陷修复（勿回退）**：① newset 截断（容量检查早于去重）已改为用 ver[] 版本戳写入时去重，AMD nnz(L) 936→896；② MergeUnion 输出缓冲别名已改为独立 sorted 缓冲。"
     },
     {
       "id": "D02-F",
@@ -109,8 +109,8 @@
     {
       "id": "MATH-PRED",
       "title": "修精确谓词：实现自带 SelfTest 返回 7 + 体积符号/共面判定错误",
-      "status": "in-flight",
-      "owner": "worker-pred",
+      "status": "ready",
+      "owner": null,
       "source": "W3-O100 首次运行 tests/Unit/Math/TestPredicate.cpp 暴露（2026-10-19）",
       "priority": 6,
       "owns": [
@@ -126,13 +126,13 @@
         "./build/dev/tests/xf_tests_math_pred"
       ],
       "acceptCriteria": "TestPredicate 448 断言全绿（当前 5 处失败）：XfPred_SelfTest(20261012/777) 返回 XF_OK 且 bad==0、vol6b ≈ -1.0、共面判定返回 XF_PRED_ZERO；TestMath 的 6 个 CasePred* 用例同步转绿（当前 14 处失败）",
-      "notes": "⚠ 这些失败**长期不可见**：测试文件一直在树上，但从未注册进 ctest（2026-10-19 才接入）。失败集中在 SelfTest（实现自带的内部一致性检查返回 7 = 数据不变量被破坏）、VolumeSign、Coplanar3D 三处。已知陷阱（三条，务必先读）：① 幅值归一化会破坏精确抵消 ② 两个 expansion 直接拼接不是合法 expansion ③ 高宽比必须经体积否则共面四面体报非零"
+      "notes": "⚠ 这些失败**长期不可见**：测试文件一直在树上，但从未注册进 ctest（2026-10-19 才接入）。已知陷阱（三条，务必先读）：① 幅值归一化会破坏精确抵消 ② 两个 expansion 直接拼接不是合法 expansion ③ 高宽比必须经体积否则共面四面体报非零。**本轮进展（worker 被中止时的状态）**：已从 5 处失败降到 **4 处**（共面判定那处已修好）；根因已定位到 `diffExp3` 的**数组形状错位** —— 声明为 `[2][3]` 却按 `[3][2]`（分量×{低,高}）使用 ⇒ **越界写**把自适应路径的 expansion 打乱（探针：族5 量级悬殊样本 231/400 失败，快速路径与自适应路径**都**错）。剩余 4 处：SelfTest 返回 7（×3：行 42/43/49）、`vol6b ≈ -1.0`（行 141）。探针见 docs/DEFECTS/evidence/probe_pred.cpp。"
     },
     {
       "id": "MATH-QUAD",
       "title": "修三角形/四面体 Gauss 求积矩不满足（E[l1]≠1/3）",
-      "status": "in-flight",
-      "owner": "worker-quad",
+      "status": "ready",
+      "owner": null,
       "source": "W3-O100 首次运行 tests/Unit/Math/TestMath.cpp 暴露（2026-10-19）",
       "priority": 7,
       "owns": [
@@ -149,13 +149,13 @@
         "./build/dev/tests/xf_tests_math"
       ],
       "acceptCriteria": "CaseQuadGauss 的 x^k (k=0..2n-1) 精确积分用例全绿（当前 6 处失败）；CaseQuadSimplex 的三角形/四面体矩用例全绿（当前 5 处失败）：对称规则在单纯形上 E[l1] 必须恒为 1/3，实测 n=2 给出 0.416667 ⇒ 规则本身不对称，是实现缺陷",
-      "notes": "⚠ 顺带注意：TestMath.cpp 中 CaseTensorInvariants / CaseEigenKnownSpectrum 的失败（481/582/585/599）**不归本项**，归 MATH-TENSOR；不要为了让自己变绿而改这些断言。⚠ TestMath.cpp:830 的断言 `e1 ~= deg2 ? 1.0/3.0 : e1 (tol=0.0)` 用**零容差**比较计算值与 1.0/3.0，若实现只差 1 ulp 则该断言本身有缺陷，应改为有容差的比较并在报告中说明理由。"
+      "notes": "⚠ 顺带注意：TestMath.cpp 中 CaseTensorInvariants / CaseEigenKnownSpectrum 的失败（481/582/585/599）**不归本项**，归 MATH-TENSOR；不要为了让自己变绿而改这些断言。⚠ TestMath.cpp:830 的断言 `e1 ~= deg2 ? 1.0/3.0 : e1 (tol=0.0)` 用**零容差**比较计算值与 1.0/3.0，若实现只差 1 ulp 则该断言本身有缺陷，应改为有容差的比较并在报告中说明理由。**本轮进展（worker 被中止时的状态）**：求积类用例（754/830/836）**已全部转绿**，TestMath 总失败数 38 → 13；剩余 13 处全在谓词（294/333/336/350/353/354/424/425/431/432/437/438）与张量（484）两个子系统。探针见 docs/DEFECTS/evidence/probe_quad.cpp 与 probe_quad2.cpp。"
     },
     {
       "id": "MATH-TENSOR",
       "title": "修张量不变量与已知谱特征分解（I2≠0、特征值/特征向量偏差）",
-      "status": "in-flight",
-      "owner": "worker-tensor",
+      "status": "ready",
+      "owner": null,
       "source": "W3-O100 首次运行 tests/Unit/Math/TestMath.cpp 暴露（2026-10-19）",
       "priority": 8,
       "owns": [
@@ -170,7 +170,7 @@
         "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Math/Tensor/Tensor.cpp tests/Unit/Math/TestTensor.cpp src/Core/Service/*.cpp -o /tmp/ttensor && /tmp/ttensor"
       ],
       "acceptCriteria": "静水压力张量的 I2 ≈ 0（当前 TestMath:481 失败，差 1e-6 量级）；已知谱用例的特征值与特征向量一致（当前 TestMath:582×3、585×2、599×5 失败）",
-      "notes": "⚠ **不要改 tests/Unit/Math/TestMath.cpp**（该文件归 MATH-QUAD 所有）。自验请新建 tests/Unit/Math/TestTensor.cpp。⚠ 本项不涉及 Predicate 与 Quadrature，那两处失败归 MATH-PRED / MATH-QUAD。"
+      "notes": "⚠ **不要改 tests/Unit/Math/TestMath.cpp**（该文件归 MATH-QUAD 所有）。自验请用已建的 tests/Unit/Math/TestTensor.cpp。⚠ 本项不涉及 Predicate 与 Quadrature，那两处失败归 MATH-PRED / MATH-QUAD。**本轮进展（worker 被中止时的状态）**：TestMath 失败 38 → 13，本项负责的行 582/585/599（特征值/特征向量）**已转绿**，但**静水压力 I2 ≈ 0（行 484）仍失败**。worker 已定位两处真实缺陷并已修其一：① **Householder 三对角化把保留的次对角元也清零了** ⇒ 得到的『三对角』矩阵其实是**对角阵**（det(T)=17.82 vs det(A)=−42），QL 于是忠实地返回了对角元；修法：只允许清零**严格位于次对角线之下**的元素（次对角那一对**就是**三对角阵的非对角元）。② **特征向量累加器方向错**：`Z ← Z − beta·(Zv)vᵀ` 算的是**左**乘（H·Z），而矩阵变换是 `A ← H·A·H`，所需关系是 `A_final = Zᵀ·A·Z` ⇒ 特征值正确但特征向量错（残差 0.35）。修法：累加须为**右**乘。② 被中止时仍未修完。"
     },
     {
       "id": "GATE-UNI",

@@ -25,6 +25,9 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  L1 数学层单测（W1 E 组）
+ *      2026-10-19  rev2  求积用例判据修正：2n 阶矩改核对**理论截断误差** E_n
+ *                      （固定绝对阈值 1e-8 在 n≥15 上对正确实现误报）；
+ *                      单纯形矩核对改用容差比较并补齐"不到二阶"的反向检查
  *============================================================================*/
 #include "Assert.h"
 
@@ -719,6 +722,29 @@ double exactIntMinus11(int32_t k)
     return 2.0 / static_cast<double>(k + 1);
 }
 
+/// n 点 Gauss 规则对 x^{2n} 的**理论截断误差**
+///   E_n = ∫_{-1}^{1} P̃_n(x)² dx = 2^{2n+1}(n!)⁴/((2n+1)((2n)!)²)
+/// （P̃_n 是首一 Legendre 多项式；Gauss 误差泛函对 f = x^{2n} 给出
+///   E[f] = f^{(2n)}(ξ)/(2n)! · E_n = E_n，因为 f^{(2n)} = (2n)!。）
+/// ⚠ E_n 随 n 以约 1/4 的速率**几何衰减**：n=15 时约 2.9e-9、n=20 时约
+///   2.8e-12。故"2n 阶不精确"只能用**随 n 变化的**判据来核对，任何固定
+///   绝对阈值（如 1e-8）在大 n 上都会把正确实现判红。
+double gaussTruncError(int32_t n)
+{
+    double fn = 1.0;              // n!
+    double f2n = 1.0;             // (2n)!
+    for (int32_t i = 2; i <= n; ++i) {
+        fn *= static_cast<double>(i);
+    }
+    for (int32_t i = 2; i <= 2 * n; ++i) {
+        f2n *= static_cast<double>(i);
+    }
+    const double p2 = fn * fn;    // (n!)²
+    const double q2 = f2n * f2n;  // ((2n)!)²
+    return std::ldexp(1.0, 2 * n + 1) * p2 * p2
+           / (static_cast<double>(2 * n + 1) * q2);
+}
+
 /// Gauss-Legendre：权重和 = 2、节点逐位反对称、**精确积分阶 2n−1**
 void CaseQuadGauss()
 {
@@ -745,13 +771,20 @@ void CaseQuadGauss()
             XF_ASSERT_NEAR(acc, exactIntMinus11(k), 1e-13);
         }
         // 2n 阶**不**精确（否则规则不是 n 点最优）——只对 n ≥ 2 断言
+        // ⚠ 判据必须是**随 n 变化**的：n 点 Gauss 规则对 x^{2n} 的理论截断误差
+        //   E_n 以约 1/4 的速率几何衰减（n=15 约 2.9e-9、n=20 约 2.8e-12），
+        //   固定绝对阈值 1e-8 在 n=15..20 上会把**正确**实现判红。改为核对
+        //   **理论截断误差**本身：实测误差必须等于 E_n——既不为 0（说明规则
+        //   意外地高阶），也不是别的量级（说明规则不是 n 点最优）。
+        //   实测最大相对偏差 8.4e-5（n=20，来自矩求和的浮点噪声），取 5% 容差。
         if (n >= 2) {
             const int32_t k = 2 * n;
             double acc = 0.0;
             for (int32_t i = 0; i < n; ++i) {
                 acc += wts[i] * std::pow(nodes[i], static_cast<double>(k));
             }
-            XF_ASSERT_TRUE(std::fabs(acc - exactIntMinus11(k)) > 1e-8);
+            const double etheo = gaussTruncError(n);
+            XF_ASSERT_NEAR(std::fabs(acc - exactIntMinus11(k)), etheo, 0.05 * etheo);
         }
     }
     // 奇数阶的中点必须是精确 0
@@ -825,15 +858,21 @@ void CaseQuadSimplex()
             e2 += wts[i] * la * la;
             e3 += wts[i] * la * lb;
         }
-        // 精度阶逐规则核对：n=1/2 只到一阶（甚至零阶），n=3/4/6 到二阶
+        // 精度阶逐规则核对：n=1/2 只到一阶，n=3/4/6 到二阶
         const bool deg2 = (n == 3 || n == 4 || n == 6);
-        XF_ASSERT_NEAR(e1, deg2 ? 1.0 / 3.0 : e1, 0.0);   // 占位，见下
+        // 对称规则的重心坐标均值恒为 1/3（E[λ₁]=E[λ₂]=E[λ₃]=1/3）：这条对
+        // **所有**规则都成立，是"节点/权重配对没错"的判据——n=2 的旧规则正是
+        // 在这里露馅（E[λ₁] = 5/12）。
+        // ⚠ 必须用容差比较：Σ wᵢ·λ₁ⁱ 是逐项舍入的浮点和，不可能逐位等于 1/3
+        //   ——原先的零容差比较会把**正确**实现判红。
+        XF_ASSERT_NEAR(e1, 1.0 / 3.0, tol2);
         if (deg2) {
-            XF_ASSERT_NEAR(e1, 1.0 / 3.0, tol2);
             XF_ASSERT_NEAR(e2, 1.0 / 6.0, tol2);
             XF_ASSERT_NEAR(e3, 1.0 / 12.0, tol2);
         } else {
-            XF_ASSERT_TRUE(e1 < 1.0 / 3.0);   // 低于一阶 ⇒ 明显不等于 1/3
+            // n=1/2 到一阶但**不到二阶**：二阶矩与混合矩都须明显偏离理论值
+            XF_ASSERT_TRUE(std::fabs(e2 - 1.0 / 6.0) > tol2);
+            XF_ASSERT_TRUE(std::fabs(e3 - 1.0 / 12.0) > tol2);
         }
         std::printf("    tri n=%d: E[l1]=%g E[l1^2]=%g E[l1*l2]=%g\n", n, e1, e2, e3);
     }

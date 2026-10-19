@@ -40,6 +40,8 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  实现接口先行批次 B3 的 L1 求积契约（替换 Stub.cpp）
+ *      2026-10-19  rev2  修正三角形 2 点规则的对称性缺陷：改为换位对称的
+ *                      一阶规则（E[λ₁]=1/3，原为 5/12）
  *============================================================================*/
 #include "XF/Math/Quadrature.h"
 
@@ -450,12 +452,19 @@ XfStatus XfQuad_GaussTriangle(int32_t n, double* nodes, double* wts)
         wts[0] = 1.0;
         return XF_OK;
     case 2: {
-        // 两点：λ2↔λ3 镜像对，权重各 1/2 —— **零阶**。
-        // NOTE a strictly S3-symmetric TWO-point rule does not exist (an
-        // interior point has an orbit of size 1 or 3), so this rule is only
-        // reflection symmetric; the degree-2 role is carried by n=3.
-        nodes[0] = 2.0 / 3.0;  nodes[1] = 1.0 / 6.0;
-        nodes[2] = 1.0 / 6.0;  nodes[3] = 2.0 / 3.0;
+        // 两点一阶规则（**本文件解析导出**）：2 点规则不可能是 S3 全对称的
+        //   （单点在 S3 下的轨道大小只有 1 或 3，凑不出 2），故取**换位对称**
+        //   λ₂↔λ₃：P₁ = (1/3, 1/2, 1/6)、P₂ = (1/3, 1/6, 1/2)，权重各 1/2。
+        // 矩条件：等权两点下 E[λ₂] = E[λ₃] = (1−E[λ₁])/2，令 E[λ₁] = 1/3
+        //   即得 E[λ₁] = E[λ₂] = E[λ₃] = 1/3（**一阶精确**）；又 E[λ₁²] = 1/9
+        //   ≠ 1/6，故精度止于一阶（二阶由 n=3 承担）。
+        // ⚠ 旧规则取 (2/3,1/6,1/6) 与 (1/6,2/3,1/6)：E[λ₁] = 5/12 ≠ 1/3，
+        //   连重心坐标的均值都不对——那是**对称性缺陷**，不是精度问题。
+        const double a = 1.0 / 3.0;
+        const double b = 1.0 / 2.0;
+        const double c = 1.0 / 6.0;
+        nodes[0] = a; nodes[1] = b;
+        nodes[2] = a; nodes[3] = c;
         wts[0] = 0.5;
         wts[1] = 0.5;
         return XF_OK;
