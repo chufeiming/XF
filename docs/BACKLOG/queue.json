@@ -667,7 +667,7 @@
     {
       "id": "ORDER-ESTFILL",
       "title": "修 XfOrder_EstimateFill 忽略外部度（AMDe 的预估 ≡ AMD，与头注「同口径」承诺不符）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-estfill",
       "source": "ORDER-EXTDEG 组员查证上报（负责人待裁定 → 立项）",
       "priority": 7,
@@ -682,7 +682,7 @@
         "bash tools/verify/hdrcheck.sh"
       ],
       "acceptCriteria": "① `XfOrder_EstimateFill` 在 AMDe（`externalDeg != nullptr`）时**必须把外部度计入预估**（与随后 `XfOrder_Create` 同口径，头注已如此承诺）② 预估值与真实 nnz(L) 的关系可对账（同为**上界**语义，不得低估到『可以放心直接分解』）③ AMDe 之外的族**逐位不变**（NATURAL/RCM/ND/AMD/COLAMD 的指纹与 nnz(L)）④ 确定性：同一输入两次预估逐位相同",
-      "notes": "**真实缺口**：`Ordering.h:231` 明写「opts 须与随后 `XfOrder_Create` 同口径」，但 `XfOrder_EstimateFill` 的 AMDe 路径走 `OrderAmdLike(&g, nn, nullptr, …)` ⇒ **外部度被丢弃** ⇒ 预估 ≡ AMD ⇒ 对 AMDe **系统性低估填充**。⚠ 后果链：调用方按低估的填充选型/设 `fillLimit` ⇒ 真分解时超限 ⇒ `XF_LINALG_FILL_EXCEED` ⇒ **选型阶段看不出问题、运行期才炸**。⚠ **本项与 ORDER-EXTDEG 串行**（同文件 `Ordering.cpp` ⇒ 文件所有权冲突）。 **已派工（2026-10-20，W3-O114）**：预估必须与 `XfOrder_Create` **走同一条计算路径**（不是另写一份近似）⇒ 预估与实际的 nnz(L) 同口径；预估是**上界**语义不得低估；长度错配时**预估入口也必须先校验**（否则预估自己就越界读）。⚠ 完成后 `ORDER-OPTS` 解阻（同文件 ⇒ 串行）。",
+      "notes": "**真实缺口**：`Ordering.h:231` 明写「opts 须与随后 `XfOrder_Create` 同口径」，但 `XfOrder_EstimateFill` 的 AMDe 路径走 `OrderAmdLike(&g, nn, nullptr, …)` ⇒ **外部度被丢弃** ⇒ 预估 ≡ AMD ⇒ 对 AMDe **系统性低估填充**。⚠ 后果链：调用方按低估的填充选型/设 `fillLimit` ⇒ 真分解时超限 ⇒ `XF_LINALG_FILL_EXCEED` ⇒ **选型阶段看不出问题、运行期才炸**。⚠ **本项与 ORDER-EXTDEG 串行**（同文件 `Ordering.cpp` ⇒ 文件所有权冲突）。 **已派工（2026-10-20，W3-O114）**：预估必须与 `XfOrder_Create` **走同一条计算路径**（不是另写一份近似）⇒ 预估与实际的 nnz(L) 同口径；预估是**上界**语义不得低估；长度错配时**预估入口也必须先校验**（否则预估自己就越界读）。⚠ 完成后 `ORDER-OPTS` 解阻（同文件 ⇒ 串行）。 **已关闭（2026-10-20，W3-O115，负责人独立复现）**：缺口**量化过**：AMDe 预估**系统性低估**填充 —— grid2 估 656 / 实际 **696**（低估 5.8%）、grid3 估 3218 / 实际 **3933**（低估 18.2%）⇒ 后果链是「选型阶段看不出问题、运行期才炸 `FILL_EXCEED`」。✅ 修后**逐位相等**（696/696、3933/3933）⇒ 预估永不低估、且与 `fillLimit` 判据同口径。✅ **同口径的实现方式**：预估的 AMDe 分支与 `XfOrder_Create` 的 AMDe 分支**逐行同形**（同一个 `BuildSymGraph` 图、同一个 `OrderAmdLike(&g,nn,extDeg,perm)`、同一份 `opts->externalDeg`、同一个 `XfCsr_SymbolicAnalyze`）⇒ **不是另写一份近似**。✅ **其余族逐位不变**：探针对拍（改前/改后各跑一次同二进制）**仅 2 行 AMDe+ext 的 est 变化**，其余 17 行逐字节相同；新单测另断言 7 族黄金基线。✅ 长度错配（99/101/1/0/−1）⇒ `XF_BAD_PARAM` 且出参哨兵原值未动；ASan+UBSan **零越界读**。✅ 新单测 **asserts=481 failed=0**；回归 `unit_linalg_ordering` 583/0、`unit_linalg_sparse` 1103/0；**全量 ctest 23/23 通过**。⚠ **留给负责人裁定**：① **负路径新增拒绝**（非 AMDe 族带长度不自洽的外部度数组时，预估入口现在也返 `XF_BAD_PARAM`，此前静默忽略）—— 与 Create 对齐、成功路径数值未变，但这是**行为变化**，登记待裁；② `EstimateFill` 与 `Create` 的 **METIS/structSize 校验优先级仍不一致**（前者先返 NOT_IMPLEMENTED、后者先判 structSize）⇒ 另一处契约不一致。⚠ **oracle 边界（组员查证）**：`XfMat_Factorize.factorNums` **不能**当 AMDe 的 oracle（`XfSolverOpts` 无排序通道、`Solve.cpp` 无 externalDeg/ORDER_ 引用）⇒ 实际值取自 `XfOrder_Create` 的 `XfOrderStats.nnzFactorEst`；且该等式**不是跨实现承诺**（容量规划仍须乘余量）。",
       "blockedBy": [
         "ORDER-EXTDEG"
       ]
@@ -690,7 +690,7 @@
     {
       "id": "ORDER-OPTS",
       "title": "修排序选项的「读了不用」：coarsenRatio 承诺 ∈(0,1) 却既不校验也不使用；deep 读入即丢弃",
-      "status": "blocked",
+      "status": "in-flight",
       "owner": "worker-ordopts",
       "source": "ORDER-EXTDEG 组员查证上报（G10 死选项门禁同族）",
       "priority": 6,
@@ -705,10 +705,7 @@
         "bash tools/verify/hdrcheck.sh"
       ],
       "acceptCriteria": "① `coarsenRatio` 若在头注承诺了取值范围，则**必须在入口校验**（越界 ⇒ XF_BAD_PARAM 且零副作用）；② `deep` 若被读入即丢弃 ⇒ 要么实现其语义，要么**在头注里写明它当前无效果**（并登记消零条件）——**不许**留在「读了不用」的状态 ③ 两条处理后 G10 的相关发现消失 ④ 其余排序族逐位不变",
-      "notes": "**同族问题**：`coarsenRatio` 的头注写「须 ∈ (0,1)」但实现 `(void)coarsen;` 丢弃 ⇒ **越界值被静默接受**（与 `externalDegNums` 同族：承诺了但没兑现）。`deep` 读入即丢弃 ⇒ 头注承诺的「允许更久的排序换更少填充」旋钮**无效果**。⚠ **两条都要落到「要么实现、要么写明无效果并登记」**——**契约里留一个假的旋钮比没有旋钮更坏**（调用方会以为它有用）。⚠ **本项与 ORDER-ESTFILL 同文件** ⇒ 二者串行。 **已串行化（2026-10-20，W3-O113）**：与 `ORDER-ESTFILL` **同文件** (`src/Linalg/Ordering/Ordering.cpp`) ⇒ 派工门禁 G13 判「所有权重叠」⇒ 本项 blockedBy `ORDER-ESTFILL`（先预估口径，再选项有效性）。",
-      "blockedBy": [
-        "ORDER-ESTFILL"
-      ]
+      "notes": "**同族问题**：`coarsenRatio` 的头注写「须 ∈ (0,1)」但实现 `(void)coarsen;` 丢弃 ⇒ **越界值被静默接受**（与 `externalDegNums` 同族：承诺了但没兑现）。`deep` 读入即丢弃 ⇒ 头注承诺的「允许更久的排序换更少填充」旋钮**无效果**。⚠ **两条都要落到「要么实现、要么写明无效果并登记」**——**契约里留一个假的旋钮比没有旋钮更坏**（调用方会以为它有用）。⚠ **本项与 ORDER-ESTFILL 同文件** ⇒ 二者串行。 **已串行化（2026-10-20，W3-O113）**：与 `ORDER-ESTFILL` **同文件** (`src/Linalg/Ordering/Ordering.cpp`) ⇒ 派工门禁 G13 判「所有权重叠」⇒ 本项 blockedBy `ORDER-ESTFILL`（先预估口径，再选项有效性）。 **已解阻并派工（2026-10-20，W3-O115）**：ORDER-ESTFILL 收工并**交还** `src/Linalg/Ordering/Ordering.cpp` ⇒ 本项可开工。"
     },
     {
       "id": "STATUS-ARCHIVE",

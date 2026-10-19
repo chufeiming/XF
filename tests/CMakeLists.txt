@@ -149,6 +149,21 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_solve CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_solve COMMAND xf_tests_linalg_solve)
 set_tests_properties(unit_linalg_solve PROPERTIES TIMEOUT 900)
 
+# ── L2 填充预估单测（AMDe 与真分解同口径，481 断言）─────────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证）：修前 AMDe 预估**系统性低估**填充
+#   （grid2 估 656 / 实际 696 = 低估 5.8%；grid3 估 3218 / 实际 3933 = 低估 18.2%）
+#   ⇒ 修后**逐位相等**（696/696、3933/3933）；其余族（NATURAL/RCM/ND/NDS/AMD/COLAMD）
+#   的预估、nnz(L)、带宽、指纹、置换校验和**逐字节未变**。
+add_executable(xf_tests_linalg_estfill Unit/Linalg/TestEstimateFill.cpp)
+target_link_libraries(xf_tests_linalg_estfill PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_estfill PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_estfill CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_estfill COMMAND xf_tests_linalg_estfill)
+set_tests_properties(unit_linalg_estfill PROPERTIES TIMEOUT 900)
+
 
 # ── T2 数值验证：解析基准集 + 数值原语自检 ─────────────────────────────────
 # 这两个目标**不链接任何 XF 库**：解析解基准不依赖任何实现（裁定 D11），

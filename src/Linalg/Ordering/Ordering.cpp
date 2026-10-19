@@ -112,6 +112,36 @@
  *                        204 次排序泄漏 91456 B / 204 次分配（改动前后**同样存在**，
  *                        故与 rev6 无关）；本 rev 后 LSan 归零。⚠ 释放点在消元
  *                        循环之后，`nbrs` 彼时不再被使用 ⇒ 数值结果**逐位不变**。
+ *      2026-10-20  rev8  **ORDER-ESTFILL：AMDe 的填充预估与真分解同口径**
+ *                        （公共头 `Ordering.h:231` 承诺「opts 须与随后
+ *                        `XfOrder_Create` 同口径」，实现里 `XfOrder_EstimateFill`
+ *                        的 AMDe 分支调的是 `OrderAmdLike(&g, nn, nullptr, …)`
+ *                        ⇒ **外部度被丢弃** ⇒ 预估 ≡ 普通 AMD ⇒ 对 AMDe
+ *                        **系统性低估填充**）。
+ *                        修法：预估入口的 AMDe 分支**与 `XfOrder_Create` 的 AMDe
+ *                        分支逐行同形**（同一个 `BuildSymGraph` 的图、同一个
+ *                        `OrderAmdLike`、同一份 `opts->externalDeg`）⇒ 预估与
+ *                        实际**同口径**（XF 实现内**逐位相等**）。
+ *                        ⚠ 实测（探针，10×10 网格 n=100 / 6×6×6 网格 n=216，
+ *                        **非均匀**外部度）：修前 est 656 / 3218（≡ AMD）而实际
+ *                        696 / 3933 ⇒ 低估 5.8% / 18.2%；修后 est ≡ 实际。
+ *                        另：预估入口**先校验外部度长度**（非空 ⇒ 长度 == 阶数），
+ *                        错配 ⇒ **XF_BAD_PARAM 且不写出参**（与 Create 同一
+ *                        判据；否则本入口会**自己**越界读长度不足的数组）。
+ *                        ⚠ **其余族逐位不变**：本 rev 只改 AMDe 分支的 `extDeg`
+ *                        取值来源，其余族的调用参数与代码路径**一字未改** ⇒ 指纹 /
+ *                        nnz(L) / 带宽 / 置换校验和逐位相同（探针对拍实测）。
+ *                        ⚠ **负路径有变**（**新增**拒绝）：非 AMDe 族带一个**长度
+ *                        不自洽**的外部度数组时，预估入口现在也返回 XF_BAD_PARAM
+ *                        （此前静默忽略该数组）——这是**与 Create 对齐**（Create
+ *                        本就拒），不是放宽判据；成功路径的数值**一字未变**。
+ *                        ⚠ **「预估 vs 实际」的可对账口径**：预估与真分解走**同一条
+ *                        路径**（同一建图、同一排序、同一份 `opts.externalDeg`、
+ *                        同一个 `XfCsr_SymbolicAnalyze`）⇒ 在 **XF 实现内**两者
+ *                        **逐位相等**（不是近似、不是另一套模型）⇒ 预估**永不低估**。
+ *                        但它**不是跨实现的承诺**：公共头 `Ordering.h` 的「不同实现
+ *                        nnz(L) 之比 1.2–1.5」那条口径**仍然成立**（那是**别的
+ *                        实现**的数）⇒ 容量规划仍须乘余量与 `memoryLimitBytes` 比。
  *============================================================================*/
 #include "XF/Linalg/Ordering.h"
 #include "XF/Core/Diag.h"
@@ -1969,6 +1999,24 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
     if (n <= 0) {
         return XF_LINALG_ORDER_REJECT;
     }
+    // ⚠ **ORDER-ESTFILL：外部度长度校验必须与 `XfOrder_Create` 同一份判据**
+    //   （公共头 `Ordering.h:231` 承诺「opts 须与随后 `XfOrder_Create` 同口径」）。
+    //   原实现里本入口**完全不读** `opts->externalDeg` ⇒ 既不校验长度、也不把外部度
+    //   计入预估：AMDe 的预估 ≡ 普通 AMD ⇒ 对 AMDe **系统性低估填充**。
+    //   ⚠ **校验点**选在**阶数已知、任何分配之前** ⇒ 失败**零副作用**（未建图、
+    //     未排序、**出参保持原值**，`Ordering.h` 失败矩阵）。校验晚一步则本入口
+    //     会**自己**按阶数去读调用方长度不足的数组（越界读）。
+    // ⚠ **判据不按 kind 分支**（与 Create 的 ORDER-EXTDEG 修法同款）：承诺以
+    //   「指针非空」为条件；`externalDeg == nullptr` 时不校验（契约未约束）。
+    const int32_t* extDeg = nullptr;
+    int32_t extDegNums = 0;
+    if (opts != nullptr) {
+        extDeg = opts->externalDeg;
+        extDegNums = opts->externalDegNums;
+    }
+    if (extDeg != nullptr && static_cast<int64_t>(extDegNums) != n) {
+        return XF_BAD_PARAM;
+    }
     if (k != XF_ORDER_NATURAL && (n < 2 || nnz == 0)) {
         return XF_LINALG_ORDER_REJECT;
     }
@@ -1993,8 +2041,23 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
                 st = OrderRcm(&g, nn, perm);
             } else if (k == XF_ORDER_ND || k == XF_ORDER_NDS) {
                 st = OrderNd(&g, nn, perm);
-            } else if (k == XF_ORDER_AMD || k == XF_ORDER_AMDE) {
+            } else if (k == XF_ORDER_AMD) {
                 st = OrderAmdLike(&g, nn, nullptr, perm);
+            } else if (k == XF_ORDER_AMDE) {
+                // ⚠ **ORDER-ESTFILL：AMDe 必须把外部度计入预估**——本分支与
+                //   `XfOrder_Create` 的 AMDe 分支**逐行同形**（同一个
+                //   `BuildSymGraph` 的图、同一个 `OrderAmdLike`、同一份
+                //   `opts->externalDeg`）⇒ 预估与真分解**同口径**。
+                //   原实现这里是 `OrderAmdLike(&g, nn, nullptr, …)`（AMDe 与 AMD
+                //   合流）⇒ 外部度被丢弃 ⇒ 预估 ≡ AMD ⇒ **系统性低估填充**。
+                //   后果链：调用方按低估的填充设 `fillLimit` ⇒ 真分解时超限 ⇒
+                //   `XF_LINALG_FILL_EXCEED` ⇒ **选型阶段看不出问题、运行期才炸**。
+                //   ⚠ `extDeg == nullptr` 时退化为 AMD（与 Create 同一分支）。
+                if (extDeg == nullptr) {
+                    st = OrderAmdLike(&g, nn, nullptr, perm);   // 等价于 AMD
+                } else {
+                    st = OrderAmdLike(&g, nn, extDeg, perm);
+                }
             } else {
                 st = OrderCam(rowPtr, colIdx, n, sym, &g, perm);
             }
