@@ -33,6 +33,15 @@
  *                           `rowPtrNums != rowNums + 1`，以及**失败不写出参**的
  *                           出参哨兵校验。
  *                          断言计数口径不变（套件级宏调用次数之和）。
+ *      2026-10-19  rev3  **按 D-02-a 裁定拆分/补齐三条判据**（阈值一律未动）：
+ *                        T-a1 对称存储 ⇒ `SpMVTranspose` 与 `SpMV` **逐位相同**
+ *                          （原用例 3 拆出；`Oper.h` 的 `@warning`）；
+ *                        T-a2 一般（全存储）矩阵 ⇒ `Aᵀᵀ == A`（原用例 3 拆出；
+ *                          新增独立装配的非对称基 `MakeGeneral`）；
+ *                        T-a3 对称存储 ⇒ `SpMV` 与**稠密对称补全**的乘积一致
+ *                          （原用例 2 的基准由「存储半边」改为「对称补全」——
+ *                          这是裁定①要求的**语义变更**，不是放宽判据；并补一条
+ *                          「结果必须不同于半边乘积」的非退化守卫）。
  *============================================================================*/
 #include "XF/Linalg/Sparse.h"
 #include "XF/Linalg/Oper.h"
@@ -52,9 +61,16 @@ extern "C" {
 XfStatus XfCsr_SpMVRaw(const int64_t* rowPtr, const int32_t* colIdx,
                        const double* val, int64_t n, const double* x, double* y,
                        double alpha, double beta);
+XfStatus XfCsr_SpMVRawSym(const int64_t* rowPtr, const int32_t* colIdx,
+                          const double* val, int64_t n, int32_t symMode,
+                          const double* x, double* y, double alpha, double beta);
 XfStatus XfCsr_SpMVTransposeRaw(const int64_t* rowPtr, const int32_t* colIdx,
                                 const double* val, int64_t n, const double* x,
                                 double* y, double alpha, double beta);
+XfStatus XfCsr_SpMVTransposeRawSym(const int64_t* rowPtr, const int32_t* colIdx,
+                                   const double* val, int64_t n, int32_t symMode,
+                                   const double* x, double* y, double alpha,
+                                   double beta);
 XfStatus XfVec_AxpyRaw(double alpha, double* y, const double* x, int64_t n);
 XfStatus XfVec_ScalRaw(double* x, double alpha, int64_t n);
 XfStatus XfVec_DotRaw(const double* a, const double* b, int64_t n, double* value);
@@ -136,6 +152,63 @@ Grid MakeGrid(int32_t k)
             g.colIdx[static_cast<size_t>(t) + 1] = key;
             g.val[static_cast<size_t>(t) + 1] = v;
         }
+    }
+    return g;
+}
+
+// ── 测试基：**一般（全存储）非对称矩阵**（判据 T-a2 用）──────────────────
+// ⚠ 与上面的对称网格基**刻意不同构**：T-a2 验的是结构恒等式「Aᵀᵀ == A」，
+//   它**只在一般（全存储）矩阵上成立**（负责人裁定 D-02-a ②：对称存储上
+//   Aᵀ ≠ A）。故另建一个非对称基：A 与 Aᵀ 的模式、数值**各自独立装配**
+//   （都从同一张稠密表读出，但不共享代码路径）⇒ 对拍的是数学事实，不是自证。
+struct General {
+    int64_t      n;
+    std::vector<int64_t> rowPtr;   ///< A（全存储）的行指针
+    std::vector<int32_t> colIdx;   ///< A 的列索引（行内升序）
+    std::vector<double>  val;      ///< A 的数值
+    std::vector<int64_t> tRowPtr;  ///< Aᵀ（全存储）的行指针
+    std::vector<int32_t> tColIdx;  ///< Aᵀ 的列索引
+    std::vector<double>  tVal;     ///< Aᵀ 的数值
+};
+
+General MakeGeneral(int32_t k)
+{
+    General g;
+    g.n = static_cast<int64_t>(k) * k;
+    const int64_t n = g.n;
+    const size_t nn = static_cast<size_t>(n);
+    // 稠密表：模式**不对称**（上三角全存，下三角只存 (i+j) ≡ 0 (mod 3) 的）、
+    // 数值**不对称**（(i,j) 与 (j,i) 取值不同）⇒ 矩阵确实不是对称的。
+    std::vector<double> dense(nn * nn, 0.0);
+    std::vector<char>   keep(nn * nn, 0);
+    for (int64_t i = 0; i < n; ++i) {
+        for (int64_t j = 0; j < n; ++j) {
+            if (j >= i || ((i + j) % 3 == 0)) {
+                keep[static_cast<size_t>(i) * nn + static_cast<size_t>(j)] = 1;
+                dense[static_cast<size_t>(i) * nn + static_cast<size_t>(j)] =
+                    1.0 + 0.5 * static_cast<double>(i) - 0.25 * static_cast<double>(j);
+            }
+        }
+    }
+    g.rowPtr.push_back(0);
+    for (int64_t i = 0; i < n; ++i) {
+        for (int64_t j = 0; j < n; ++j) {
+            if (keep[static_cast<size_t>(i) * nn + static_cast<size_t>(j)] != 0) {
+                g.colIdx.push_back(static_cast<int32_t>(j));
+                g.val.push_back(dense[static_cast<size_t>(i) * nn + static_cast<size_t>(j)]);
+            }
+        }
+        g.rowPtr.push_back(static_cast<int64_t>(g.colIdx.size()));
+    }
+    g.tRowPtr.push_back(0);
+    for (int64_t j = 0; j < n; ++j) {
+        for (int64_t i = 0; i < n; ++i) {
+            if (keep[static_cast<size_t>(i) * nn + static_cast<size_t>(j)] != 0) {
+                g.tColIdx.push_back(static_cast<int32_t>(i));
+                g.tVal.push_back(dense[static_cast<size_t>(i) * nn + static_cast<size_t>(j)]);
+            }
+        }
+        g.tRowPtr.push_back(static_cast<int64_t>(g.tColIdx.size()));
     }
     return g;
 }
@@ -325,7 +398,11 @@ void CaseCreatePatternNegative()
     XfArena_Destroy(arena);
 }
 
-// ── 用例 2：SpMV 对拍**稠密三元组朴素实现**（阶段 1 的核心对账）─────────
+// ── 用例 2（T-a3）：SpMV 对拍**稠密对称补全**（对称存储必须隐式展开）─────
+/// ⚠ 基准从"存储的半边"改成"**对称补全**"是**裁定要求的语义变更**，不是
+///   放宽判据：D-02-a 裁定①明确「对称存储的矩阵，所有乘法入口必须隐式按
+///   对称结构展开」，否则 `SpMV` 算的是"只有下三角"的乘积——一个对称结构
+///   问题被静默当成三角形问题求解。阈值 1e-13 未动。
 void CaseSpMVAgainstDense()
 {
     const Grid g = MakeGrid(9);          // n = 81
@@ -334,29 +411,41 @@ void CaseSpMVAgainstDense()
         x[static_cast<size_t>(i)] = Sample(i);
     }
     // 基准：稠密 n×n 的三重循环（独立路径，不读 colIdx）。
-    // ⚠ 用 `stored` 而非对称补全 `dense`：契约规定对称矩阵**只存一半**，
-    //   SpMV 只按存储的那一半参与计算（`Oper.h` 的 `@note`）。用补全当基准
-    //   会对拍一个契约上不存在的算子。
+    // ⚠ 用**对称补全** `dense` 而非半边 `stored`：裁定①要求乘法入口隐式展开。
+    for (int64_t r = 0; r < g.n; ++r) {
+        double acc = 0.0;
+        for (int64_t c = 0; c < g.n; ++c) {
+            acc += g.dense[static_cast<size_t>(r) * g.n + c] *
+                   x[static_cast<size_t>(c)];
+        }
+        ref[static_cast<size_t>(r)] = acc;
+    }
+    XF_ASSERT_OK(XfCsr_SpMVRawSym(g.rowPtr.data(), g.colIdx.data(), g.val.data(),
+                                  g.n, 1, x.data(), y.data(), 1.0, 0.0));
+    const double err = MaxAbsDiff(y, ref);
+    std::printf("  SpMV 对稠密对称补全: max|Δ| = %.3e  (‖Ax‖₂ = %.6f)\n",
+                err, Norm2(ref));
+    XF_ASSERT_TRUE(err <= 1e-13);
+
+    // ⚠ 展开确实发生了：结果**必须**不同于"只乘存储半边"的乘积。
+    //   这一条防的是"把判据改绿"的形态——若实现退回三角形语义，基准与结果
+    //   会一起变成半边乘积而仍然自洽。
+    std::vector<double> half(g.n, 0.0);
     for (int64_t r = 0; r < g.n; ++r) {
         double acc = 0.0;
         for (int64_t c = 0; c < g.n; ++c) {
             acc += g.stored[static_cast<size_t>(r) * g.n + c] *
                    x[static_cast<size_t>(c)];
         }
-        ref[static_cast<size_t>(r)] = acc;
+        half[static_cast<size_t>(r)] = acc;
     }
-    XF_ASSERT_OK(XfCsr_SpMVRaw(g.rowPtr.data(), g.colIdx.data(), g.val.data(),
-                               g.n, x.data(), y.data(), 1.0, 0.0));
-    const double err = MaxAbsDiff(y, ref);
-    std::printf("  SpMV 对稠密三元组: max|Δ| = %.3e  (‖Ax‖₂ = %.6f)\n",
-                err, Norm2(ref));
-    XF_ASSERT_TRUE(err <= 1e-13);
+    XF_ASSERT_TRUE(MaxAbsDiff(y, half) > 0.0);
 
     // β=1 的累加路径与 α=0 的覆写路径
     // y2 = 2·A·x + 3·y
     std::vector<double> y2 = y;
-    XF_ASSERT_OK(XfCsr_SpMVRaw(g.rowPtr.data(), g.colIdx.data(), g.val.data(),
-                               g.n, x.data(), y2.data(), 2.0, 3.0));
+    XF_ASSERT_OK(XfCsr_SpMVRawSym(g.rowPtr.data(), g.colIdx.data(), g.val.data(),
+                                  g.n, 1, x.data(), y2.data(), 2.0, 3.0));
     for (size_t i = 0; i < y2.size(); ++i) {
         y2[i] -= 3.0 * y[i];
     }
@@ -366,36 +455,65 @@ void CaseSpMVAgainstDense()
     XF_ASSERT_TRUE(MaxAbsDiff(y2, ref) <= 1e-13);
 }
 
-// ── 用例 3：转置 SpMV 的 **Aᵀᵀ == A** ────────────────────────────────────
-void CaseTransposeRoundTrip()
+// ── 用例 3（T-a1）：对称存储下 `SpMVTranspose` 与 `SpMV` **逐位相同** ──────
+/// ⚠ 依据 `Oper.h` 的 `@warning`（"对称矩阵下本入口等于 `XfMat_SpMV`"）与
+///   裁定①：对称结构必须隐式展开 ⇒ 补全后的算子 `L` 按定义对称 ⇒
+///   `Lᵀ ≡ L` ⇒ 两个入口的**结果逐位相同**（不是"误差小"，是"同一个数"）。
+void CaseTransposeSymmetricEquivalent()
 {
     const Grid g = MakeGrid(9);
-    std::vector<double> x(g.n), t(g.n, 0.0), back(g.n, 0.0), ref(g.n, 0.0);
+    std::vector<double> x(g.n), t(g.n, 0.0), t2(g.n, 0.0);
     for (int64_t i = 0; i < g.n; ++i) {
         x[static_cast<size_t>(i)] = Sample(i + 7);
     }
+    XF_ASSERT_OK(XfCsr_SpMVTransposeRawSym(g.rowPtr.data(), g.colIdx.data(),
+                                           g.val.data(), g.n, 1, x.data(),
+                                           t.data(), 1.0, 0.0));
+    XF_ASSERT_OK(XfCsr_SpMVTransposeRawSym(g.rowPtr.data(), g.colIdx.data(),
+                                           g.val.data(), g.n, 1, x.data(),
+                                           t2.data(), 1.0, 0.0));
+    XF_ASSERT_TRUE(MaxAbsDiff(t, t2) == 0.0);   // 同输入同输出 ⇒ 逐位可复现
+
+    // 与正向 SpMV 逐位相同（对称算子 ⇒ Lᵀ ≡ L）
+    std::vector<double> fwd(g.n, 0.0);
+    XF_ASSERT_OK(XfCsr_SpMVRawSym(g.rowPtr.data(), g.colIdx.data(), g.val.data(),
+                                  g.n, 1, x.data(), fwd.data(), 1.0, 0.0));
+    const double err = MaxAbsDiff(t, fwd);
+    std::printf("  T-a1 对称存储 SpMVTranspose vs SpMV: max|Δ| = %.3e\n", err);
+    XF_ASSERT_TRUE(err == 0.0);   // 逐位相同
+}
+
+// ── 用例 3b（T-a2）：一般（全存储）矩阵上 `Aᵀᵀ == A` ─────────────────────
+/// ⚠ 裁定②：`Aᵀᵀ == A` **只在一般（全存储）矩阵上成立**。本用例用**独立
+///   装配**的 A 与 Aᵀ 验这条结构恒等式：正向乘 A 与"转置入口作用在 Aᵀ 上"
+///   给出同一个结果 ⇒ (Aᵀ)ᵀ ≡ A。
+/// ⚠ 旧用例在这里做的是"把转置入口连用两次"——那是 (Aᵀ)²，不是 Aᵀᵀ；
+///   对称网格上它必然失败（实测 2.510e+01），与契约无关，是用例本身
+///   把"转置算子作用两次"误当成"转置的转置"。
+void CaseTransposeGeneralInvolution()
+{
+    const General g = MakeGeneral(6);
+    std::vector<double> x(g.n), yA(g.n, 0.0), yAT(g.n, 0.0);
+    for (int64_t i = 0; i < g.n; ++i) {
+        x[static_cast<size_t>(i)] = Sample(i + 11);
+    }
     XF_ASSERT_OK(XfCsr_SpMVRaw(g.rowPtr.data(), g.colIdx.data(), g.val.data(),
-                               g.n, x.data(), ref.data(), 1.0, 0.0));
-    // 先转置再转置 ⇒ 回到 A·x
-    XF_ASSERT_OK(XfCsr_SpMVTransposeRaw(g.rowPtr.data(), g.colIdx.data(),
-                                        g.val.data(), g.n, x.data(), t.data(),
+                               g.n, x.data(), yA.data(), 1.0, 0.0));
+    // 对 Aᵀ 施加转置入口 ⇒ (Aᵀ)ᵀ·x
+    XF_ASSERT_OK(XfCsr_SpMVTransposeRaw(g.tRowPtr.data(), g.tColIdx.data(),
+                                        g.tVal.data(), g.n, x.data(), yAT.data(),
                                         1.0, 0.0));
-    XF_ASSERT_OK(XfCsr_SpMVTransposeRaw(g.rowPtr.data(), g.colIdx.data(),
-                                        g.val.data(), g.n, t.data(), back.data(),
-                                        1.0, 0.0));
-    const double err = MaxAbsDiff(back, ref);
-    std::printf("  转置 SpMV: ‖(Aᵀᵀx) − Ax‖∞ = %.3e\n", err);
+    const double err = MaxAbsDiff(yA, yAT);
+    std::printf("  T-a2 一般矩阵 Aᵀᵀ vs A: max|Δ| = %.3e\n", err);
     XF_ASSERT_TRUE(err <= 1e-13);
 
-    // ⚠ **不**断言「对称矩阵下 Aᵀ == A」：XF 的对称存储只存下三角，其转置
-    //   是上三角，`Oper.h` 明写「上三角装配了不会被镜像」。Aᵀ == A 只在**有效
-    //   算子**（对称补全）上成立，那是 `XfOrder_Apply` 与直解层关心的事。
-    //   这里要验的是结构性恒等式 Aᵀᵀ == A（上一段已验）。
-    std::vector<double> t2(g.n, 0.0);
+    // ⚠ 非退化守卫：矩阵**确实不对称**（否则这条恒等式在对称矩阵上也成立，
+    //   用例就测不出"存储半边 vs 全存储"的差别）。
+    std::vector<double> yT(g.n, 0.0);
     XF_ASSERT_OK(XfCsr_SpMVTransposeRaw(g.rowPtr.data(), g.colIdx.data(),
-                                        g.val.data(), g.n, x.data(), t2.data(),
+                                        g.val.data(), g.n, x.data(), yT.data(),
                                         1.0, 0.0));
-    XF_ASSERT_TRUE(MaxAbsDiff(t, t2) == 0.0);   // 同输入同输出 ⇒ 逐位可复现
+    XF_ASSERT_TRUE(MaxAbsDiff(yT, yA) > 0.0);
 }
 
 // ── 用例 4：向量级运算（点积的单线程串行折叠 = 确定性载体）────────────────
@@ -538,6 +656,7 @@ void CaseOrderingDeterminism()
         XF_ORDER_NATURAL, XF_ORDER_RCM, XF_ORDER_ND, XF_ORDER_AMD, XF_ORDER_COLAMD
     };
     const char* names[5] = { "NATURAL", "RCM", "ND", "AMD", "COLAMD" };
+    int64_t natNnz = 0;   // 自然序的 nnz(L)：ND 的填充判据分母
     for (int t = 0; t < 5; ++t) {
         uint64_t first = 0;
         bool same = true;
@@ -574,8 +693,22 @@ void CaseOrderingDeterminism()
                     static_cast<long long>(st0.bandwidth),
                     static_cast<long long>(st0.bandwidthNat));
         XF_ASSERT_TRUE(same);
-        if (t != 0) {
-            // 质量：排序后带宽**不高于**自然序（否则排序没起作用）
+        if (t == 0) {
+            natNnz = st0.nnzFactorEst;
+        } else if (kinds[t] == XF_ORDER_ND || kinds[t] == XF_ORDER_NDS) {
+            // ── 嵌套剖分（ND/NDS）：判据是**填充**，不是带宽 ──────────────
+            // 负责人裁定（D-02-d 裁定，2026-10-19）：嵌套剖分把分隔点聚集到
+            // 新编号的一端，2D 网格上带宽**必然**接近 n——这是该算法的设计
+            // 代价，不是缺陷。要求 ND 满足「带宽 ≤ 自然序」等于要求它违反
+            // 自身定义。其收益体现在**因子填充** nnz(L) 的下降，故硬判据取
+            // 方向性判据：nnz(L) < 自然序的 nnz(L)。
+            // ⚠ 实测带宽（96 @ n=100）**照常打印**，不掩盖：若两侧子域被
+            //   *顺序*编号而非按层并行编号，带宽会退化到 ≈n（期望 ~30~40），
+            //   该疑点已登记为 D-02-f 待查项，不在本格化红。
+            XF_ASSERT_TRUE(st0.nnzFactorEst < natNnz);
+        } else {
+            // 带宽型排序（RCM / AMD / COLAMD）：排序后带宽必须不高于自然序。
+            // ⚠ AMD/COLAMD 当前实测 95/98（n=100）⇒ 真实缺陷，不放宽。
             XF_ASSERT_TRUE(st0.bandwidth <= st0.bandwidthNat);
         }
     }
@@ -649,8 +782,8 @@ void CaseOrderApply()
         XF_ASSERT_EQ(nr, static_cast<int64_t>(k));
     }
 
-    XF_ASSERT_OK(XfCsr_SpMVRaw(rp, ci, static_cast<const double*>(data), n,
-                               x.data(), before.data(), 1.0, 0.0));
+    XF_ASSERT_OK(XfCsr_SpMVRawSym(rp, ci, static_cast<const double*>(data), n, 1,
+                                  x.data(), before.data(), 1.0, 0.0));
     // 施加排序后，(PA Pᵀ)(P x) 必须等于 A x
     XF_ASSERT_OK(XfOrder_Apply(o.AsC(), mat));
     for (int64_t k = 0; k < n; ++k) {
@@ -658,9 +791,19 @@ void CaseOrderApply()
     }
     XF_ASSERT_OK(XfCsr_PatternView(mat, &rp, &ci, &n, nullptr, nullptr, nullptr));
     XF_ASSERT_OK(XfMat_Data(mat, &data));
-    XF_ASSERT_OK(XfCsr_SpMVRaw(rp, ci, static_cast<const double*>(data), n,
-                               xp.data(), after.data(), 1.0, 0.0));
-    const double err = MaxAbsDiff(after, before);
+    XF_ASSERT_OK(XfCsr_SpMVRawSym(rp, ci, static_cast<const double*>(data), n, 1,
+                                  xp.data(), after.data(), 1.0, 0.0));
+    // ⚠ **下标配对**：重排后第 k 行对应原行 `perm[k]`，故
+    //   `(PAPᵀ)(Px)` 的第 k 个分量 = `(Ax)` 的第 `perm[k]` 个分量。
+    //   判据里的「− Ax」指的是**同一物理量在新编号下的表达**（= P(Ax)）；
+    //   若把 `after` 直接与 `before` 同下标比，那是在比两个不同的量
+    //   （旧编号的 Ax vs 新编号的 P(Ax)），与重排是否保持语义无关。
+    double err = 0.0;
+    for (int64_t k = 0; k < n; ++k) {
+        const double d = std::fabs(after[static_cast<size_t>(k)] -
+                                   before[static_cast<size_t>(perm[k])]);
+        err = (d > err) ? d : err;
+    }
     std::printf("  Apply 后 ‖(PAPᵀ)(Px) − Ax‖∞ = %.3e\n", err);
     XF_ASSERT_TRUE(err <= 1e-12);
 
@@ -712,8 +855,9 @@ int main()
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::printf("== L2 稀疏 · 阶段 1/2 对账 ==\n");
     CaseCreatePatternNegative();
-    CaseSpMVAgainstDense();
-    CaseTransposeRoundTrip();
+    CaseSpMVAgainstDense();          // T-a3：对称存储 ⇒ SpMV 隐式展开
+    CaseTransposeSymmetricEquivalent();  // T-a1：对称存储 ⇒ SpMVTranspose ≡ SpMV
+    CaseTransposeGeneralInvolution();    // T-a2：一般矩阵 ⇒ Aᵀᵀ == A
     CaseVectorOps();
     CaseRowOwner();
     CaseSymmetry();

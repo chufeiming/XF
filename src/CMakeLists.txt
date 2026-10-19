@@ -58,14 +58,20 @@ target_compile_definitions(xf_core PRIVATE XF_LAYER=0 XF_CORE_LAYER=0)
 # 链接期报重复符号。
 #
 # 当前落地状态（**如实登记**，见 `22 篇` 实现批次台账）：
-#   · L1 四个头（Predicate / Tensor / Value / Quadrature）—— ⚠ **首批实现未达标**。
-#     四个实现文件或编译不过（未用函数 / 类型不匹配 / `-Wpedantic` 冲突），
-#     或虽能编译但与 `__int128` 精确算术对拍不符（W1-O800 批次实测：
-#     精确谓词初版有 3 处符号/精确性缺陷，由单元测试与对拍探针抓出并修正，
-#     448 断言全绿；但该实现随后被并发写入覆盖，未能进入本树）。
-#     ⇒ 暂由 `gen_stub.py` 重新生成桩，行为诚实（恒返回 XF_NOT_IMPLEMENTED）。
-#     这是"实现未达标就不进构建"的具体形态：宁可保持桩，也不让一个
-#     编译不过或未验证的文件挂在 SOURCES 上。
+#   · L1 四个头（Predicate / Tensor / Value / Quadrature）—— **首批实现已回到
+#     本树**，且是**真实实现**（非 `gen_stub.py` 生成的桩）。
+#     W3-O100（2026-10-19）核实：四个文件在严格告警集
+#     （`-Wall -Wextra -Werror -Wconversion -Wold-style-cast -Wcast-qual
+#     -Wdouble-promotion`）下**零告警编译通过**。
+#     ⚠ 但**长期未经运行验证**：`tests/Unit/Math/` 下的两个单测
+#       （TestMath.cpp 1066 行、TestPredicate.cpp 211 行）**从未注册进
+#       ctest**，所以实现层的问题一直隐形。首次注册即暴露 43 处真实失败
+#       （TestMath 38、TestPredicate 5，含实现自带的 `XfPred_SelfTest`
+#       返回 7 = 内部一致性检查失败）。
+#     ⇒ 故实现**留在** SOURCES 上：它编译干净、且已被 ctest 真正跑到；
+#       失败以**红灯**形式可见，而不是躲在"未注册的测试"里。
+#       修复责任见 `docs/BACKLOG/queue.json` 的 MATH-PRED / MATH-QUAD。
+
 file(GLOB_RECURSE XF_MATH_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Math/*.cpp")
 if(NOT XF_MATH_SRC)
     message(FATAL_ERROR "XF: src/Math 下没有任何 .cpp —— 生成器状态异常")

@@ -10,56 +10,67 @@
   },
   "items": [
     {
-      "id": "D02-A",
-      "title": "修转置 SpMV 的 Aᵀᵀ≠A（结构性错误）",
+      "id": "D02-B",
+      "title": "修 AMD/COLAMD 带宽反常（95/98 vs 自然序 10，n=100）",
       "status": "in-flight",
-      "owner": "agent-transpose",
-      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-a",
-      "priority": 1,
-      "owns": ["build/wip-linalg/Csr.cpp"],
+      "owner": "worker-amd",
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 3",
+      "priority": 2,
+      "owns": [
+        "build/wip-linalg/Ordering.cpp"
+      ],
       "readScope": [
-        "build/wip-linalg/Csr.cpp:258-320",
-        "build/wip-linalg/Csr.cpp:590-640",
-        "build/wip-linalg/Csr.cpp:726-795"
+        "build/wip-linalg/Ordering.cpp:802-955",
+        "build/wip-linalg/Ordering.cpp:955-1150",
+        "build/wip-linalg/Ordering.cpp:1148-1270"
       ],
       "acceptance": [
-        "bash tools/verify/run_l2.sh",
-        "grep -q '2.510e+01' /dev/null || true"
+        "bash tools/verify/run_l2.sh"
       ],
-      "acceptCriteria": "转置 SpMV 一行误差 ≤ 1e-13；**禁止**放宽 1e-13 阈值",
-      "notes": "已排除：尺寸溢出、BuildMirror 计数/前缀和、归约顺序、数学推导。高度怀疑 rs/vs 一一对应或对角线计数。"
+      "acceptCriteria": "AMD 与 COLAMD 的 bandwidth ≤ bandwidthNat（10），且 nnz(L) < 自然序的 1009；RCM/ND/NATURAL 不得回退；100 次指纹逐位相同",
+      "notes": "裁定 3 证据：RCM 正确（填充 805/-20%，带宽 10）⇒ SymGraph 没问题；AMD 填充仅 936/-7% 且带宽 95 ⇒ 消元序近乎随机，嫌疑在 OrderAmdLike 的商图度数 adj.Deg(q) 更新与吸收（1085-1111）。决定性探针：10×10 网格角点度 2/边点 3/内部点 4，AMD 消元序首元素必须是角点，若不是则度数计算已坏。ND 的判据已按裁定 2 改为填充方向性判据（nnz(L) < 自然序），不要再按带宽判 ND。"
     },
     {
-      "id": "D02-B",
-      "title": "修 ND/AMD/COLAMD 带宽反常（95~98 vs 自然序 10）",
-      "status": "ready",
-      "owner": null,
-      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-d",
-      "priority": 2,
-      "owns": ["build/wip-linalg/Ordering.cpp"],
-      "readScope": [
-        "build/wip-linalg/Ordering.cpp:360-460",
-        "build/wip-linalg/Ordering.cpp:1180-1320"
-      ],
-      "acceptance": ["bash tools/verify/run_l2.sh"],
-      "acceptCriteria": "四种排序带宽均 ≤ 10，各 100 次指纹逐位相同；EstimateFill 与实际分解用的排序一致",
-      "notes": "『排序后带宽不降』+『填充估计全等于自然序』⇒ 置换没被应用到符号分解。含 OrderCam 的 amd use-after-free。"
-    },
-    {
-      "id": "D02-C",
-      "title": "修 XfOrder_Apply 返回 XF_BAD_PARAM 且 Apply 后误差 6.89e+00",
+      "id": "D02-F",
+      "title": "查 ND 两侧子域是否被顺序编号（带宽 96@100，期望 ~30~40）",
       "status": "blocked",
       "owner": null,
-      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-e",
-      "priority": 2,
-      "owns": ["build/wip-linalg/Ordering.cpp"],
-      "readScope": [
-        "build/wip-linalg/Ordering.cpp:900-1010"
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 2 待查项",
+      "priority": 3,
+      "owns": [
+        "build/wip-linalg/Ordering.cpp"
       ],
-      "acceptance": ["bash tools/verify/run_l2.sh"],
-      "acceptCriteria": "XfOrder_Apply 返回 XF_OK，且 ‖(PAPᵀ)(Px) − Ax‖∞ < 1e-12",
-      "blockedBy": ["D02-B"],
-      "notes": "与 D02-B 同文件 ⇒ **必须串行**。由派工器按 owns 冲突自动顺延，无需手工改状态。"
+      "readScope": [
+        "build/wip-linalg/Ordering.cpp:620-800"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "给出 ND 编号策略的书面结论：若为『两侧子域顺序编号』，改为按层并行编号并使带宽降到 ~30~40；若已是并行编号，则查明 96 的来源。实测带宽必须打印，不得屏蔽",
+      "blockedBy": [
+        "D02-B"
+      ],
+      "notes": "与 D02-B 同文件 ⇒ 串行。ND 带宽高**不判红**（裁定 2），但要查清机理，避免把真缺陷当设计代价放过。"
+    },
+    {
+      "id": "OPER-SYM",
+      "title": "Oper.cpp 句柄级乘法入口必须透传 symmetry 标志",
+      "status": "ready",
+      "owner": null,
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 1（对称存储隐式展开）",
+      "priority": 4,
+      "owns": [
+        "build/wip-linalg/Oper.cpp"
+      ],
+      "readScope": [
+        "build/wip-linalg/Oper.cpp:1-200",
+        "include/XF/Linalg/Oper.h"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "句柄级 XfMat_SpMV / XfMat_SpMVTranspose 在对称存储矩阵上与 Raw 级隐式展开结果逐位相同（误差 0.000e+00），对称标志由矩阵描述符推导而非默认 0",
+      "notes": "高风险遗留项：裁定 1 已在 Raw 级实现隐式展开，但句柄级入口仍是桩；将来实现句柄级时若不把 symmetry 透传下去，会静默回到『半三角乘积』——即对称结构问题被当成三角形问题求解。禁止在句柄级重新发明展开逻辑，必须复用 Raw 级同一实现。"
     },
     {
       "id": "L2-ADOPT",
@@ -67,7 +78,7 @@
       "status": "blocked",
       "owner": null,
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md",
-      "priority": 3,
+      "priority": 5,
       "owns": [
         "src/CMakeLists.txt",
         "tests/CMakeLists.txt",
@@ -76,56 +87,152 @@
         "src/Linalg/Oper/Oper.cpp",
         "tests/Unit/Linalg/TestSparse.cpp"
       ],
-      "readScope": ["src/CMakeLists.txt", "tests/CMakeLists.txt"],
+      "readScope": [
+        "src/CMakeLists.txt",
+        "tests/CMakeLists.txt"
+      ],
       "acceptance": [
         "bash tools/verify/run_l2.sh",
         "ctest --preset dev"
       ],
-      "acceptCriteria": "ctest 11/11 全绿（新增 unit_linalg_sparse），且 gen_stub --check 0 处",
-      "blockedBy": ["D02-A", "D02-B", "D02-C"],
-      "notes": "D-01 篇 §8『实现未达标就不进构建』：未通过自己测试的实现不得进 SOURCES。"
+      "acceptCriteria": "ctest 全绿（现有 13 项 + 新增 unit_linalg_sparse = 14 项），且 gen_stub --check 0 处",
+      "blockedBy": [
+        "D02-B",
+        "D02-F",
+        "OPER-SYM",
+        "MATH-PRED",
+        "MATH-QUAD",
+        "MATH-TENSOR"
+      ],
+      "notes": "D-01 篇 §8『实现未达标就不进构建』：未通过自己测试的实现不得进 SOURCES。⚠ 2026-10-19 起 ctest 增列 unit_math / unit_math_pred（W3-O100：L1 Math 单测长期未注册 ⇒ 缺陷隐形），接回 L2 的前提是这两项先转绿。"
     },
     {
       "id": "MATH-PRED",
-      "title": "L1 精确谓词实现（Shewchuk ADA）",
-      "status": "ready",
-      "owner": null,
-      "source": "docs/DEFECTS/README.md §经验 2（探针须覆盖触发条件）",
-      "priority": 4,
-      "owns": ["src/Math/Predicate/Predicate.cpp", "tests/Unit/Math/TestPredicate.cpp"],
+      "title": "修精确谓词：实现自带 SelfTest 返回 7 + 体积符号/共面判定错误",
+      "status": "in-flight",
+      "owner": "worker-pred",
+      "source": "W3-O100 首次运行 tests/Unit/Math/TestPredicate.cpp 暴露（2026-10-19）",
+      "priority": 6,
+      "owns": [
+        "src/Math/Predicate/Predicate.cpp",
+        "tests/Unit/Math/TestPredicate.cpp"
+      ],
       "readScope": [
         "include/XF/Math/Predicate.h",
-        "src/Core/Service/Mem.cpp:120-180"
+        "src/Math/Predicate/Predicate.cpp:880-1400"
       ],
-      "acceptance": ["bash tools/verify/hdrcheck.sh"],
-      "acceptCriteria": "与 __int128 精确算术在 4000 组 2D + 4000 组 3D 随机样例上逐例一致；精确共线 200/200 判 0",
-      "notes": "已知陷阱（三条，务必先读）：① 幅值归一化会破坏精确抵消 ② 两个 expansion 直接拼接不是合法 expansion ③ 高宽比必须经体积否则共面四面体报非零"
+      "acceptance": [
+        "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Math/Predicate/Predicate.cpp tests/Unit/Math/TestPredicate.cpp src/Core/Service/*.cpp -o /tmp/tpred && /tmp/tpred",
+        "./build/dev/tests/xf_tests_math_pred"
+      ],
+      "acceptCriteria": "TestPredicate 448 断言全绿（当前 5 处失败）：XfPred_SelfTest(20261012/777) 返回 XF_OK 且 bad==0、vol6b ≈ -1.0、共面判定返回 XF_PRED_ZERO；TestMath 的 6 个 CasePred* 用例同步转绿（当前 14 处失败）",
+      "notes": "⚠ 这些失败**长期不可见**：测试文件一直在树上，但从未注册进 ctest（2026-10-19 才接入）。失败集中在 SelfTest（实现自带的内部一致性检查返回 7 = 数据不变量被破坏）、VolumeSign、Coplanar3D 三处。已知陷阱（三条，务必先读）：① 幅值归一化会破坏精确抵消 ② 两个 expansion 直接拼接不是合法 expansion ③ 高宽比必须经体积否则共面四面体报非零"
     },
     {
       "id": "MATH-QUAD",
-      "title": "L1 求积实现（Gauss-Legendre / Newton-Cotes / 自适应 Simpson）",
-      "status": "ready",
-      "owner": null,
-      "source": "txt/XF/19 篇 S1 阶段退出条件",
-      "priority": 5,
-      "owns": ["src/Math/Quadrature/Quadrature.cpp", "tests/Unit/Math/TestQuad.cpp"],
-      "readScope": ["include/XF/Math/Quadrature.h", "include/XF/Math/Value.h"],
-      "acceptance": ["bash tools/verify/hdrcheck.sh"],
-      "acceptCriteria": "Gauss-Legendre 对 x^k (k=0..2n-1) 精确积分，n=1..5 全通过",
-      "notes": ""
+      "title": "修三角形/四面体 Gauss 求积矩不满足（E[l1]≠1/3）",
+      "status": "in-flight",
+      "owner": "worker-quad",
+      "source": "W3-O100 首次运行 tests/Unit/Math/TestMath.cpp 暴露（2026-10-19）",
+      "priority": 7,
+      "owns": [
+        "src/Math/Quadrature/Quadrature.cpp",
+        "tests/Unit/Math/TestMath.cpp"
+      ],
+      "readScope": [
+        "include/XF/Math/Quadrature.h",
+        "src/Math/Quadrature/Quadrature.cpp:430-600",
+        "tests/Unit/Math/TestMath.cpp:723-880"
+      ],
+      "acceptance": [
+        "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Math/Quadrature/Quadrature.cpp tests/Unit/Math/TestMath.cpp src/Core/Service/*.cpp -o /tmp/tquad && /tmp/tquad",
+        "./build/dev/tests/xf_tests_math"
+      ],
+      "acceptCriteria": "CaseQuadGauss 的 x^k (k=0..2n-1) 精确积分用例全绿（当前 6 处失败）；CaseQuadSimplex 的三角形/四面体矩用例全绿（当前 5 处失败）：对称规则在单纯形上 E[l1] 必须恒为 1/3，实测 n=2 给出 0.416667 ⇒ 规则本身不对称，是实现缺陷",
+      "notes": "⚠ 顺带注意：TestMath.cpp 中 CaseTensorInvariants / CaseEigenKnownSpectrum 的失败（481/582/585/599）**不归本项**，归 MATH-TENSOR；不要为了让自己变绿而改这些断言。⚠ TestMath.cpp:830 的断言 `e1 ~= deg2 ? 1.0/3.0 : e1 (tol=0.0)` 用**零容差**比较计算值与 1.0/3.0，若实现只差 1 ulp 则该断言本身有缺陷，应改为有容差的比较并在报告中说明理由。"
+    },
+    {
+      "id": "MATH-TENSOR",
+      "title": "修张量不变量与已知谱特征分解（I2≠0、特征值/特征向量偏差）",
+      "status": "in-flight",
+      "owner": "worker-tensor",
+      "source": "W3-O100 首次运行 tests/Unit/Math/TestMath.cpp 暴露（2026-10-19）",
+      "priority": 8,
+      "owns": [
+        "src/Math/Tensor/Tensor.cpp",
+        "tests/Unit/Math/TestTensor.cpp"
+      ],
+      "readScope": [
+        "include/XF/Math/Tensor.h",
+        "src/Math/Tensor/Tensor.cpp:1-200"
+      ],
+      "acceptance": [
+        "g++ -std=c++20 -Iinclude -Isrc -Itests/Framework src/Math/Tensor/Tensor.cpp tests/Unit/Math/TestTensor.cpp src/Core/Service/*.cpp -o /tmp/ttensor && /tmp/ttensor"
+      ],
+      "acceptCriteria": "静水压力张量的 I2 ≈ 0（当前 TestMath:481 失败，差 1e-6 量级）；已知谱用例的特征值与特征向量一致（当前 TestMath:582×3、585×2、599×5 失败）",
+      "notes": "⚠ **不要改 tests/Unit/Math/TestMath.cpp**（该文件归 MATH-QUAD 所有）。自验请新建 tests/Unit/Math/TestTensor.cpp。⚠ 本项不涉及 Predicate 与 Quadrature，那两处失败归 MATH-PRED / MATH-QUAD。"
     },
     {
       "id": "GATE-UNI",
       "title": "L2 一致性门禁：稀疏直解 vs 稠密直解对账",
-      "status": "ready",
+      "status": "blocked",
       "owner": null,
       "source": "txt/XF/04 篇 §内存模型；20 篇 R-01",
-      "priority": 6,
-      "owns": ["tests/Numeric/TestSolverAgreement.cpp"],
-      "readScope": ["include/XF/Linalg/Sparse.h"],
-      "acceptance": ["bash tools/verify/hdrcheck.sh"],
+      "priority": 8,
+      "owns": [
+        "tests/Numeric/TestSolverAgreement.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h"
+      ],
+      "acceptance": [
+        "bash tools/verify/hdrcheck.sh"
+      ],
       "acceptCriteria": "稀疏直解解与稠密直解解在 SPD 问题上一致（相对误差 < 1e-10）；奇阵必须报 XF_LINALG_SINGULAR 而非返回错解",
-      "notes": "R-01（零依赖自研线性代数）的核心对账证据。"
+      "blockedBy": [
+        "L2-ADOPT"
+      ],
+      "notes": "R-01（零依赖自研线性代数）的核心对账证据。依赖 L2 稀疏直解落地，故随 L2-ADOPT 顺延。"
+    },
+    {
+      "id": "D02-A",
+      "title": "修转置 SpMV 的 Aᵀᵀ≠A（结构性错误）",
+      "status": "done",
+      "owner": "agent-transpose",
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-a",
+      "priority": 1,
+      "owns": [
+        "build/wip-linalg/Csr.cpp"
+      ],
+      "readScope": [
+        "build/wip-linalg/Csr.cpp:258-320",
+        "build/wip-linalg/Csr.cpp:590-640",
+        "build/wip-linalg/Csr.cpp:726-795"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "转置 SpMV 一行误差 ≤ 1e-13；**禁止**放宽 1e-13 阈值",
+      "notes": "已关闭（2026-10-19，负责人验收）：T-a1/T-a2/T-a3 三条同时通过，误差均 0.000e+00；连带关闭 D-02-e（Apply 误差 6.893e+00 → 4.441e-16）。"
+    },
+    {
+      "id": "D02-C",
+      "title": "修 XfOrder_Apply 返回 XF_BAD_PARAM 且 Apply 后误差 6.89e+00",
+      "status": "done",
+      "owner": null,
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-e",
+      "priority": 2,
+      "owns": [
+        "build/wip-linalg/Ordering.cpp"
+      ],
+      "readScope": [
+        "build/wip-linalg/Ordering.cpp:900-1010"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "XfOrder_Apply 返回 XF_OK，且 ‖(PAPᵀ)(Px) − Ax‖∞ < 1e-12",
+      "notes": "已关闭（2026-10-19）：**连带修复**——D-02-e 的误差来自 Apply 路径中的转置 SpMV（对称存储未隐式展开），D-02-a 修复后 Apply 误差降为 4.441e-16 且返回 XF_OK。⚠ 该用例用的是 AMD 排序，而 AMD 当前带宽反常（D02-B）；待 D02-B 关闭后须**复验**本条（排序正确时误差仍须 < 1e-12），不得只凭连带关闭就结案。"
     }
   ]
 }

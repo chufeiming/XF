@@ -63,6 +63,34 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_arena CACHE INTERNAL "" FORCE)
 
 add_test(NAME unit_arena COMMAND xf_tests_arena)
 set_tests_properties(unit_arena PROPERTIES TIMEOUT 120)
+
+# ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
+# ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
+#   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露
+#   43 处真实失败（TestMath 38 处、TestPredicate 5 处，其中 1 处来自实现
+#   自带的 `XfPred_SelfTest` 返回 7）。见 `docs/BACKLOG/queue.json` 的
+#   MATH-PRED / MATH-QUAD 两项。
+#   **红灯是正确状态**：失败是真的，藏起来才是事故。"门禁全绿 ≠ 能工作"
+#   （`24 篇 §8.1b`）在本层的具体形态就是——测试没注册 ⇒ 缺陷隐形。
+add_executable(xf_tests_math Unit/Math/TestMath.cpp)
+target_link_libraries(xf_tests_math PRIVATE xf_math xf_core)
+target_include_directories(xf_tests_math PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_math CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_math COMMAND xf_tests_math)
+set_tests_properties(unit_math PROPERTIES TIMEOUT 900)
+
+add_executable(xf_tests_math_pred Unit/Math/TestPredicate.cpp)
+target_link_libraries(xf_tests_math_pred PRIVATE xf_math xf_core)
+target_include_directories(xf_tests_math_pred PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_math_pred CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_math_pred COMMAND xf_tests_math_pred)
+set_tests_properties(unit_math_pred PROPERTIES TIMEOUT 300)
 # ── G12 门禁反例测试集：每条规则一条反例 + 一条正例 ─────────────────────────
 # ⚠ **沙箱必须落在 `${CMAKE_BINARY_DIR}` 而不是本目录**：lint.py 的 L005 对路径含
 #   `/tests/` 的文件整条豁免（测试层允许异常），沙箱若在 tests/ 下，L005 的反例
