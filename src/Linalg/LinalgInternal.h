@@ -17,23 +17,22 @@
  *      定义了 21 个、`Oper.cpp` 定义了 2 个；而 `Oper.cpp` / `Ordering.cpp` /
  *      `Eigen.cpp` / `Precond.cpp` 各自**复制**了一份本地声明（同一签名最多
  *      4 份拷贝）。后果有两条：① G9 判「反向幽灵 · 实现外泄」——全仓无人
- *      可调、无人知其存在；② 同一签名 N 份拷贝 ⇒ **返回类型/参数类型漂移时
- *      C++ 的 ODR 违规通常不报错**（多在链接期偶发暴露，或干脆静默 UB）。
+ *      可调、无人知其存在；② 同一签名 N 份拷贝 ⇒ **返回类型/参数类型漂移时**
+ *      C++ 的 ODR 违规通常不报错（多在链接期偶发暴露，或干脆静默 UB）。
  *      本头把签名收敛到一处 ⇒ 漂移即刻变成**编译期**错误。
  *
  *      **接缝的边界纪律**：本头只收「跨 TU 的层内接口」。① 符号一律取 C ABI
  *      链接形式（否则同名重载在 C++ 侧无法跨 TU 稳定解析）；② 本头**只声明
  *      不定义**（定义在 `Sparse/Csr.cpp` 与 `Oper/Oper.cpp`）；③ 公共面
  *      （`include/XF/`）绝不引用本头——公共面依赖私有头会把层内细节泄漏成
- *      冻结契约。
- *
- *      **使用者与写法**：本头与使用者**同层放置**（`src/Linalg/`），各使用者
- *      以**裸文件名** include（`LinalgInternal.h`），由 `xf_linalg` 目标把
- *      `src/Linalg` 加进包含路径。该 include 形态由 lint L001 的「层内私有头」
- *      分支专门放行（判据：引用者在 `src/` 下，且该 basename 在 `src/` 下
- *      **确实存在**）——故拼错文件名仍会判红。
+ *      冻结契约。**使用者与写法**：本头与使用者**同层放置**（`src/Linalg/`），
+ *      各使用者以**裸文件名** include（`LinalgInternal.h`），由 `xf_linalg`
+ *      目标把 `src/Linalg` 加进包含路径。该 include 形态由 lint L001 的
+ *      「层内私有头」分支专门放行（判据：引用者在 `src/` 下，且该 basename
+ *      在 `src/` 下**确实存在**）——故拼错文件名仍会判红。
  *------------------------------------------------------------------------------
- *  依赖:   linalg/sparse（XfMat / XfArena / XfStatus 的类型与句柄语义）
+ *  依赖:   linalg/sparse（XfMat / XfArena / XfStatus 的类型与句柄语义）、
+ *          linalg/precond（XfPrecond 句柄类型）
  *  导出:   XfCsr_PatternView、XfCsr_PatternWrite、XfCsr_ValueView、
  *          XfCsr_ValueWrite、XfCsr_Arena、XfCsr_AttachFactor、
  *          XfCsr_FactorBlock、XfCsr_StoreRowOwner、XfCsr_DomainNums、
@@ -41,18 +40,24 @@
  *          XfCsr_SpMVRaw、XfCsr_SpMVTransposeRaw、XfCsr_SpMVRawSym、
  *          XfCsr_SpMVTransposeRawSym、XfCsr_SymbolicAnalyze、
  *          XfCsr_BandwidthOf、XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、
- *          XfOper_SpMV、XfOper_SpMVTranspose
+ *          XfOper_SpMV、XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe
  *  不变量: 本头**只声明不定义**；每条声明与定义处签名**逐字一致**
  *  线程:   immutable（纯声明，无共享可变状态）
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（G9-SEAM：把 L2 的内部接缝声明收敛到唯一事实源，
  *                        消除 G901 21 处 + G905 13 处判红；数值行为逐位不变）
+ *      2026-10-20  rev2  增补**预条件器裸缓冲接缝**（`XfPrec_ApplyRaw` /
+ *                        `XfPrec_Describe`，定义于 Precond/Precond.cpp）：
+ *                        供 Iter 族的 PCG 施加内建预条件器 ⇒ **公共面零变化**
+ *                        （D-07 裁定 1 / D-08 裁定 11：vtable 槽集已冻结，
+ *                        追加槽即破坏性变更 ⇒ 裸通道只能走层内私有头）
  *============================================================================*/
 #ifndef XF_LINALG_LINALGINTERNAL_H
 #define XF_LINALG_LINALGINTERNAL_H
 
 #include "XF/Linalg/Sparse.h"
+#include "XF/Linalg/Precond.h"
 
 #include <cstdint>
 
@@ -150,6 +155,33 @@ XfStatus XfOper_SpMV(XfMat mat, const double* x, double* y, double alpha, double
 /// 句柄级转置 SpMV：y ← α·Aᵀ·x + β·y（矩阵走句柄，向量走调用方裸缓冲）
 XfStatus XfOper_SpMVTranspose(XfMat mat, const double* x, double* y,
                               double alpha, double beta);
+
+// ── 预条件器的裸缓冲接缝（定义于 Precond/Precond.cpp）──────────────────────
+//
+//  ⚠ **为什么必须走层内私有头（公共面零变化）**：`XfPrecondVtable` 的槽集已
+//    冻结，**追加槽即破坏性变更**（枚举成员与结构体字段都进 ABI 快照，
+//    D-07 裁定 0/1）⇒ 0.1.0 的 PCG 不能经 vtable 取裸缓冲通道 ⇒ 改由**层内**
+//    的按句柄裸缓冲函数施加内建族 ⇒ 公共面零变化、ABI 快照零变化。
+//    ⚠ **USER 族不在本通道内**（用户 vtable 的裸槽属后续项 ITER-VTABLE2）
+//    ⇒ 传 USER 族返回 `XF_NOT_IMPLEMENTED`（MILD），**绝不静默退回无预条件**。
+/// 裸缓冲施加：z ← M⁻¹·r（**仅内建族**）。
+/// @param[in]  pre  预条件器句柄（NULL 非法：本接缝不承担"无预条件"语义）。
+/// @param[in]  r   输入残差（长度 n；只读）。
+/// @param[out] z   输出（长度 n；**仅成功时写**；允许与 r 原地）。
+/// @param[in]  work 调用方提供的暂存缓冲（长度 n；失败时其内容不确定）。
+/// @param[in]  n   向量长度（须 == 预条件器的阶数）。
+/// @return XF_OK；参数非法返回 XF_BAD_PARAM；阶数不符返回
+///         `XF_LINALG_PRECOND_APPLIC`；USER 族返回 `XF_NOT_IMPLEMENTED`；
+///         出现非有限值返回 XF_OVERFLOW。
+XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
+                          double* work, int64_t n);
+
+/// 查预条件器的生效族与阶数（供迭代入口做适用性判定与报告回显）。
+/// @param[in]  pre  预条件器句柄。
+/// @param[out] kind 生效族（`XfPrecondKind` 的原值；可空）。
+/// @param[out] n    阶数（可空）。
+/// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
+XfStatus XfPrec_Describe(const XfPrecond* pre, int32_t* kind, int64_t* n);
 
 }  // extern "C"
 

@@ -34,15 +34,15 @@
  *      **确定性**：消元与回代按行号升序、行内列号升序串行执行，无并行归约树、无哈希序遍历、无 RNG。
  *      **失败语义**：除 XF_OVERFLOW 外一切失败不写出参；零主元/缺对角报 XF_LINALG_PRECOND_APPLIC
  *      （该码在 Create 的冻结失败矩阵内）；**不得**让除零产生 inf/NaN 混进迭代器。**存储**全走 XfArena
- *      （随分析步整体释放），无裸 new/delete。
+ *      （随分析步整体释放），无裸 new/delete。**Apply 的错配码**（长度/值型）：`XF_LINALG_SHAPE`
+ *      （与同层 `Oper.h`/`Sparse.h` **同码**，D-06 裁定 4 + D-08 裁定 16）；参数本身非法仍是
+ *      `XF_BAD_PARAM`。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/precond、linalg/sparse、core/mem、core/status、core/handle、core/field
  *  导出:   XfPrecond_Create、XfPrecond_Apply、XfPrecond_Refactor、XfPrecond_AskMem、
- *          XfPrecond_AskAmgConfig、XfPrecond_EstimateMemory、XfPrecond_RegisterVtable、
- *          XfPrecond_AskVtable
- *  不变量: 构造结果与线程数无关；Apply 只依赖 r 与内部状态；失败不写出参；ILUB/
- *          SA_AMG/HM_AMG 恒返回 XF_NOT_IMPLEMENTED 且不退回其它族；AskMem 与
- *          EstimateMemory 的 totalBytes 恒等于三项之和
+ *          XfPrecond_AskAmgConfig、XfPrecond_EstimateMemory、XfPrecond_RegisterVtable、XfPrecond_AskVtable
+ *  不变量: 构造结果与线程数无关；Apply 只依赖 r 与内部状态；失败不写出参；ILUB/SA_AMG/HM_AMG 恒返回
+ *          XF_NOT_IMPLEMENTED 且不退回其它族；AskMem 与 EstimateMemory 的 totalBytes 恒等于三项之和
  *  线程:   预条件器 ctx-confined（Apply 有内部工作向量，不可并发施加）；vtable
  *          注册 thread-safe（进程级一次）
  *------------------------------------------------------------------------------
@@ -78,6 +78,15 @@
  *                        ④ 其它族（NONE/JACOBI/ILU0/ILUK/ILUT/IC）的
  *                           EstimateMemory 口径**一字未动**（与 AskMem 逐位同值
  *                           的既有判据继续成立）。
+ *      2026-10-20  rev4  **`XfPrecond_Apply` 的长度/值型错配改报
+ *                        `XF_LINALG_SHAPE`**（原为 `XF_BAD_PARAM`）：`Precond.h`
+ *                        rev4 已按 D-06 裁定 4「同层同错同码」+ D-08 裁定 16 把
+ *                        该两条写进失败矩阵 ⇒ **头与实现口径对齐**（此前是本轮
+ *                        唯一的契约/实现落差）。参数本身非法（NULL 指针、越界
+ *                        枚举、**未绑定数据段**）仍为 `XF_BAD_PARAM`。
+ *      2026-10-20  rev5  **增补层内私有接缝** `XfPrec_ApplyRaw` /
+ *                        `XfPrec_Describe`（裸缓冲施加，供 Iter 族的 PCG；公共
+ *                        面零变化 ⇒ ABI 快照零变化）。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -2401,10 +2410,10 @@ XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out)
         return XF_BAD_PARAM;
     }
     if (rKind != XF_VALUE_F64 || oKind != XF_VALUE_F64) {
-        return XF_BAD_PARAM;   ///< 本层只实现双精度
+        return XF_LINALG_SHAPE;   ///< 值型错配：与同层 Oper.h / Sparse.h **同码**
     }
     if (rLen != p->n || oLen != p->n) {
-        return XF_BAD_PARAM;   ///< 长度错配
+        return XF_LINALG_SHAPE;   ///< 长度错配：与同层 Oper.h / Sparse.h **同码**
     }
     const double* const r = static_cast<const double*>(rRaw);
     double* const o = static_cast<double*>(oRaw);
@@ -2738,6 +2747,105 @@ XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt)
         return XF_OK;
     }
     *vt = BuiltinVtable(kind);
+    return XF_OK;
+}
+
+/* ── 裸缓冲接缝（层内私有；供 Iter 族的 PCG 施加预条件器）─────────────────
+ *
+ *  ⚠ **为什么是层内私有而不是公共面**：`XfPrecondVtable` 的槽集已冻结，追加
+ *    槽即破坏性变更（枚举成员与结构体字段都进 ABI 快照）⇒ 0.1.0 的 PCG 只能
+ *    经**层内私有头**的按句柄裸缓冲函数取预条件器（D-07 裁定 1 / D-08 裁定 11）。
+ *    ⇒ **公共面零变化、ABI 快照零变化**。
+ *
+ *  ⚠ **与场级通道同源**：两条通道最终都落到**同一份族内实现**
+ *    （ApplyIlu / ApplyIc / AmgApply / 对角与恒等）⇒ 同一矩阵同一残差下，
+ *    裸通道与 `XfPrecond_Apply` 的结果**逐位相同**（这是"同源"的可证事实，
+ *    不是巧合）。
+ *  ⚠ **失败不写出参**：结果先落在调用方的暂存缓冲 `work`，**成功才拷进 z**
+ *    ⇒ z 在失败时保持调用方原值。
+ * ------------------------------------------------------------------------- */
+
+/// 裸缓冲施加：z ← M⁻¹·r（仅内建族；USER 族无裸通道）。
+///
+/// @param[in]  pre  预条件器句柄。
+/// @param[in]  r   输入残差（长度 n；只读）。
+/// @param[out] z   输出（长度 n；仅成功时写）。
+/// @param[in]  work 调用方暂存（长度 n；失败时内容不确定）。
+/// @param[in]  n   向量长度（须 == 预条件器阶数）。
+XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
+                          double* work, int64_t n)
+{
+    const PrecondImpl* const p = ResolvePrecond(pre);
+    if (p == nullptr || r == nullptr || z == nullptr || work == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (n <= 0 || n != p->n) {
+        return XF_LINALG_PRECOND_APPLIC;   ///< 阶数不符 ⇒ 该预条件器不适用本问题
+    }
+    if (p->isUser != 0) {
+        /* USER 族：用户 vtable 的裸槽属后续项 ITER-VTABLE2 ⇒ 明确拒绝，
+         * **绝不静默退回无预条件运行**（0.1.0 不静默降级，D-08 裁定 10）。*/
+        return XF_NOT_IMPLEMENTED;
+    }
+
+    XfStatus st = XF_OK;
+    switch (p->kind) {
+    case XF_PRECOND_NONE:
+        for (int64_t i = 0; i < n; ++i) {
+            work[i] = r[i];
+        }
+        break;
+    case XF_PRECOND_JACOBI:
+        for (int64_t i = 0; i < n; ++i) {
+            const double v = r[i] / p->diag[i];
+            if (!std::isfinite(v)) {
+                return XF_OVERFLOW;   ///< 非有限值：明确失败，不把 inf 混进迭代器
+            }
+            work[i] = v;
+        }
+        break;
+    case XF_PRECOND_IC:
+        /* ApplyIc 的 dest = 调用方暂存，scratch = 族内工作区第二段（2n 布局）*/
+        st = ApplyIc(p, r, work, p->work + p->n);
+        break;
+    case XF_PRECOND_SA_AMG:
+        st = AmgApply(p, r, work);
+        break;
+    case XF_PRECOND_ILU0:
+    case XF_PRECOND_ILUK:
+    case XF_PRECOND_ILUT:
+        /* ApplyIlu 的 dest = 调用方暂存，scratch = 族内工作区第二段（2n 布局）*/
+        st = ApplyIlu(p, r, work, p->work + p->n);
+        break;
+    default:
+        /* 未落地的族（ILUB / HM_AMG）与越界值：明确拒绝，绝不退回别的族*/
+        return XF_NOT_IMPLEMENTED;
+    }
+    if (st != XF_OK) {
+        return st;
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        if (!std::isfinite(work[i])) {
+            return XF_OVERFLOW;
+        }
+        z[i] = work[i];   ///< 成功才写 z（失败不写出参）
+    }
+    return XF_OK;
+}
+
+/// 查预条件器的生效族与阶数（迭代入口的适用性判定与报告回显用）。
+XfStatus XfPrec_Describe(const XfPrecond* pre, int32_t* kind, int64_t* n)
+{
+    const PrecondImpl* const p = ResolvePrecond(pre);
+    if (p == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (kind != nullptr) {
+        *kind = static_cast<int32_t>(p->kind);
+    }
+    if (n != nullptr) {
+        *n = p->n;
+    }
     return XF_OK;
 }
 

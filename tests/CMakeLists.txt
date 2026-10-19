@@ -96,6 +96,23 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond_amg CACHE INTERNAL "" FORCE
 add_test(NAME unit_linalg_precond_amg COMMAND xf_tests_linalg_precond_amg)
 set_tests_properties(unit_linalg_precond_amg PROPERTIES TIMEOUT 900)
 
+# ── L2 Krylov 族单测（PCG：收敛判据 + 失败矩阵逐码 + 确定性）─────────────────
+# ✅ 2026-10-20 接线（负责人集成验证）：`include/XF/Linalg/Iter.h` rev2 的**唯一**公共入口
+#   `XfIter_Solve` 的真实现。判据：正路径与稠密 Cholesky 解对账（前向误差 ≤
+#   cond∞·(residRel+4n·ε) 的**有来源**上界）、**8 个失败码逐条实测**、
+#   失败时 `x` 逐位保持原值、同进程两次 + 跨进程 stdout **逐字节相同**。
+# ⚠ 该目标**链 xf_linalg**：PCG 经层内私有头用 `XfCsr_PatternView` 取矩阵，
+#   且预条件器经层内接缝 `XfPrec_ApplyRaw` 施加（**公共面零变化**）。
+add_executable(xf_tests_linalg_iter Unit/Linalg/TestIter.cpp)
+target_link_libraries(xf_tests_linalg_iter PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_iter PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_iter CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_iter COMMAND xf_tests_linalg_iter)
+set_tests_properties(unit_linalg_iter PROPERTIES TIMEOUT 900)
+
 # ── L2 对称特征值单测（Lanczos + 正交化 + Rayleigh–Ritz，636 断言）──────────
 # ✅ 2026-10-20 接线（负责人集成验证）：判据① 闭式 λ_pq 逐阶相对误差 1.121e-14、
 #   稠密残差 6.557e-15、跨进程 stdout 逐字节相同 ⇒ 组员收工，真实实现进构建。

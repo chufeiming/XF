@@ -51,6 +51,11 @@
  *                        并用公共面装配真矩阵；判据 ① 落地裁定 2（消费的那一半
  *                        + 全存储非退化判据）；补版本门 / 替换释放 / 复用符号
  *                        三个用例
+ *      2026-10-20  rev3  PRECOND-APPLY-SHAPE：**新增**用例 8，钉住
+ *                        `XfPrecond_Apply` 的长度/值型错配 ⇒ `XF_LINALG_SHAPE`
+ *                        （`Precond.h` rev4 的失败矩阵；D-06 裁定 4 + D-08 裁定 16）。
+ *                        ⚠ 本文件原先**没有任何**覆盖 Apply 错配码的断言 ⇒
+ *                        这两条是**新增**；**其余既有断言一条未改**。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -1059,6 +1064,47 @@ void CaseRefactor()
     XfArena_Destroy(arena);
 }
 
+/// 用例 8（`PRECOND-APPLY-SHAPE`）：`XfPrecond_Apply` 的**长度/值型错配**
+///   ⇒ `XF_LINALG_SHAPE`。
+///
+/// ⚠ **这条断言是新增的**（本文件原先**没有任何**覆盖 Apply 错配码的断言），
+///   其余既有断言**一条未改**。
+/// ⚠ **码的来源**：`Precond.h` rev4 已按 D-06 裁定 4「以冻结头为准（同层同错
+///   同码）」+ D-08 裁定 16「同层同错两码」把 `XfPrecond_Apply` 的长度/值型
+///   错配写进失败矩阵 ⇒ 实现此前仍返 `XF_BAD_PARAM`（头与实现口径不一致）。
+/// ⚠ **参数本身非法**（NULL 指针 / 越界枚举 / 未绑定数据段）**仍**是
+///   `XF_BAD_PARAM` ⇒ 本用例只钉**错配**这两条。
+void CaseApplyShapeMismatch()
+{
+    XfArena* arena = nullptr;
+    XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 20, &arena));
+
+    const Grid g = MakeGrid(4);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_ASSERT_TRUE(mat != XF_HANDLE_NULL);
+
+    XfPrecondOpts opts;
+    MakeOpts(&opts, XF_PRECOND_JACOBI, 0);
+    PrecondSlot jac;
+    XF_REQUIRE_ST("Create(JACOBI)", XfPrecond_Create(arena, mat, &opts, jac.As()));
+
+    /* ① 长度错配：残差场比阶数短一个 ⇒ XF_LINALG_SHAPE */
+    TestField res;
+    TestField out;
+    InitField(res, g.n - 1, 11);
+    InitField(out, g.n, 12);
+    XF_ASSERT_ST(XfPrecond_Apply(jac.AsC(), res.handle, out.handle), XF_LINALG_SHAPE);
+
+    /* ② 值型错配：残差场是 F32（矩阵是 F64）⇒ XF_LINALG_SHAPE */
+    std::vector<float> f32(static_cast<size_t>(g.n), 1.0f);
+    const XfField field32 = XF_MAKE_HANDLE(1, 113, 1);
+    XF_ASSERT_OK(XfField_BindData(field32, f32.data(), g.n, XF_VALUE_F32));
+    XF_ASSERT_ST(XfPrecond_Apply(jac.AsC(), field32, out.handle), XF_LINALG_SHAPE);
+
+    XfMat_Destroy(mat);
+    XfArena_Destroy(arena);
+}
+
 }  // namespace
 
 int main()
@@ -1074,6 +1120,7 @@ int main()
     CaseDeterminism();
     CaseMemoryModel();
     CaseRefactor();
+    CaseApplyShapeMismatch();
     XfTest::Report("LinalgPrecond");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }
