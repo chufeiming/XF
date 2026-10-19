@@ -88,7 +88,8 @@
  *                           kind 返 `XF_NOT_IMPLEMENTED`（不伪装成功）。
  *                        ④ **写明 `Factorize` 不降级**（降级只归 `XfMat_Solve`）。
  *                        ⚠ 以上均为**契约兑现与自洽性修正**，非新增能力。
- *      2026-10-20  rev5  **`XfMat_Solve` 失败矩阵补写**（纯文档，接口与 ABI 未动；
+ *      2026-10-20  rev5  **`XfMat_Solve` / `XfMat_Factorize` 失败矩阵补写**
+ *                        （纯文档，接口与 ABI 未动；
  *                        依据 ADR-0028：冻结头的失败矩阵必须与实现**实际返回**的
  *                        状态码逐条对账 ⇒ 矩阵漏写 = 调用方无从知道会收到什么）：
  *                        ① **补 `XF_NOT_IMPLEMENTED`**：迭代族（`XF_ITER_PCG` 等）
@@ -101,11 +102,22 @@
  *                        ③ **补长度/值型错配的码**：实现**当前返回** `XF_BAD_PARAM`
  *                           （`Solve.cpp:1342-1345`）⇒ 本头如实写实现事实；⚠ 同层
  *                           `Oper.h` 对同一类错误用 `XF_LINALG_SHAPE` ⇒ **同层同错
- *                           两码**，统一到哪个码**由负责人裁定**（D-08 裁定 16 已
- *                           登记），本轮**不改实现、不改既有测试断言**；
+ *                           两码**；**统一方向已由负责人裁定为 `XF_LINALG_SHAPE`**
+ *                           （D-06 裁定 4「同层同错同码」+ D-08 裁定 16），但**改实现
+ *                           + 改既有测试断言属判据变更 ⇒ 另立项目实施** ⇒ 本头
+ *                           当前仍写实现事实，**不改实现、不改既有测试断言**；
  *                        ④ **连带订正 @warning**：本层**无后端注册表** ⇒ 超限**不降级**
  *                           （`report->fallback` 恒 0）而是报 `XF_OOM` ⇒ 原 @warning
- *                           描述的"降级即置 1"在当前版本**不可达**。
+ *                           描述的"降级即置 1"在当前版本**不可达**；
+ *                        ⑤ **补 `XfMat_Factorize` 的 `XF_NOT_IMPLEMENTED`**：把
+ *                           「PCG 归 `Iter.h`」在冻结头里落全——本入口与
+ *                           `XfMat_Solve` 共用同一实现路径（`Solve.cpp:1399-1409`），
+ *                           迭代族判断同处（`:1262-1265`）⇒ **也实际返回**该码；
+ *                        ⑥ **标注 `XF_LINALG_NO_BACKEND` / `XF_LINALG_BACKEND_CAP`
+ *                           「本层当前不可达」**：本层无后端注册表 ⇒ 实现**从不返回**
+ *                           这两个码（rev4 误列）⇒ **不删**（删属改契约，须走 minor
+ *                           提升 + 接口评审），改为标注保留以备后端接入后的语义
+ *                           （与 ④ 的 @warning 同款处理，保持全头一致）。
  *                        ⚠ 均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
@@ -260,7 +272,9 @@ typedef struct XfSolveReport {
  *         直解遇零/近零主元返回 `XF_LINALG_SINGULAR`（rev4 补入本矩阵）；
  *         因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
  *         无可用求解后端返回 `XF_LINALG_NO_BACKEND`，已注册后端能力不满足返回
- *         `XF_LINALG_BACKEND_CAP`；矩阵/场句柄失效返回 `XF_STALE_HANDLE`；
+ *         `XF_LINALG_BACKEND_CAP`（⚠ **两者本层当前不可达**：本层无后端注册表 ⇒
+ *         实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契约，须走
+ *         minor 提升 + 接口评审）；矩阵/场句柄失效返回 `XF_STALE_HANDLE`；
  *         对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`；
  *         **迭代族（`XF_ITER_PCG` 等）返回 `XF_NOT_IMPLEMENTED`**（rev5 补入本
  *         矩阵：该族归 `Linalg/Iter.h`，本入口不承担；实现 `Solve.cpp:1265`
@@ -269,9 +283,11 @@ typedef struct XfSolveReport {
  *         `Solve.cpp:1043`/`:1159` **实际返回**该码，**不静默降级**）；
  *         **解场长度 ≠ 矩阵阶数、或场值型非 F64，返回 `XF_BAD_PARAM`**（rev5 补入
  *         本矩阵：实现 `Solve.cpp:1342-1345` **当前返回**该码；⚠ 同层 `Oper.h` 对
- *         同一类错误用 `XF_LINALG_SHAPE` ⇒ **同层同错两码**，统一到哪个码**由
- *         负责人裁定**（D-08 裁定 16 已登记）——本头只如实写实现事实，不预判裁定
- *         结果）。
+ *         同一类错误用 `XF_LINALG_SHAPE` ⇒ **同层同错两码**；**统一方向已由
+ *         负责人裁定为 `XF_LINALG_SHAPE`**（D-06 裁定 4「同层同错同码」+ D-08
+ *         裁定 16），但**改实现 + 改既有测试断言属判据变更 ⇒ 另立项目实施** ⇒
+ *         **本头当前仍如实写实现事实（实现返 `XF_BAD_PARAM`）**，实施前调用方
+ *         按 `XF_BAD_PARAM` 判定。
  * @note ⚠ **`XF_ITER_PCG` 不由本入口承担**（rev4）：本入口的**冻结签名**里
  *       **没有预条件器通道**，而预条件共轭梯度必须拿到一个预条件器 ⇒ PCG 的
  *       执行入口**另立新头** `Linalg/Iter.h`（`XfIter_Solve`，**待建**，见队列
@@ -298,7 +314,15 @@ XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x,
  * @return XF_OK；内存超限返回 XF_OOM（**不静默降级**，由调用方决定）；
  *         因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
  *         遇零/近零主元返回 `XF_LINALG_SINGULAR`；无可用后端返回
- *         `XF_LINALG_NO_BACKEND`（rev4 补入本矩阵）。
+ *         `XF_LINALG_NO_BACKEND`（rev4 补入本矩阵；⚠ **本层当前不可达**：本层
+ *         无后端注册表 ⇒ 实现从不返回该码；**保留**以备后端接入后的语义）；
+ *         **迭代族（`XF_ITER_PCG` 等）返回 `XF_NOT_IMPLEMENTED`**（rev5 补入本
+ *         矩阵：实现 `Solve.cpp:1265` **实际返回**该码——本入口与 `XfMat_Solve`
+ *         共用同一实现路径，迭代族判断同处）。
+ * @note ⚠ **迭代族（`XF_ITER_PCG` 等）不由本入口承担**（rev5 补写：把「PCG 归
+ *       `Iter.h`」在冻结头里落全）——迭代族的执行入口是 `Linalg/Iter.h`
+ *       （`XfIter_Solve`），本入口对迭代族返回 `XF_NOT_IMPLEMENTED`（**不伪装
+ *       成功**，也不静默改跑别的算法）。
  * @note ⚠ **本入口不降级**：`Backend.h` 的 `XfFallbackPolicy.onMemory/onFill`
  *       只作用于 `XfMat_Solve`。`Factorize` 失败时由调用方决定是改选项重试、
  *       还是改走迭代路径——**把降级藏进分解里会让 `report->fallback` 的语义

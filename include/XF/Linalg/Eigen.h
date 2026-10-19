@@ -62,6 +62,22 @@
  *                        ⇒ 返回的特征向量矩阵数据不可用；列距取 rows 才是列主序的
  *                        唯一自洽布局）。
  *                        ⚠ 两者均为**契约兑现与自洽性修正**，非新增能力。
+ *      2026-10-20  rev6  **历史条目未留存（此条按 `git show 5cd61ef` 的真实 diff
+ *                        补记）**：随 `Eigen.cpp` rev6 落地移位求逆族
+ *                        （`XfEigen_BuildShifted` / `XfEigen_AttachFactor`）——
+ *                        **本头侧当时的实际改动** = 失败矩阵下方新增「未实现的能力
+ *                        恒返 `XF_NOT_IMPLEMENTED`」清单（当时列
+ *                        `XF_EIGEN_BLOCK_LANCZOS` / `XF_EIGEN_LOBPCG` /
+ *                        `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` 四个 kind
+ *                        + 移位求逆族两个入口）。⚠ **该轮头侧仍把移位族列为未实现
+ *                        ⇒ 头落后于实现**，直到 rev7 那轮才把已实现者移出清单。
+ *      2026-10-20  rev7  **历史条目未留存（此条按 `git show 6519180` 的真实 diff
+ *                        补记）**：随 `Eigen.cpp` rev7 落地块特征路径
+ *                        （`XF_EIGEN_BLOCK_LANCZOS`）——**本头侧当时的实际改动**
+ *                        = 未实现能力清单更新（已实现者移出，并补上 rev5 **漏列**的
+ *                        `XF_EIGEN_INVERSE_ITER`；清单末尾标注「rev7 更新」）。
+ *                        ⚠ **该轮变更表未加任何条目** ⇒ rev6/rev7 两条缺口即由此
+ *                        产生，本条与上一条为 rev8 时的**事后补记**。
  *      2026-10-20  rev8  **`XfEigen_Create` 失败矩阵补写**（纯文档，接口与 ABI
  *                        未动；依据 ADR-0028：冻结头的失败矩阵必须与实现**实际
  *                        返回**的状态码逐条对账 ⇒ 矩阵漏写 = 调用方无从知道会
@@ -76,8 +92,9 @@
  *                           以省内存"，而 LOBPCG **本身未实现**（照做只会拿到
  *                           `XF_NOT_IMPLEMENTED`）⇒ 改为指向已实现的族。
  *                        ⚠ 均为**契约兑现与自洽性修正**，非新增能力。
- *                        （⚠ 本变更表缺 rev6/rev7 两条：rev6 = 移位求逆族落地、
- *                        rev7 = 块 Lanczos 落地，详见 `Eigen.cpp` 的变更表。）
+ *                        （⚠ 本变更表原有 rev6/rev7 两条**缺失**（那两轮变更表
+ *                        未加条目）⇒ 已按 `git show` 的真实 diff **事后补记**于上，
+ *                        补记内容以**头侧当时的实际改动**为准。）
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
