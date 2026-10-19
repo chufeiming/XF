@@ -261,6 +261,31 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_factor CACHE INTERNAL "" FORC
 add_test(NAME unit_linalg_dense_factor COMMAND xf_tests_linalg_dense_factor)
 set_tests_properties(unit_linalg_dense_factor PROPERTIES TIMEOUT 900)
 
+# ── L2 稠密族单测·批次 3（QR：Householder + 秩判据）─────────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-QR）：4 个公共入口
+#   （`XfDense_QrFactor`/`QrSolve`/`QrApply`/`QrApplyT`）**全部真实实现**
+#   （`src/Linalg/Dense/DenseQr.cpp`）⇒ `Dense/Stub.cpp` 已由 `gen_stub.py`
+#   重生成并摘掉这 4 个桩（**余 5 个**仍由桩承担：Gemv/Trsv/Gemm/Syrk/Trsm）。
+#   判据实测（组员自验 + 负责人复验）：**asserts=179 failed=0**；**6 种构建变体
+#   全绿**（`-O0/-O1/-O2/-O3/-O3+FMA/ASan+UBSan`）—— 这一条是硬要求：FMA 变体会
+#   改变舍入路径 ⇒ **跨舍入路径不成立的基线必须被发现**（DC-48 即因此被订正，
+#   见 D-10 裁定 64）。DCW-05 残差 DS-1 **2.886580e-15** / DS-2 **4.440892e-15**；
+#   DCW-06 正交性 **1.443290e-15**；DC-44 最小二乘误差 **1.148415e-12**
+#   ≤ 32·ε·κ₂=1.740815e-10（余量 151.6×）；独立 MGS oracle 对拍 max|ΔR| 4.77e-15。
+#   ⚠ **组员在过程中抓出并修掉一个真缺陷**：反射子缓冲原按「行步距 n」排布，
+#   而反射子长度是 m−k ⇒ **m>n 时相邻段重叠** ⇒ 瘦形 Q 不正交（残差 9.09e+00）
+#   而 R 仍正确 ⇒ **方阵数据全部掩盖了它**，非方阵 5×4 才暴露 ⇒ 已改紧凑排布。
+#   ⚠ 该目标**只**链 `xf_linalg`：稠密族走裸 `XfScalar*` 通道。
+add_executable(xf_tests_linalg_dense_qr Unit/Linalg/TestDenseQr.cpp)
+target_link_libraries(xf_tests_linalg_dense_qr PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_dense_qr PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_qr CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_dense_qr COMMAND xf_tests_linalg_dense_qr)
+set_tests_properties(unit_linalg_dense_qr PROPERTIES TIMEOUT 900)
+
 # ── L2 填充预估单测（AMDe 与真分解同口径，481 断言）─────────────────────────
 # ✅ 2026-10-20 接线（负责人集成验证）：修前 AMDe 预估**系统性低估**填充
 #   （grid2 估 656 / 实际 696 = 低估 5.8%；grid3 估 3218 / 实际 3933 = 低估 18.2%）

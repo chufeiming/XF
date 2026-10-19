@@ -20,8 +20,7 @@
  *
  *------------------------------------------------------------------------------
  *  依赖:   linalg/dense、core/diag（include/XF/Linalg/Dense.h）
- *  导出:   XfDense_Gemv、XfDense_Trsv、XfDense_Gemm、XfDense_Syrk、XfDense_Trsm、
- *          XfDense_QrFactor、XfDense_QrSolve、XfDense_QrApply、XfDense_QrApplyT
+ *  导出:   XfDense_Gemv、XfDense_Trsv、XfDense_Gemm、XfDense_Syrk、XfDense_Trsm
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
  *  线程:   immutable（桩期无状态）
  *------------------------------------------------------------------------------
@@ -71,31 +70,6 @@ XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n
 {
     (void)uplo; (void)trans; (void)m; (void)n; (void)alpha; (void)a; (void)lda; (void)b; (void)ldb; (void)x;
     (void)ldx;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_QrFactor(XfArena* arena, int64_t m, int64_t n, const XfScalar* a, int64_t lda,
-                          XfDenseQr** out)
-{
-    (void)arena; (void)m; (void)n; (void)a; (void)lda; (void)out;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_QrSolve(const XfDenseQr* qr, int64_t n, const XfScalar* b, XfScalar* x)
-{
-    (void)qr; (void)n; (void)b; (void)x;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_QrApply(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x, XfScalar* y)
-{
-    (void)qr; (void)m; (void)n; (void)x; (void)y;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDense_QrApplyT(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x, XfScalar* y)
-{
-    (void)qr; (void)m; (void)n; (void)x; (void)y;
     return XF_NOT_IMPLEMENTED;
 }
 

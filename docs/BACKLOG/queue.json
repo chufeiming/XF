@@ -1430,7 +1430,7 @@
     {
       "id": "DENSE-IMPL-QR",
       "title": "稠密族实现·批次 3：QR（Householder，R 对角非负 + 严格下三角显式清零 + 秩亏判据）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-dense-qr",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 44/50",
       "priority": 1,
@@ -1455,12 +1455,12 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "QR 真实实现，满足 DC-44~DC-50（含秩亏⇒SINGULAR 且不用出参表达秩、欠定 m<n⇒SHAPE、R 对角非负、R 严格下三角显式写 0.0、QrApply/QrApplyT 的正交性代理可被公共面观测）。",
-      "notes": "⚠ 需要 DENSE-IMPL-FACTOR 在 LinalgInternal.h 落地 XfDense_QrFactors 声明⇒ 若该声明未就位，本项**先只做不依赖接缝的部分**（R 与秩判据），接缝部分待声明就位后补。桩手术与 CMake 接线由负责人统一做。 ⚠ **以 `Dense.h` rev2 的签名为准**（rev1 → rev2 落地前缺陷订正：`Trsm` 补 `alpha`、`Trsm` 形状改 BLAS 口径「A 为 m×m、B/X 为 m×n」、`Gemv` 补 `trans`；另裁定 52/53/54/56 写入头注）。实现设计稿见 `docs/DEFECTS/evidence/dense_impl_design.md`（973 行，含 19 入口签名草案、逐入口算法选择、层内接缝、批次切分、12 条实现者须知、17 条数值风险）。 ⚠ **秩判据用 `min_i |R_ii| ≤ rankTol`**（裁定 53：不做 SVD、不用 Gram —— AᵀA 的条件数是 κ² ⇒ 灾难性抵消）⇒ **R 的对角线**是判据的输入，**清零/翻符号的顺序**会改判定（实现者须知第 2、3 条：先清零、后翻整行）。⚠ **Q 的累积方向是 `Z ← H_k·Z` 后 `Q = Zᵀ`**（写反 ⇒ 反序的 Q ⇒ 残差判据炸；2×2 退化数据会**掩盖**该 bug ⇒ 白盒残差判据必须用 DS-1/DS-2 这类多反射子数据集）。"
+      "notes": "**【已关闭 2026-10-20，负责人集成验证】** `src/Linalg/Dense/DenseQr.cpp` **已接线** ⇒ 4 个入口（QrFactor/QrSolve/QrApply/QrApplyT）由真实实现承担；层内接缝 `XfDense_QrFactors` 已定义（声明在 `LinalgInternal.h`，由 FACTOR 批次落地）；`Dense/Stub.cpp` 已由 gen_stub 重生成并摘掉这 4 个桩 ⇒ **桩仅余 5 个**（Gemv/Trsv/Gemm/Syrk/Trsm，归 DENSE-TRANS）。判据实测 **asserts=179 failed=0**，**6 种构建变体全绿**（`-O0/-O1/-O2/-O3/-O3+FMA/ASan+UBSan`）；DCW-05 残差 DS-1 **2.886580e-15**、DCW-06 正交性 **1.443290e-15**、DC-44 最小二乘误差 **1.148415e-12** ≤ 32·ε·κ₂=1.740815e-10（余量 151.6×）；独立 MGS oracle 对拍 max|ΔR| 4.77e-15。⚠ **组员抓出并修掉一个真缺陷**（本项目最怕的那类）：反射子缓冲按「行步距 n」排布，而反射子长度是 m−k ⇒ **m>n 时相邻段重叠** ⇒ 瘦形 Q 不正交（残差 9.09e+00）而 **R 仍正确** ⇒ **方阵数据全部掩盖了它**，非方阵 5×4 才暴露。⚠ **负责人独立复现**（`build/probe_dc48_stability.cpp`）：DC-48 的实测值**跨舍入路径不稳定**（同一代码同一数据，`-ffp-contract=off` ⇒ 误差 **0.0**，`-mfma -ffp-contract=fast` ⇒ 误差 **1.34723243601409438e-10**）⇒ **裁定 64**：DC-48 不钉实测值，只钉先验界 + 跨路径稳定的余量下界（10×）。"
     },
     {
       "id": "DENSE-TRANS",
       "title": "稠密族实现·批次 4：trans 族入口（Gemv / Gemm / Syrk / Trsv / Trsm）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-dense-trans",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 45",
       "priority": 2,
@@ -1492,7 +1492,7 @@
     {
       "id": "GATE-FAILMATRIX",
       "title": "新门禁 G14：失败矩阵 vs Core/Status.h 段内码的**双向**对账器（tools/failmatrix.py）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-failmatrix-gate",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 引用 ADR-0028 决策 7（负责人裁定，待裁项 3）",
       "priority": 2,
@@ -1574,7 +1574,7 @@
     {
       "id": "ILU-NEGPIVOT",
       "title": "ILU 路径只查零主元、不查负主元 ⇒ 可构造「对称但不定」的 M⁻¹（负主元的语义需定义）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-ilu-negpivot",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 28（负责人裁定，组员实测报出）",
       "priority": 2,
@@ -1598,7 +1598,7 @@
     {
       "id": "DENSE-CASES-WB",
       "title": "稠密族**白盒判据**落地（DCW-01~DCW-08）：经层内接缝直接检查因子内部布局",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-dense-wb",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 44 / 63",
       "priority": 2,
@@ -1620,7 +1620,7 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "把 v1 的**白盒判据** DCW-01~DCW-08 落成可执行测试：经**层内接缝**（`XfDense_LuFactors` / `XfDense_LdltFactors` / `XfDense_QrFactors`）**直接检查因子内部布局** ⇒ 公共面**零变化**（不碰 `include/XF/**`）。⚠ **测试层不引用层内私有头**（lint L001 的「层内私有头」分支只放行 `src/` 下的引用者）⇒ 在测试文件里**自备 `extern \"C\"` 声明**（照 `TestOperHandle.cpp` / `TestDenseFactor.cpp` 的既有做法），签名须与 `LinalgInternal.h` **逐字一致**。⚠ **布局读法已由裁定 63 定死**：LU 合并阵 = 严格下三角（L，单位对角隐含）+ 上三角（含对角）= U；LDLᵀ 合并阵 = 严格下三角（L）+ 对角 = D；QR = 瘦形 Q（m×n）+ 上三角 R（对角非负、**严格下三角显式写 0.0**）。⚠ **秩判据的中间量不得写死**（裁定 61）：`R₁₁` 的**逐位值是实现相关的** （Householder 路径下实测 4.440892098500626e-16）⇒ 白盒只钉**判定**（`min_i |R_ii| ≤ rankTol` ⇒ 秩亏），中间量只钉**量级**。lint 0 处。",
-      "notes": "白盒判据 v1 里已写但**尚无测试**（因子布局是契约的一部分，公共面看不到）。⚠ **文件所有权零冲突**：本项只写一个测试文件。桩手术与 CMake 接线由负责人统一做。"
+      "notes": "白盒判据 v1 里已写但**尚无测试**（因子布局是契约的一部分，公共面看不到）。⚠ **文件所有权零冲突**：本项只写一个测试文件。⚠ **QR 批次已交稿**（`DenseQr.cpp` 稳定）⇒ 白盒判据的 QR 部分（DCW-05~DCW-08）现在可执行 ⇒ 本项**不再**需要等待。桩手术与 CMake 接线由负责人统一做。"
     }
   ]
 }
