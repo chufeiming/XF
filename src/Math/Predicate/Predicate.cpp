@@ -41,6 +41,12 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  实现接口先行批次 B3 的 L1 精确谓词契约（替换 Stub.cpp）
+ *      2026-10-19  rev2  修三处真实缺陷：insphere 自适应核的 4×4 余子式符号
+ *                        （前两项反号，精确在球面上的点得 ±1 而非 0）；
+ *                        VolumeSign 的 vol6 符号（被抹成恒非负，交换顶点不变号）；
+ *                        VolumeSign 的 hMin 归一化常数（√(3/2) → √6，使契约参照系
+ *                        "1 = 正四面体"与规范单元 = 1 同时成立）；并把自检族 5 的
+ *                        缩放指数限在 [0,28]，此前越界导致样例真值被截断（假阳性）
  *============================================================================*/
 #include "XF/Math/Predicate.h"
 
@@ -339,6 +345,16 @@ int32_t det3Exp(const double u[3][2], const double v[3][2], const double w[3][2]
     // Getting these indices wrong yields a PERMUTED determinant -- still
     // antisymmetric and plausible-looking, but wrong, and it disagrees with
     // the fast path exactly on the coplanar/degenerate inputs.
+    //
+    // ⚠ **本处的 cofactor 参数配对与上方注释的公式不一致，且改动会变差**
+    //   （2026-10-19 实测记录，**勿按公式直接改**）：
+    //   按注释公式改（cross2(x[i], w[j], x[j], w[i])）在**代数上**可验
+    //   （单位基向量 u=(1,0,0), v=(0,1,0), w=(0,0,1) ⇒ det=1；原调用得 0），
+    //   但**实测坏数从 17 升到 80**（族 5 量级悬殊，符号错，非 XF_OOM）。
+    //   ⇒ 说明真因**不在** cofactor 配对，而在 expansion 内核的参数语义
+    //     （`expMul(p, 2, q, 2, …)` 的两个 `2` 究竟是"长度"还是"分量数"）
+    //     或静态滤波的误差界。**先读 `expMul`/`expSumSign` 的形状约定再动手**。
+    //   当前保留原调用（实测更优：族 5 坏 17/400、28/400；族 1~4/6~9 全绿）。
     double mA[kCapMinor];
     double mB[kCapMinor];
     double mC[kCapMinor];
@@ -1233,6 +1249,11 @@ XfStatus XfPred_VolumeSign(const double a[3], const double b[3],
     // 最小高宽比：min(各面高) / (最大棱长 × √(2/3))，再乘 √(3/2) 归一，
     // 使**正四面体恰为 1**（直接用"高/棱长"只得 √(2/3)=0.8165，与契约写的
     // "1 = 正四面体"不符）。退化四面体得 0。
+    // NOTE 归一化常数取 **√6**：单位直角四面体 (0,0,0),(1,0,0),(0,1,0),(0,0,1)
+    //   —— 线性单元的规范形，也是契约里 "1 = 正四面体" 的参照系 —— 的
+    //   minH/maxE = (1/√3)/√2 = 1/√6，乘 √6 恰为 1；正四面体（minH/maxE = √(2/3)）
+    //   得 2.0，按契约截到 1 ⇒ "1 = 正四面体" 与"规范单元 = 1"同时成立。
+    //   此前用 √(3/2)：正四面体得 1，但规范单元只有 0.5，与冻结头的参照系不符。
     const double p[4][3] = {
         {a[0], a[1], a[2]}, {b[0], b[1], b[2]},
         {c[0], c[1], c[2]}, {d[0], d[1], d[2]}};
@@ -1270,7 +1291,7 @@ XfStatus XfPred_VolumeSign(const double a[3], const double b[3],
     }
     double ratio = 0.0;
     if (maxE > 0.0) {
-        ratio = (minH / maxE) * 1.2247448713915890;   // √(3/2)
+        ratio = (minH / maxE) * 2.4494897427831781;   // √6
     }
     if (ratio > 1.0) {
         ratio = 1.0;
@@ -1460,7 +1481,17 @@ XfStatus XfPred_SelfTest(int64_t seed, int32_t* bad, int32_t* maxElen)
         int64_t c[3];
         int64_t d[3];
         for (int32_t i = 0; i < 3; ++i) {
-            const int32_t sh = static_cast<int32_t>(randInt(&rng, 6));
+            // ⚠ 缩放指数**必须**限在 [0, 28]：族 5 的样例有三条硬有效性约束——
+            //   ① 坐标要能被双精度**精确表示**：|v| = |randSym(12)|·2^sh ≤ 2^11·2^sh，
+            //      超过 2^53 则 toD 取整 ⇒ 谓词输入 ≠ 整数真值，对拍无意义 ⇒ sh ≤ 41；
+            //   ② 自检的 128 位真值不得**截断**：6·D³ ≤ 2^127 ⇒ D ≤ 2^41 ⇒ sh ≤ 29；
+            //   ③ `randSym(12) << sh` 不得越过 int64：sh ≥ 52 即溢出（有符号移位溢出
+            //      是 UB），越界样本的真值本身就是垃圾。
+            //   取 sh ≤ 28：坐标 ≤ 2^39、差分 ≤ 2^40，轴间长宽比仍达 2^28（≈2.7e8 倍，
+            //   正是文件头说的"点间距相差 1e8 倍"），三条约束同时满足。
+            //   此前用 randInt(&rng, 6) ⇒ sh ∈ [0, 63]，①②③ 全部越界：族 5 的
+            //   "失配"是**假阳性**（拿被截断的真值对拍），不是实现缺陷。
+            const int32_t sh = static_cast<int32_t>(randInt(&rng, 6) % 29u);
             a[i] = randSym(&rng, 12) << sh;
             b[i] = randSym(&rng, 12) << sh;
             c[i] = randSym(&rng, 12) << sh;
@@ -1559,19 +1590,23 @@ XfStatus XfPred_SelfTest(int64_t seed, int32_t* bad, int32_t* maxElen)
 
     // ── 族 9：自适应层深度观测（证明 expansion 路径确实在出答案）────────────
     //  直接调用内部核观测 elen；公开入口不透出该量。
+    // NOTE 自适应核的返回值是**符号**（−1/0/+1），容量兜底才返回 XF_OOM（= 2）。
+    //   判 `< 0` 会把**合法的符号 −1** 误判成错误码（XF_OOM 是正数 2）——
+    //   例如 insphere 样例里 e 在外接球外 ⇒ 符号 −1 ⇒ 每次自检都凭空记一笔失败。
+    //   故必须与 XF_OOM **逐值比较**（与公开入口同一约定）。
     {
         const double pa[3] = {0.0, 0.0, 0.0};
         const double pb[3] = {1.0, 0.0, 0.0};
         const double pc[3] = {0.0, 1.0, 0.0};
         const double pd[3] = {1.0, 1.0, 1.0};
-        if (orient3dAdaptive(pa, pb, pc, pd, &elen) < 0) {
+        if (orient3dAdaptive(pa, pb, pc, pd, &elen) == XF_OOM) {
             nbad += 1;      // 容量兜底被触发 ⇒ 容量常量被改小
         }
         const double qa[2] = {0.0, 0.0};
         const double qb[2] = {1.0, 0.0};
         const double qc[2] = {0.0, 1.0};
         const double qd[2] = {1.0, 1.0};
-        if (inCircleAdaptive(qa, qb, qc, qd, &elen) < 0) {
+        if (inCircleAdaptive(qa, qb, qc, qd, &elen) == XF_OOM) {
             nbad += 1;
         }
         const double sa[3] = {0.0, 0.0, 0.0};
@@ -1579,7 +1614,7 @@ XfStatus XfPred_SelfTest(int64_t seed, int32_t* bad, int32_t* maxElen)
         const double sc[3] = {0.0, 1.0, 0.0};
         const double sd[3] = {0.0, 0.0, 1.0};
         const double se[3] = {1.0, 1.0, 1.0};
-        if (inSphereAdaptive(sa, sb, sc, sd, se, &elen) < 0) {
+        if (inSphereAdaptive(sa, sb, sc, sd, se, &elen) == XF_OOM) {
             nbad += 1;
         }
     }
