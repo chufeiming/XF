@@ -33,7 +33,7 @@
  *  依赖:   linalg/sparse、core/status、core/handle、core/mem、core/diag
  *  导出:   XfMat_CreatePattern、XfMat_Data、XfMat_Assemble、XfMat_Zero、
  *          XfMat_Nnz、XfMat_Destroy
- *          （内部跨 TU 接口见下方 C 链接 段，均不在公共头中）
+ *          （内部跨 TU 接口的声明见私有头 LinalgInternal.h，均不在公共头中）
  *  不变量: 行内 `colIdx` 严格升序；`rowPtr[n] == n`；句柄槽位 0 永不分配；
  *          Raw 内核不改写输入向量
  *  线程:   矩阵 ctx-confined；Raw 内核为纯函数（可并发只读调用）
@@ -51,6 +51,11 @@
 #include "XF/Linalg/Sparse.h"
 #include "XF/Core/Diag.h"
 #include "XF/Core/Handle.h"
+
+// 层内接缝的声明**唯一事实源**（私有头：层内可见，刻意不进公共面）。
+// 本文件既**定义**其中 21 个符号、也**消费**它们 ⇒ 定义与声明同源于一处，
+// 签名漂移在编译期即暴露，而不是等到链接期。
+#include "LinalgInternal.h"
 
 #include <algorithm>
 #include <cmath>

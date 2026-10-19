@@ -9,6 +9,7 @@
  *  说明:
  *      **6 条判据逐条落到断言**：
  *        ① ILU(0) 在 10×10 五点 Laplacian 上 |A−M|_max ≤ 1e-12·|A|_max
+ *           （A 取**预条件器实际消费的那一半**）+ **全存储读法的非退化判据**
  *        ② ILU(k)/ILUT/IC 各自可用；零对角行报明确状态码（不得 inf/NaN）
  *        ③ ILUB/SA_AMG/HM_AMG 恒返回 XF_NOT_IMPLEMENTED
  *        ④ USER 通道 build/apply 被调用且参数原样传递
@@ -20,18 +21,24 @@
  *      单位向量施加一次），再稠密求逆得 M。这条测量路径不读任何私有状态，
  *      是**对拍**而非自证。
  *
- *      **A 取哪一半**：Sparse 存储契约是 XF_MAT_SYMMETRIC 只存下三角，
- *      L2 一律"按存储的一半参与计算"（Oper.h 的 SpMV 约定），故判据 ① 的 A
- *      取**预条件器实际消费的那一半**。另两种读法（全存储 ILU(0) / 对称补
- *      全）的实测值一并打印，供负责人裁定读法（见交付说明的待裁项）。
+ *      **A 取哪一半（裁定 D-04 §裁定 2）**：Sparse 存储契约是 XF_MAT_SYMMETRIC
+ *      只存下三角，L2 一律"按存储的一半参与计算"（Oper.h 的 SpMV 约定），故
+ *      判据 ① 的 A 取**预条件器实际消费的那一半**。该读法下 |A−M| = 0 是
+ *      **数学恒等式**（下三角阵上 ILU(0) 的 U 只有对角 ⇒ M = L·U = A）⇒ 它
+ *      检验的是分解过程本身，不是恒真式。
+ *      ⚠ 为排除"实现其实直接复制了 A"，另立**非退化判据**：在同一矩阵的
+ *        **全存储**（XF_MAT_GENERAL）读法上做 ILU(0)，要求
+ *        `1e-6·|A_full| < |A_full − M_full| < 0.5·|A_full|`
+ *        （上界排除"直接复制 A"，下界排除"完全没做消元"）。对称补全读法
+ *        **只作诊断打印**（数学上不可满足，见裁定 2.2 第 3 条）。
  *
- *      **Sparse 接缝替身**：本里程碑的验收命令不链接 Sparse 层（只链接
- *      src/Core/Service 下的 Service 层源文件），故本文件就地提供
- *      XfCsr_PatternView / XfCsr_ValueView 两个 L2 内部缝的替身。
- *      ⚠ Sparse/Csr.cpp 落地并接入本测试目标后**必须删除本替身块**（否则同
- *      符号重复定义）。场取数**不走替身**：用 Core/Field.h 的
- *      XfField_BindData / XfField_ViewMut（ADR-0025 已落地，Core 层是验收
- *      命令的链接成员）。
+ *      **真矩阵从哪来**：**公共面**（Sparse.h 的两遍装配契约）：
+ *      `XfMat_CreatePattern` → `XfMat_Data`（填数值）→ `XfMat_Assemble`。
+ *      ⚠ 本套件**链接真 Sparse 层**（`xf_linalg`，其内含 `Linalg/Sparse/Csr.cpp`）
+ *        ⇒ L2 内部缝 `XfCsr_PatternView` / `XfCsr_ValueView` 由 Sparse 层提供，
+ *        本文件**不再有替身**（旧的替身块已整块删除，见 PRECOND-INT）。
+ *        场取数走 Core/Field.h 的 XfField_BindData / XfField_ViewMut
+ *        （ADR-0025 已落地，Core 层是验收命令的链接成员）。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/precond、linalg/sparse、core/mem、core/handle、core/field
  *  导出:   （测试文件无导出）
@@ -40,6 +47,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（6 条判据 + USER 通道 + 内存模型自洽）
+ *      2026-10-20  rev2  PRECOND-INT：删 Sparse 接缝替身块，改链接真 Sparse 层
+ *                        并用公共面装配真矩阵；判据 ① 落地裁定 2（消费的那一半
+ *                        + 全存储非退化判据）；补版本门 / 替换释放 / 复用符号
+ *                        三个用例
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -58,128 +69,10 @@
 #include <utility>
 #include <vector>
 
-/* ═══════════════════════════════════════════════════════════════════════════
- *  一、Sparse 层 L2 内部缝的**测试替身**
- *
- *  ⚠ 本块**只为本里程碑的验收命令存在**：该命令不链接 Sparse 层（只有
- *    src/Core/Service 下的 Service 层源文件），故 XfCsr_PatternView /
- *    XfCsr_ValueView 无处可链接。Sparse/Csr.cpp 接入本测试目标后，**必须整
- *    块删除**（否则同符号重复定义）。替身只做"句柄 → 测试矩阵"的查表，
- *    不含任何数值逻辑。
- * ═══════════════════════════════════════════════════════════════════════════ */
-
-namespace {
-
-/// 测试替身登记的一条矩阵。
-struct FakeMat {
-    XfMat        handle = XF_HANDLE_NULL;
-    const int64_t* rowPtr = nullptr;
-    const int32_t* colIdx = nullptr;
-    const double*  val = nullptr;
-    int64_t       n = 0;
-    int64_t       nnz = 0;
-    int32_t       symmetry = XF_MAT_GENERAL;
-    int32_t       valueKind = XF_VALUE_F64;
-};
-
-/// 登记表（**函数内静态**：避免文件作用域可变状态，lint L013）。
-struct FakeTable {
-    FakeMat item[16];
-    int    count = 0;
-};
-
-FakeTable& Fake()
-{
-    static FakeTable t;
-    return t;
-}
-
-/// 登记一条测试矩阵，返回其句柄（表满返回 XF_HANDLE_NULL）。
-XfMat RegisterFake(const int64_t* rowPtr, const int32_t* colIdx, const double* val,
-                   int64_t n, int64_t nnz, int32_t symmetry)
-{
-    FakeTable& t = Fake();
-    if (t.count >= 16) {
-        return XF_HANDLE_NULL;
-    }
-    const int slot = t.count + 1;
-    FakeMat& m = t.item[t.count];
-    m.handle = XF_MAKE_HANDLE(1, static_cast<uint64_t>(slot), 1);
-    m.rowPtr = rowPtr;
-    m.colIdx = colIdx;
-    m.val = val;
-    m.n = n;
-    m.nnz = nnz;
-    m.symmetry = symmetry;
-    m.valueKind = XF_VALUE_F64;
-    ++t.count;
-    return m.handle;
-}
-
-}  // namespace
-
-extern "C" {
-
-/// 替身：模式视图（查表返回）。
-XfStatus XfCsr_PatternView(XfMat mat, const int64_t** rowPtr, const int32_t** colIdx,
-                           int64_t* n, int64_t* nnz, int32_t* symmetry,
-                           int32_t* valueKind)
-{
-    const FakeTable& t = Fake();
-    for (int i = 0; i < t.count; ++i) {
-        const FakeMat& m = t.item[i];
-        if (m.handle != mat) {
-            continue;
-        }
-        if (rowPtr != nullptr) {
-            *rowPtr = m.rowPtr;
-        }
-        if (colIdx != nullptr) {
-            *colIdx = m.colIdx;
-        }
-        if (n != nullptr) {
-            *n = m.n;
-        }
-        if (nnz != nullptr) {
-            *nnz = m.nnz;
-        }
-        if (symmetry != nullptr) {
-            *symmetry = m.symmetry;
-        }
-        if (valueKind != nullptr) {
-            *valueKind = m.valueKind;
-        }
-        return XF_OK;
-    }
-    return XF_STALE_HANDLE;
-}
-
-/// 替身：数值视图（查表返回）。
-XfStatus XfCsr_ValueView(XfMat mat, const void** data, int64_t* nnz)
-{
-    const FakeTable& t = Fake();
-    for (int i = 0; i < t.count; ++i) {
-        const FakeMat& m = t.item[i];
-        if (m.handle != mat) {
-            continue;
-        }
-        if (data != nullptr) {
-            *data = static_cast<const void*>(m.val);
-        }
-        if (nnz != nullptr) {
-            *nnz = m.nnz;
-        }
-        return XF_OK;
-    }
-    return XF_STALE_HANDLE;
-}
-
-}  // extern "C"
-
 namespace {
 
 /* ═══════════════════════════════════════════════════════════════════════════
- *  二、测试基与通用工具
+ *  一、测试基与通用工具
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 /// 前置条件失败即中止本用例（与 TestSparse.cpp 的 XF_REQUIRE_ST 同款）。
@@ -287,6 +180,45 @@ Grid MakeGrid(int32_t k)
         g.full.rowPtr.push_back(static_cast<int64_t>(g.full.colIdx.size()));
     }
     return g;
+}
+
+/// 用**公共面**造真矩阵（Sparse.h 的两遍装配契约）。
+///   ① `XfMat_CreatePattern`：只建模式（行指针 + 列索引 + 对称性声明）；
+///   ② `XfMat_Data`：取可写数值段，填数值；
+///   ③ `XfMat_Assemble`：提交本域装配（domainNums = 1 ⇒ 域号只能是 0）。
+/// @return 矩阵句柄；失败返回 XF_HANDLE_NULL。
+XfMat MakeRealMat(XfArena* arena, const Csr& c, int32_t symmetry, int64_t n)
+{
+    XfMatDesc desc;
+    std::memset(&desc, 0, sizeof(desc));
+    desc.structSize = static_cast<int32_t>(sizeof(XfMatDesc));
+    desc.symmetry = static_cast<XfMatSymmetry>(symmetry);
+    desc.valueKind = XF_VALUE_F64;
+    desc.rowNums = n;
+    desc.rowPtrNums = n + 1;
+    desc.colIdxNums = static_cast<int64_t>(c.val.size());
+    desc.rowPtr = c.rowPtr.data();
+    desc.colIdx = c.colIdx.data();
+    desc.domainNums = 1;
+    desc.rowOwner = nullptr;   ///< 单域退化：全部属域 0
+    XfMat mat = XF_HANDLE_NULL;
+    if (XfMat_CreatePattern(arena, &desc, &mat) != XF_OK) {
+        return XF_HANDLE_NULL;
+    }
+    void* raw = nullptr;
+    if (XfMat_Data(mat, &raw) != XF_OK || raw == nullptr) {
+        XfMat_Destroy(mat);
+        return XF_HANDLE_NULL;
+    }
+    double* const vals = static_cast<double*>(raw);
+    for (size_t k = 0; k < c.val.size(); ++k) {
+        vals[k] = c.val[k];
+    }
+    if (XfMat_Assemble(mat, 0) != XF_OK) {
+        XfMat_Destroy(mat);
+        return XF_HANDLE_NULL;
+    }
+    return mat;
 }
 
 /// 一个"场"：句柄 + 绑定给它的数据段（Core 层的 ADR-0025 通道）。
@@ -406,8 +338,24 @@ double DiffMaxAbs(const std::vector<double>& a, const std::vector<double>& m, in
     return mx;
 }
 
+/// 稠密表示中"结构性非零元"的个数（|v| > eps）。
+///
+/// ⚠ **为什么要带阈值**：稠密 M 的零/非零**不是**因子结构的直接观测——消元的
+///   舍入可能让一个本应抵消为 0 的项留下 1e-18 级残渣（结构未变，零/非零却
+///   翻转）。判"位置集合是否被冻结"必须按**量级**计数，不能按严格零。
+int64_t CountNonZero(const std::vector<double>& a, double eps)
+{
+    int64_t c = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (std::fabs(a[i]) > eps) {
+            ++c;
+        }
+    }
+    return c;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
- *  三、用例
+ *  二、用例
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 /// 用例 0：NONE 与 JACOBI 两个族（基准族 + 兜底族）。
@@ -417,10 +365,7 @@ void CaseNoneJacobi()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 20, &arena));
 
     const Grid g = MakeGrid(4);
-    const XfMat mat = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                   g.full.val.data(), g.n,
-                                   static_cast<int64_t>(g.full.val.size()),
-                                   XF_MAT_GENERAL);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
     XF_ASSERT_TRUE(mat != XF_HANDLE_NULL);
 
     TestField res;
@@ -452,10 +397,12 @@ void CaseNoneJacobi()
                        res.buf[static_cast<size_t>(i)] / d, 1e-14);
     }
 
+    XfMat_Destroy(mat);
     XfArena_Destroy(arena);
 }
 
 /// 用例 1（判据 ①）：ILU(0) 在 10×10 五点 Laplacian 上的 |A−M|_max。
+///   A = **消费的那一半**（对称存储）+ **全存储非退化判据**。
 void CaseIlu0Accuracy()
 {
     XfArena* arena = nullptr;
@@ -465,10 +412,8 @@ void CaseIlu0Accuracy()
     XF_ASSERT_EQ(g.n, static_cast<int64_t>(100));
 
     /* 读法 A：XF_MAT_SYMMETRIC（只存下三角）——判据 ① 的断言对象 */
-    const XfMat matSym = RegisterFake(g.lower.rowPtr.data(), g.lower.colIdx.data(),
-                                      g.lower.val.data(), g.n,
-                                      static_cast<int64_t>(g.lower.val.size()),
-                                      XF_MAT_SYMMETRIC);
+    const XfMat matSym = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
+    XF_REQUIRE_ST("CreatePattern(对称存储)", matSym != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     XfPrecondOpts opts;
     MakeOpts(&opts, XF_PRECOND_ILU0, 0);
     PrecondSlot pre;
@@ -497,16 +442,15 @@ void CaseIlu0Accuracy()
                 errHalf, aMax, 1e-12 * aMax);
     XF_ASSERT_TRUE(errHalf <= 1e-12 * aMax);
 
-    /* 诊断：读法 B（把 M 当作对称阵的近似 ⇒ 与对称补全比）*/
+    /* 诊断：读法 B（把 M 当作对称阵的近似 ⇒ 与对称补全比）——**只打印，不作判据**
+       （裁定 2.2 第 3 条：该读法在 1e-12 界下数学上不可满足）*/
     const double errSym = DiffMaxAbs(g.dense, mSym, g.n);
     std::printf("[判据1] 诊断: 对称补全读法 |A_full-M|max=%.3e  (比值 %.3e)\n",
                 errSym, errSym / aMax);
 
-    /* 诊断：读法 C（全存储的同一矩阵上做 ILU(0)）*/
-    const XfMat matFull = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                       g.full.val.data(), g.n,
-                                       static_cast<int64_t>(g.full.val.size()),
-                                       XF_MAT_GENERAL);
+    /* 读法 C（全存储的同一矩阵上做 ILU(0)）——**正式非退化判据**（裁定 2.3）*/
+    const XfMat matFull = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern(全存储)", matFull != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     PrecondSlot preFull;
     XF_REQUIRE_ST("Create(ILU0, 全存储)",
                   XfPrecond_Create(arena, matFull, &opts, preFull.As()));
@@ -514,9 +458,16 @@ void CaseIlu0Accuracy()
     XF_REQUIRE_ST("RecoverM(全存储)",
                   RecoverM(preFull.AsC(), res, out, g.n, mFull) ? XF_OK : XF_BAD_PARAM);
     const double errFull = DiffMaxAbs(g.dense, mFull, g.n);
-    std::printf("[判据1] 诊断: 全存储 ILU(0) 读法 |A_full-M|max=%.3e  (比值 %.3e)\n",
-                errFull, errFull / aMax);
+    const double fullMax = DenseMaxAbs(g.dense);
+    std::printf("[判据1] 非退化判据(全存储 ILU(0)): |A_full-M|max=%.3e  "
+                "下界=%.3e  上界=%.3e  (比值 %.3e)\n",
+                errFull, 1e-6 * fullMax, 0.5 * fullMax, errFull / fullMax);
+    /* 上界排除"直接复制 A"（|A−M| 恒 0）；下界排除"完全没做消元"*/
+    XF_ASSERT_TRUE(errFull > 1e-6 * fullMax);
+    XF_ASSERT_TRUE(errFull < 0.5 * fullMax);
 
+    XfMat_Destroy(matSym);
+    XfMat_Destroy(matFull);
     XfArena_Destroy(arena);
 }
 
@@ -527,14 +478,10 @@ void CaseIluFamilies()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 22, &arena));
 
     const Grid g = MakeGrid(6);
-    const XfMat matSym = RegisterFake(g.lower.rowPtr.data(), g.lower.colIdx.data(),
-                                      g.lower.val.data(), g.n,
-                                      static_cast<int64_t>(g.lower.val.size()),
-                                      XF_MAT_SYMMETRIC);
-    const XfMat matFull = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                       g.full.val.data(), g.n,
-                                       static_cast<int64_t>(g.full.val.size()),
-                                       XF_MAT_GENERAL);
+    const XfMat matSym = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
+    const XfMat matFull = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern(对称存储)", matSym != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+    XF_REQUIRE_ST("CreatePattern(全存储)", matFull != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
     TestField res;
     TestField out;
@@ -590,8 +537,8 @@ void CaseIluFamilies()
     dense0[4] = 2.0;
     dense0[8] = 4.0;
     const Csr c0 = FromDense(dense0, 3, false);          // 缺对角
-    const XfMat mat0 = RegisterFake(c0.rowPtr.data(), c0.colIdx.data(), c0.val.data(),
-                                    3, static_cast<int64_t>(c0.val.size()), XF_MAT_GENERAL);
+    const XfMat mat0 = MakeRealMat(arena, c0, XF_MAT_GENERAL, 3);
+    XF_REQUIRE_ST("CreatePattern(缺对角)", mat0 != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     MakeOpts(&opts, XF_PRECOND_ILU0, 0);
     int32_t guard = 0x5A5A;
     XfPrecond* guardSlot = reinterpret_cast<XfPrecond*>(static_cast<void*>(&guard));
@@ -600,8 +547,8 @@ void CaseIluFamilies()
     XF_ASSERT_EQ(guard, 0x5A5A);                          // 出参未被改写
 
     const Csr c1 = FromDense(dense0, 3, true);           // 对角位在、值为 0
-    const XfMat mat1 = RegisterFake(c1.rowPtr.data(), c1.colIdx.data(), c1.val.data(),
-                                    3, static_cast<int64_t>(c1.val.size()), XF_MAT_GENERAL);
+    const XfMat mat1 = MakeRealMat(arena, c1, XF_MAT_GENERAL, 3);
+    XF_REQUIRE_ST("CreatePattern(零值对角)", mat1 != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     XF_ASSERT_ST(XfPrecond_Create(arena, mat1, &opts, guardSlot),
                  XF_LINALG_PRECOND_APPLIC);
     XF_ASSERT_EQ(guard, 0x5A5A);
@@ -618,6 +565,10 @@ void CaseIluFamilies()
                 XF_LINALG_PRECOND_APPLIC, XF_LINALG_PRECOND_APPLIC,
                 XF_LINALG_PRECOND_APPLIC, XF_LINALG_PRECOND_APPLIC, XF_OK);
 
+    XfMat_Destroy(mat0);
+    XfMat_Destroy(mat1);
+    XfMat_Destroy(matSym);
+    XfMat_Destroy(matFull);
     XfArena_Destroy(arena);
 }
 
@@ -628,10 +579,8 @@ void CaseNotImplemented()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 20, &arena));
 
     const Grid g = MakeGrid(4);
-    const XfMat mat = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                   g.full.val.data(), g.n,
-                                   static_cast<int64_t>(g.full.val.size()),
-                                   XF_MAT_GENERAL);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
     const XfPrecondKind kinds[3] = {XF_PRECOND_ILUB, XF_PRECOND_SA_AMG, XF_PRECOND_HM_AMG};
     int32_t code[3] = {0, 0, 0};
@@ -662,6 +611,7 @@ void CaseNotImplemented()
         XF_ASSERT_EQ(vt->kind, static_cast<int32_t>(kinds[i]));
     }
 
+    XfMat_Destroy(mat);
     XfArena_Destroy(arena);
 }
 
@@ -671,7 +621,9 @@ struct UserTrace {
     int32_t applyCount = 0;
     int32_t refactorCount = 0;
     int32_t memCount = 0;
+    int32_t releaseCount = 0;    ///< release 槽被调用的次数
     void*   ctx = nullptr;
+    void*   releasedCtx = nullptr;   ///< release 被调用时传入的 ctx
     XfMat   mat = XF_HANDLE_NULL;
     const XfPrecondOpts* opts = nullptr;
     XfField residual = XF_HANDLE_NULL;
@@ -722,42 +674,58 @@ int64_t UserMem(const void* ctx)
     return 4096;
 }
 
+/// 释放槽：替换 vtable 时被调用一次（用户实现的私有上下文交还）。
+void UserRelease(void* ctx)
+{
+    UserTrace& t = Trace();
+    t.releaseCount += 1;
+    t.releasedCtx = ctx;
+}
+
+/// 本层实现的 vtable 契约版本（与 structSize 构成双版本门）。
+constexpr int32_t kVtableVersion = 1;
+
 /// 用例 4（判据 ④）：USER 通道 build/apply 被调用且参数原样传递。
+///   兼验**版本门**：版本号不符 ⇒ XF_BAD_PARAM 且注册表不变。
 void CaseUserChannel()
 {
     XfArena* arena = nullptr;
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 20, &arena));
 
     const Grid g = MakeGrid(4);
-    const XfMat mat = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                   g.full.val.data(), g.n,
-                                   static_cast<int64_t>(g.full.val.size()),
-                                   XF_MAT_GENERAL);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
     int32_t userCtx = 0;                  // 用户私有上下文的**地址**
     XfPrecondVtable vt;
     std::memset(&vt, 0, sizeof(vt));
     vt.structSize = static_cast<int32_t>(sizeof(XfPrecondVtable));
-    vt.version = 1;
+    vt.version = kVtableVersion;
     vt.kind = XF_PRECOND_USER;
     vt.ctx = &userCtx;
     vt.build = UserBuild;
     vt.apply = UserApply;
     vt.refactor = UserRefactor;
     vt.memBytes = UserMem;
+    vt.release = UserRelease;
 
     XF_REQUIRE_ST("RegisterVtable", XfPrecond_RegisterVtable(&vt));
+    XF_ASSERT_EQ(Trace().releaseCount, 0);      // 首次登记不释放（无旧表）
 
-    /* 同 kind 重复登记 ⇒ XF_BAD_PARAM 且不覆盖首个表 */
-    XfPrecondVtable vt2 = vt;
-    vt2.build = nullptr;                  // 若被覆盖，首表会被换成这张（无 build）
-    XF_ASSERT_ST(XfPrecond_RegisterVtable(&vt2), XF_BAD_PARAM);
+    /* 版本门：未来版本 / 更旧的版本 ⇒ XF_BAD_PARAM，且**注册表不变** */
+    XfPrecondVtable vtBad = vt;
+    vtBad.version = kVtableVersion + 1;
+    XF_ASSERT_ST(XfPrecond_RegisterVtable(&vtBad), XF_BAD_PARAM);
+    vtBad.version = kVtableVersion - 1;
+    XF_ASSERT_ST(XfPrecond_RegisterVtable(&vtBad), XF_BAD_PARAM);
+    XF_ASSERT_EQ(Trace().releaseCount, 0);      // 被拒的登记不触发放放
 
-    /* USER 族登记后恒可查，且拿到的仍是**首个**表 */
+    /* USER 族登记后恒可查，且拿到的是登记的那张表 */
     const XfPrecondVtable* got = nullptr;
     XF_ASSERT_OK(XfPrecond_AskVtable(XF_PRECOND_USER, &got));
     XF_ASSERT_TRUE(got != nullptr);
     XF_ASSERT_TRUE(got->build == UserBuild);
+    XF_ASSERT_EQ(got->version, kVtableVersion);
 
     XfPrecondOpts opts;
     MakeOpts(&opts, XF_PRECOND_USER, 0);
@@ -798,11 +766,127 @@ void CaseUserChannel()
                  model.valuesBytes + model.indexBytes + model.levelMetaBytes);
 
     std::printf("[判据4] build=%d apply=%d refactor=%d | ctx原样=%d mat原样=%d opts原样=%d"
-                " 场句柄原样=%d | 重复登记=%d\n",
+                " 场句柄原样=%d | 版本门(未来/更旧)=%d/%d\n",
                 tr.buildCount, tr.applyCount, tr.refactorCount,
                 tr.ctx == &userCtx ? 1 : 0, tr.mat == mat ? 1 : 0, tr.opts == &opts ? 1 : 0,
-                (tr.residual == res.handle && tr.out == out.handle) ? 1 : 0, XF_BAD_PARAM);
+                (tr.residual == res.handle && tr.out == out.handle) ? 1 : 0,
+                XF_BAD_PARAM, XF_BAD_PARAM);
 
+    XfMat_Destroy(mat);
+    XfArena_Destroy(arena);
+}
+
+/// 用例 4b：**替换路径的释放**（同族重注册 ⇒ 旧 vtable 的 release 被调一次）。
+void CaseUserVtableReplace()
+{
+    int32_t ctxNew = 0;
+    XfPrecondVtable vt2;
+    std::memset(&vt2, 0, sizeof(vt2));
+    vt2.structSize = static_cast<int32_t>(sizeof(XfPrecondVtable));
+    vt2.version = kVtableVersion;
+    vt2.kind = XF_PRECOND_USER;
+    vt2.ctx = &ctxNew;
+    vt2.build = UserBuild;
+    vt2.apply = UserApply;
+    vt2.release = UserRelease;
+
+    const int32_t before = Trace().releaseCount;
+    XF_REQUIRE_ST("RegisterVtable(替换)", XfPrecond_RegisterVtable(&vt2));
+    XF_ASSERT_EQ(Trace().releaseCount, before + 1);   // 旧表的 release 恰好一次
+    XF_ASSERT_TRUE(Trace().releasedCtx != &ctxNew);   // 释放的是**旧** ctx
+
+    /* 替换后查到的是新表 */
+    const XfPrecondVtable* got = nullptr;
+    XF_ASSERT_OK(XfPrecond_AskVtable(XF_PRECOND_USER, &got));
+    XF_ASSERT_TRUE(got != nullptr);
+    XF_ASSERT_TRUE(got->ctx == &ctxNew);
+
+    std::printf("[判据4b] 替换释放: release 调用次数 %d→%d（释放的是旧 ctx=%d）\n",
+                before, Trace().releaseCount, Trace().releasedCtx != nullptr ? 1 : 0);
+}
+
+/// 用例 4c：**复用符号**（`opts->reuseSymbolic == 1`）：Refactor 复用位置集合、
+///   只更新数值；位置冻结 ⇒ 数值整体缩放时结果随之缩放且结构不变。
+void CaseReuseSymbolic()
+{
+    XfArena* arena = nullptr;
+    XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 22, &arena));
+
+    const Grid g = MakeGrid(6);
+    /* A'：同一模式，数值整体缩小 1e-3 ⇒ 全量重算路径下 ILUT 的幅值门限会
+       **丢掉** U 的非对角元（|u| ~ 1e-3 < 门限 1e-2）⇒ 与"位置冻结"的复用
+       路径产生**可观测**的差别（这正是该选项被真正读取的证据）。*/
+    Csr scaled = g.full;
+    for (size_t k = 0; k < scaled.val.size(); ++k) {
+        scaled.val[k] *= 1e-3;
+    }
+
+    const XfMat matA = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    const XfMat matS = MakeRealMat(arena, scaled, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern(A)", matA != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+    XF_REQUIRE_ST("CreatePattern(A')", matS != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+
+    TestField res;
+    TestField out;
+    InitField(res, g.n, 1);
+    InitField(out, g.n, 2);
+
+    XfPrecondOpts opts;
+    MakeOpts(&opts, XF_PRECOND_ILUT, 5);
+    opts.iluDropL = 1e-2;
+    opts.iluDropU = 1e-2;
+    opts.reuseSymbolic = 1;
+
+    PrecondSlot pre;
+    XF_REQUIRE_ST("Create(ILUT, reuseSymbolic=1)",
+                  XfPrecond_Create(arena, matA, &opts, pre.As()));
+    std::vector<double> m1;
+    XF_REQUIRE_ST("RecoverM(构造后)",
+                  RecoverM(pre.AsC(), res, out, g.n, m1) ? XF_OK : XF_BAD_PARAM);
+
+    /* 数值更新（模式不变 ⇒ 允许 Refactor）*/
+    XF_REQUIRE_ST("Refactor(reuseSymbolic=1)", XfPrecond_Refactor(pre.AsC(), matS));
+    std::vector<double> m2;
+    XF_REQUIRE_ST("RecoverM(重分解后)",
+                  RecoverM(pre.AsC(), res, out, g.n, m2) ? XF_OK : XF_BAD_PARAM);
+
+    /* 对照组：同一矩阵上的**全量重算**路径（reuseSymbolic = 0）*/
+    opts.reuseSymbolic = 0;
+    PrecondSlot preFresh;
+    XF_REQUIRE_ST("Create(ILUT, reuseSymbolic=0)",
+                  XfPrecond_Create(arena, matS, &opts, preFresh.As()));
+    std::vector<double> m3;
+    XF_REQUIRE_ST("RecoverM(全量重算)",
+                  RecoverM(preFresh.AsC(), res, out, g.n, m3) ? XF_OK : XF_BAD_PARAM);
+
+    /* 复用路径：位置冻结 ⇒ 数值线性缩放、结构不变 */
+    const double m1Max = DenseMaxAbs(m1);
+    double scaleErr = 0.0;
+    for (int64_t i = 0; i < g.n * g.n; ++i) {
+        scaleErr = std::max(scaleErr, std::fabs(m2[static_cast<size_t>(i)] -
+                                                1e-3 * m1[static_cast<size_t>(i)]));
+    }
+    XF_ASSERT_TRUE(scaleErr <= 1e-12 * m1Max);
+    /* 位置集合未变（按量级计数：消元舍入的 1e-18 级残渣不算结构变化）*/
+    XF_ASSERT_EQ(CountNonZero(m2, 1e-9), CountNonZero(m1, 1e-9));
+
+    /* 全量路径：幅值门限生效 ⇒ 与"缩放后的复用结果"显著不同 ⇒ 选项确实被读 */
+    std::vector<double> scaledM1 = m1;
+    for (size_t i = 0; i < scaledM1.size(); ++i) {
+        scaledM1[i] *= 1e-3;
+    }
+    const double freshDiff = DiffMaxAbs(scaledM1, m3, g.n);
+    XF_ASSERT_TRUE(freshDiff > 1e-6 * m1Max);
+
+    std::printf("[判据7] reuseSymbolic: 复用路径 |M'-1e-3·M|max=%.3e（界 %.3e）| "
+                "结构性非零元 %lld→%lld | 全量路径与缩放结果之差=%.3e（>%.3e）\n",
+                scaleErr, 1e-12 * m1Max,
+                static_cast<long long>(CountNonZero(m1, 1e-9)),
+                static_cast<long long>(CountNonZero(m2, 1e-9)),
+                freshDiff, 1e-6 * m1Max);
+
+    XfMat_Destroy(matA);
+    XfMat_Destroy(matS);
     XfArena_Destroy(arena);
 }
 
@@ -813,10 +897,8 @@ void CaseDeterminism()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 22, &arena));
 
     const Grid g = MakeGrid(8);
-    const XfMat mat = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                   g.full.val.data(), g.n,
-                                   static_cast<int64_t>(g.full.val.size()),
-                                   XF_MAT_GENERAL);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
     XfPrecondOpts opts;
     MakeOpts(&opts, XF_PRECOND_ILUT, 4);
@@ -862,6 +944,7 @@ void CaseDeterminism()
     std::printf("[判据5] 两次构造的施加结果逐位相同=%d 内存模型逐位相同=%d\n",
                 bitSame ? 1 : 0, memSame ? 1 : 0);
 
+    XfMat_Destroy(mat);
     XfArena_Destroy(arena);
 }
 
@@ -872,10 +955,8 @@ void CaseMemoryModel()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 22, &arena));
 
     const Grid g = MakeGrid(8);
-    const XfMat mat = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                   g.full.val.data(), g.n,
-                                   static_cast<int64_t>(g.full.val.size()),
-                                   XF_MAT_GENERAL);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
     const XfPrecondKind kinds[4] = {XF_PRECOND_NONE, XF_PRECOND_JACOBI,
                                      XF_PRECOND_ILU0, XF_PRECOND_ILUT};
@@ -939,6 +1020,7 @@ void CaseMemoryModel()
     XF_ASSERT_ST(XfPrecond_EstimateMemory(mat, &opts, &bad), XF_BAD_PARAM);
     XF_ASSERT_EQ(bad.totalBytes, 777);
 
+    XfMat_Destroy(mat);
     XfArena_Destroy(arena);
 }
 
@@ -949,15 +1031,10 @@ void CaseRefactor()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 22, &arena));
 
     const Grid g = MakeGrid(6);
-    const XfMat mat = RegisterFake(g.full.rowPtr.data(), g.full.colIdx.data(),
-                                   g.full.val.data(), g.n,
-                                   static_cast<int64_t>(g.full.val.size()),
-                                   XF_MAT_GENERAL);
-    /* 另一个模式（不同 nnz）⇒ 指纹不同 */
-    const XfMat matOther = RegisterFake(g.lower.rowPtr.data(), g.lower.colIdx.data(),
-                                        g.lower.val.data(), g.n,
-                                        static_cast<int64_t>(g.lower.val.size()),
-                                        XF_MAT_SYMMETRIC);
+    const XfMat mat = MakeRealMat(arena, g.full, XF_MAT_GENERAL, g.n);
+    const XfMat matOther = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
+    XF_REQUIRE_ST("CreatePattern(全存储)", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+    XF_REQUIRE_ST("CreatePattern(下三角)", matOther != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
 
     XfPrecondOpts opts;
     MakeOpts(&opts, XF_PRECOND_ILU0, 0);
@@ -970,6 +1047,8 @@ void CaseRefactor()
     /* 模式不同构 ⇒ XF_BAD_PARAM（绝不重建）*/
     XF_ASSERT_ST(XfPrecond_Refactor(pre.AsC(), matOther), XF_BAD_PARAM);
 
+    XfMat_Destroy(mat);
+    XfMat_Destroy(matOther);
     XfArena_Destroy(arena);
 }
 
@@ -983,6 +1062,8 @@ int main()
     CaseIluFamilies();
     CaseNotImplemented();
     CaseUserChannel();
+    CaseUserVtableReplace();
+    CaseReuseSymbolic();
     CaseDeterminism();
     CaseMemoryModel();
     CaseRefactor();

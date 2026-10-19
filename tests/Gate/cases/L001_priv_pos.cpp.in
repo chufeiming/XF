@@ -1,0 +1,9 @@
+/* 正例：裸文件名的**层内私有头**。
+   引用者位于 `src/` 下（判据①），且 `src/` 下确有 `LinalgInternal.h`
+   （判据②，见同目录的 L001_priv_pos.h.in）⇒ L001 不得判红。 */
+#include "LinalgInternal.h"
+
+int L001_PrivPos(void)
+{
+    return 0;
+}

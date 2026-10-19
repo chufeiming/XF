@@ -58,26 +58,81 @@
 #         判死**；② **名字级**：只匹配到字段名而类型对不上的证据，**只作活
 #         性证据、不作判死证据**（宁可漏报不可假红——假红会让门禁被整体忽略），
 #         并单列为 W002 供人工复核。
+#
+#      **登记 ≠ 豁免（本工具最重要的一条纪律）**：
+#      「已知项登记」只登记**项目自己已书面说明**的条目。登记项**每次运行照常
+#      打印**（不静默放过）、汇总里**单列计数**、`--strict` 可令其判红、
+#      **删掉登记行即恢复判红**（判据在表里，不在代码里）。
+#      ⇒ 登记是**待项目负责人裁定的提案**，不是已批准的豁免；登记理由必须写清
+#        「为什么现在不是缺陷」与「什么时候必须消零」两件事。
+#      ⚠ **登记纪律（裁定 6，2026-10-20）**：
+#        ① **登记理由禁止引用在飞文件的行号**（在飞实现正被组员改 ⇒ 行号是移动靶
+#           ⇒ 理由会失效 ⇒ 变成「过期的假登记」）。只允许引用**稳定文件**的行号。
+#        ② **真实缺口不登记为豁免**：公共头承诺的语义未兑现（例如长度校验是
+#           占位 `(void)0`）⇒ 那是**契约缺口**，必须派工补齐；登记仅作为
+#           「已裁定派工、补齐后自动失效」的过渡标记，**不得**长期挂着。
+#        ③ 登记项**必须写明消零条件**与**责任项**，否则它就变成了静默放过。
+#      内嵌登记表见本文件 `REGISTERED`；外部补充名单走 `--register`（路径:行）。
+#
+#      **与 G9（`tools/ghostapi.py`）的分工（不得重复报同一问题）**：
+#        · G9 查的是**符号面**：`src/` 有 `Xf*` 定义而任何头都没声明（实现外
+#          泄）、公共头有声明而 `src/` 无实现者、散落接缝声明、内部符号外泄。
+#        · G10（本工具）查的是**数据面**：**值**被传进来却没人用——公共结构体
+#          的字段「写了从不读」、函数形参「接收后从未参与计算」。
+#        · 唯一可能重叠的那一维是 G9 的 G902（公共头有声明、`src/` 无实现），
+#          **本工具不报它**：本工具只在「**有**入口接收该结构体、且该入口**真
+#          的读了它的别的字段**」时才判死；`src/` 里没有接收方的结构体一律记
+#          为 W001/W003（进度事实）⇒ 两门禁**不重复报同一问题**。
+#        · 判红纪律也不同：G9 判红的是「公共面与实现不一致」，本工具判红的是
+#          「调用方设了值而实现静默忽略」——症状与修复路径都不同，故不合流。
+#
+#      **退出码语义**：`0` = 通过（无违规）；`1` = 有违规（`--strict` 下登记项
+#      也算违规）；`2` = 门禁**自身不可用**（目录缺失 / 扫描基数为 0 / 参数错）
+#      ⇒ 「扫了 0 个公共头」是 2，**绝不是 0**（假绿纪律）。
+#
+#      **已知覆盖缺口（宁可承认，不假装覆盖）**：
+#      ① **DO03 只覆盖可判定的那一小块**：读取结果被当成独立语句丢弃
+#         （`desc->f;`）可判定；「读取结果被赋给一个此后再未被读取的局部量」
+#         （`int32_t v = opts->f;` 之后 `v` 不再被读）**尚未实现**——它需要
+#         局部量的 def-use 追踪。XF 真实代码里存在这种形态（`Ordering.cpp`
+#         的 `deep = opts->deep;` 之后 `(void)deep;`）⇒ 本工具对该形态**不报**。
+#      ② **不区分「在飞实现」与「在构建里的实现」**：本工具扫**整棵 `src/` 树**，
+#         不读 `src/CMakeLists.txt` 的 SOURCES（G11 裁定后的口径是「以构建成
+#         员为准」）⇒ 未进构建的在飞实现**也会被算作读取方**。这是**保守方向**
+#         （只会少判死，不会假红）。
+#      ③ **宏、模板、引用别名、指针逃逸**会让「该值是否影响输出」在不引入完整
+#         C++ 前端的前提下无法判定 ⇒ 不做「看起来覆盖了」的假装。
 #------------------------------------------------------------------------------
-#  依赖:   Python 3.9+ 标准库（argparse/bisect/pathlib/re/sys/dataclasses）
-#  导出:   main()（CLI：--root / --check / --report / --register / --strict-pending）
+#  依赖:   Python 3.9+ 标准库（argparse/bisect/pathlib/re/sys/dataclasses/
+#                            tempfile）
+#  导出:   main()（CLI：--root / --check / --report / --register / --strict /
+#                  --strict-pending / --selftest）
 #  不变量: ① 同一棵树重复运行输出逐字节相同（不写时间戳/绝对路径/遍历序）
 #          ② 零第三方依赖
 #          ③ 公共头或公共结构体基数为 0 ⇒ 判红（绝不报「通过」）
+#          ④ 登记项每次运行照常打印（登记 ≠ 豁免 ⇒ 不许静默放过）
+#          ⑤ 自测样本只落系统临时目录（绝不写进仓库）
 #  线程:   immutable（纯读，无共享可变状态）
 #------------------------------------------------------------------------------
 #  变更:
 #      2026-10-19  rev1  初版（G10 落地：DO01 字段死读 / DO02 形参死用 /
 #                          DO03 读取被丢弃；W001 未落地 / W002 弱证据 /
 #                          W003 读取方在 src/ 外 / W004 出参语义）
+#      2026-10-20  rev2  登记机制落地（内嵌登记表 + `--strict` + 派工注记）；
+#                          `--selftest` 反例自测；W003 口径收紧（桩函数不再
+#                          计入「src/ 内出现过」）；补头注的 G9 分工 / 退出码
+#                          语义 / 覆盖缺口
 #==============================================================================
 from __future__ import annotations
 
 import argparse
 import bisect
+import contextlib
+import io
 import pathlib
 import re
 import sys
+import tempfile
 from dataclasses import dataclass, field
 
 # ── 规则号（本工具独立编号空间，与 L0xx/D0xx/P0xx 互不冲突）──────────────
@@ -119,6 +174,108 @@ KEYWORDS = {
 
 
 # =============================================================================
+# 已知项登记（**待项目负责人裁定**，不是已批准的豁免）
+# -----------------------------------------------------------------------------
+# 纪律（与 `tools/ghostapi.py` 同款）：
+#   · 登记项**每次运行照常打印**（不静默放过），汇总里**单列计数**；
+#   · `--strict` 让登记项一并判红（负责人一键看清全量问题）；
+#   · **删掉本表中的一行 ⇒ 该条立即变回判红项**（判据在表里，不在代码里）。
+#   · 登记理由必须写清「为什么现在不是缺陷」与「什么时候必须消零」。
+# 键的形态（**不依赖行号**：公共头一改行号就漂，行号键会悄悄失效）：
+#   · DO01（结构体字段）→ `<结构体名>.<字段名>`
+#   · DO02（函数形参）  → `<仓库相对路径>::<函数名>.<形参名>`
+#   · DO03（读取被丢弃）→ `<仓库相对路径>::<函数名>.<字段名>`
+# =============================================================================
+REGISTERED: dict = {
+    # ── 预条件：族未落地（D-04 篇 §裁定 2.4 的逐条裁定）────────────────────
+    "XfPrecondOpts.iluBlockSize":
+        "所属族 `ILUB` 未实现（`XfPrecond_Create` 对 ILUB 恒返 "
+        "XF_NOT_IMPLEMENTED，Precond.cpp:710-712）⇒ 该选项在族内没有消费者 ⇒ "
+        "**ILUB 族落地时必须消零**（裁定来源：docs/DEFECTS/"
+        "D-04-linalg-eigen-precond-rulings.md §裁定 2.4）",
+    "XfPrecondOpts.amgTrunc":
+        "所属族 `SA_AMG` / `HM_AMG` 未实现（同上，Precond.cpp:710-712）⇒ "
+        "该选项在族内没有消费者 ⇒ **AMG 族落地时必须消零**"
+        "（裁定来源：D-04 篇 §裁定 2.4）",
+    "XfPrecondOpts.amgMaxLevels":
+        "所属族 `SA_AMG` / `HM_AMG` 未实现（同上，Precond.cpp:710-712）⇒ "
+        "该选项在族内没有消费者 ⇒ **AMG 族落地时必须消零**"
+        "（裁定来源：D-04 篇 §裁定 2.4）",
+    "XfPrecondOpts.amgCoarseNums":
+        "所属族 `SA_AMG` / `HM_AMG` 未实现（同上，Precond.cpp:710-712）⇒ "
+        "该选项在族内没有消费者 ⇒ **AMG 族落地时必须消零**"
+        "（裁定来源：D-04 篇 §裁定 2.4）",
+    "XfPrecondOpts.amgSweep":
+        "所属族 `SA_AMG` / `HM_AMG` 未实现（同上，Precond.cpp:710-712）⇒ "
+        "该选项在族内没有消费者 ⇒ **AMG 族落地时必须消零**"
+        "（裁定来源：D-04 篇 §裁定 2.4）",
+    "XfPrecondOpts.amgGMRESDepth":
+        "所属族 `SA_AMG` / `HM_AMG` 未实现（同上，Precond.cpp:710-712）⇒ "
+        "该选项在族内没有消费者 ⇒ **AMG 族落地时必须消零**"
+        "（裁定来源：D-04 篇 §裁定 2.4）",
+    # ── 并行配置：并行族未落地（`XfPool` 只存 threadNums）──────────────────
+    "XfParallelConfig.pinCore":
+        "并行族未落地：`XfPool` 只存 `threadNums`，`XfPool_ForEach` 直接在"
+        "调用线程执行 `fn(ctx)`（Thread.cpp:215-227）⇒ 没有绑核、没有 fan-out "
+        "⇒ 该选项当前没有消费者 ⇒ **并行族落地时必须消零**",
+    "XfParallelConfig.balancedChunks":
+        "并行族未落地：同上（Thread.cpp:215-227）⇒ 没有静态分块、没有动态调度"
+        "⇒ 该选项当前没有消费者 ⇒ **并行族落地时必须消零**",
+    "XfParallelConfig.numaAware":
+        "并行族未落地：同上（Thread.cpp:215-227）⇒ 没有 NUMA 亲和分配 ⇒ "
+        "该选项当前没有消费者 ⇒ **并行族落地时必须消零**",
+    # ── 特征选项：**在飞实现未读取**（EIGEN-SYM 收工后必须消零）────────────
+    # ⚠ **登记理由禁止引用在飞文件的行号**（裁定 6）：`src/Linalg/Eigen/Eigen.cpp`
+    #   是**在飞文件**（EIGEN-SYM 续派组员正在改），行号是移动靶 ⇒ 把行号写进
+    #   登记理由，理由会随组员改动而失效 ⇒ 变成「过期的假登记」。
+    #   纪律：登记理由只允许引用**稳定文件**（Thread.cpp / Ordering.cpp 等未在飞的文件）。
+    "XfEigenOpts.blockSize":
+        "**在飞实现未读取**（EIGEN-SYM 项收工中，`Eigen.cpp` 是移动靶）：块 Lanczos"
+        "（`XF_EIGEN_BLOCK_LANCZOS`）尚未实现 ⇒ 该选项当前无消费者 ⇒ "
+        "**EIGEN 收工时必须消零**（要么字段被读，要么该能力在冻结契约里明确降级）；"
+        "收工后由负责人复核本条（裁定来源：D-04 篇 §裁定 6）",
+    "XfEigenOpts.thickRestart":
+        "**在飞实现未读取**（同上）：厚重启 + 伪迹修正未实现 ⇒ "
+        "**EIGEN 收工时必须消零**（裁定来源：D-04 篇 §裁定 6）",
+    "XfEigenOpts.normalize":
+        "**在飞实现未读取**（同上）：质量归一化（对 B 正交）未实现 ⇒ "
+        "**EIGEN 收工时必须消零**（裁定来源：D-04 篇 §裁定 6）",
+    "XfEigenOpts.sigmaRe":
+        "**在飞实现未读取**（同上）：移位 σ 属移位求逆 / Schur 族，未实现 ⇒ "
+        "**EIGEN 收工时必须消零**（裁定来源：D-04 篇 §裁定 6）",
+    "XfEigenOpts.sigmaIm":
+        "**在飞实现未读取**（同上）⇒ **EIGEN 收工时必须消零**"
+        "（裁定来源：D-04 篇 §裁定 6）",
+    # ── 排序选项：**长度校验未落地**（不是族未实现，故理由单列）─────────────
+    "XfOrderingOpts.externalDegNums":
+        "**已裁定派工补校验**（裁定 6，2026-10-20）：`Ordering.cpp:1541-1544` 的 "
+        "`if (extDeg != nullptr) { (void)0; }` 是占位——公共头承诺「AMDe 的外部度"
+        "长度必须与阶数一致」但未实现 ⇒ 公共头承诺的长度语义与实现不符 ⇒ "
+        "**该项是真实缺口**（不是「族未实现」），已立 ORDER-EXTDEG 项派工补校验；"
+        "**补上校验后本登记自动失效**（届时该字段被读 ⇒ 本条自然消失）",
+}
+
+# =============================================================================
+# 派工注记（**只注记，不改变判红状态**）
+# -----------------------------------------------------------------------------
+# 这几条是**已裁定的真实缺陷**，不是登记项：它们必须继续判红，直到修复落地。
+# 注记只回答「这条归谁修」——修完（字段被读 / 校验被加）该条自动消失。
+# =============================================================================
+DISPATCH: dict = {
+    "XfPrecondOpts.reuseSymbolic":
+        "已派工：PRECOND-INT 项（责任人 worker-prec2）——`Refactor` 的头注承诺"
+        "「位置集合/聚合/延拓复用（opts->reuseSymbolic == 1）」而实现从未读取"
+        "⇒ 修复后本条自动消失",
+    "XfPrecondVtable.version":
+        "已派工：PRECOND-INT 项（责任人 worker-prec2）——注册入口不校验版本号 ⇒ "
+        "调用方传未来版本的 vtable 会被静默接受 ⇒ 修复后本条自动消失",
+    "XfPrecondVtable.release":
+        "已派工：PRECOND-INT 项（责任人 worker-prec2）——注册表没有「替换旧 "
+        "vtable」的路径 ⇒ `release` 永不被调用 ⇒ 修复后本条自动消失",
+}
+
+
+# =============================================================================
 # 数据结构
 # =============================================================================
 @dataclass
@@ -154,6 +311,8 @@ class FuncDef:
     params: list = field(default_factory=list)   # [(类型文本, 形参名)]
     body: str = ""
     is_stub: bool = False   # 从不返回 XF_OK ⇒ 桩/未实现入口，其读取不算数
+    span_start: int = 0     # 函数名在 code 里的起始偏移（屏蔽桩时用）
+    span_end: int = 0       # 函数体结束后的偏移（屏蔽桩时用）
 
 
 @dataclass
@@ -351,15 +510,26 @@ def match_brace(code: str, i: int) -> int:
     return -1
 
 
-def ident_before(code: str, i: int) -> str:
-    """取 `code[i]` 之前紧邻的标识符（没有则空串）。"""
+def ident_span_before(code: str, i: int) -> tuple:
+    """`code[i]` 之前紧邻的标识符的 (起, 止) 偏移；没有则 (-1, -1)。"""
     k = i - 1
     while k >= 0 and code[k] in " \t\r\n":
         k -= 1
     end = k + 1
     while k >= 0 and (code[k].isalnum() or code[k] == "_"):
         k -= 1
-    return code[k + 1:end]
+    start = k + 1
+    if start >= end:
+        return (-1, -1)
+    return (start, end)
+
+
+def ident_before(code: str, i: int) -> str:
+    """取 `code[i]` 之前紧邻的标识符（没有则空串）。"""
+    start, end = ident_span_before(code, i)
+    if start < 0:
+        return ""
+    return code[start:end]
 
 
 def strip_default(chunk: str) -> str:
@@ -419,7 +589,8 @@ def find_functions(code: str, rel: str, starts: list) -> list:
         j = match_paren(code, i)
         if j < 0:
             break
-        name = ident_before(code, i)
+        name_start, name_end = ident_span_before(code, i)
+        name = code[name_start:name_end] if name_start >= 0 else ""
         q = j + 1
         while True:
             mq = QUAL_RE.match(code, q)
@@ -444,7 +615,9 @@ def find_functions(code: str, rel: str, starts: list) -> list:
                                    line=bisect.bisect_right(starts, i),
                                    params=parse_params(code[i + 1:j]),
                                    body=body,
-                                   is_stub=is_stub_function(body)))
+                                   is_stub=is_stub_function(body),
+                                   span_start=name_start,
+                                   span_end=end + 1))
                 i = q + 1
                 continue
         i = j + 1
@@ -567,11 +740,28 @@ def rel_to(path: pathlib.Path, root: pathlib.Path) -> str:
         return path.as_posix()
 
 
+def mask_spans(code: str, spans: list) -> str:
+    """把给定区间替换成等长空格（**保留换行** ⇒ 行号不变）。"""
+    if not spans:
+        return code
+    out = list(code)
+    for s, e in spans:
+        for i in range(max(0, s), min(e, len(out))):
+            if out[i] != "\n":
+                out[i] = " "
+    return "".join(out)
+
+
 def collect_src(src: pathlib.Path, root: pathlib.Path) -> tuple:
     """扫 src/（排除生成桩文件）→ (函数列表, 出现的标识符集合, 非桩文件数)。
 
     ⚠ `src/` 下的**私有头**（如 `Linalg/Sparse/CsrInternal.h`）也是实现代码，
       里面的字段读取同样是证据，故一并扫。
+    ⚠ **桩函数整段屏蔽**（签名 + 函数体）后才取标识符：桩的形参类型
+      （`const XfFieldSpec* spec`）**不是**「该结构体在 src/ 的真实实现里出现过」
+      ——桩恒返回 XF_NOT_IMPLEMENTED，从不消费任何取值。若不屏蔽，`XfFieldSpec`
+      这类「只有桩入口」的结构体会被误判成「读取方在 src/ 外」，而真相是
+      **实现尚未落地**（W001）⇒ 口径必须按**真实实现代码**算，不按桩算。
     """
     funcs = []
     idents = set()
@@ -597,10 +787,9 @@ def collect_src(src: pathlib.Path, root: pathlib.Path) -> tuple:
         funcs.extend(file_funcs)
         if any(not fn.is_stub for fn in file_funcs):
             real_files += 1
-            # ⚠ 只有**含真实实现**的文件才算「该结构体在 src/ 里出现过」：
-            #   手写桩文件（无哨兵行、全部入口返回 XF_NOT_IMPLEMENTED）里的
-            #   类型名只是契约转写，不是实现。
-            idents.update(IDENT_RE.findall(code))
+        stub_spans = [(fn.span_start, fn.span_end) for fn in file_funcs
+                      if fn.is_stub and fn.span_end > fn.span_start]
+        idents.update(IDENT_RE.findall(mask_spans(code, stub_spans)))
     return funcs, idents, real_files
 
 
@@ -680,7 +869,7 @@ def analyze(root: pathlib.Path) -> dict:
                 continue
             stype = recv_types.get(recv)
             line = fn.line + fn.body.count("\n", 0, m.start())
-            discards.append((fn.path, line, stype, fname))
+            discards.append((fn.path, line, stype, fname, fn.name))
         # 形参：函数体内完全没出现 ⇒ 接收后从未参与计算
         # ⚠ 桩/未实现入口不查：桩的形参本就不参与计算（`(void)x;` 已明示），
         #   查它是噪声。`-Wunused-parameter` 同样会对桩报警，故这不是缺口。
@@ -723,7 +912,8 @@ def analyze(root: pathlib.Path) -> dict:
                     RULE_FIELD, s.header, fd.line,
                     f"公共结构体 {s.name} 的字段 {fd.name} 被 {real_in[0]} "
                     f"以 const 入参接收却**从未被读取**（写了从不读 ⇒ "
-                    f"调用方设了它也没用）"))
+                    f"调用方设了它也没用）",
+                    key=f"{s.name}.{fd.name}"))
             elif out_cs:
                 advisories.append(Finding(
                     ADV_OUTPARAM, s.header, fd.line,
@@ -743,12 +933,13 @@ def analyze(root: pathlib.Path) -> dict:
                     f"（该结构体在 src/ 的真实实现中尚未出现）"))
                 counts[ADV_PENDING] += 1
 
-    for path, line, stype, fname in discards:
+    for path, line, stype, fname, func in discards:
         if stype:
             findings.append(Finding(
                 RULE_DISCARD, path, line,
                 f"字段访问 {stype}.{fname} 的读取结果被直接丢弃"
-                f"（读到了但未影响任何输出）"))
+                f"（读到了但未影响任何输出）",
+                key=f"{path}::{func}.{fname}"))
         else:
             advisories.append(Finding(
                 ADV_WEAK, path, line,
@@ -759,10 +950,9 @@ def analyze(root: pathlib.Path) -> dict:
         findings.append(Finding(
             RULE_PARAM, path, line,
             f"函数 {fname} 的形参 {pname} 接收后从未参与计算"
-            f"（形参接收即丢弃）"))
+            f"（形参接收即丢弃）",
+            key=f"{path}::{fname}.{pname}"))
 
-    for f in findings:
-        f.key = f"{f.path}:{f.line}"
     findings.sort(key=lambda x: (x.path, x.line, x.rule))
     advisories.sort(key=lambda x: (x.path, x.line, x.rule))
     return {
@@ -778,8 +968,11 @@ def analyze(root: pathlib.Path) -> dict:
 
 
 def load_registry(path: pathlib.Path) -> dict:
-    """读「已知项登记名单」：每行 `路径:行  理由`（**理由必填**）。
+    """读「已知项登记名单」：每行 `键  理由`（**理由必填**）。
 
+    ⚠ 键有两种形态：① 语义键 `<结构体>.<字段>` / `<路径>::<函数>.<名>`
+      （内嵌表用的形态，**不依赖行号**——公共头一改行号就漂，行号键会悄悄
+      失效）；② 位置键 `路径:行`（外部补充名单用的形态）。
     ⚠ 登记不等于豁免：登记项仍**逐条打印**，只是不参与退出码；没有理由的
       行一律拒绝（防止名单退化成"无声忽略"）。
     """
@@ -804,6 +997,250 @@ def load_registry(path: pathlib.Path) -> dict:
     return reg
 
 
+def build_registry(root: pathlib.Path, extra: pathlib.Path) -> dict:
+    """内嵌登记表（`REGISTERED`）＋ 外部补充名单（`--register`）。
+
+    ⚠ 内嵌表**优先**于外部名单的同名键：内嵌表是负责人裁定的落点，
+      外部名单只是临时补充。
+    """
+    reg = dict(load_registry(extra))
+    reg.update(REGISTERED)
+    return reg
+
+
+def run(root: pathlib.Path, registry: dict, strict: bool,
+        do_report: bool, strict_pending: bool = False) -> tuple:
+    """门禁主体：分析 → 分类（违规 / 已登记 / 提示）→ 打印 → 退出码。
+
+    返回 `(退出码, 分析结果)`——自测要用同一套主体来验证登记与 `--strict`
+    的行为，故主体与 CLI 拆开。
+    """
+    res = analyze(root)
+    findings = res["findings"]
+    advisories = res["advisories"]
+
+    hard = []
+    registered = []
+    for fd in findings:
+        reason = registry.get(fd.key) or registry.get(f"{fd.path}:{fd.line}")
+        if reason:
+            registered.append((fd, reason))
+        else:
+            hard.append(fd)
+
+    for fd in hard:
+        note = DISPATCH.get(fd.key)
+        if note:
+            print(f"  {fd} —— {note}")
+        else:
+            print(f"  {fd}")
+    for fd, reason in registered:
+        print(f"  {fd.path}:{fd.line}: [已登记] {fd.msg} —— 登记理由：{reason}")
+    if do_report:
+        for ad in advisories:
+            print(f"  {ad}")
+
+    n_rule = {}
+    for fd in hard:
+        n_rule[fd.rule] = n_rule.get(fd.rule, 0) + 1
+    parts = "、".join(f"{r} {n_rule[r]}" for r in sorted(n_rule)) or "0"
+    r_rule = {}
+    for fd, _ in registered:
+        r_rule[fd.rule] = r_rule.get(fd.rule, 0) + 1
+    rparts = "、".join(f"{r} {r_rule[r]}" for r in sorted(r_rule)) or "0"
+    counts = res["counts"]
+    print(f"deadopts: 公共头 {res['headers']} 个 / 公共结构体 {res['structs']} 个 / "
+          f"字段 {res['fields']} 个")
+    print(f"deadopts: src/ 真实实现文件 {res['src_files']} 个 / "
+          f"函数 {res['funcs']} 个（生成桩不计）")
+    print(f"deadopts: 违规 {len(hard)} 处（{parts}）；已登记 {len(registered)} 处"
+          f"（{rparts}）；提示 {len(advisories)} 处（未落地 {counts[ADV_PENDING]} / "
+          f"弱证据 {counts[ADV_WEAK]} / 读取方在 src/ 外 {counts[ADV_OUTSIDE]} / "
+          f"出参语义 {counts[ADV_OUTPARAM]}）")
+    if registered:
+        print("  ⚠ 登记项**不是豁免**：每次运行照常打印，`--strict` 可令其判红，"
+              "删掉登记行即恢复判红")
+    if strict and registered:
+        print(f"  ⚠ `--strict`：{len(registered)} 处登记项一并判红")
+    if counts[ADV_PENDING] and not strict_pending:
+        print("  ⚠ 「实现未落地」是进度事实而非缺陷，默认不判红"
+              "（--strict-pending 可一键升级）", file=sys.stderr)
+    code = 1 if (hard or (registered and strict)) else 0
+    return code, res
+
+
+# =============================================================================
+# 自测：反例样本（`--selftest`）
+# =============================================================================
+SAMPLE_HEADER = """/*==== 盒式头（自测样本）====*/
+#ifndef XF_CORE_DEMO_H
+#define XF_CORE_DEMO_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 自测样本选项（违规样本）
+typedef struct XfDemoOpts {
+    int32_t structSize;   ///< **首字段，必须 == sizeof(XfDemoOpts)**（属 ABI）
+    int32_t deadField;    ///< 写了从不读 ⇒ DO01 的目标形态
+    int32_t liveField;    ///< 真被读了 ⇒ 证明「该结构体已被消费」
+    int32_t droppedField; ///< 读到了但结果被丢弃 ⇒ DO03 的目标形态
+} XfDemoOpts;
+
+int32_t XfDemo_Run(const XfDemoOpts* opts, int32_t unusedParam);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
+"""
+
+SAMPLE_SRC = """// 自测样本：真实实现（**非桩**：没有 XF_NOT_IMPLEMENTED）
+extern "C" {
+
+int32_t XfDemo_Run(const XfDemoOpts* opts, int32_t unusedParam)
+{
+    if (opts == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    opts->droppedField;              /* DO03：读取结果被直接丢弃 */
+    return (opts->liveField > 0) ? 0 : 1;
+}
+
+}  // extern "C"
+"""
+
+SAMPLE_HEADER_CLEAN = """/*==== 盒式头（自测正例样本）====*/
+#ifndef XF_CORE_DEMO_H
+#define XF_CORE_DEMO_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 自测样本选项（正例样本：每个字段都被读，形参都被用）
+typedef struct XfDemoOpts {
+    int32_t structSize;   ///< **首字段，必须 == sizeof(XfDemoOpts)**（属 ABI）
+    int32_t liveField;    ///< 真被读了
+} XfDemoOpts;
+
+int32_t XfDemo_Run(const XfDemoOpts* opts);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
+"""
+
+SAMPLE_SRC_CLEAN = """// 自测正例样本：字段全被读、形参全被用 ⇒ 应当 0 告警
+extern "C" {
+
+int32_t XfDemo_Run(const XfDemoOpts* opts)
+{
+    if (opts == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    return (opts->liveField > 0) ? 0 : 1;
+}
+
+}  // extern "C"
+"""
+
+
+def _write_sample(base: pathlib.Path, with_violation: bool) -> pathlib.Path:
+    """在临时目录里造一份样本树（**不落进仓库**）。
+
+    ⚠ 用**字节写入**而非 `write_text`：后者在 Windows 上会把 `\\n` 翻译成
+      `\\r\\n`，而本工具的行级正则（DO03 的语句形态）要求行尾是纯 `\\n`。
+    """
+    inc = base / "include" / "XF" / "Core"
+    src = base / "src" / "Core"
+    inc.mkdir(parents=True, exist_ok=True)
+    src.mkdir(parents=True, exist_ok=True)
+    (inc / "Demo.h").write_bytes(
+        (SAMPLE_HEADER if with_violation else SAMPLE_HEADER_CLEAN).encode("utf-8"))
+    (src / "Demo.cpp").write_bytes(
+        (SAMPLE_SRC if with_violation else SAMPLE_SRC_CLEAN).encode("utf-8"))
+    return base
+
+
+def selftest() -> int:
+    """跑一遍**反例**：造违规样本 ⇒ 必须被抓到；再造干净样本 ⇒ 必须无告警。
+
+    这是 `lint.py` 头注那条纪律（「任何一条规则的"新增即红"承诺，都必须有一条
+    能触发它的反例测试」，否则该规则视为未验证）在本工具上的落实。
+    样本只落在系统临时目录，跑完即删。
+    """
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="deadopts_selftest_") as tmp:
+        base = pathlib.Path(tmp)
+        bad = _write_sample(base / "bad", with_violation=True)
+        good = _write_sample(base / "good", with_violation=False)
+
+        print("deadopts --selftest: 违规样本树（系统临时目录，跑完即删）")
+        code_bad, res_bad = run(bad, dict(REGISTERED), False, False)
+        rules = sorted({f.rule for f in res_bad["findings"]})
+        print(f"deadopts --selftest: 违规样本命中规则 {rules}（退出码 {code_bad}）")
+        for want in (RULE_FIELD, RULE_PARAM, RULE_DISCARD):
+            if want not in rules:
+                print(f"  ✘ 反例未触发 {want} —— 该规则视为**未验证**",
+                      file=sys.stderr)
+                ok = False
+        if code_bad == 0:
+            print("  ✘ 违规样本未判红", file=sys.stderr)
+            ok = False
+
+        print("deadopts --selftest: 正例样本树")
+        code_good, res_good = run(good, dict(REGISTERED), False, False)
+        n_good = len(res_good["findings"]) + len(res_good["advisories"])
+        print(f"deadopts --selftest: 正例样本告警 {n_good} 处（退出码 {code_good}）")
+        if n_good or code_good:
+            print("  ✘ 正例本应 0 告警且退出码 0", file=sys.stderr)
+            ok = False
+
+        # 登记机制的**自证**：登记项必须照常打印、默认不判红、`--strict` 判红
+        # ⚠ 登记**全部**发现再验「不判红」：只登记其中一条时，其余未登记的违规
+        #   **仍应判红** ⇒ 退出码非 0 是**正确行为**，不是缺陷。上一版自测就栽在
+        #   这里：期望写成 0、实测 1 —— 错的是**自测的期望**，不是工具。
+        reg = {fd.key: "自测用的登记理由（登记 ≠ 豁免）"
+               for fd in res_bad["findings"]}
+        print(f"deadopts --selftest: 把全部 {len(reg)} 条登记后"
+              "（登记项须照常打印，且默认不判红）")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code_reg, _ = run(bad, reg, False, False)
+        printed = buf.getvalue()
+        print(f"deadopts --selftest: 登记后退出码 {code_reg}（应为 0：登记项不判红）")
+        if code_reg != 0:
+            print("  ✘ 登记项仍被判红", file=sys.stderr)
+            ok = False
+        if "[已登记]" not in printed:
+            print("  ✘ 登记项没有被打印出来（登记 ≠ 静默放过）", file=sys.stderr)
+            ok = False
+        code_strict, _ = run(bad, reg, True, False)
+        print(f"deadopts --selftest: 登记后加 `--strict` 退出码 {code_strict}"
+              f"（应非 0：登记项不得被吞掉）")
+        if code_strict == 0:
+            print("  ✘ `--strict` 未让登记项判红 ⇒ 登记项被吞掉了", file=sys.stderr)
+            ok = False
+
+        # 「基数为 0 ⇒ 判红」的自证（假绿纪律）
+        empty = base / "empty"
+        (empty / "include" / "XF").mkdir(parents=True, exist_ok=True)
+        try:
+            analyze(empty)
+            print("  ✘ 公共头基数为 0 却未判红", file=sys.stderr)
+            ok = False
+        except SystemExit as exc:
+            code_empty = exc.code
+            print(f"deadopts --selftest: 公共头基数为 0 ⇒ 退出码 {code_empty}"
+                  f"（应非 0：扫了 0 个公共头不是「通过」）")
+            if not code_empty:
+                ok = False
+    print(f"deadopts --selftest: {'通过' if ok else '失败'}"
+          f"（每条规则都有能触发它的反例）")
+    return 0 if ok else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description="XF G10：死选项门禁（公共结构体字段/函数形参「写了从不读」）")
@@ -813,54 +1250,23 @@ def main() -> int:
     ap.add_argument("--report", action="store_true",
                     help="逐条打印（含非违规的提示类），只读")
     ap.add_argument("--register", default="docs/DEFECTS/deadopts_known.txt",
-                    help="已知项登记名单（路径:行 + 理由）；文件不存在即无登记项")
+                    help="已知项登记名单（键 + 理由）；文件不存在即无外部登记项")
+    ap.add_argument("--strict", action="store_true",
+                    help="把「已登记」项也按判红处理（证明登记项没被吞掉）")
     ap.add_argument("--strict-pending", action="store_true",
                     help="把「实现未落地」（W001）也按判红处理（默认只提示）")
+    ap.add_argument("--selftest", action="store_true",
+                    help="跑反例自测：造违规样本 ⇒ 必须被抓到（样本只在临时目录）")
     args = ap.parse_args()
+    if args.selftest:
+        return selftest()
     root = pathlib.Path(args.root).resolve()
-    res = analyze(root)
-    findings = res["findings"]
-    advisories = res["advisories"]
-
     reg_path = pathlib.Path(args.register)
     if not reg_path.is_absolute():
         reg_path = root / reg_path
-    registry = load_registry(reg_path)
-
-    hard = []
-    registered = []
-    for fd in findings:
-        reason = registry.get(fd.key)
-        if reason:
-            registered.append((fd, reason))
-        else:
-            hard.append(fd)
-
-    for fd in hard:
-        print(f"  {fd}")
-    for fd, reason in registered:
-        print(f"  {fd.path}:{fd.line}: [已登记] {fd.msg} —— 登记理由：{reason}")
-    if args.report:
-        for ad in advisories:
-            print(f"  {ad}")
-
-    n_rule = {}
-    for fd in hard:
-        n_rule[fd.rule] = n_rule.get(fd.rule, 0) + 1
-    parts = "、".join(f"{r} {n_rule[r]}" for r in sorted(n_rule)) or "0"
-    counts = res["counts"]
-    print(f"deadopts: 公共头 {res['headers']} 个 / 公共结构体 {res['structs']} 个 / "
-          f"字段 {res['fields']} 个")
-    print(f"deadopts: src/ 真实实现文件 {res['src_files']} 个 / "
-          f"函数 {res['funcs']} 个（生成桩不计）")
-    print(f"deadopts: 违规 {len(hard)} 处（{parts}）；已登记 {len(registered)} 处；"
-          f"提示 {len(advisories)} 处（未落地 {counts[ADV_PENDING]} / "
-          f"弱证据 {counts[ADV_WEAK]} / 读取方在 src/ 外 {counts[ADV_OUTSIDE]} / "
-          f"出参语义 {counts[ADV_OUTPARAM]}）")
-    if counts[ADV_PENDING] and not args.strict_pending:
-        print("  ⚠ 「实现未落地」是进度事实而非缺陷，默认不判红"
-              "（--strict-pending 可一键升级）", file=sys.stderr)
-    return 1 if hard else 0
+    registry = build_registry(root, reg_path)
+    code, _ = run(root, registry, args.strict, args.report, args.strict_pending)
+    return code
 
 
 if __name__ == "__main__":

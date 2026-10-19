@@ -58,16 +58,16 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_sparse CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_sparse COMMAND xf_tests_linalg_sparse)
 set_tests_properties(unit_linalg_sparse PROPERTIES TIMEOUT 900)
 
-# ── L2 预条件单测（ILU0/ILUK/ILUT/IC + vtable 通道，366 断言）──────────────
-# ⚠ 该目标**只链接 xf_core** 并**自带** `Precond.cpp`：本套件当前用**测试替身**
-#   提供 L2 内部缝 `XfCsr_PatternView` / `XfCsr_ValueView`（替身块在测试文件内，
-#   文件头已注明「Sparse 接入后必须删除」）。若改链 xf_linalg（其内已有
-#   `Linalg/Sparse/Csr.cpp` 定义同名符号），**必须先删替身块**，否则链接期重复定义。
-#   ⇒ 「删替身块 + 改链真 Sparse + 真 `XfMat` 装配」是待办项 PRECOND-INT。
-add_executable(xf_tests_linalg_precond
-    Unit/Linalg/TestPrecond.cpp
-    ${CMAKE_SOURCE_DIR}/src/Linalg/Precond/Precond.cpp)
-target_link_libraries(xf_tests_linalg_precond PRIVATE xf_core)
+# ── L2 预条件单测（ILU0/ILUK/ILUT/IC + vtable 通道）────────────────────────
+# ✅ **已改链真 Sparse 层**（2026-10-20，PRECOND-INT）：本套件原先自带
+#   `XfCsr_PatternView`/`XfCsr_ValueView` 两个**接缝替身**（用自造的 FakeTable
+#   查表喂矩阵）⇒ 预条件器**从未对真矩阵验证过**。替身块已整块删除，改链
+#   `xf_linalg`（真 Sparse 实现），矩阵用 `Sparse.h` 的**公共面**造
+#   （`XfMat_CreatePattern` + `XfMat_Data` + `XfMat_Assemble`）。
+# ⚠ 该目标**不再自带 `Precond.cpp`**：`xf_linalg` 内已含它（`src/CMakeLists.txt`
+#   的 L2 段）⇒ 同时编两处会链接期重复定义。
+add_executable(xf_tests_linalg_precond Unit/Linalg/TestPrecond.cpp)
+target_link_libraries(xf_tests_linalg_precond PRIVATE xf_linalg xf_math xf_core)
 target_include_directories(xf_tests_linalg_precond PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
@@ -147,6 +147,7 @@ set(XF_GATE_SANDBOX "${CMAKE_BINARY_DIR}/xf_gate_sandbox")
 #   而 lint 的 L001 白名单并不放行它们）。
 set(XF_GATE_LAYOUT
     lint/L001_neg/src                 lint/L001_pos/src
+    lint/L001_priv_neg/src            lint/L001_priv_pos/src
     lint/L003_neg/src                 lint/L003_pos/src
     lint/L004_neg/src                 lint/L004_pos/src
     lint/L005_neg/src                 lint/L005_pos/src
@@ -224,7 +225,20 @@ if(Python3_FOUND)
     add_test(NAME gate_stubcheck
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_stub.py
                      --check --root ${CMAKE_SOURCE_DIR})
+    # G10 死选项门禁：公共结构体字段 / 函数形参 / 被丢弃的字段访问「写了从不读」
+    # （`tools/deadopts.py`）。⚠ 登记项**不是豁免**：照常打印、`--strict` 可判红。
+    #   自证见 `docs/DEFECTS/evidence/deadopts_selftest.md`。
+    add_test(NAME gate_deadopts
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/deadopts.py
+                     --root ${CMAKE_SOURCE_DIR})
+    # G9 幽灵 API 门禁：反向幽灵（实现外泄）+ 散落接缝声明（无单一事实源）
+    # （`tools/ghostapi.py`）。层内接缝（声明在 `src/**` 私有头、刻意不进公共面）
+    # **不判红**，只单列计数。自证见 `docs/DEFECTS/evidence/ghostapi_selftest.md`。
+    add_test(NAME gate_ghostapi
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ghostapi.py
+                     --root ${CMAKE_SOURCE_DIR})
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
+                         gate_deadopts gate_ghostapi
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING

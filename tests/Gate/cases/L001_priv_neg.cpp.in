@@ -1,0 +1,10 @@
+/* 反例：`src/` 下**没有** `NoSuchInternal.h` ⇒ L001 的「层内私有头」分支
+   的**存在性校验**不通过 ⇒ 必须判红。
+   ⚠ 这条反例守的是新规则的**第二条**充要条件；只测"引用者在 src/ 下"
+   是不够的（那会让规则退化成"任何裸文件名都允许"）。 */
+#include "NoSuchInternal.h"
+
+int L001_PrivNeg(void)
+{
+    return 0;
+}

@@ -106,6 +106,14 @@ xf_add_library(xf_linalg SOURCES
 #   `tests/Unit/Linalg/TestPrecond.cpp` 已注册为 ctest 项 `unit_linalg_precond`。
 target_link_libraries(xf_linalg PUBLIC xf_math xf_core)
 target_compile_definitions(xf_linalg PRIVATE XF_LAYER=2)
+# ⚠ **层内私有头的包含路径**（裁定 3，见 docs/DEFECTS/D-04-…md）：
+#   `src/Linalg/LinalgInternal.h` 收容 L2 的跨 TU 层内接缝声明（`XfCsr_*`/
+#   `XfVec_*`/`XfOper_*`）——它**不入 include/**（不进 ABI 快照、内部符号保持内部），
+#   使用者以**裸文件名** include（`#include "LinalgInternal.h"`，与同级工程 XK 的
+#   `SolidImpl.h` 范式同构）。⇒ 包含路径加 `src/Linalg`。
+#   ⚠ lint L001 的「层内私有头」分支专门放行这一形态（判据：引用者在 src/ 下
+#   **且**该 basename 在 src/ 下确实存在）⇒ 拼错文件名仍判红。
+target_include_directories(xf_linalg PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Linalg)
 
 # ── L3 Mesh：数据模型 / 拓扑 / 缝合 / 修复 / 编号 / 质量 / 对称化 ─────────
 xf_add_library(xf_mesh SOURCES

@@ -59,28 +59,23 @@
 #include "XF/Core/Handle.h"
 #include "XF/Core/Mem.h"
 
-#include <atomic>
+#include "LinalgInternal.h"   // L2 层内接缝的唯一事实源（私有头，不进公共面）
+
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 
 /* ---------------------------------------------------------------------------
  *  内部接缝声明（**不是公共 API**，不出现在 include/ 下）
- *  · XfCsr_PatternView：Sparse 层的 L2 内部入口（兄弟模块共用，见 TestSparse.cpp）
+ *  · XfCsr_PatternView：Sparse 层的 L2 内部入口（模式 / 阶数 / 对称性 / 值类型）
  *  · XfCsr_ValueView：Sparse 层的 L2 内部入口（数值段，只读视图）
  *
- *  ⚠ 这两个缝的**权威声明**在 src/Linalg/Sparse/CsrInternal.h（层内私有头），
- *    但该头不在本编译单元的 include 路径上（`-Isrc` 下无 XF/ 前缀目录），
- *    故此处按 L2 既有惯例就地声明——与 src/Linalg/Eigen/Eigen.cpp 同款。
- *    签名以 CsrInternal.h 为准，**改签名必须两处同改**。
+ *  ⚠ 声明已收敛到**层内私有头** `src/Linalg/LinalgInternal.h`（G9-SEAM 裁定：
+ *    同一签名曾有 N 份拷贝，漂移时只有链接期才发现 ⇒ 静默 UB）。本文件以裸
+ *    文件名 include 它（XK 范式），由 `xf_linalg` 目标把 `src/Linalg` 加进
+ *    包含路径。**不得**在本文件里再写一份本地声明。
  * ------------------------------------------------------------------------- */
-extern "C" {
-XfStatus XfCsr_PatternView(XfMat mat, const int64_t** rowPtr, const int32_t** colIdx,
-                           int64_t* n, int64_t* nnz, int32_t* symmetry,
-                           int32_t* valueKind);
-XfStatus XfCsr_ValueView(XfMat mat, const void** data, int64_t* nnz);
-}
-
 
 namespace {
 
@@ -134,6 +129,8 @@ struct PrecondImpl {
 
     double*  diag = nullptr;   ///< IC 的 D 元；JACOBI 的对角元
     int64_t  diagNums = 0;
+
+    int32_t  reuseSymbolic = 0;  ///< 1 = Refactor 复用符号（位置集合冻结在构造期）
 
     /* 工作区（构造与重分解复用同一块）*/
     double*  acc = nullptr;      ///< 当前行的累加器
@@ -331,8 +328,19 @@ int32_t SelectFills(int32_t* cand, int32_t candCount, const double* acc,
 /// @param[in,out] p  预条件器（因子写在其缓冲里；缓冲为非 const 指针指向的
 ///                    对象，故 `const XfPrecond*` 契约下仍可更新内部状态——
 ///                    const 只约束指针本身，不约束其指向的对象）
+/// @param[in] reuse  true = **复用符号**（`opts->reuseSymbolic == 1`）：
+///                    位置集合沿用构造期的因子结构（L/U 的位置不再重算），
+///                    只更新数值；false = 全量重算（位置与数值都重算）。
+///
+///  ⚠ **复用模式的语义边界**（写在代码里，免得被当成"少算了一遍"）：
+///    · 位置集合 = 构造期选出的那批（ILUK/ILUT 的填充元**冻结**在此）；
+///    · ILUT 的双阈值（dropL / dropU）属于**位置取舍** ⇒ 复用模式下不生效
+///      （生效即改位置，与"复用"自相矛盾）；
+///    · 冻结的填充元若本轮没被更新命中 ⇒ 其值为 0（位置仍在）。
+///    · ILU0 / IC / JACOBI 的位置集合本就**与数值无关**（模式决定）⇒
+///      复用模式与全量模式逐位相同。
 XfStatus FactorIlu(const PrecondImpl* p, const int64_t* rowPtr, const int32_t* colIdx,
-                   const double* a)
+                   const double* a, bool reuse)
 {
     const int64_t n = p->n;
     const bool isIlut = (p->kind == XF_PRECOND_ILUT);
@@ -371,10 +379,28 @@ XfStatus FactorIlu(const PrecondImpl* p, const int64_t* rowPtr, const int32_t* c
         /* ③ 候选集复位 */
         ctx.candCount = 0;
 
-        /* ④ 乘子列扫描（模式下三角列，列号升序）*/
+        /* ③' 复用模式：预置冻结的填充元（U 段里不在本行模式内的列）
+         *    · acc[j] = 0：填充元从 0 起累加本轮的更新
+         *    · candMark[j] = gen：预置为候选 ⇒ 更新命中时不被重置、也不入候选表
+         *      （位置已冻结，新出现的候选列在组装时一律丢弃）*/
+        if (reuse) {
+            for (int64_t t = p->uOff[i]; t < p->uEnd[i]; ++t) {
+                const int32_t j = p->uCol[t];
+                if (stamp[j] != ctx.gen) {
+                    acc[j] = 0.0;
+                    candMark[j] = ctx.gen;
+                }
+            }
+        }
+
+        /* ④ 乘子列扫描（列号升序）
+         *   · 全量模式：模式下三角列（colIdx）
+         *   · 复用模式：冻结的 L 段（构造期选出的乘子列，位置不变）*/
         int64_t lPos = p->lOff[i];
-        for (int64_t q = rb; q < split; ++q) {
-            const int32_t k = colIdx[q];
+        const int64_t mulBeg = reuse ? p->lOff[i] : rb;
+        const int64_t mulEnd = reuse ? p->lEnd[i] : split;
+        for (int64_t q = mulBeg; q < mulEnd; ++q) {
+            const int32_t k = reuse ? p->lCol[q] : colIdx[q];
 
             /* 主元：U 行 k 的首元即对角（该不变量在行 k 组装时已校验）*/
             const int64_t ukBeg = p->uOff[k];
@@ -387,18 +413,24 @@ XfStatus FactorIlu(const PrecondImpl* p, const int64_t* rowPtr, const int32_t* c
                 return XF_LINALG_PRECOND_APPLIC;   ///< 零主元 ⇒ 明确失败，不产生 inf/NaN
             }
             const double wik = acc[k];
-            if (wik == 0.0) {
-                continue;                    ///< 乘子为零 ⇒ 该列不贡献更新
+            if (!reuse && wik == 0.0) {
+                continue;                    ///< 全量模式：零乘子 ⇒ 该列不贡献更新（不入 L）
             }
-            const double lik = wik / ukk;
-            if (isIlut && std::fabs(lik) < p->dropL) {
-                continue;                    ///< ILUT：过小的乘子连同其更新一并丢弃
+            double lik = 0.0;
+            if (wik != 0.0) {
+                lik = wik / ukk;
+                if (!reuse && isIlut && std::fabs(lik) < p->dropL) {
+                    continue;                ///< 全量模式：ILUT 过小的乘子连同其更新一并丢弃
+                }
             }
 
-            /* ⑤ 记录 L 元（本行 L 列号天然升序）*/
+            /* ⑤ 记录 L 元（复用模式：写回冻结槽位 ⇒ 位置不变，值更新）*/
             p->lCol[lPos] = k;
             p->lVal[lPos] = lik;
             ++lPos;
+            if (lik == 0.0) {
+                continue;                    ///< 乘子为零 ⇒ 不贡献更新
+            }
 
             /* ⑥ 用 U 行 k 的非对角元更新本行 */
             for (int64_t t = ukBeg + 1; t < ukEnd; ++t) {
@@ -421,41 +453,57 @@ XfStatus FactorIlu(const PrecondImpl* p, const int64_t* rowPtr, const int32_t* c
         }
         p->lEnd[i] = lPos;
 
-        /* ⑦ 选出本行的填充元（|值| 降序、列号升序 ⇒ 确定性）*/
-        const int32_t keep = SelectFills(candList, ctx.candCount, acc, cap, keepBuf);
+        /* ⑦ 选出本行的填充元（|值| 降序、列号升序 ⇒ 确定性）
+         *    复用模式：**不重选**（填充位置冻结在构造期）*/
+        int32_t keep = 0;
+        if (!reuse) {
+            keep = SelectFills(candList, ctx.candCount, acc, cap, keepBuf);
+        }
 
-        /* ⑧ 组装 U 行：模式上三角列 + 填充元（均升序）*/
-        int64_t uPos = p->uOff[i];
-        int32_t fPos = 0;
+        /* ⑧ 组装 U 行 */
         bool hasDiag = false;
-        for (int64_t q = split; q < re; ++q) {
-            const int32_t j = colIdx[q];
-            while (fPos < keep && keepBuf[fPos] < j) {
+        if (reuse) {
+            /* 复用模式：位置冻结 ⇒ 逐槽位写回数值（填充元未被更新命中时值为 0）*/
+            for (int64_t t = p->uOff[i]; t < p->uEnd[i]; ++t) {
+                const int32_t j = p->uCol[t];
+                p->uVal[t] = acc[j];
+                if (j == i) {
+                    hasDiag = (acc[j] != 0.0);
+                }
+            }
+        } else {
+            /* 全量模式：模式上三角列 + 填充元（均升序）*/
+            int64_t uPos = p->uOff[i];
+            int32_t fPos = 0;
+            for (int64_t q = split; q < re; ++q) {
+                const int32_t j = colIdx[q];
+                while (fPos < keep && keepBuf[fPos] < j) {
+                    const int32_t fj = keepBuf[fPos];
+                    p->uCol[uPos] = fj;
+                    p->uVal[uPos] = acc[fj];
+                    ++uPos;
+                    ++fPos;
+                }
+                const double v = acc[j];
+                if (isIlut && j != i && std::fabs(v) < p->dropU) {
+                    continue;                    ///< ILUT：过小的 U 元丢弃
+                }
+                p->uCol[uPos] = j;
+                p->uVal[uPos] = v;
+                ++uPos;
+                if (j == i) {
+                    hasDiag = (v != 0.0);
+                }
+            }
+            while (fPos < keep) {
                 const int32_t fj = keepBuf[fPos];
                 p->uCol[uPos] = fj;
                 p->uVal[uPos] = acc[fj];
                 ++uPos;
                 ++fPos;
             }
-            const double v = acc[j];
-            if (isIlut && j != i && std::fabs(v) < p->dropU) {
-                continue;                    ///< ILUT：过小的 U 元丢弃
-            }
-            p->uCol[uPos] = j;
-            p->uVal[uPos] = v;
-            ++uPos;
-            if (j == i) {
-                hasDiag = (v != 0.0);
-            }
+            p->uEnd[i] = uPos;
         }
-        while (fPos < keep) {
-            const int32_t fj = keepBuf[fPos];
-            p->uCol[uPos] = fj;
-            p->uVal[uPos] = acc[fj];
-            ++uPos;
-            ++fPos;
-        }
-        p->uEnd[i] = uPos;
 
         /* ⑨ 对角元必须存在且非零（零主元 ⇒ 明确失败码）*/
         if (!hasDiag) {
@@ -601,22 +649,53 @@ XfStatus ApplyIc(const PrecondImpl* p, const double* r, double* z, double* work)
     return XF_OK;
 }
 
-/* ── vtable 注册表（进程级，一次性）────────────────────────────────────────
+/* ── vtable 注册表（进程级）───────────────────────────────────────────────
  *
- *  契约要求「vtable 注册 thread-safe（进程级一次）」，故此处必须有进程级状态。
- *  为不落成**文件作用域**静态可变状态（lint L013 的形态），注册表放进函数内
- *  的函数级静态量，并以原子状态机发布：0 = 空 / 1 = 写入中 / 2 = 就绪。
- *  重复注册（同 kind）按契约返回 XF_BAD_PARAM 且**不覆盖**已登记的表。
+ *  契约要求「vtable 注册 thread-safe」，故此处必须有进程级状态。为不落成**文件
+ *  作用域**静态可变状态（lint L013 的形态），注册表放进函数内的函数级静态量，
+ *  并以互斥量保护「登记/替换」与「读取」两段临界区。
+ *
+ *  **登记语义（裁定 D-04 §2.4）**：同族（USER）vtable **允许重注册**，重注册
+ *  视作**替换**：旧表被换下，其 `release` 槽被调用**恰好一次**——用户实现的
+ *  私有上下文由注册表持有（`ctx` 字段），替换即交还所有权 ⇒ `release` 槽
+ *  终于是可达的钩子，而不是形同虚设的空槽。
+ *  ⚠ 与冻结头 `Precond.h` 的 @return「同 `kind` 重复注册返回 XF_BAD_PARAM 且
+ *    不覆盖」相抵 ⇒ **已登记给负责人裁定**（公共头由负责人改，本组无权改）。
+ *    本实现的取舍依据：头注的拒绝理由是「静默取后者」让调用方误判，而替换
+ *    路径**显式**换表并**释放**旧实现，不存在「静默」——两次登记都是调用方
+ *    的显式动作。
+ *  ⚠ 生命周期：已构造的 USER 预条件器持有 vtable **副本**（含 ctx）⇒ 替换
+ *    之后旧实例的 ctx 已被释放，旧实例**不得再被使用**（头注「进程级一次」
+ *    意味着正常用法只有一次登记，替换是边界情形）。
  * ------------------------------------------------------------------------- */
 struct UserSlot {
-    std::atomic<int32_t> state{0};
-    XfPrecondVtable vt{};
+    std::mutex    mtx;      ///< 保护 vt / ready（登记与读取的临界区）
+    XfPrecondVtable vt{};   ///< 已登记的用户能力表
+    XfPrecondReleaseFn release = nullptr;  ///< 当前表的释放槽（替换时交还旧上下文）
+    void*         releaseCtx = nullptr;     ///< 当前表的 ctx（释放槽的入参）
+    bool          ready = false;   ///< 1 = 已登记
 };
 
 UserSlot& UserRegistry()
 {
     static UserSlot s;
     return s;
+}
+
+/// 取用户 vtable 的**副本**（加锁）。未登记返回 false。
+///   副本而非指针：注册表可能被替换（见上），实例不该被换表改写。
+bool CopyUserVtable(XfPrecondVtable* out)
+{
+    if (out == nullptr) {
+        return false;
+    }
+    UserSlot& slot = UserRegistry();
+    std::lock_guard<std::mutex> lock(slot.mtx);
+    if (!slot.ready) {
+        return false;
+    }
+    *out = slot.vt;
+    return true;
 }
 
 /// 内建族的族描述符（**只读视图**）。
@@ -658,12 +737,6 @@ const XfPrecondVtable* BuiltinVtable(XfPrecondKind kind)
     return &table.v[static_cast<int32_t>(kind)];
 }
 
-/// 用户 vtable 是否已登记（就绪态）。
-bool UserVtableReady()
-{
-    return UserRegistry().state.load(std::memory_order_acquire) == 2;
-}
-
 }  // namespace
 
 extern "C" {
@@ -687,11 +760,11 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
 
     /* ── USER 族：参数原样交给用户的 build 槽 ── */
     if (opts->kind == XF_PRECOND_USER) {
-        if (!UserVtableReady()) {
+        XfPrecondVtable vt;
+        if (!CopyUserVtable(&vt)) {
             return XF_NOT_IMPLEMENTED;   ///< 该族未登记（MILD）
         }
-        const XfPrecondVtable* vt = &UserRegistry().vt;
-        const int32_t st = vt->build(vt->ctx, mat, opts);   ///< 参数原样传递
+        const int32_t st = vt.build(vt.ctx, mat, opts);   ///< 参数原样传递
         if (st != XF_OK) {
             return static_cast<XfStatus>(st);
         }
@@ -700,7 +773,7 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
         PrecondImpl* p = static_cast<PrecondImpl*>(pRaw);
         p->kind = XF_PRECOND_USER;
         p->isUser = 1;
-        p->userVt = *vt;
+        p->userVt = vt;   ///< 副本：注册表后续被替换也不改写本实例的回调
         p->bytesMeta = AlignUp64(static_cast<int64_t>(sizeof(PrecondImpl)));
         BindPrecond(pre, p);
         return XF_OK;
@@ -748,6 +821,9 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     p->kind = opts->kind;
     p->n = n;
     p->patternHash = HashPattern(n, nnz, rowPtr, colIdx);
+    /* 复用符号的开关（头注：`1 = 复用数值分解路径（因子结构不变时）`）：
+     * Refactor 只拿到句柄，拿不到 opts ⇒ 该语义必须**在构造期**记下来。*/
+    p->reuseSymbolic = (opts->reuseSymbolic != 0) ? 1 : 0;
 
     /* 填充上限：ILU0 = 0（不引入填充）；ILUK = opts.iluFill（0 ⇒ 按 ILU0）；
        ILUT = opts.iluFill（0 ⇒ 缺省）*/
@@ -878,7 +954,7 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     /* ── 数值分解 ── */
     XfStatus st = XF_OK;
     if (needIlu) {
-        st = FactorIlu(p, rowPtr, colIdx, a);
+        st = FactorIlu(p, rowPtr, colIdx, a, false);   ///< 构造期：全量（位置 + 数值）
     } else if (needIc) {
         st = FactorIc(p, rowPtr, colIdx, a);
     } else if (opts->kind == XF_PRECOND_JACOBI) {
@@ -1036,6 +1112,7 @@ XfStatus XfPrecond_Refactor(const XfPrecond* pre, XfMat mat)
     /* 因子缓冲是非 const 指针指向的对象 ⇒ const 句柄下仍可更新内部状态
        （无需 const_cast：const 约束的是指针本身，不是它指向的对象）*/
     if (p->kind == XF_PRECOND_IC) {
+        /* IC(0) 的位置集合 = 模式的下三角部分（与数值无关）⇒ 复用与否同解 */
         XF_PROPAGATE(FactorIc(p, rowPtr, colIdx, a));
     } else if (p->kind == XF_PRECOND_JACOBI) {
         for (int64_t i = 0; i < n; ++i) {
@@ -1052,7 +1129,9 @@ XfStatus XfPrecond_Refactor(const XfPrecond* pre, XfMat mat)
             p->diag[i] = d;
         }
     } else {
-        XF_PROPAGATE(FactorIlu(p, rowPtr, colIdx, a));
+        /* ILU 族：reuseSymbolic == 1 ⇒ 位置集合冻结在构造期，只更新数值；
+           否则全量重算（位置与数值都重算）。*/
+        XF_PROPAGATE(FactorIlu(p, rowPtr, colIdx, a, p->reuseSymbolic != 0));
     }
     return XF_OK;
 }
@@ -1160,19 +1239,39 @@ XfStatus XfPrecond_RegisterVtable(const XfPrecondVtable* vt)
     if (vt->structSize != static_cast<int32_t>(sizeof(XfPrecondVtable))) {
         return XF_BAD_PARAM;
     }
+    /* 契约版本门（与 structSize 构成**双版本门**，头注「末尾只追加」）：
+     * 版本号与本层实现的契约版本不符（未来版本或更旧的版本）⇒ 拒绝登记，
+     * 杜绝"调用方以为内核懂新槽、内核其实不认"的静默错配。 */
+    if (vt->version != kVtableVersion) {
+        return XF_BAD_PARAM;
+    }
     if (vt->kind != XF_PRECOND_USER) {
         return XF_BAD_PARAM;   ///< 用户表的 kind 须为 XF_PRECOND_USER
     }
     if (vt->build == nullptr || vt->apply == nullptr) {
         return XF_BAD_PARAM;   ///< build / apply 为必填槽
     }
-    UserSlot& slot = UserRegistry();
-    int32_t expected = 0;
-    if (!slot.state.compare_exchange_strong(expected, 1)) {
-        return XF_BAD_PARAM;   ///< 同 kind 重复登记 ⇒ 拒绝且不覆盖
+    const XfPrecondReleaseFn rel = vt->release;   ///< 释放槽（可空）
+
+    /* 登记/替换：临界区内换表，临界区外释放旧实现（用户的 release 回调不得
+       在本层持锁时执行——它可能回调本层其它入口而死锁）。*/
+    XfPrecondReleaseFn oldRelease = nullptr;
+    void* oldCtx = nullptr;
+    bool had = false;
+    {
+        UserSlot& slot = UserRegistry();
+        std::lock_guard<std::mutex> lock(slot.mtx);
+        had = slot.ready;
+        oldRelease = slot.release;
+        oldCtx = slot.releaseCtx;
+        slot.vt = *vt;
+        slot.release = rel;        ///< 新表的释放钩子（下次替换时交还旧上下文）
+        slot.releaseCtx = vt->ctx;
+        slot.ready = true;
     }
-    slot.vt = *vt;
-    slot.state.store(2, std::memory_order_release);
+    if (had && oldRelease != nullptr) {
+        oldRelease(oldCtx);        ///< 替换 ⇒ 旧实现的私有上下文交还（恰好一次）
+    }
     return XF_OK;
 }
 
@@ -1186,10 +1285,12 @@ XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt)
         return XF_BAD_PARAM;
     }
     if (kind == XF_PRECOND_USER) {
-        if (!UserVtableReady()) {
+        UserSlot& slot = UserRegistry();
+        std::lock_guard<std::mutex> lock(slot.mtx);
+        if (!slot.ready) {
             return XF_NOT_IMPLEMENTED;   ///< 该族未登记（MILD）
         }
-        *vt = &UserRegistry().vt;
+        *vt = &slot.vt;
         return XF_OK;
     }
     *vt = BuiltinVtable(kind);

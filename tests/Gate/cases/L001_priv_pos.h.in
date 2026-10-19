@@ -1,0 +1,9 @@
+/* 正例的**存在性凭据**：L001 的「层内私有头」分支要求被 include 的裸文件名
+   在 `src/` 下**确实存在**——本文件就是那个"确实存在"的一侧。
+   ⚠ 它与 L001_priv_pos.cpp.in 构成一对：前者提供"存在"，后者提供"引用"。 */
+#ifndef XF_LINALG_LINALGINTERNAL_H
+#define XF_LINALG_LINALGINTERNAL_H
+
+int L001_PrivPos_Probe(void);
+
+#endif

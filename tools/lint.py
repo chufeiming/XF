@@ -18,8 +18,18 @@
 #      任何一条规则的"新增即红"承诺，都必须有一条**能触发它的反例测试**
 #      （`tests/Gate/` 下），否则该规则视为未验证。见 `24 篇 §5`。
 #
+#      **L001 的「层内私有头」分支（G9-SEAM 引入）**：XF 的层内接缝声明收在
+#      `src/` 下的**私有头**里（如 `src/Linalg/LinalgInternal.h`），使用者以
+#      **裸文件名** include。它们不进公共面（`include/XF/`），故不在 include
+#      前缀白名单内 ⇒ L001 原样会把它们判红。放行判据是**两条并列的充要
+#      条件**（缺一即判红）：① **路径感知**——引用者位于 `src/` 下；② **存在性
+#      校验**——该裸文件名在 `src/` 下**确实存在**。
+#      ⚠ ② 不可省：省掉它，规则就退化成"任何裸文件名都允许" ⇒ 拼错的第三方
+#        头名静默通过 ⇒ 链接期才发现（XF 最在意的那类假绿）。
+#      ⚠ 只认**引号形态**：尖括号是系统/库头的约定，私有头不走尖括号。
+#
 #  规则清单：
-#      L001  头包含 hygiene（include 前缀白名单）
+#      L001  头包含 hygiene（include 前缀白名单 + 层内私有头分支）
 #      L002  命名规范（类型 Xf*、常量 XF_*、宏前缀）
 #      L003  行宽（硬限 120；盒式头与注释区 100）
 #      L004  裸 new/delete/malloc/free 扫描
@@ -37,6 +47,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import pathlib
 import re
 import sys
@@ -120,14 +131,49 @@ def _code_only(lines: list[str]) -> list[tuple[int, str]]:
     return out
 
 
-def check_includes(f: pathlib.Path, lines: list[str], out: list[Finding]) -> None:
+@functools.lru_cache(maxsize=8)
+def _src_basenames(src_root: pathlib.Path) -> frozenset:
+    """`src/` 下所有文件的 basename 集合（L001 私有头分支的存在性校验用）。
+
+    ⚠ 缓存只影响**开销**，不影响判据：集合内容完全由 `src/` 的内容决定，
+      故两次运行的判红集合逐条相同（门禁幂等）。
+    """
+    out = set()
+    if src_root.is_dir():
+        for p in src_root.rglob("*"):
+            if p.is_file():
+                out.add(p.name)
+    return frozenset(out)
+
+
+def check_includes(f: pathlib.Path, lines: list[str], out: list[Finding],
+                   root: pathlib.Path) -> None:
+    """L001 头包含 hygiene：include 前缀白名单 + **层内私有头**分支。
+
+    ⚠ **私有头分支的放行判据是两条并列的充要条件**（缺一即判红）：
+      ① **路径感知**：引用者位于 `src/` 下。公共头（`include/XF/`）与测试层
+         **不得**引用私有头——公共面一旦依赖私有头，层内细节就泄漏成冻结契约。
+      ② **存在性校验**：该**裸文件名**（不含目录分隔符）在 `src/` 下**确实
+         存在**。省掉这一条，规则会退化成"任何裸文件名都允许" ⇒ 拼错的第三方
+         头名静默通过 ⇒ 链接期才发现（XF 最在意的那类假绿）。
+    """
+    src_root = root / "src"
+    try:
+        f.relative_to(src_root)
+        in_src = True
+    except ValueError:
+        in_src = False
     for i, line in _code_only(lines):
-        m = re.match(r'\s*#\s*include\s*[<"]([^>"]+)[>"]', line)
+        m = re.match(r'\s*#\s*include\s*([<"])([^>"]+)[>"]', line)
         if not m:
             continue
-        inc = m.group(1)
-        if not inc.startswith(ALLOWED_INCLUDE):
-            out.append(Finding(str(f), i, "L001", f"未白名单的 include：{inc}"))
+        quote, inc = m.group(1), m.group(2)
+        if inc.startswith(ALLOWED_INCLUDE):
+            continue
+        if (quote == '"' and in_src and "/" not in inc and "\\" not in inc
+                and inc in _src_basenames(src_root)):
+            continue        # 层内私有头：①路径感知 + ②存在性校验，两条都过
+        out.append(Finding(str(f), i, "L001", f"未白名单的 include：{inc}"))
 
 
 def check_line_width(f: pathlib.Path, lines: list[str], out: list[Finding]) -> None:
@@ -259,6 +305,15 @@ CHECKS = (
 def run(root: pathlib.Path) -> int:
     findings: list[Finding] = []
     scanned = 0
+    # ⚠ **只有 L001 需要仓库根**（它的「层内私有头」分支要做 `src/` 下的
+    #   存在性校验），其余规则只看单个文件的内容 ⇒ 用 partial 注入 root，
+    #   而不是给 9 条规则统一加一个用不上的参数。
+    #   ⚠ CHECKS 仍是**规则的唯一清单**（L001 在其中），不得因签名差异把它
+    #     移出去——「门禁表上的名字不等于门禁」正是 XF 最在意的那类假绿。
+    checks = tuple(
+        functools.partial(chk, root=root) if chk is check_includes else chk
+        for chk in CHECKS
+    )
     for sub in ("include", "src", "tests", "tools"):
         base = root / sub
         if not base.is_dir():
@@ -272,7 +327,7 @@ def run(root: pathlib.Path) -> int:
             if not lines:
                 continue
             scanned += 1
-            for chk in CHECKS:
+            for chk in checks:
                 chk(f, lines, findings)
 
     findings.sort(key=lambda x: (x.path, x.line, x.rule))

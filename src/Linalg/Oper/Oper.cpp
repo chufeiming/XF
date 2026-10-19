@@ -55,29 +55,16 @@
 #include "XF/Core/Diag.h"
 #include "XF/Core/Handle.h"
 
+// 层内接缝的声明**唯一事实源**（私有头：层内可见，刻意不进公共面）。
+// 定义分布在 Sparse/Csr.cpp 与本文件两处，声明只此一份 ⇒ 签名漂移即编译期错误。
+#include "LinalgInternal.h"
+
 #include <cstdint>
 
 // ── 本层内部接口（定义于 Sparse/Csr.cpp；不在公共头中）────────────────────
-extern "C" {
-XfStatus XfCsr_PatternView(XfMat mat, const int64_t** rowPtr, const int32_t** colIdx,
-                           int64_t* n, int64_t* nnz, int32_t* symmetry,
-                           int32_t* valueKind);
-XfStatus XfCsr_ValueView(XfMat mat, const void** data, int64_t* nnz);
-// ⚠ 对称感知内核（**展开逻辑只在 Csr.cpp 一处**）：句柄级只透传 `symMode`。
-XfStatus XfCsr_SpMVRawSym(const int64_t* rowPtr, const int32_t* colIdx, const double* val,
-                          int64_t n, int32_t symMode, const double* x, double* y,
-                          double alpha, double beta);
-XfStatus XfCsr_SpMVTransposeRawSym(const int64_t* rowPtr, const int32_t* colIdx,
-                                   const double* val, int64_t n, int32_t symMode,
-                                   const double* x, double* y, double alpha, double beta);
-XfStatus XfCsr_StoreRowOwner(XfMat mat, const int32_t* owner);
-XfStatus XfCsr_DomainNums(XfMat mat, int64_t* domainNums);
-XfStatus XfCsr_RowOwnerOf(XfMat mat, int64_t row, int32_t* domain);
-XfStatus XfCsr_DomainRange(XfMat mat, int32_t domain, int64_t* begin, int64_t* end);
-XfStatus XfCsr_ProbeSymmetry(XfMat mat, double tol, int32_t symMode,
-                             int32_t* declared, int32_t* observed, int32_t* agree,
-                             int32_t* sampleNums, double* asymRel, double* skewRel);
-}
+// ⚠ **本文件不再复制接缝声明**：同一签名曾在此与 `Ordering.cpp` 各存一份 ⇒
+//   返回类型/参数类型漂移时 C++ 的 ODR 违规通常不报错，只在链接期偶发暴露。
+//   现统一取自上方 include 的私有头。
 
 namespace {
 

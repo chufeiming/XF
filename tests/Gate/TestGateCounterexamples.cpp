@@ -247,6 +247,22 @@ void CaseLint()
     JudgeRule("L001", "lint", "L001", "lint/L001_neg", n1, 1,
               "lint/L001_pos", p1, 1, true);
 
+    // L001 的「层内私有头」分支（G9-SEAM）：裸文件名的层内私有头放行，判据是
+    // **两条并列的充要条件**——① 引用者在 `src/` 下；② 该 basename 在 `src/`
+    // 下**确实存在**。本用例对**第②条**取反：反例 include 了一个 `src/` 下
+    // 不存在的 `NoSuchInternal.h`（若规则退化成"任何裸文件名都允许"，它就抓
+    // 不到 ⇒ 假绿）；正例 include 的 `LinalgInternal.h` 在同沙箱的 `src/` 下
+    // **确实存在**（由第二个片段提供）⇒ 必须零发现。
+    {
+        const Placement n[] = {
+            { "L001_priv_neg.cpp.in", "lint/L001_priv_neg/src/L001_priv_neg.cpp" } };
+        const Placement p[] = {
+            { "L001_priv_pos.cpp.in", "lint/L001_priv_pos/src/L001_priv_pos.cpp" },
+            { "L001_priv_pos.h.in", "lint/L001_priv_pos/src/LinalgInternal.h" } };
+        JudgeRule("L001p", "lint", "L001", "lint/L001_priv_neg", n, 1,
+                  "lint/L001_priv_pos", p, 2, true);
+    }
+
     const Placement n2[] = { { "L003_neg.h.in", "lint/L003_neg/src/L003_neg.h" } };
     const Placement p2[] = { { "L003_pos.h.in", "lint/L003_pos/src/L003_pos.h" } };
     JudgeRule("L003", "lint", "L003", "lint/L003_neg", n2, 1,
@@ -474,7 +490,7 @@ struct RuleRow {
 void ReportCoverage()
 {
     const RuleRow rows[] = {
-        { "lint", "L001", "已验证", "反例=未白名单 include；正例=零发现" },
+        { "lint", "L001", "已验证", "反例=未白名单 include + 私有头不存在；正例=零发现" },
         { "lint", "L002", "未实现", "命名规范：lint.py 无实现，无反例可写" },
         { "lint", "L003", "已验证", "反例=131 列；正例=零发现" },
         { "lint", "L004", "已验证", "反例=裸 new/delete；正例=零发现" },
