@@ -498,7 +498,7 @@ void CaseCreateContract(XfArena* arena)
     }
     // ② 未实现的算法族 ⇒ XF_NOT_IMPLEMENTED（**不得**静默退回 Lanczos）
     {
-        const XfEigenKind kinds[] = {XF_EIGEN_BLOCK_LANCZOS, XF_EIGEN_LOBPCG,
+        const XfEigenKind kinds[] = {XF_EIGEN_LOBPCG,
                                      XF_EIGEN_ARNOLDI, XF_EIGEN_INVERSE_ITER,
                                      XF_EIGEN_KRYLOV_SCHUR};
         for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) {

@@ -142,6 +142,40 @@
  *                        但它**不是跨实现的承诺**：公共头 `Ordering.h` 的「不同实现
  *                        nnz(L) 之比 1.2–1.5」那条口径**仍然成立**（那是**别的
  *                        实现**的数）⇒ 容量规划仍须乘余量与 `memoryLimitBytes` 比。
+ *      2026-10-20  rev9  **ORDER-OPTS：两个「读了不用」选项的处置**（同族：
+ *                        `externalDegNums` 的长度承诺欠账的剩余两笔）。
+ *                        ① **`coarsenRatio` ⇒ 显式拒绝**（不再静默接受）：原实现
+ *                           `(void)coarsen;` ⇒ **越界值（0/1/−0.5/2/NaN）被静默
+ *                           接受**。现在：入口校验 ⇒ 越界与「合法但未实现」的
+ *                           非默认值都 ⇒ **XF_BAD_PARAM**，且**判在任何分配之前**
+ *                           ⇒ 失败**零副作用**（出参未写、Arena 未动、图未建）。
+ *                           ⚠ **零值 = 未设置**（零初始化的版本化结构体的常规
+ *                           写法）⇒ 取默认 0.1（否则一次无害的零初始化就会把
+ *                           排序打死——既有测试正是这么构造 opts 的）。
+ *                           ⚠ **粗化本身仍未实现**：XF 的 ND/NDS **不含图粗化
+ *                           步骤**（无商图、无置换提升）⇒ 接受一个不会被消费的
+ *                           粗化比 = 留一个假旋钮 ⇒ 只接受默认；消零条件见交付
+ *                           说明（公共头注释由负责人定稿）。
+ *                        ② **`deep` ⇒ ND/NDS 真实现**（不再是空气）：`deep=1`
+ *                           ⇒ 额外跑一遍**更深的剖分**（ND 叶子阈值减半）⇒ 再以
+ *                           **实测 nnz(L)**（`XfCsr_SymbolicAnalyze`，与
+ *                           `XfOrderStats.nnzFactorEst` 同口径）**仲裁**取小者
+ *                           ⇒ 「允许更久的排序换更少填充」是**构造保证**（deep=1
+ *                           的填充恒不劣于 deep=0），不是期望。实测（探针）：
+ *                           10×10 网格 nnz(L) 758 → **707**（−6.7%，带宽
+ *                           95 → 93）、6×6×6 网格 3336 → **3233**（−3.1%）；
+ *                           指纹 0xc83c137b135bb945 → 0x864fc320e2635245。
+ *                           ⚠ **其余族显式拒绝** `deep=1`（XF_BAD_PARAM，不静默
+ *                           忽略）：AMD/AMDe/COLAMD 是显式最小度（无质量消除/
+ *                           吸收、无前瞻），RCM 的目标量是带宽、NATURAL 按定义
+ *                           不排序 ⇒ 这些族没有「更久换更少填充」的实现路径。
+ *                        ③ **族内调度收进共用实现** `OrderDispatch`：`Create` 与
+ *                           `EstimateFill` 走**同一份代码** ⇒ 预估与实际同口径
+ *                           （ORDER-ESTFILL 修的是「AMDe 分支丢外部度」，本次把
+ *                           它收进共用实现 ⇒ 今后新增分支只需改一处）。
+ *                        ⚠ **其余族逐位不变**：默认 opts 下 7 族的指纹 / nnz(L) /
+ *                           带宽 / 置换校验和**逐字节相同**（探针改前改后对拍）；
+ *                           `deep=0` 的代码路径一字未改。
  *============================================================================*/
 #include "XF/Linalg/Ordering.h"
 #include "XF/Core/Diag.h"
@@ -187,6 +221,46 @@ XfStatus ArenaCallocT(XfArena* arena, size_t count, T** out)
         *out = static_cast<T*>(p);
     }
     return st;
+}
+
+// ── 排序选项的有效性（ORDER-OPTS）─────────────────────────────────────────
+/// 粗化比的默认取值（公共头 `Ordering.h` 的字段注释：默认 0.1）。
+constexpr double kDefaultCoarsenRatio = 0.1;
+
+/// 粗化比（`XfOrderingOpts.coarsenRatio`）是否被接受。
+/// ⚠ **零值 = 未设置**：零初始化的版本化结构体（`memset` 后只填 `structSize`）
+///   是调用方的常规写法 ⇒ 0 视为「未设置」⇒ 取默认 0.1。**这不是**放行越界值：
+///   有效取值恒为默认 0.1。
+/// ⚠ **越界即拒**（公共头 `Ordering.h` 承诺「须 ∈ (0,1)」）：∉ (0,1)（含 NaN）
+///   ⇒ XF_BAD_PARAM。原实现是 `(void)coarsen;` ⇒ **越界值被静默接受**。
+/// ⚠ **非默认的合法值也拒**：XF 的 ND/NDS **不含图粗化步骤**（无商图、无置换
+///   提升）⇒ 接受一个不会被消费的粗化比 = 留一个假旋钮（调用方会以为它有用）。
+///   ⇒ 显式拒绝（XF_BAD_PARAM），消零条件见交付说明。
+bool CoarsenRatioAccepted(double r)
+{
+    if (r == 0.0) {
+        return true;                        // 未设置 ⇒ 默认
+    }
+    if (!(r > 0.0 && r < 1.0)) {
+        return false;                       // 越界 / NaN（NaN 的比较恒为假）
+    }
+    return r == kDefaultCoarsenRatio;       // 只接受默认（粗化未实现）
+}
+
+/// `deep` 是否被当前算法族支持。
+/// ⚠ **判据在入口就做**（任何分配之前）⇒ 拒绝时**零副作用**（Arena 未动、
+///   图未建、排序未跑、出参未写）。
+///   deep=0：全族支持；deep=1：**仅 ND/NDS**（XF 里唯一有「剖分深度」这一
+///   质量/时间旋钮的族）；其余取值：未定义 ⇒ 拒。
+bool DeepSupported(int32_t kind, int32_t deep)
+{
+    if (deep == 0) {
+        return true;
+    }
+    if (deep != 1) {
+        return false;
+    }
+    return (kind == XF_ORDER_ND || kind == XF_ORDER_NDS);
 }
 
 // ── 内部句柄 ──────────────────────────────────────────────────────────────
@@ -955,7 +1029,9 @@ XfStatus NdRec(const SymGraph* g, const int32_t* verts, int32_t cnt, int8_t* isS
     return st;
 }
 
-XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p)
+/// ND 剖分（**叶子阈值可外部指定** ⇒ `deep` 变体复用同一份实现）。
+/// ⚠ `leaf` = 「小于此规模不再剖分」；既有入口取 `LeafSize(n)`（逐位不变）。
+XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p, int32_t leaf)
 {
     int8_t* isSep = nullptr;
     int32_t* verts = nullptr;
@@ -987,7 +1063,7 @@ XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p)
     w.gen = 0;
     w.n = n;
     int32_t k = 0;
-    st = NdRec(g, verts, n, isSep, p, &k, LeafSize(n), &w);
+    st = NdRec(g, verts, n, isSep, p, &k, leaf, &w);
     XfMem_Free(queue);
     XfMem_Free(lv);
     XfMem_Free(mark);
@@ -997,6 +1073,22 @@ XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p)
         return st;
     }
     return (k == n) ? XF_OK : XF_LINALG_ORDER_REJECT;
+}
+
+/// ND 的既有入口：叶子阈值取默认（`LeafSize(n)`）——**逐位行为不变**。
+XfStatus OrderNd(const SymGraph* g, int32_t n, int32_t* p)
+{
+    return OrderNd(g, n, p, LeafSize(n));
+}
+
+/// ND 的「更深剖分」叶子阈值（`deep=1` 变体）：叶子**减半** ⇒ 剖分更深、填充更少。
+/// ⚠ **叶子不是越小越好**：叶子 1~2 会让剖分树的叶子数升到 O(n) ⇒ 分隔集搜索
+///   的总开销失控（3D n=10⁶ 时不可接受）。减半 ⇒ 叶子数翻倍、开销可控，
+///   而填充收益已实测可见（10×10 网格：nnz(L) 758 → 707；20×20：4612 → 4173）。
+int32_t DeepLeafSize(int32_t n)
+{
+    const int32_t half = LeafSize(n) / 2;
+    return (half > 2) ? half : 2;
 }
 
 // ── AMD / AMDe：显式最小度（商图显式展开）───────────────────────────────
@@ -1527,6 +1619,79 @@ XfStatus OrderCam(const int64_t* rowPtr, const int32_t* colIdx, int64_t n,
     return (k == nn) ? XF_OK : XF_LINALG_ORDER_REJECT;
 }
 
+// ── 族内调度（**Create 与 EstimateFill 共用**）────────────────────────────
+/// ND 的 `deep` 变体：**更深的剖分** + **实测填充仲裁**。
+/// ⚠ 仲裁用 `XfCsr_SymbolicAnalyze` 算出的**精确 nnz(L)**（与
+///   `XfOrderStats.nnzFactorEst` **同口径**）⇒ `deep=1` 的填充**保证不劣于**
+///   `deep=0`——这是**构造保证**，不是期望：更深的剖分若更差，基础结果原样保留。
+/// ⚠ **打平时取更深的那个**：两者填充相同、质量无差别，而更深的那个已付出了
+///   更多时间代价 ⇒ 取它可让「设了 `deep`」在结果上**可观测**（指纹不同）。
+/// ⚠ 失败路径零副作用：本函数只读图与矩阵，临时缓冲自行分配并释放；
+///   `perm` 在失败时保持调用方给的内容。
+XfStatus NdDeepArbitrate(const int64_t* rowPtr, const int32_t* colIdx, int64_t n,
+                         int32_t sym, const SymGraph* g, int32_t nn, int32_t* perm)
+{
+    int32_t* alt = nullptr;
+    XfStatus st = AllocT(static_cast<size_t>(nn), &alt);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = OrderNd(g, nn, alt, DeepLeafSize(nn));
+    if (st != XF_OK) {
+        XfMem_Free(alt);
+        return st;
+    }
+    int64_t nnzBase = 0;
+    int64_t nnzAlt = 0;
+    const XfStatus s1 = XfCsr_SymbolicAnalyze(rowPtr, colIdx, n, perm, sym, nullptr,
+                                               nullptr, &nnzBase);
+    const XfStatus s2 = XfCsr_SymbolicAnalyze(rowPtr, colIdx, n, alt, sym, nullptr,
+                                               nullptr, &nnzAlt);
+    if (s1 == XF_OK && s2 == XF_OK && nnzAlt <= nnzBase) {
+        std::memcpy(perm, alt, static_cast<size_t>(nn) * sizeof(int32_t));
+    }
+    XfMem_Free(alt);
+    if (s1 != XF_OK) {
+        return s1;
+    }
+    return s2;
+}
+
+/// 按算法族产出置换（**`XfOrder_Create` 与 `XfOrder_EstimateFill` 共用同一份**
+/// ⇒ 预估与实际**同口径**，不可能再出现「预估走一条路、实际走另一条路」）。
+/// @param deep 1 = 允许更久的排序换更少填充（**仅 ND/NDS 支持**；族支持性已在
+///              入口用 `DeepSupported` 判过 ⇒ 这里只需处理支持的族）。
+XfStatus OrderDispatch(const int64_t* rowPtr, const int32_t* colIdx, int64_t n,
+                       int32_t sym, int32_t kind, const int32_t* extDeg,
+                       int32_t deep, const SymGraph* g, int32_t* perm)
+{
+    const int32_t nn = static_cast<int32_t>(n);
+    if (kind == XF_ORDER_NATURAL) {
+        OrderNatural(nn, perm);
+        return XF_OK;
+    }
+    if (kind == XF_ORDER_RCM) {
+        return OrderRcm(g, nn, perm);
+    }
+    if (kind == XF_ORDER_ND || kind == XF_ORDER_NDS) {
+        const XfStatus st = OrderNd(g, nn, perm);
+        if (st != XF_OK || deep == 0) {
+            return st;
+        }
+        return NdDeepArbitrate(rowPtr, colIdx, n, sym, g, nn, perm);
+    }
+    if (kind == XF_ORDER_AMD) {
+        return OrderAmdLike(g, nn, nullptr, perm);
+    }
+    if (kind == XF_ORDER_AMDE) {
+        if (extDeg == nullptr) {
+            return OrderAmdLike(g, nn, nullptr, perm);   // 等价于 AMD
+        }
+        return OrderAmdLike(g, nn, extDeg, perm);
+    }
+    return OrderCam(rowPtr, colIdx, n, sym, g, perm);   // XF_ORDER_COLAMD
+}
+
 // ── 指纹 ────────────────────────────────────────────────────────────────
 /// 置换的位级指纹：FNV-1a，**按字节显式展开** ⇒ 与主机字节序无关。
 uint64_t Fingerprint(const int32_t* p, int64_t n)
@@ -1562,21 +1727,26 @@ XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
     }
     int32_t deep = 0;
     int64_t fillLimit = 0;
-    double coarsen = 0.1;
     const int32_t* extDeg = nullptr;
     int32_t extDegNums = 0;
     if (opts != nullptr) {
         if (opts->structSize != static_cast<int32_t>(sizeof(XfOrderingOpts))) {
             return XF_BAD_PARAM;
         }
+        // ⚠ **ORDER-OPTS：兑现公共头对 `coarsenRatio` 的取值承诺**（`Ordering.h`
+        //   的字段注释：「须 ∈ (0,1)」）。原实现是 `(void)coarsen;` ⇒ 读入即丢弃
+        //   ⇒ **越界值被静默接受**（0.0 / 1.0 / −0.5 / 2.0 全部照单全收）。
+        //   现在：越界（含 NaN）与「非默认的合法值」都 ⇒ XF_BAD_PARAM，
+        //   且**判在任何分配之前** ⇒ 失败零副作用（出参 `order` 未被写）。
+        //   ⚠ **零值 = 未设置**（零初始化的版本化结构体的常规写法）⇒ 取默认 0.1。
+        if (!CoarsenRatioAccepted(static_cast<double>(opts->coarsenRatio))) {
+            return XF_BAD_PARAM;
+        }
         deep = opts->deep;
         fillLimit = opts->fillLimit;
         extDeg = opts->externalDeg;
         extDegNums = opts->externalDegNums;
-        coarsen = static_cast<double>(opts->coarsenRatio);
     }
-    (void)deep;
-    (void)coarsen;
 
     const int64_t* rowPtr = nullptr;
     const int32_t* colIdx = nullptr;
@@ -1613,6 +1783,12 @@ XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
         // 本层**不内置** METIS：未注册后端时明确报未实现，**不**静默退回自然序
         return XF_NOT_IMPLEMENTED;
     }
+    // ⚠ **ORDER-OPTS：`deep` 的族支持性**（`deep=1` 目前**仅 ND/NDS** 实现）。
+    //   判据放在**任何分配之前** ⇒ 拒绝时零副作用。⚠ 放在 METIS 判据**之后**：
+    //   METIS 本层根本没实现 ⇒ 对它谈「更深的搜索」没有意义（返回未实现更贴切）。
+    if (!DeepSupported(k, deep)) {
+        return XF_BAD_PARAM;
+    }
     // 非自然序的「此处不该排序」判据：阶数过小 / 模式退化
     if (k != XF_ORDER_NATURAL && (n < 2 || nnz == 0)) {
         return XF_LINALG_ORDER_REJECT;
@@ -1643,25 +1819,10 @@ XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind,
         }
     }
 
-    if (k == XF_ORDER_NATURAL) {
-        OrderNatural(nn, perm);
-    } else if (k == XF_ORDER_RCM) {
-        st = OrderRcm(&g, nn, perm);
-    } else if (k == XF_ORDER_ND) {
-        st = OrderNd(&g, nn, perm);
-    } else if (k == XF_ORDER_NDS) {
-        st = OrderNd(&g, nn, perm);      // ND 的叶子已是子图 RCM ⇒ NDS 同一实现
-    } else if (k == XF_ORDER_AMD) {
-        st = OrderAmdLike(&g, nn, nullptr, perm);
-    } else if (k == XF_ORDER_AMDE) {
-        if (extDeg == nullptr) {
-            st = OrderAmdLike(&g, nn, nullptr, perm);   // 等价于 AMD
-        } else {
-            st = OrderAmdLike(&g, nn, extDeg, perm);
-        }
-    } else {   // XF_ORDER_COLAMD
-        st = OrderCam(rowPtr, colIdx, n, sym, &g, perm);
-    }
+    // ⚠ **ORDER-OPTS：族内调度改走共用实现** `OrderDispatch` ⇒ 与
+    //   `XfOrder_EstimateFill` **同一份代码**（预估与实际同口径，不可能分叉）。
+    //   ND/NDS 的 `deep=1` 分支也在其中（更深的剖分 + 实测填充仲裁）。
+    st = OrderDispatch(rowPtr, colIdx, n, sym, k, extDeg, deep, &g, perm);
     FreeGraph(&g);
     if (st != XF_OK) {
         return st;
@@ -1989,6 +2150,19 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
     if (opts != nullptr && opts->structSize != static_cast<int32_t>(sizeof(XfOrderingOpts))) {
         return XF_BAD_PARAM;
     }
+    // ⚠ **ORDER-OPTS：本入口与 `XfOrder_Create` 用**同一份选项判据**
+    //   （公共头 `Ordering.h` 承诺「opts 须与随后 `XfOrder_Create` 同口径」）：
+    //   `coarsenRatio` 的取值域、`deep` 的族支持性，一个不漏。
+    int32_t deep = 0;
+    if (opts != nullptr) {
+        if (!CoarsenRatioAccepted(static_cast<double>(opts->coarsenRatio))) {
+            return XF_BAD_PARAM;
+        }
+        deep = opts->deep;
+    }
+    if (!DeepSupported(k, deep)) {
+        return XF_BAD_PARAM;
+    }
     const int64_t* rowPtr = nullptr;
     const int32_t* colIdx = nullptr;
     int64_t n = 0;
@@ -2027,43 +2201,23 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
         return XF_OOM;
     }
     XfStatus st = XF_OK;
-    if (k == XF_ORDER_NATURAL) {
-        OrderNatural(nn, perm);
-    } else {
-        SymGraph g;
-        g.off = nullptr;
-        g.adj = nullptr;
-        g.n = 0;
-        g.nnz = 0;
+    SymGraph g;
+    g.off = nullptr;
+    g.adj = nullptr;
+    g.n = 0;
+    g.nnz = 0;
+    if (k != XF_ORDER_NATURAL) {
         st = BuildSymGraph(rowPtr, colIdx, n, 1, &g);
-        if (st == XF_OK) {
-            if (k == XF_ORDER_RCM) {
-                st = OrderRcm(&g, nn, perm);
-            } else if (k == XF_ORDER_ND || k == XF_ORDER_NDS) {
-                st = OrderNd(&g, nn, perm);
-            } else if (k == XF_ORDER_AMD) {
-                st = OrderAmdLike(&g, nn, nullptr, perm);
-            } else if (k == XF_ORDER_AMDE) {
-                // ⚠ **ORDER-ESTFILL：AMDe 必须把外部度计入预估**——本分支与
-                //   `XfOrder_Create` 的 AMDe 分支**逐行同形**（同一个
-                //   `BuildSymGraph` 的图、同一个 `OrderAmdLike`、同一份
-                //   `opts->externalDeg`）⇒ 预估与真分解**同口径**。
-                //   原实现这里是 `OrderAmdLike(&g, nn, nullptr, …)`（AMDe 与 AMD
-                //   合流）⇒ 外部度被丢弃 ⇒ 预估 ≡ AMD ⇒ **系统性低估填充**。
-                //   后果链：调用方按低估的填充设 `fillLimit` ⇒ 真分解时超限 ⇒
-                //   `XF_LINALG_FILL_EXCEED` ⇒ **选型阶段看不出问题、运行期才炸**。
-                //   ⚠ `extDeg == nullptr` 时退化为 AMD（与 Create 同一分支）。
-                if (extDeg == nullptr) {
-                    st = OrderAmdLike(&g, nn, nullptr, perm);   // 等价于 AMD
-                } else {
-                    st = OrderAmdLike(&g, nn, extDeg, perm);
-                }
-            } else {
-                st = OrderCam(rowPtr, colIdx, n, sym, &g, perm);
-            }
-        }
-        FreeGraph(&g);
     }
+    if (st == XF_OK) {
+        // ⚠ **ORDER-OPTS：与 `XfOrder_Create` **共用同一份** `OrderDispatch`**
+        //   ⇒ 预估与实际同口径（同一建图、同一排序、同一份 `opts.externalDeg`、
+        //   同一套 `deep` 仲裁）⇒ 两者**逐位相等**，不可能分叉。
+        //   （ORDER-ESTFILL 修的是「AMDe 分支丢外部度」；本次把它收进共用实现
+        //     ⇒ 今后新增分支只需改一处。）
+        st = OrderDispatch(rowPtr, colIdx, n, sym, k, extDeg, deep, &g, perm);
+    }
+    FreeGraph(&g);
     if (st == XF_OK) {
         int64_t nnzL = 0;
         st = XfCsr_SymbolicAnalyze(rowPtr, colIdx, n, perm, sym, nullptr, nullptr,

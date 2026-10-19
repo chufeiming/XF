@@ -103,6 +103,39 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen_shift CACHE INTERNAL "" FORCE
 add_test(NAME unit_linalg_eigen_shift COMMAND xf_tests_linalg_eigen_shift)
 set_tests_properties(unit_linalg_eigen_shift PROPERTIES TIMEOUT 900)
 
+# ── L2 块特征值单测（块 Lanczos，618 断言）──────────────────────────────────
+# ✅ 2026-10-20 接线：块 Lanczos 已落地（`XF_EIGEN_BLOCK_LANCZOS`）⇒ 实测
+#   逐阶相对误差 1.962e-15、**重数正确**（λ=4.0 给满 6 份）、稠密残差 5.360e-15、
+#   跨进程 stdout 逐字节相同 ⇒ asserts=618 failed=0。
+#   ⚠ 块路径**复用**单向量路径的正交化与 Rayleigh–Ritz（不另写第二份谱求解器）：
+#   块三对角 T 与显式投影 H 在精确算术下同谱 ⇒ H 经 Householder 抹平成普通三对角
+#   ⇒ 同一套隐式位移 QL 直接可解。
+add_executable(xf_tests_linalg_eigen_block Unit/Linalg/TestEigenBlock.cpp)
+target_link_libraries(xf_tests_linalg_eigen_block PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_eigen_block PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen_block CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_eigen_block COMMAND xf_tests_linalg_eigen_block)
+set_tests_properties(unit_linalg_eigen_block PROPERTIES TIMEOUT 900)
+
+# ── L2 排序选项有效性单测（coarsenRatio 显式拒绝 + deep 在 ND/NDS 真实现）────
+# ✅ 2026-10-20 接线：`coarsenRatio` 由「全收」改「只收 0/0.1」（粗化未实现 ⇒
+#   越界与"合法但未实现"的非默认值一律 XF_BAD_PARAM，**不静默接受**）；
+#   `deep=1` 在 **ND/NDS 上真实现**（更深剖分 + 精确 nnz(L) 仲裁 ⇒ 填充**保证不劣**：
+#   10×10 由 758 → 707，−6.7%）；其余族对 deep=1 显式拒绝。
+#   ⚠ 7 族默认基线**逐字节不变**（探针 A 段 diff 为空）。
+add_executable(xf_tests_linalg_ordopts Unit/Linalg/TestOrderingOpts.cpp)
+target_link_libraries(xf_tests_linalg_ordopts PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_ordopts PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_ordopts CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_ordopts COMMAND xf_tests_linalg_ordopts)
+set_tests_properties(unit_linalg_ordopts PROPERTIES TIMEOUT 900)
+
 # ── L2 句柄级运算入口单测（SpMV/转置/块乘/向量三件套，239 断言）────────────
 # ✅ 2026-10-20 接线（负责人集成验证）：`Oper.h` 的 13 个公共入口**全部真实实现**
 #   （8 个句柄级入口 + 5 个探针/行归属入口）⇒ `src/Linalg/Oper/Stub.cpp` 已删除。

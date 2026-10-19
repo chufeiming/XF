@@ -2,41 +2,41 @@
  *  XF — 工业级 CAE 求解内核与引擎套件
  *------------------------------------------------------------------------------
  *  文件:   Eigen.cpp
- *  模块:   linalg（L2） / eigen（对称特征值求解）
+ *  模块:   linalg（L2） / eigen（对称 / 块特征值求解）
  *  职责:   实现 Eigen.h 的 7 个入口：对称特征路径（Lanczos + 三对角化 + 隐式位移 QL）
- *          的求解器创建、谱区间选取、特征对/向量视图与报告，移位族的 A−σI 构造与挂接
+ *          与**块**特征路径（块 Krylov + 同一套 Rayleigh–Ritz）的求解器创建、谱区间
+ *          选取、特征对/向量视图与报告，移位族的 A−σI 构造与挂接
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **落地范围**：对称特征路径（`XF_EIGEN_LANCZOS_SYM` → Lanczos + 三对角化 + 隐式位移
- *      QL）与**移位求逆族的两个入口**（`XfEigen_BuildShifted` / `XfEigen_AttachFactor`，
- *      语义见「变更」rev6）；其余 4 个 kind（块 Lanczos / LOBPCG / Arnoldi / Krylov–Schur）
- *      恒返回 `XF_NOT_IMPLEMENTED`（MILD 级）。**禁止静默退回 Lanczos**：各族调用方要的
- *      谱语义不同，拿到对称 Lanczos 的结果却以为拿到了块/非对称结果，比直接报错难查。
+ *      **落地范围**：对称特征路径（`XF_EIGEN_LANCZOS_SYM`）、**块**特征路径
+ *      （`XF_EIGEN_BLOCK_LANCZOS`，rev7）与移位求逆族的两个入口（rev6）；其余 3 个
+ *      kind（LOBPCG / Arnoldi / Krylov–Schur）恒返 `XF_NOT_IMPLEMENTED`（MILD 级）。
+ *      **禁止静默退回 Lanczos**：各族要的谱语义不同，拿到对称 Lanczos 的结果却
+ *      以为拿到了块/非对称结果，比直接报错难查。
  *
- *      **三对角化改走「显式投影」**：Lanczos 递推在**精确算术**下把 A 压成三对角 T（QᵀAQ = T），
- *      但 Krylov 空间饱和处（本网格 19 个不同特征值 ⇒ 第 19 步饱和）**基的正交性会退化**：实测
- *      ‖QᵀQ−I‖ = 4.2e-10（集中在每块末向量）⇒ Q(QᵀAQ) 不是 A 在 span(Q) 上的**正交投影**
- *      ⇒ Ritz 残差 ‖Av−λv‖ = ‖(I−QQᵀ)AQ·y‖ 被该缺陷直接顶住（实测 7.7e-10）⇒ 达不到
- *      tol = 1e-10。故本层改为 **基正交化（MGS 两遍）→ 显式投影 H = Q̃ᵀAQ̃ → Householder
- *      三对角化 → 隐式位移 QL**，特征向量由 v = Q̃·y 回代。⚠ **数学上 H 与 T 同谱**（精确算术下
- *      QᵀAQ = T）⇒ 这是同一个 Rayleigh–Ritz 过程，只是把「由递推近似得到投影」换成「直接算
- *      投影」；代价是 O(n·m²) 的正交化与投影（与既有的完全重正交同阶）加 O(m³) 的稠密对角化。
+ *      **块路径复用单向量路径的机制，不另写一份**（rev7）：① 正交化用同一套
+ *      `OrthoPass`（MGS）与 `OrthonormalizeBasis`；② Rayleigh–Ritz 用同一个
+ *      `RayleighRitz`（显式投影 → Householder 三对角化 → 隐式位移 QL）；③ 选谱/回代/
+ *      残差/报告用同一个 `FinalizeRitz`。**块情形的差别只在「多列基」**：块 Krylov
+ *      空间按块宽 b 同时推进 b 列；投影 H 在精确算术下是**块三对角**（块 Lanczos
+ *      递推的 T）⇒ 显式投影把它抹平成三对角 ⇒ **同一套 QL 即可解**（另写块 QL
+ *      即「第二份谱求解器」，两者的谱语义会各自漂移）。
  *
- *      **矩阵视图由 Sparse 层提供，本层不持矩阵存储**：Lanczos 每步只需 y = A·x，故只索取
- *      **模式视图**（`XfCsr_PatternView`，层内私有头 `LinalgInternal.h`），数值段经
- *      `XfMat_Data` 取；对称存储按**对称补全隐式展开**。**初值必须确定且不得落在对称子空间**：
- *      splitmix64 固定种子（禁 RNG）；**不能用全 1 向量**——网格型矩阵的全 1 向量在转置对称
- *      下不变，只激发 p=q 的模态，谱的一半会凭空消失。
+ *      **块路径的核心价值是「重数」**：块 Krylov 空间在每个特征子空间里取到
+ *      min(b, 重数) 维 ⇒ b ≥ 重数时重数**一次取全**（单向量路径**结构上**做不到：
+ *      它的 Krylov 空间只有一维切片）；b < 重数时靠**去正交重启**补齐。
  *
- *      **必须去正交重启才能交付重数**：单向量 Lanczos 的 Krylov 空间在每个特征子空间里只有
- *      **一维切片**⇒ 每个**不同**特征值只能给一次（k×k 网格 Laplacian 有 19 个不同值、36 个
- *      特征值）⇒ 饱和后换初值重启（块对角三对角 + 同一套 QL）⇒ 重数才正确。
- *      **m = min(n, maxIter, max(2·k, k+8))**：谱端部收敛快，谱中部要 m→n。**重正交三档**：
- *      NONE（只在 m ≤ 32 时安全）/ FULL（两遍 CGS）/ PART。
- *      ⚠ **出参是「指针槽」**：公共头里 `XfEigen` 是不完整类型，调用方无法声明该类型的对象，
- *      故 `XfEigen_Create` 的第三参只能收一个 8 字节槽（与 Ordering 的 OrdSlot 同款做法）：
- *      本层把内部状态对象的地址写入该槽。
+ *      **三对角化改走「显式投影」**（rev2，沿用）：Lanczos 递推在精确算术下把 A
+ *      压成三对角 T，但 Krylov 空间饱和处基的正交性会退化 ⇒ Q(QᵀAQ) 不是 A 在
+ *      span(Q) 上的**正交投影** ⇒ Ritz 残差被顶住（实测 7.7e-10）⇒ 改走显式投影。
+ *
+ *      **矩阵视图由 Sparse 层提供，本层不持矩阵存储**：每步只需 y = A·x ⇒ 只索取
+ *      **模式视图**（`XfCsr_PatternView`，层内私有头）与数值段（`XfMat_Data`）；
+ *      **初值必须确定**：splitmix64 固定种子（禁 RNG）。
+ *
+ *      **出参是「指针槽」**（`XfEigen` 是不完整类型 ⇒ 第三参收 8 字节槽）。
+ *      **m = min(n, maxIter, max(2·k, k+8))**（两条路径同一口径）。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/eigen、linalg/sparse、core/mem、core/status、math/value
  *  导出:   XfEigen_Create、XfEigen_BuildShifted、XfEigen_AttachFactor、
@@ -74,6 +74,26 @@
  *                        ⑤ **挂接是引用**（分解有效期由调用方保证）；阶数不匹配 ⇒
  *                        `XF_BAD_PARAM`（先挂接后求解的顺序由 `Solve` 入口补检查）。
  *                        ⚠ 确定性：遍历按下标升序、无 RNG、无哈希序 ⇒ 两次构造逐位相同。
+ *      2026-10-20  rev7  **落地块特征路径**（`XF_EIGEN_BLOCK_LANCZOS`；此前恒返
+ *                        `XF_NOT_IMPLEMENTED`）：
+ *                        ① **复用而非另写**：正交化用 `OrthoPass` / `OrthonormalizeBasis`、
+ *                        Rayleigh–Ritz 用 `RayleighRitz`、选谱/回代/残差/报告用新抽出的
+ *                        `FinalizeRitz`（**单向量路径改为调用它** ⇒ 两条路径的谱语义
+ *                        不可能漂移）；**块三对角不需要另写 QL**——块 Lanczos 递推的
+ *                        块三对角 T 与显式投影 H 同谱，而显式投影经 Householder 抹平成
+ *                        三对角 ⇒ 同一套隐式位移 QL 直接可解；
+ *                        ② **块 Krylov 基**（`BuildBlockBasis`）：按块宽 b 同时推进 b 列，
+ *                        块宽 = `opts.blockSize`（0 ⇒ 自动 b = max(8, ceil(k/8))）；
+ *                        ③ **重数**：块 Krylov 空间在每个特征子空间里取到 min(b, 重数)
+ *                        维 ⇒ b ≥ 重数时重数一次取全；b < 重数时靠**去正交重启**（换种子
+ *                        起块）补齐 ⇒ 与单向量路径同一套重启语义；
+ *                        ④ **确定性**：起向量由 splitmix64 的固定整数种子按 (起块号,
+ *                        列号) 展开派生 ⇒ **禁 RNG**、两次运行逐位相同；
+ *                        ⑤ **契约同步**：`blockSize < 0` ⇒ `XF_BAD_PARAM`（仅块 kind；
+ *                        单向量路径的行为**逐位不变**）；其余 3 个 kind 仍恒返
+ *                        `XF_NOT_IMPLEMENTED`。
+ *                        ⚠ **冻结头 `Eigen.h` rev5 的失败矩阵仍列着本 kind** ⇒ 契约
+ *                        侧待负责人改 rev7（**不在本项的改动范围**）。
  *============================================================================*/
 #include "XF/Linalg/Eigen.h"
 
@@ -111,6 +131,12 @@ constexpr int32_t  kQlMaxIter      = 60;       ///< QL 单块迭代上限
 constexpr double   kTinyDenom      = 1.0e-300; ///< 相对残差分母地板
 constexpr uint64_t kStartSeed      = 0x9E3779B97F4A7C15ull;  ///< 初值种子
 
+// ── 块路径常量（rev7）────────────────────────────────────────────────────────
+constexpr int32_t  kAutoBlockMin   = 8;       ///< 自动块宽下限：b = max(8, ceil(k/8))
+constexpr int32_t  kAutoBlockDiv   = 8;       ///< 自动块宽的除数（ceil(howMany / 8)）
+constexpr uint64_t kBlockSeedStep  = 0xD1B54A32D192ED03ull;  ///< 起块序号的种子步进
+constexpr uint64_t kBlockColStep   = 0xA24BAED4963EE407ull;  ///< 起块列号的种子步进
+
 /// 重正交档位（内部枚举，避免与公共头的 0/1/2 语义混读）
 enum ReorthMode {
     kReorthNone = 0,  ///< 不重正交
@@ -138,6 +164,7 @@ struct XfEigenState {
     double*      e{nullptr};      ///< m：QL 工作（次对角）
     double*      z{nullptr};      ///< m×m：QL 累积变换（列主序）
     double*      work{nullptr};   ///< n：SpMV 工作向量
+    double*      blk{nullptr};    ///< n×b：块 Krylov 的候选列缓冲（b = 块宽）
     double*      imag{nullptr};   ///< n×count：实问题的虚部（全 0）
     XfEigenMode* modes{nullptr};  ///< count 个特征对
     double*      vecs{nullptr};   ///< n×count 特征向量（列主序，**列距 = n = rows**）
@@ -533,6 +560,41 @@ ReorthMode ResolveReorth(int32_t reorth, int32_t m)
     return (m <= kAutoReorthMaxM) ? kReorthFull : kReorthPart;
 }
 
+// ── 块路径：块宽解析与块 Krylov 基生成（rev7）────────────────────────────────
+
+/// 解析块宽 b：`opts.blockSize` 显式值优先，否则自动 b = max(8, ceil(howMany/8))
+///
+/// @param[in] o    选项（`blockSize == 0` ⇒ 自动）
+/// @param[in] n    矩阵阶数
+/// @param[in] mCap 基的列数上限
+/// @return 块宽（已夹到 [1, min(n, mCap)]）
+///
+/// @note **契约**（`Eigen.h` 的 `blockSize` 字段注）：「块宽（0 = 自动
+///   b = max(8, ceil(k/8))）」——k = `howMany`。自动下限取 8 的理由：块宽太小
+///   时**重数**取不全（块 Krylov 空间在每个特征子空间里只有 min(b, 重数) 维），
+///   而重数正是块路径存在的理由。
+/// @note **夹到 mCap**：基的列数上限比块宽还小 ⇒ 块宽必须跟着降，否则第一块
+///   就装不下（`mCap` 是 Krylov 维数上限，不是块数上限）。
+int32_t ResolveBlockSize(const XfEigenOpts& o, int64_t n, int32_t mCap)
+{
+    int64_t b = static_cast<int64_t>(o.blockSize);
+    if (b <= 0) {
+        const int64_t k = static_cast<int64_t>(o.howMany);
+        const int64_t autoB = (k + kAutoBlockDiv - 1) / kAutoBlockDiv;  // ceil(k/8)
+        b = (autoB > kAutoBlockMin) ? autoB : kAutoBlockMin;
+    }
+    if (b > n) {
+        b = n;
+    }
+    if (b > mCap) {
+        b = mCap;
+    }
+    if (b < 1) {
+        b = 1;
+    }
+    return static_cast<int32_t>(b);
+}
+
 // ── 主求解：Lanczos（去正交重启）+ 三对角化 + 隐式位移 QL ─────────────────
 
 /// 谱区间选取：把请求的谱端/区间映射为 Ritz 值下标（升序）
@@ -627,6 +689,11 @@ XfStatus RayleighRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
     return XF_OK;
 }
 
+/// 收尾（**两条特征路径共用**）：见定义处的完整注释
+XfStatus FinalizeRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                       const double* val, int64_t n, int32_t mTotal, int32_t mCap,
+                       int32_t* pick, int32_t reorthCount);
+
 XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
                       const double* val, int64_t n)
 {
@@ -699,7 +766,6 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
     self->m = mCap;
 
     const ReorthMode mode = ResolveReorth(o.reorth, mCap);
-    const double tol = (o.tol > 0.0) ? o.tol : kDefaultTol;
     int32_t reorthCount = 0;
     int32_t mTotal = 0;      // 已生成的 Lanczos 向量数
     int32_t blockStart = 0;  // 当前重启块的起点
@@ -860,6 +926,29 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
         return st;
     }
 
+    // ── 收尾（**两条特征路径共用**：选谱 + 回代 + 残差 + 报告）──
+    return FinalizeRitz(self, rowPtr, colIdx, val, n, mTotal, mCap, pick, reorthCount);
+}
+
+/// 收尾（**两条特征路径共用**）：选谱 → 特征向量回代 → 归一 → 残差 → 报告
+///
+/// @param[in] pick        选谱结果缓冲（长度 ≥ mCur；由 `SelectPicks` 填）
+/// @param[in] reorthCount 重正交次数（进报告）
+/// @return XF_OK；未达容差返回 `XF_LINALG_NO_CONVERGE`（**已收敛的那部分仍可读**）
+///
+/// @note **为什么不各自写一份**：选谱、回代、残差、报告这四件事在单向量路径与
+///   块路径上**逐字相同**（差别只在「基怎么生成」）⇒ 抽成一份 ⇒ 两条路径的谱
+///   语义**不可能**漂移（漂移了就等于有两套谱语义，契约上不可接受）。
+/// @note **失败不写出参**（`Eigen.h` 的入口失败矩阵）：本函数在**全部**缓冲分配
+///   成功之后才写 `self->modes` / `self->vecs` / `self->imag` ⇒ 中途失败时它们
+///   保持调用方原值。
+XfStatus FinalizeRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                       const double* val, int64_t n, int32_t mTotal, int32_t mCap,
+                       int32_t* pick, int32_t reorthCount)
+{
+    const XfEigenOpts& o = self->opts;
+    const double tol = (o.tol > 0.0) ? o.tol : kDefaultTol;
+
     // ── 谱区间选取 ──
     const int32_t npick = SelectPicks(o, mTotal, self->d, pick);
     if (npick < 1) {
@@ -868,7 +957,7 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
 
     // ── 结果缓冲 ──
     void* p = nullptr;
-    st = XfArena_Calloc(self->arena, sizeof(XfEigenMode) * static_cast<size_t>(npick), &p);
+    XfStatus st = XfArena_Calloc(self->arena, sizeof(XfEigenMode) * static_cast<size_t>(npick), &p);
     if (st != XF_OK) {
         return st;
     }
@@ -976,6 +1065,242 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
         return XF_LINALG_NO_CONVERGE;
     }
     return XF_OK;
+}
+
+/// 块 Krylov 基生成（**块宽 b 的多向量同时推进**）
+///
+/// @param[in]     self    求解器状态（`basis` / `blk` 就地使用）
+/// @param[in]     rowPtr  行指针
+/// @param[in]     colIdx  列索引
+/// @param[in]     val     数值
+/// @param[in]     n       阶数
+/// @param[in]     b       块宽
+/// @param[in]     mCap    基的列数上限
+/// @param[in]     passes  正交化遍数（1 = NONE 档；2 = FULL/PART 档 = CGS2）
+/// @param[out]    mTotal  生成的基列数
+/// @param[out]    reorth  触发重正交的次数
+/// @return XF_OK
+///
+/// @note **这就是块 Lanczos 与单向量 Lanczos 的全部差别**：块的展开是
+///   V_{j+1} = orth(A·V_j)（b 列同时推进），单向量是 q_{j+1} = orth(A·q_j)。
+///   正交化用**同一套** `OrthoPass`（MGS），归一用**同一套** `Norm2` ⇒ **不另写
+///   一份正交化**。
+/// @note **块 Krylov 空间在每个特征子空间里取到 min(b, 重数) 维** ⇒ b ≥ 重数时
+///   **重数一次取全**（单向量路径**结构上**做不到：它的 Krylov 空间在每个特征
+///   子空间里只有一维切片 ⇒ 每个**不同**特征值只能给一次）。b < 重数时靠
+///   **去正交重启**（换种子起块）逐次补齐 ⇒ 与单向量路径同一套重启语义。
+/// @note **确定性**：起向量由 splitmix64 的**固定整数种子**派生（种子按
+///   (起块号, 列号) 展开 ⇒ 每个起向量互不相同、且与起块号绑定）⇒ **禁 RNG**、
+///   两次运行逐位相同。
+/// @note **正交化是块 Krylov 递推的组成部分，不是附加的重正交**：块递推要求
+///   新块与**全部**已有块正交（否则投影矩阵不再是块三对角）⇒ 「选择性重正交」
+///   （PART 档）在块路径上**不适用**，按 FULL 档处理（见 `ResolveReorth` 的调用点）。
+/// @note **饱和判据用相对量**：β ≤ 1e-8·‖Aq‖（`kBreakdownRel`）——绝对阈值在
+///   饱和点是**判不出来**的（那里的 β 是舍入级），漏判就会把鬼向量放进基里。
+XfStatus BuildBlockBasis(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                          const double* val, int64_t n, int32_t b, int32_t mCap, int32_t passes,
+                          int32_t* mTotal, int32_t* reorth)
+{
+    int32_t m = 0;            // 已生成的基列数
+    int32_t reorthCount = 0;  // 重正交计数
+    int32_t blockIndex = 0;   // 起块序号（决定起向量种子）
+    int32_t curStart = 0;     // 当前块（下一轮展开的源列）起始下标
+    int32_t curCount = 0;     // 当前块列数
+
+    while (m < mCap) {
+        // ── 1. 起块：b 个确定性起向量（取与已有基正交后的余量）──
+        int32_t accepted = 0;
+        for (int32_t c = 0; c < b && (m + accepted) < mCap; ++c) {
+            double* q = self->basis + static_cast<int64_t>(n) * (m + accepted);
+            FillStartVector(q, n, kStartSeed + static_cast<uint64_t>(blockIndex) * kBlockSeedStep +
+                                  static_cast<uint64_t>(c) * kBlockColStep);
+            const double nrm0 = Norm2(q, n);
+            // 与已有基正交（**含本块已接受的列** ⇒ 块内也正交）⇒ 残余即正交余量
+            const int32_t last = m + accepted - 1;
+            if (last >= 0) {
+                for (int32_t p = 0; p < passes; ++p) {
+                    OrthoPass(q, self->basis, static_cast<int32_t>(n), n, 0, last);
+                }
+            }
+            const double nrm = Norm2(q, n);
+            if (nrm <= kRestartFloor * nrm0) {
+                continue;  // 正交余量消失 ⇒ 该方向已被已有基张满（空间接近耗尽）
+            }
+            if (nrm < kOrthoKeepRatio * nrm0) {
+                ++reorthCount;  // 正交性确实在丢（报告里的诊断量）
+            }
+            const double inv = 1.0 / nrm;
+            for (int64_t t = 0; t < n; ++t) {
+                q[t] *= inv;
+            }
+            ++accepted;
+        }
+        if (accepted == 0) {
+            break;  // 起不出新块 ⇒ 空间已耗尽 ⇒ 收工
+        }
+        m += accepted;
+        curStart = m - accepted;
+        curCount = accepted;
+
+        // ── 2. 块 Krylov 展开：V_{j+1} = orth(A·V_j) ──
+        while (m < mCap) {
+            // 候选列：A·（当前块）
+            for (int32_t c = 0; c < curCount; ++c) {
+                const double* v = self->basis + static_cast<int64_t>(n) * (curStart + c);
+                double* w = self->blk + static_cast<int64_t>(n) * c;
+                for (int64_t t = 0; t < n; ++t) {
+                    w[t] = 0.0;
+                }
+                SpMvSym(rowPtr, colIdx, val, n, v, w);
+            }
+            int32_t newCols = 0;
+            for (int32_t c = 0; c < curCount && m < mCap; ++c) {
+                double* w = self->blk + static_cast<int64_t>(n) * c;
+                const double nrm0 = Norm2(w, n);
+                const int32_t last = m - 1;
+                if (last >= 0) {
+                    for (int32_t p = 0; p < passes; ++p) {
+                        OrthoPass(w, self->basis, static_cast<int32_t>(n), n, 0, last);
+                    }
+                }
+                const double nrm = Norm2(w, n);
+                if (nrm <= kBreakdownRel * nrm0) {
+                    continue;  // 该列落在已有基张成的空间里 ⇒ 块 Krylov 空间饱和
+                }
+                if (nrm < kOrthoKeepRatio * nrm0) {
+                    ++reorthCount;
+                }
+                const double inv = 1.0 / nrm;
+                double* q = self->basis + static_cast<int64_t>(n) * m;
+                for (int64_t t = 0; t < n; ++t) {
+                    q[t] = w[t] * inv;
+                }
+                ++m;
+                ++newCols;
+            }
+            if (newCols == 0) {
+                break;  // 饱和 ⇒ 退出展开，准备重启（换种子起块）
+            }
+            curStart = m - newCols;
+            curCount = newCols;
+        }
+        ++blockIndex;
+    }
+    *mTotal = m;
+    *reorth = reorthCount;
+    return XF_OK;
+}
+
+/// 块 Lanczos 求解路径：块 Krylov 基 → **同一套** Rayleigh–Ritz → 同一套收尾
+///
+/// @return XF_OK；未达容差返回 `XF_LINALG_NO_CONVERGE`
+///
+/// @note **与单向量路径共用三套机制**（本项的硬约束）：
+///   ① 正交化：`OrthoPass`（MGS）+ `RayleighRitz` 里的 `OrthonormalizeBasis`；
+///   ② Rayleigh–Ritz：`RayleighRitz`（显式投影 → Householder 三对角化 → 隐式
+///      位移 QL）——**块三对角不需要另写一份 QL**：块 Lanczos 递推的块三对角 T
+///      与显式投影 H 在精确算术下**同谱**，而本层走显式投影 ⇒ H 经 Householder
+///      抹平成三对角 ⇒ **同一套隐式位移 QL 直接可解**（另写块 QL 等于本层出现
+///      「第二份谱求解器」，两者的谱语义会各自漂移）；
+///   ③ 选谱/回代/残差/报告：`FinalizeRitz`（与单向量路径逐字相同）。
+/// @note **块路径不需要 Lanczos 递推系数**（α、β、块三对角元的 T）：显式投影把
+///   它们全部替代掉了 ⇒ 本路径**不分配** `alpha` / `beta` 缓冲。
+XfStatus SolveBlockLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                           const double* val, int64_t n)
+{
+    const XfEigenOpts& o = self->opts;
+
+    // ── Krylov 维数上限（与单向量路径同一口径）──
+    int64_t mTarget = 2 * static_cast<int64_t>(o.howMany);
+    const int64_t mFloor = static_cast<int64_t>(o.howMany) + 8;
+    if (mTarget < mFloor) {
+        mTarget = mFloor;
+    }
+    int64_t mCap64 = (o.maxIter > 0) ? static_cast<int64_t>(o.maxIter) : kDefaultMaxIter;
+    if (mCap64 > n) {
+        mCap64 = n;
+    }
+    if (mTarget > mCap64) {
+        mTarget = mCap64;
+    }
+    if (mTarget < 1) {
+        return XF_BAD_PARAM;
+    }
+    const int32_t mCap = static_cast<int32_t>(mTarget);
+
+    // ── 块宽（显式值优先，否则自动 b = max(8, ceil(howMany/8))）──
+    const int32_t b = ResolveBlockSize(o, n, mCap);
+
+    // ── 工作区（Arena）──
+    XfStatus st = AllocDoubles(self->arena, n * static_cast<int64_t>(mCap), &self->basis);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, mCap, &self->d);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, mCap, &self->e);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
+                      &self->z);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
+                      &self->proj);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, mCap, &self->tau);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, n, &self->work);
+    if (st != XF_OK) {
+        return st;
+    }
+    // 块候选列缓冲（n×b）：A·（当前块）的落地处
+    st = AllocDoubles(self->arena, n * static_cast<int64_t>(b), &self->blk);
+    if (st != XF_OK) {
+        return st;
+    }
+    int32_t* pick = nullptr;
+    st = AllocInt32(self->arena, mCap, &pick);
+    if (st != XF_OK) {
+        return st;
+    }
+    self->n = n;
+    self->m = mCap;
+
+    // ── 正交化遍数：NONE 档 1 遍；FULL/PART 档 2 遍（CGS2）──
+    //
+    // ⚠ **PART（选择性重正交）在块路径上不适用**：块 Krylov 递推要求新块与
+    //   **全部**已有块正交（否则投影矩阵不再是块三对角）⇒ PART 按 FULL 处理。
+    const ReorthMode mode = ResolveReorth(o.reorth, mCap);
+    const int32_t passes = (mode == kReorthNone) ? 1 : 2;
+
+    // ── 块 Krylov 基 ──
+    int32_t mTotal = 0;
+    int32_t reorthCount = 0;
+    st = BuildBlockBasis(self, rowPtr, colIdx, val, n, b, mCap, passes, &mTotal, &reorthCount);
+    if (st != XF_OK) {
+        return st;
+    }
+    if (mTotal < 1) {
+        return XF_LINALG_NO_CONVERGE;
+    }
+
+    // ── Rayleigh–Ritz（**与单向量路径同一套**）──
+    st = RayleighRitz(self, rowPtr, colIdx, val, n, mTotal, mCap);
+    if (st != XF_OK) {
+        return st;
+    }
+
+    // ── 收尾（**与单向量路径同一套**）──
+    return FinalizeRitz(self, rowPtr, colIdx, val, n, mTotal, mCap, pick, reorthCount);
 }
 
 // ── 移位矩阵构造（A − σI）─────────────────────────────────────────────────
@@ -1331,8 +1656,16 @@ XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen)
         return XF_BAD_PARAM;
     }
     // 未实现的算法族：MILD 级明确拒绝，**绝不**静默退回 Lanczos
-    if (opts->kind != XF_EIGEN_LANCZOS_SYM) {
+    //
+    // ⚠ **已落地的族**（rev7）：对称 Lanczos（`XF_EIGEN_LANCZOS_SYM`）与**块**
+    //   Lanczos（`XF_EIGEN_BLOCK_LANCZOS`）。两者是**不同的谱语义**（块路径在
+    //   特征子空间里一次取全 min(b, 重数) 维 ⇒ 重数天然正确）⇒ **各自一个
+    //   kind**，不合并、也不互相代跑。
+    if (opts->kind != XF_EIGEN_LANCZOS_SYM && opts->kind != XF_EIGEN_BLOCK_LANCZOS) {
         return XF_NOT_IMPLEMENTED;
+    }
+    if (opts->kind == XF_EIGEN_BLOCK_LANCZOS && opts->blockSize < 0) {
+        return XF_BAD_PARAM;  // 块宽非法（负数）；0 = 自动，> 0 = 显式块宽
     }
     if (opts->howMany <= 0) {
         return XF_BAD_PARAM;
@@ -1442,7 +1775,7 @@ XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen)
     }
     XfEigenState* self = reinterpret_cast<XfEigenState*>(const_cast<XfEigen*>(eigen));
     // 防御：未实现的 kind 绝不在此处静默退回 Lanczos
-    if (self->kind != XF_EIGEN_LANCZOS_SYM) {
+    if (self->kind != XF_EIGEN_LANCZOS_SYM && self->kind != XF_EIGEN_BLOCK_LANCZOS) {
         return XF_NOT_IMPLEMENTED;
     }
     if (a == XF_HANDLE_NULL) {
@@ -1485,6 +1818,10 @@ XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen)
         return XF_BAD_PARAM;  // 本层只处理 F64 数值
     }
     const double* val = static_cast<const double*>(raw);
+    // 两条特征路径的**分派点**（其余环节共用同一套机制，见 `SolveBlockLanczos`）
+    if (self->kind == XF_EIGEN_BLOCK_LANCZOS) {
+        return SolveBlockLanczos(self, rowPtr, colIdx, val, n);
+    }
     return SolveLanczos(self, rowPtr, colIdx, val, n);
 }
 

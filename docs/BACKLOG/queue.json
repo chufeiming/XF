@@ -690,7 +690,7 @@
     {
       "id": "ORDER-OPTS",
       "title": "修排序选项的「读了不用」：coarsenRatio 承诺 ∈(0,1) 却既不校验也不使用；deep 读入即丢弃",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-ordopts",
       "source": "ORDER-EXTDEG 组员查证上报（G10 死选项门禁同族）",
       "priority": 6,
@@ -705,7 +705,7 @@
         "bash tools/verify/hdrcheck.sh"
       ],
       "acceptCriteria": "① `coarsenRatio` 若在头注承诺了取值范围，则**必须在入口校验**（越界 ⇒ XF_BAD_PARAM 且零副作用）；② `deep` 若被读入即丢弃 ⇒ 要么实现其语义，要么**在头注里写明它当前无效果**（并登记消零条件）——**不许**留在「读了不用」的状态 ③ 两条处理后 G10 的相关发现消失 ④ 其余排序族逐位不变",
-      "notes": "**同族问题**：`coarsenRatio` 的头注写「须 ∈ (0,1)」但实现 `(void)coarsen;` 丢弃 ⇒ **越界值被静默接受**（与 `externalDegNums` 同族：承诺了但没兑现）。`deep` 读入即丢弃 ⇒ 头注承诺的「允许更久的排序换更少填充」旋钮**无效果**。⚠ **两条都要落到「要么实现、要么写明无效果并登记」**——**契约里留一个假的旋钮比没有旋钮更坏**（调用方会以为它有用）。⚠ **本项与 ORDER-ESTFILL 同文件** ⇒ 二者串行。 **已串行化（2026-10-20，W3-O113）**：与 `ORDER-ESTFILL` **同文件** (`src/Linalg/Ordering/Ordering.cpp`) ⇒ 派工门禁 G13 判「所有权重叠」⇒ 本项 blockedBy `ORDER-ESTFILL`（先预估口径，再选项有效性）。 **已解阻并派工（2026-10-20，W3-O115）**：ORDER-ESTFILL 收工并**交还** `src/Linalg/Ordering/Ordering.cpp` ⇒ 本项可开工。"
+      "notes": "**同族问题**：`coarsenRatio` 的头注写「须 ∈ (0,1)」但实现 `(void)coarsen;` 丢弃 ⇒ **越界值被静默接受**（与 `externalDegNums` 同族：承诺了但没兑现）。`deep` 读入即丢弃 ⇒ 头注承诺的「允许更久的排序换更少填充」旋钮**无效果**。⚠ **两条都要落到「要么实现、要么写明无效果并登记」**——**契约里留一个假的旋钮比没有旋钮更坏**（调用方会以为它有用）。⚠ **本项与 ORDER-ESTFILL 同文件** ⇒ 二者串行。 **已串行化（2026-10-20，W3-O113）**：与 `ORDER-ESTFILL` **同文件** (`src/Linalg/Ordering/Ordering.cpp`) ⇒ 派工门禁 G13 判「所有权重叠」⇒ 本项 blockedBy `ORDER-ESTFILL`（先预估口径，再选项有效性）。 **已解阻并派工（2026-10-20，W3-O115）**：ORDER-ESTFILL 收工并**交还** `src/Linalg/Ordering/Ordering.cpp` ⇒ 本项可开工。 **已关闭（2026-10-20，W3-O117，负责人独立复现）**：两个选项**都落到「要么实现、要么显式拒绝」**（不留读了不用）：① **coarsenRatio ⇒ 显式拒绝**：越界（1.0/−0.5/2.0/NaN）**与**「合法但未实现」的非默认值（0.2）⇒ XF_BAD_PARAM；**0 = 未设置 ⇒ 取默认 0.1**（零初始化 opts 是既有测试的常规写法，必须活）。理由：XF 的 ND/NDS **不含图粗化步骤**（无商图、无置换提升）⇒ 真做粗化会**改动默认 ND 输出**（黄金基线 758 / 指纹会变）⇒ 本里程碑不做；**留一个不生效的旋钮比没有旋钮更坏**。② **deep ⇒ ND/NDS 真实现**：deep=1 = 额外跑一遍叶子减半的更深剖分，再以**精确 nnz(L) 仲裁取小者**⇒ 填充**构造保证不劣**（实测 10×10 **758→707（−6.7%）**、6×6×6 **3336→3233（−3.1%）**）；**其余族对 deep=1 显式拒绝**（AMD/AMDe/COLAMD 是显式最小度、无质量消除/吸收/前瞻；RCM 的目标量是带宽；NATURAL 按定义不排序 ⇒ 这些族没有「更久换更少填充」的可实现路径）。✅ 7 族默认基线**逐字节不变**（探针 A 段 diff 为空）；新单测 **149/0**；回归 583/0、1103/0、481/0。✅ 非法值 ⇒ XF_BAD_PARAM 且 **arena_used 0→0 / arena_allocs 0→0**（**零副作用**：判定在分配之前）。⚠ **我已定稿公共头注释**（Ordering.h：coarsenRatio 与 deep 的字段说明 + XfOrder_Create 的 @retval）⇒ 消零条件写进头注（粗化：ND/NDS 引入商图粗化 + 置换提升；deep：为 AMD 族落前瞻/质量消除、为 RCM 定「更久」的目标量）。⚠ **负路径行为变更已登记**：coarsenRatio 由「全收」变「只收 0/0.1」、deep=1 对 ND/NDS 外由「静默忽略」变 XF_BAD_PARAM（**成功路径数值一字未变**）。"
     },
     {
       "id": "DOC-SYNC",
@@ -862,6 +862,30 @@
       ],
       "acceptCriteria": "① 覆盖 1/2/4/8 **线程**下的 SpMV / 排序 / ILU 施加 / 直解 ⇒ **逐位相同**（⚠ XF 的 XfPool 现在是**在调用线程直接执行**（不真并行）⇒ **必须自搭 std::thread 并发执行器**来验证，并发下结果与串行逐位相同）② 同一输入重复 100 次 ⇒ 逐位相同 ③ **跨进程**两次运行 ⇒ 输出**逐字节相同**④ 域划分不变性（有条路径带域参数时）⑤ 工具零第三方依赖、幂等、**基数为 0 判红**、退出码语义明确（0 = 通过）⑥ **自证反例**：造一个故意不确定的样本 ⇒ 工具必须抓到（触发输出贴进证据文档）⑦ **逐位比较而非容差比较**（比输出缓冲的**原始字节**，不格式化后再比 —— 文本格式化会掩盖位差异）",
       "notes": "**为什么重要**：XF 的头号技术主张是**确定性优先于峰值并行效率**（代价 5–15% 显式登记），而 `19 篇` 的 S1 退出条件 **1.7** 至今写着「跨进程/指纹 100 次逐位相同 ✓，**1/2/4/8 线程未实测**」⇒ **这条主张目前没有任何门禁在看**。⚠ 本门禁只管**逐位**，不管数值精度（精度由各单测的容差负责）⇒ 两者职责不重叠。⚠ 编译临时产物必须落 `build/`（**不许**在仓库根留 `.o` —— 上一轮有组员误建 7 个 0 字节垃圾文件到仓库根，是我清退的）。⚠ **CMake 接线由负责人做**。"
+    },
+    {
+      "id": "GATE-DEADOPT-EXTRACT",
+      "title": "补 G10 死选项门禁的盲区：「读入局部量后 (void) 丢弃」不报（正是 deep 死选项的形态）",
+      "status": "ready",
+      "owner": "worker-deadfix",
+      "source": "ORDER-OPTS 组员查证上报（负责人裁定为工具缺陷）",
+      "priority": 6,
+      "owns": [
+        "tools/deadopts.py",
+        "docs/DEFECTS/evidence/deadopts_selftest.md"
+      ],
+      "readScope": [
+        "tools/deadopts.py",
+        "docs/DEFECTS/evidence/deadopts_selftest.md",
+        "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/deadopts.py --root .",
+        "python3 tools/deadopts.py --selftest"
+      ],
+      "acceptCriteria": "① 工具能抓到 `local = <含字段的表达式>;` 紧跟 `(void)local;` 的形态（**这正是 deep = opts->deep; (void)deep; 的形态**）② **误报率可接受**：自造的「读了确实用了」的样本**不得**被报（⇒ 必须区分丢弃与转交）③ 自测新增该形态的反例 ⇒ `--selftest` 仍退出码 0 ④ 工具**幂等 + 零第三方依赖 + 基数为 0 判红** ⑤ 现有 15 条登记项与 `--strict` 行为**不受影响**",
+      "notes": "**为什么是缺陷**：G10 的 DO03 只覆盖「读取结果被当独立语句丢弃」，**「读入局部量后 (void) 丢弃」不报** ⇒ Ordering.cpp 的 deep 死选项（读入即弃）在门禁下**完全隐形**（改前改后 deadopts 均 0 违规，**没有可消零的发现**）⇒ 工具的覆盖面有洞，而它自己以为覆盖了。⚠ **改前改后都是 0 违规**这一事实本身就是盲区的证据。⚠ 工具由负责人维护，当前无组员在飞。",
+      "blockedBy": []
     }
   ]
 }

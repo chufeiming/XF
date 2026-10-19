@@ -298,10 +298,12 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
  *   XfEigen_AskReport         BAD_PARAM                                  保持原值
  *   ------------------------ ------------------------------------------ --------
  *
- *   ⚠ **未实现的能力恒返 `XF_NOT_IMPLEMENTED`**（rev5 补写，与 `Sparse.h` rev4 同理）：
- *     ① `XF_EIGEN_BLOCK_LANCZOS` / `XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` /
- *        `XF_EIGEN_KRYLOV_SCHUR` 四个 kind（当前只实现 `XF_EIGEN_LANCZOS_SYM`）；
- *     ② 移位求逆族的 `XfEigen_BuildShifted` / `XfEigen_AttachFactor`。
+ *   ⚠ **未实现的能力恒返 `XF_NOT_IMPLEMENTED`**（rev5 补写，与 `Sparse.h` rev4 同理；
+ *     **rev7 更新**：已实现者移出本清单，并补上 rev5 **漏列**的 `XF_EIGEN_INVERSE_ITER`）：
+ *     `XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` /
+ *     `XF_EIGEN_INVERSE_ITER` 四个 kind —— **当前已实现的算法族**是
+ *     `XF_EIGEN_LANCZOS_SYM`（单向量 Lanczos）与 `XF_EIGEN_BLOCK_LANCZOS`（块 Lanczos）；
+ *     移位求逆族的 `XfEigen_BuildShifted` / `XfEigen_AttachFactor` 亦已实现。
  *     ⇒ **矩阵漏写已存在的状态码 = 契约自相矛盾**（调用方无从知道自己会收到什么），
  *     故在此写明（ADR-0024：未实现的能力**不伪装成功、也不静默改跑别的算法**）。
  *

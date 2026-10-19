@@ -89,9 +89,18 @@ typedef struct XfOrderingOpts {
     const int32_t* externalDeg;     ///< AMDe 的外部度权重（可空；其余算法忽略）
     int32_t        externalDegNums; ///< 长度；`externalDeg` 非空时须 == 矩阵阶数
     int32_t        _pad1;           ///< 显式填充至 8 字节对齐
-    XfScalar       coarsenRatio;    ///< ND/NDS 粗化目标（细网格占比，默认 0.1，须 ∈ (0,1)）
+    XfScalar       coarsenRatio;    ///< ND/NDS 粗化目标（细网格占比，默认 0.1）：**0 = 未设置**
+                                    ///< （取默认 0.1）；⚠ **当前粗化未实现**（XF 的 ND/NDS
+                                    ///< 不含图粗化步骤）⇒ **只接受 0 或 0.1**，其余取值
+                                    ///< （含越界与 NaN）⇒ XF_BAD_PARAM（不写出参、零副作用）。
+                                    ///< **消零条件**：ND/NDS 引入商图粗化 + 置换提升。
     int64_t        fillLimit;       ///< 填充上限，**单位 = 因子非零元数 nnz(L) 的绝对值**（0 = 不限）
-    int32_t        deep;            ///< 1 = 允许更久的排序换更少填充（时间/填充旋钮）
+    int32_t        deep;            ///< 1 = 允许更久的排序换更少填充（时间/填充旋钮）：**0 = 关**；
+                                    ///< **1 = 开，仅 ND/NDS 支持**（更深的剖分 + 实测 nnz(L)
+                                    ///< 仲裁 ⇒ 填充**保证不劣**于 deep=0）；⚠ **其余族及 0/1
+                                    ///< 以外取值 ⇒ XF_BAD_PARAM**（不静默忽略）。
+                                    ///< **消零条件**：为 AMD/AMDe/COLAMD 落前瞻或质量消除、
+                                    ///< 为 RCM 定「更久」的目标量。
     int32_t        _pad2;           ///< 显式填充至 8 字节对齐
 } XfOrderingOpts;
 
@@ -134,6 +143,9 @@ typedef struct XfOrderStats {
  * @note **确定性纪律写进契约**：同度数节点由节点自然编号打破平局、哈希不得
  *       作为排序键、一律单线程。`XfOrder_AskFingerprint` 是这条纪律的可检
  *       证据——100 次独立运行的指纹必须逐位相同（`04 篇 §14` 确定性门禁）。
+ * @retval XF_BAD_PARAM `opts->coarsenRatio` 越界/非默认（粗化未实现），或
+ *         `opts->deep` 不被该族支持（当前仅 ND/NDS）——**不写出参、零副作用**
+ *         （判定发生在任何分配之前）。
  * @warning `XF_ORDER_METIS` **本层不内置 METIS**：未先注册对应后端时返回
  *          `XF_NOT_IMPLEMENTED`（MILD，可换 AMD 继续），不会静默退回自然序
  *          ——静默退回会让"我用了 METIS"的配置说明与实际行为不一致。
