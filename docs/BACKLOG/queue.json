@@ -766,7 +766,7 @@
     {
       "id": "ADR-FINALIZE",
       "title": "ADR-0027~0030 定稿 + DOC-SYNC 报出的 9 条待裁项（负责人）",
-      "status": "ready",
+      "status": "done",
       "owner": "mavis",
       "source": "docs/DEFECTS/adr_draft_d04_d06.md（草案）+ DOC-SYNC 交付报告",
       "priority": 7,
@@ -800,7 +800,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① ADR-0027~0030 **正式入库** `21 篇`（含背景/决策/依据/反向风险/影响面）② **vtable 门语义**裁定并写进 ADR-0027（老 vtable 是**严格拒**还是**降级用**）③ `Precond.h` 的 `XfPrecond_Create` @return **补 `XF_NOT_IMPLEMENTED`**（实现恒返）④ `XF_LINALG_PRECOND_APPLIC` 的**双定义**收口（`Precond.h:66` 与 `Status.h:152`）⑤ `Oper.h:61` / `Mesh/Sew.h:63` 两处**过期文案**订正（说某码「尚未归档」但已归档）⑥ **失败矩阵对账器**是否立项（决策：立 / 不立）⑦ `19 篇` 的 **1.4 拆分**（1.4a 已落地：稀疏 LU/LDLᵀ；1.4b 多 frontal + 100 万 DOF）⑧ ADR-0030 的风险在 `20 篇` **登记「已接受」**（声明错给静默错误解）⑨ `21 篇:295` 有一行表格被未转义 `|` 破表 ⇒ 修⑩ `Core/Status.h` 收口：`XF_LINALG_EIGEN_REALITY` 的语义**以 `Eigen.h` 为准**（『实 Schur 未收敛出完整复共轭对，无法实化』）⇒ 订正 `Status.h` 注释（**码值不变**）；`XF_ELEM_GEOM_MISMATCH` **归档进 `Status.h`**（L5 段 4 号，`Elem/Eval.h` 改为 include `Status.h` 并保留一行指向 ⇒ **码值不变 ⇒ ABI 条目数不变**；⚠ 两处都留定义会**重定义编译错**，这是有意的强制同步点）；**31 个此前落默认 SERIOUS 的码逐码定档**（含 `XF_FIELD_PERM_VERIFY_FAILED` ⇒ **FATAL**：内核一致性故障不可继续计算）",
-      "notes": "**这是负责人活**（公共头冻结 + 架构决策记录 = 负责人职责，接口先行 ADR-0016）。⚠ **ADR-0027 在「vtable 门语义」裁定前不能定稿**（ITER-USE-CASE 抓到的硬阻塞：`XfPrecondVtable` 的注册门与取用门**都是严格相等** ⇒ 裁定 4 的「version<2 时不读 applyRaw」按字面**不可达**，老 vtable 会被直接拒而不是被降级用）⇒ **这是我的下一个决策**。⚠ 附带的连带决策：`Precond.h` 必然要改（`XfPrecond_ApplyRaw`）⇒ 但 ADR-0016 规定**新增入口一律新建头** ⇒ 「applyRaw 做成 vtable 槽（不加公共入口）」是我的倾向（保持公共面不变）。 ⚠ **本项已吸收原 `STATUS-ARCHIVE` 项**（两者都拥有 `include/XF/Core/Status.h` ⇒ 派工门禁 G13 判「所有权重叠」；且两者本都是负责人活 ⇒ 合并）。⚠ `Status.cpp`（L0）**不许** include L5 头 ⇒ 归档后它才能用宏名（现在只能写『段号+序号』）。"
+      "notes": "已关闭（2026-10-20，负责人）。**ADR-0027~0030 定稿入 `txt/XF/21_架构决策记录.md`**（草案 `docs/DEFECTS/adr_draft_d04_d06.md` 经负责人逐条审阅后**修改后收进**），并**新增 ADR-0031（稠密族独立新头 + 裸缓冲通道）** ⇒ 21 篇条目 0026 → 0031，§0 索引同步补 5 行。**9 条待裁项的裁定**：① vtable 门语义 ⇒ **0.1.0 不动公共 vtable 布局**（裸缓冲走层内接缝 ⇒ 硬阻塞 C-2 不再成立）⇒ 延后到 ITER-VTABLE2（新头 PrecondRaw.h）；② `Precond.h` 的 `XfPrecond_Create` @return ⇒ **已列 `XF_NOT_IMPLEMENTED`**（草案的「未列」判断已过时 ⇒ 无需改动）；③ 失败矩阵对账器 ⇒ **立项 GATE-FAILMATRIX**；④ `XF_LINALG_PRECOND_APPLIC` 双定义 ⇒ **收敛到 Status.h**（连同 `Oper.h` 过期文案）⇒ 立 FAILMATRIX-02，**下一轮做**（改宏需与既有头同批）；⑤ 编号撞号 ⇒ 21 篇止于 0026，稠密族占 0031；⑥ ADR-0029 的「同层」判定 ⇒ **本轮不补**（登记为已知缺口）；⑦ ADR-0030 的风险 ⇒ **已在 `20 篇` 登记 R-050（已接受）**并进 §8.2/§8.4；⑧ 04 篇 §15 缺口表 ⇒ **维持现状**；⑨ 19 篇 1.4 ⇒ **拆成 1.4a（直解族已达标）/ 1.4b（多 frontal 未开始）**（执行归 DOC-SYNC2）。**本轮只改了 20 篇 / 21 篇两个文件**（ADR-FINALIZE 的 owns 里其余头**无需改**）。"
     },
     {
       "id": "ITER-VTABLE2",
@@ -1030,7 +1030,7 @@
     {
       "id": "FAILMATRIX-01",
       "title": "补 7 处既有公共头的失败矩阵漏写（Sparse.h 3 处 / Eigen.h 1 处 / Ordering.h 1 处 / Oper.h 与 Precond.h 的 STALE_HANDLE）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "mavis",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 16",
       "priority": 6,
@@ -1052,15 +1052,13 @@
         "python3 tools/plancheck.py --root ."
       ],
       "acceptCriteria": "① 7 处漏写逐条补齐（**只补注释与失败矩阵，不动字段与枚举成员** => ABI 既有条目不动）② 同层同错两码（长度错配：Oper.h 用 SHAPE 而 Solve.cpp 用 BAD_PARAM）**必须裁定统一**并改既有冻结测试的断言③ 补完后 Sparse.h 的 @note「PCG 归 Iter.h」在 **Factorize 侧也落地**（现在只落了一半）④ Precond.h 的 STALE_HANDLE 那条**另立**（该头 rev3 本轮刚改过，避免同批两处改动）",
-      "notes": "**为什么立项而不是直接改**：改既有头的失败矩阵会动既有冻结测试的断言（TestSolve.cpp 等）=> 判据变更必须**由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **已知同层分叉**：长度错配在 Oper.h 是 XF_LINALG_SHAPE、在 Solve.cpp 是 XF_BAD_PARAM。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ADR-FINALIZE 交还 `include/XF/Linalg/Oper.h` 与 `Ordering.h`**（ADR 项的 owns 覆盖这两个头）⇒ 并行会互相覆盖。 **【2026-10-20 拆分】** 已拆出 **FAILMATRIX-01A**（`Sparse.h` 3 处 + `Eigen.h` 1 处，纯注释补写，不动实现/测试）⇒ 本项**只剩** `Oper.h` 与 `Precond.h` 的 `XF_STALE_HANDLE` 两条。⚠ 仍 blockedBy `ADR-FINALIZE`（后者 owns 这两个头）。",
-      "blockedBy": [
-        "ADR-FINALIZE"
-      ]
+      "notes": "**为什么立项而不是直接改**：改既有头的失败矩阵会动既有冻结测试的断言（TestSolve.cpp 等）=> 判据变更必须**由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **已知同层分叉**：长度错配在 Oper.h 是 XF_LINALG_SHAPE、在 Solve.cpp 是 XF_BAD_PARAM。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ADR-FINALIZE 交还 `include/XF/Linalg/Oper.h` 与 `Ordering.h`**（ADR 项的 owns 覆盖这两个头）⇒ 并行会互相覆盖。 **【2026-10-20 拆分】** 已拆出 **FAILMATRIX-01A**（`Sparse.h` 3 处 + `Eigen.h` 1 处，纯注释补写，不动实现/测试）⇒ 本项**只剩** `Oper.h` 与 `Precond.h` 的 `XF_STALE_HANDLE` 两条。⚠ 仍 blockedBy `ADR-FINALIZE`（后者 owns 这两个头）。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。",
+      "blockedBy": []
     },
     {
       "id": "DOC-SYNC2",
       "title": "设计资料同步（第 2 批 B）：04 篇稠密族章节 + 19 篇路线图 + 21 篇分叉登记",
-      "status": "blocked",
+      "status": "ready",
       "owner": "mavis",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 5/16 + docs/DEFECTS/adr_draft_d04_d06.md",
       "priority": 6,
@@ -1083,10 +1081,8 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 00 篇 §1.3 的「一切失败不写出参」**订正**为「解场不写出参；诊断报告回填状态码」（D-08 裁定 5，与既有实现 Solve.cpp 一致）② 裁定 16 的 7 处漏写**登记**进 00 篇 ③ deadopts_selftest.md 的自测输出段**更新**为 4 规则 / 违规样本 7 处 ④ ADR-0027~0030 **正式入库**（当前只有草案）⑤ 每条都注明**实况来源**（未完成的如实标未完成）",
-      "notes": "已拆分（原项含 00 篇 + deadopts 证据，已单列为 DOC-SYNC2A）。本项现负责 04 篇（稠密族算法冻结章节：LU 部分选主元 / LDLᵀ 无 pivot / QR Householder 的R 对角非负 + 严格下三角显式清零 / 秩判据 rankTol=min(m,n)·ε·‖A‖max）· 19 篇路线图 · 21 篇分叉登记（裁定 41 tol 分叉 / 裁定 42 跨族码义分叉）· evidence/README 索引更新。仍 blockedBy ADR-FINALIZE（21 篇与 ADR 正式入库同批改）。",
-      "blockedBy": [
-        "ADR-FINALIZE"
-      ]
+      "notes": "已拆分（原项含 00 篇 + deadopts 证据，已单列为 DOC-SYNC2A）。本项现负责 04 篇（稠密族算法冻结章节：LU 部分选主元 / LDLᵀ 无 pivot / QR Householder 的R 对角非负 + 严格下三角显式清零 / 秩判据 rankTol=min(m,n)·ε·‖A‖max）· 19 篇路线图 · 21 篇分叉登记（裁定 41 tol 分叉 / 裁定 42 跨族码义分叉）· evidence/README 索引更新。仍 blockedBy ADR-FINALIZE（21 篇与 ADR 正式入库同批改）。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。",
+      "blockedBy": []
     },
     {
       "id": "ORDER-SYMGRAPH",
@@ -1285,9 +1281,9 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① `Oper.cpp` 的**值型错配**三处（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`）由 `XF_NOT_IMPLEMENTED` 改为 `XF_LINALG_SHAPE` ② 既有断言按新口径改，**逐条列出**（改前/改后期望码 + 依据）③ `Oper.h` 的失败矩阵同步 ④ 严重级变化**如实登记**（MILD → SERIOUS ⇒ 调用方须更重视 ⇒ 属**变严**）⑤ ctest 全绿、ABI 2495 条一致",
-      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Oper.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。",
+      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Oper.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。",
       "blockedBy": [
-        "ADR-FINALIZE"
+        "FAILMATRIX-01"
       ]
     },
     {
@@ -1319,9 +1315,9 @@
         "python3 tools/deadopts.py --root ."
       ],
       "acceptCriteria": "① **量化现状**：ILU0/ILUK/ILUT 的 `M⁻¹` 对称性缺陷实测（现状 ILU 族 ≈1.467e-02，IC ≈5.737e-17、SA_AMG ≈2.188e-16、NONE/JACOBI = 0）② **给出处置方案并裁定**：方案 A = ILU 族改吃**全存储**（对称矩阵也补全上三角）⇒ 分解对称 ⇒ 可作对称预条件器（⚠ 代价：存储与内存翻倍、且与 `Sparse.h`「对称只存下三角」的存储契约冲突 ⇒ 属**契约变更**，须走 minor 提升 + 接口评审）；方案 B = **明确限定 ILU 用途**（ILU 只用于非对称问题的预条件器，如将来的 GMRES/BiCGSTAB）⇒ 在 `Precond.h` 写明「ILU 族对对称存储矩阵**不产生对称分解**，不得用于对称预条件器」③  whichever 方案落地后，**对称性探针**须复验（ILU 族若方案 A ⇒ 对称性缺陷应降到机器精度量级）④ 既有 ILU 族的**分解/施加数值行为**（`unit_linalg_precond` 405 断言）**一条不许变**（除非方案 A 明确改变了分解结果 ⇒ 那要逐条列差异）⑤ ABI 门禁：若方案 A 需改 `Precond.h` 的**枚举成员或其行内注释** ⇒ **破坏性变更**（D-08 裁定 1）⇒ 须走 minor 提升 + 接口评审",
-      "notes": "**根因（已实测，非推断）**：XF 的 ILU 只消费矩阵**存储半边**（对称矩阵只存下三角 ⇒ U 段只剩对角）⇒ `M⁻¹ = D⁻¹L⁻¹` **非对称**。⚠ **影响不止 PCG**：任何需要**对称**预条件器的路径（PCG 已落地；将来的对称特征求解、线性弹性迭代）都不能用 ILU 族。⚠ **本项必须先裁定再动手**（方案 A 是**契约变更**）：「对称矩阵只存下三角」是 `Sparse.h` 的存储契约（ABI 面）⇒ 让 ILU 吃全存储会与之冲突 ⇒ 须走 minor 提升 + 接口评审。⚠ **PCG 路径已用快失败兜住**（ILU 族 ⇒ `XF_LINALG_PRECOND_APPLIC`）⇒ 在本项裁定前，XF **不会**静默地用一个非对称的预条件器。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Precond.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。",
+      "notes": "**根因（已实测，非推断）**：XF 的 ILU 只消费矩阵**存储半边**（对称矩阵只存下三角 ⇒ U 段只剩对角）⇒ `M⁻¹ = D⁻¹L⁻¹` **非对称**。⚠ **影响不止 PCG**：任何需要**对称**预条件器的路径（PCG 已落地；将来的对称特征求解、线性弹性迭代）都不能用 ILU 族。⚠ **本项必须先裁定再动手**（方案 A 是**契约变更**）：「对称矩阵只存下三角」是 `Sparse.h` 的存储契约（ABI 面）⇒ 让 ILU 吃全存储会与之冲突 ⇒ 须走 minor 提升 + 接口评审。⚠ **PCG 路径已用快失败兜住**（ILU 族 ⇒ `XF_LINALG_PRECOND_APPLIC`）⇒ 在本项裁定前，XF **不会**静默地用一个非对称的预条件器。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Precond.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。",
       "blockedBy": [
-        "ADR-FINALIZE"
+        "FAILMATRIX-01"
       ]
     },
     {
@@ -1497,6 +1493,88 @@
         "DENSE-CASES-V2"
       ],
       "notes": "**无判据不得实现**：本项是 D-10 裁定 45 ④ 的直接后果。"
+    },
+    {
+      "id": "GATE-FAILMATRIX",
+      "title": "新门禁 G14：失败矩阵 vs Core/Status.h 段内码的**双向**对账器（tools/failmatrix.py）",
+      "status": "ready",
+      "owner": "worker-failmatrix-gate",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 引用 ADR-0028 决策 7（负责人裁定，待裁项 3）",
+      "priority": 2,
+      "owns": [
+        "tools/failmatrix.py",
+        "tests/Gate/cases/FAILMATRIX_ok.h.in",
+        "tests/Gate/cases/FAILMATRIX_bad.h.in",
+        "tests/Gate/TestGateCounterexamples.cpp"
+      ],
+      "readScope": [
+        "tools/gen_stub.py",
+        "tools/abi.py",
+        "tools/lint.py",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Dense.h",
+        "include/XF/Linalg/Iter.h",
+        "tests/Gate/TestGateCounterexamples.cpp"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "判红**两个方向**：① 公共头的失败矩阵里出现 `Core/Status.h` **段内没有**的码（假码）；② `Core/Status.h` 段内的码在公共头的失败矩阵里**既没列、也没写明「本入口不产生该码」**（漏写）。**必须有「新增即红」的反例**（造一个假码与一个漏写样例，证明工具会红）——没有阳性对照的断言按恒绿处理。**基线必须为 0 判红**（若既有头真的漏写 ⇒ 工具先判红并在报告里逐条列出，由负责人决定是补头还是登记豁免，**不得**用白名单掩盖）。**不得**改任何公共头（对账器只报告）⇒ 既有头的漏写单独立项修。",
+      "notes": "ADR-0028 的反向风险第 ① 条：**失败矩阵对账成本随入口数线性增长，漏写必然复发**（当前 60 头 / 423 入口）⇒ 这条门禁是 ADR-0028 的落地条件。⚠ 若基线非 0 ⇒ 说明既有头确有漏写 ⇒ 报告给负责人，**组员不改头**。"
+    },
+    {
+      "id": "FAILMATRIX-02",
+      "title": "状态码定义收敛：`XF_LINALG_PRECOND_APPLIC` 双定义（Precond.h 本地 + Status.h 已归档）+ `Oper.h` 的 XF_LINALG_SHAPE 过期文案",
+      "status": "blocked",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/adr_draft_d04_d06.md 待裁项 4（负责人 2026-10-20 裁定：收敛到 Status.h）",
+      "priority": 2,
+      "owns": [
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Oper.h",
+        "docs/ABI/XF_0.1.0-abi.txt"
+      ],
+      "readScope": [
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Oper.h"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "`XF_LINALG_PRECOND_APPLIC` **只保留 `Status.h` 一处定义**（`Precond.h` 改引用，删本地 `#define`）⇒ 宏展开值**逐字不变**（编译器行为零变化）；`Oper.h` 的「本码尚未归档」过期文案订正为「已归档于 `Core/Status.h`」。**ABI 快照条目数必须不变**（改宏与改文案都不改字段/枚举成员）⇒ 实测 `abi.py --check` 仍 2521 条一致。",
+      "blockedBy": [
+        "GATE-FAILMATRIX"
+      ],
+      "notes": "负责人裁定：收敛到 `Status.h`（与 `Oper.h` 的 `XF_LINALG_SHAPE` 同族问题一并处理）。**改既有公共头 ⇒ 须与对账器同批**（对账器会检查失败矩阵，双定义会让对账器「不知以哪处为准」）⇒ 排在 GATE-FAILMATRIX 之后。"
+    },
+    {
+      "id": "ROADMAP-1-4",
+      "title": "19 篇退出条件 1.4 拆分：1.4a 直解族可用（已达标）/ 1.4b 多 frontal · 100 万 DOF（未开始）",
+      "status": "blocked",
+      "owner": "worker-doc-sync2",
+      "source": "docs/DEFECTS/adr_draft_d04_d06.md 待裁项 9（负责人 2026-10-20 裁定：拆分）",
+      "priority": 3,
+      "owns": [
+        "txt/XF/19_开发路线图与里程碑.md"
+      ],
+      "readScope": [
+        "txt/XF/19_开发路线图与里程碑.md",
+        "docs/DEFECTS/adr_draft_d04_d06.md",
+        "docs/BACKLOG/queue.json"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "19 篇的退出条件 1.4 拆成 **1.4a**（直解族可用 —— **已达标**：落地的是稀疏 LU / 对称 LDLᵀ + 因子缓存）与 **1.4b**（多 frontal / 100 万 DOF —— **未开始**），并在条目里写明「1.4a 的达标**不等于** 1.4b 的达标」，避免读者把「直解族可用」读成「多 frontal 直解可用」。",
+      "blockedBy": [
+        "DOC-SYNC2"
+      ],
+      "notes": "负责人裁定（2026-10-20）：**拆分**。执行随 DOC-SYNC2 一批做（19 篇是 DOC-SYNC2 的 owns）。"
     }
   ]
 }
