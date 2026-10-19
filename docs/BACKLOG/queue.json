@@ -1232,6 +1232,63 @@
       "blockedBy": [
         "DENSE-CASES"
       ]
+    },
+    {
+      "id": "PRECOND-APPLY-SHAPE",
+      "title": "收口 XfPrecond_Apply 的长度/值型错配实现（头已改 SHAPE，实现仍返 BAD_PARAM ⇒ 契约/实现落差）",
+      "status": "blocked",
+      "owner": "mavis",
+      "source": "docs/BACKLOG/queue.json 的 FAILMATRIX-02 遗留 1（黑盒实测 4/4 路径仍返 BAD_PARAM）",
+      "priority": 7,
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "tests/Unit/Linalg/TestPrecond.cpp"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp",
+        "include/XF/Linalg/Precond.h",
+        "tests/Unit/Linalg/TestPrecond.cpp",
+        "include/XF/Core/Status.h",
+        "src/Core/Service/Status.cpp",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "① `XfPrecond_Apply` 的**长度错配**与**值型错配**（4 条路径）由 `XF_BAD_PARAM` 改为 `XF_LINALG_SHAPE`（头已按裁定写 SHAPE ⇒ 本项只补实现）② **补断言钉住**：`TestPrecond.cpp` 新增 1 条 `XF_ASSERT_ST(XfPrecond_Apply(长度错配), XF_LINALG_SHAPE)`（⚠ 该文件**原本没有**任何覆盖 Apply 错配码的断言 ⇒ 这条是**新增**）③ 既有断言**一条不许改** ④ ctest 全绿、ABI 2495 条一致 ⑤ 严重级不变（SHAPE 与 BAD_PARAM 都是 SERIOUS）",
+      "notes": "**为什么必须收口**：`Precond.h` rev4 已把 `XfPrecond_Apply` 的失败矩阵写成 `XF_LINALG_SHAPE`（执行 D-06 裁定 4 + D-08 裁定 16），但实现仍返 `XF_BAD_PARAM` ⇒ **头与实现口径不一致** ⇒ 调用方按头写的错误处理会漏掉实际返回的码。⚠ **这是本轮唯一的契约/实现落差**，如实登记。⚠ **阻塞原因**：`src/Linalg/Precond/Precond.cpp` 本轮有在飞 worker（ITER-IMPL 在该文件加裸缓冲接缝）⇒ **必须串行**，不得并行改同一文件。",
+      "blockedBy": [
+        "ITER-IMPL"
+      ]
+    },
+    {
+      "id": "OPER-VALUETYPE",
+      "title": "统一 Oper 层的值型错配码（当前走 XF_NOT_IMPLEMENTED(MILD)，与 Solve 的 SHAPE(SERIOUS) 同类错误两码）",
+      "status": "ready",
+      "owner": "mavis",
+      "source": "docs/BACKLOG/queue.json 的 FAILMATRIX-02 遗留 2（组员核对 Oper.cpp 时发现）",
+      "priority": 6,
+      "owns": [
+        "src/Linalg/Oper/Oper.cpp",
+        "include/XF/Linalg/Oper.h",
+        "tests/Unit/Linalg/TestOperHandle.cpp"
+      ],
+      "readScope": [
+        "src/Linalg/Oper/Oper.cpp",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Core/Status.h",
+        "src/Core/Service/Status.cpp",
+        "tests/Unit/Linalg/TestOperHandle.cpp",
+        "docs/DEFECTS/D-06-eigen-oper-criterion-rulings.md"
+      ],
+      "acceptance": [
+        "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "① `Oper.cpp` 的**值型错配**三处（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`）由 `XF_NOT_IMPLEMENTED` 改为 `XF_LINALG_SHAPE` ② 既有断言按新口径改，**逐条列出**（改前/改后期望码 + 依据）③ `Oper.h` 的失败矩阵同步 ④ 严重级变化**如实登记**（MILD → SERIOUS ⇒ 调用方须更重视 ⇒ 属**变严**）⑤ ctest 全绿、ABI 2495 条一致",
+      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。",
+      "blockedBy": []
     }
   ]
 }
