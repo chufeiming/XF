@@ -55,7 +55,7 @@
     {
       "id": "OPER-SYM",
       "title": "Oper.cpp 句柄级乘法入口必须透传 symmetry 标志",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-oper",
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 1（对称存储隐式展开）",
       "priority": 4,
@@ -70,7 +70,7 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "句柄级 XfMat_SpMV / XfMat_SpMVTranspose 在对称存储矩阵上与 Raw 级隐式展开结果逐位相同（误差 0.000e+00），对称标志由矩阵描述符推导而非默认 0",
-      "notes": "高风险遗留项：裁定 1 已在 Raw 级实现隐式展开，但句柄级入口仍是桩；将来实现句柄级时若不把 symmetry 透传下去，会静默回到『半三角乘积』——即对称结构问题被当成三角形问题求解。禁止在句柄级重新发明展开逻辑，必须复用 Raw 级同一实现。"
+      "notes": "**已关闭（2026-10-19，W3-O102）——但只关闭了『机制』这一半**。已落地：对称透传机制（symMode 由矩阵**描述符声明**推导 → 只做『句柄解析 + 值类型校验 + 透传』→ 展开算术仍只在 Csr.cpp 的 SpMVExpanded 一处），探针 build/probe_oper_sym.cpp **14 条判据全过**（含**非退化**判据 5/6/7：同形矩阵改声明 GENERAL 即回到半边乘积 ⇒ 证明展开由声明驱动而非猜存储形状），run_l2.sh 无回退（1103 断言 0 失败）。⚠ **未落地的是冻结的句柄级入口** `XfMat_SpMV(XfMat, XfField, XfField, …)`：它**无法在 L2 实现**（契约缺口）—— ① `XfField` 是 Core/Entity.h 的不透明 XfHandle，L0 无实体注册表，取不到数据段；② 唯一取数器 `XfField_Data` 在 L4 ⇒ 触发 depscan D001（依赖向上）；③ 其出参 `const void**` 是**只读**，而 `y` 是 @param[out] ⇒ 即便绕过层级也**无写通道**；④ 探针的编译行未链接 src/Field/** ⇒ 连带数据的 XfField 都构造不出来。**已裁定方向 = ADR-0025**（句柄与取数下移 L0，新建 Core/Field.h，且须含**可写**视图）⇒ 实施项 XF-FIELD-DOWN。⚠ 本项落地的 `XfOper_SpMV` / `XfOper_SpMVTranspose` 是**内部符号**（不在公共头、ABI 冻结清单未动），当前无公共调用方，是为 ADR-0025 落地后公共入口的**同一条实现路径**预置。⚠ 块乘入口（MulVec / MulVecBlock / SpMVBlock）未做——它们同样以 XfField 为参数、受同一契约缺口阻塞，故不单独立项，待 XF-FIELD-DOWN 落地后与公共入口一并处理。"
     },
     {
       "id": "L2-ADOPT",
@@ -239,7 +239,7 @@
     {
       "id": "DENSE-CONTRACT",
       "title": "新建冻结头 include/XF/Linalg/Dense.h（稠密 BLAS 1/2/3 + LU/LDLT/QR）",
-      "status": "ready",
+      "status": "blocked",
       "owner": "mavis",
       "source": "txt/XF/19 篇 S1 退出条件 1.2；ADR-0016（新增入口一律新建头）",
       "priority": 9,
@@ -257,7 +257,37 @@
         "python3 tools/gen_stub.py --check"
       ],
       "acceptCriteria": "Dense.h 冻结且通过 ABI 对账（gen_stub 报桩同步 0 处、契约缺口 0 处）；覆盖 GEMM/GEMV（BLAS 1/2/3）+ LU/LDLT/QR 的**正路径与负路径**（维数 0/1、非方阵、奇异矩阵、秩亏），且与 Sparse.h 的句柄风格（XfArena/XfMat/XfField/XfStatus）**一致**；入口清单写进「导出」字段并与实际声明双向一致（P005/P006 通过）",
+      "blockedBy": [
+        "XF-FIELD-DOWN"
+      ],
       "notes": "**当前 L2 没有稠密头** ⇒ S1 退出条件 1.2（稠密 BLAS + LU/LDLT/QR）**无契约可依**，这是当前路线图上最靠前的**契约缺口**。按 ADR-0016，新增入口一律新建头、不改已冻结头 ⇒ 须新建 `include/XF/Linalg/Dense.h` 并走 ABI 快照流程。⚠ 公共头的**冻结**是负责人职责（接口先行），本项先由我出草案；草案可派 worker 做**调研与用例设计**（不含写头）。⚠ 入口数会进 ABI 快照 ⇒ 冻结后**只增不改**。"
+    },
+    {
+      "id": "XF-FIELD-DOWN",
+      "title": "实施 ADR-0025：XfField 句柄与取数下移 L0（新建 Core/Field.h）",
+      "status": "ready",
+      "owner": "mavis",
+      "source": "txt/XF/21 篇 ADR-0025（2026-10-19 裁定）",
+      "priority": 5,
+      "owns": [
+        "include/XF/Core/Field.h",
+        "include/XF/Field/Field.h",
+        "docs/ABI/XF_0.1.0-abi.txt"
+      ],
+      "readScope": [
+        "include/XF/Field/Field.h",
+        "include/XF/Core/Entity.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Sparse.h"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/depscan.py --root .",
+        "python3 tools/gen_stub.py --check",
+        "bash tools/verify/hdrcheck.sh"
+      ],
+      "acceptCriteria": "① 新头 include/XF/Core/Field.h 冻结且通过 hdrcheck/ABI 对账（gen_stub 报桩同步 0 处、契约缺口 0 处）② XfField 句柄类型唯一（L4 的 Field.h 改为转发，**不**再重复定义）③ depscan 仍 0 处（**不**新增 L2→L4 的反向依赖；L2 只能依赖 L0/L1）④ 与 ADR-0014 的 Core/Entity.h 命名与不变量**不重叠**（实体句柄 vs 场句柄，需在头注写明区别）⑤ ABI 快照同步更新且**只增不改**既有条目",
+      "notes": "**本轮发现的最靠前的契约缺口（成组）**：L2 的冻结入口 XfMat_SpMV / XfMat_SpMVTranspose（Oper.h）与 XfMat_Solve / XfMat_Factorize（Sparse.h）以 XfField 为参数，但取数器 XfField_Data 只在 L4（Field/Field.h:111）⇒ L2 拿不到裸缓冲 ⇒ 这些入口**无法实现**。ADR-0025 已裁定方向：句柄与取数下移 L0，新建 Core/Field.h。⚠ 实施要点：① 新建头而非改已冻结头（ADR-0016）② L4 改转发 ③ 走 ABI 快照流程 ④ 本项**先由负责人出草案**；可派 worker 做**调研与用例设计**（不含写冻结头）⑤ 完成后 L2 才能真正落地句柄级乘法入口（OPER-SYM 的剩余部分依赖本项）。⚠ 依赖：本项未完成前，L2-ADOPT 只能接回**已实现**的 Sparse/Oper/Ordering 三件套，句柄级入口继续留桩（返 XF_NOT_IMPLEMENTED，符合 ADR-0024）。"
     },
     {
       "id": "D02-A",
