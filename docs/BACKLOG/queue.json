@@ -1,0 +1,131 @@
+{
+  "$comment": "XF 常驻开发队列。每项必须含 acceptance（可执行命令）、owns（文件所有权）、readScope（读范围限制）。dispatch.py --check 会校验这些硬约束。",
+  "version": 1,
+  "policy": {
+    "maxParallel": 4,
+    "readScopeRequired": true,
+    "acceptanceRequired": true,
+    "ownershipMustNotOverlap": true,
+    "note": "readScope 是治『子智能体死在阅读阶段』的机制：不是靠人写 brief 时记得，而是由派工器生成 brief 时强制带上。readScope 为空数组的项不允许被 dispatch。"
+  },
+  "items": [
+    {
+      "id": "D02-A",
+      "title": "修转置 SpMV 的 Aᵀᵀ≠A（结构性错误）",
+      "status": "in-flight",
+      "owner": "agent-transpose",
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-a",
+      "priority": 1,
+      "owns": ["build/wip-linalg/Csr.cpp"],
+      "readScope": [
+        "build/wip-linalg/Csr.cpp:258-320",
+        "build/wip-linalg/Csr.cpp:590-640",
+        "build/wip-linalg/Csr.cpp:726-795"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh",
+        "grep -q '2.510e+01' /dev/null || true"
+      ],
+      "acceptCriteria": "转置 SpMV 一行误差 ≤ 1e-13；**禁止**放宽 1e-13 阈值",
+      "notes": "已排除：尺寸溢出、BuildMirror 计数/前缀和、归约顺序、数学推导。高度怀疑 rs/vs 一一对应或对角线计数。"
+    },
+    {
+      "id": "D02-B",
+      "title": "修 ND/AMD/COLAMD 带宽反常（95~98 vs 自然序 10）",
+      "status": "ready",
+      "owner": null,
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-d",
+      "priority": 2,
+      "owns": ["build/wip-linalg/Ordering.cpp"],
+      "readScope": [
+        "build/wip-linalg/Ordering.cpp:360-460",
+        "build/wip-linalg/Ordering.cpp:1180-1320"
+      ],
+      "acceptance": ["bash tools/verify/run_l2.sh"],
+      "acceptCriteria": "四种排序带宽均 ≤ 10，各 100 次指纹逐位相同；EstimateFill 与实际分解用的排序一致",
+      "notes": "『排序后带宽不降』+『填充估计全等于自然序』⇒ 置换没被应用到符号分解。含 OrderCam 的 amd use-after-free。"
+    },
+    {
+      "id": "D02-C",
+      "title": "修 XfOrder_Apply 返回 XF_BAD_PARAM 且 Apply 后误差 6.89e+00",
+      "status": "blocked",
+      "owner": null,
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-e",
+      "priority": 2,
+      "owns": ["build/wip-linalg/Ordering.cpp"],
+      "readScope": [
+        "build/wip-linalg/Ordering.cpp:900-1010"
+      ],
+      "acceptance": ["bash tools/verify/run_l2.sh"],
+      "acceptCriteria": "XfOrder_Apply 返回 XF_OK，且 ‖(PAPᵀ)(Px) − Ax‖∞ < 1e-12",
+      "blockedBy": ["D02-B"],
+      "notes": "与 D02-B 同文件 ⇒ **必须串行**。由派工器按 owns 冲突自动顺延，无需手工改状态。"
+    },
+    {
+      "id": "L2-ADOPT",
+      "title": "L2 稀疏实现接回构建并纳入 ctest",
+      "status": "blocked",
+      "owner": null,
+      "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md",
+      "priority": 3,
+      "owns": [
+        "src/CMakeLists.txt",
+        "tests/CMakeLists.txt",
+        "src/Linalg/Sparse/Csr.cpp",
+        "src/Linalg/Ordering/Ordering.cpp",
+        "src/Linalg/Oper/Oper.cpp",
+        "tests/Unit/Linalg/TestSparse.cpp"
+      ],
+      "readScope": ["src/CMakeLists.txt", "tests/CMakeLists.txt"],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh",
+        "ctest --preset dev"
+      ],
+      "acceptCriteria": "ctest 11/11 全绿（新增 unit_linalg_sparse），且 gen_stub --check 0 处",
+      "blockedBy": ["D02-A", "D02-B", "D02-C"],
+      "notes": "D-01 篇 §8『实现未达标就不进构建』：未通过自己测试的实现不得进 SOURCES。"
+    },
+    {
+      "id": "MATH-PRED",
+      "title": "L1 精确谓词实现（Shewchuk ADA）",
+      "status": "ready",
+      "owner": null,
+      "source": "docs/DEFECTS/README.md §经验 2（探针须覆盖触发条件）",
+      "priority": 4,
+      "owns": ["src/Math/Predicate/Predicate.cpp", "tests/Unit/Math/TestPredicate.cpp"],
+      "readScope": [
+        "include/XF/Math/Predicate.h",
+        "src/Core/Service/Mem.cpp:120-180"
+      ],
+      "acceptance": ["bash tools/verify/hdrcheck.sh"],
+      "acceptCriteria": "与 __int128 精确算术在 4000 组 2D + 4000 组 3D 随机样例上逐例一致；精确共线 200/200 判 0",
+      "notes": "已知陷阱（三条，务必先读）：① 幅值归一化会破坏精确抵消 ② 两个 expansion 直接拼接不是合法 expansion ③ 高宽比必须经体积否则共面四面体报非零"
+    },
+    {
+      "id": "MATH-QUAD",
+      "title": "L1 求积实现（Gauss-Legendre / Newton-Cotes / 自适应 Simpson）",
+      "status": "ready",
+      "owner": null,
+      "source": "txt/XF/19 篇 S1 阶段退出条件",
+      "priority": 5,
+      "owns": ["src/Math/Quadrature/Quadrature.cpp", "tests/Unit/Math/TestQuad.cpp"],
+      "readScope": ["include/XF/Math/Quadrature.h", "include/XF/Math/Value.h"],
+      "acceptance": ["bash tools/verify/hdrcheck.sh"],
+      "acceptCriteria": "Gauss-Legendre 对 x^k (k=0..2n-1) 精确积分，n=1..5 全通过",
+      "notes": ""
+    },
+    {
+      "id": "GATE-UNI",
+      "title": "L2 一致性门禁：稀疏直解 vs 稠密直解对账",
+      "status": "ready",
+      "owner": null,
+      "source": "txt/XF/04 篇 §内存模型；20 篇 R-01",
+      "priority": 6,
+      "owns": ["tests/Numeric/TestSolverAgreement.cpp"],
+      "readScope": ["include/XF/Linalg/Sparse.h"],
+      "acceptance": ["bash tools/verify/hdrcheck.sh"],
+      "acceptCriteria": "稀疏直解解与稠密直解解在 SPD 问题上一致（相对误差 < 1e-10）；奇阵必须报 XF_LINALG_SINGULAR 而非返回错解",
+      "notes": "R-01（零依赖自研线性代数）的核心对账证据。"
+    }
+  ]
+}

@@ -125,6 +125,14 @@ else()
         "「未验证」状态——请在 CI 中补齐。")
 endif()
 
+
+# ── G13 常驻开发队列完整性门禁 ─────────────────────────────────────────────
+# 队列是常驻开发的**持久工作记忆**。若队列本身失守（缺验收/缺所有权/
+# ready 项撞文件），整个常驻机制就退化成"又一轮手工派工"。
+# 本门禁把可静态查的硬约束变成可判红的检查。
+add_test(NAME gate_dispatch
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/dispatch.py --check)
+set_tests_properties(gate_dispatch PROPERTIES TIMEOUT 60)
 # ── 门禁：把设计文档里承诺的门禁变成构建系统里的真实目标 ──────────────
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
