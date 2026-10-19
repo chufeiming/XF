@@ -29,6 +29,8 @@
  *
  *      **长度责任在调用方**：裸指针入口**查不出长度** ⇒ 越界读的后果由调用方
  *      承担；本层只拦"参数自身非法"（NULL / 负维数 / 枚举越界 / lda 不足）。
+ *      **维数上界**：维数不得超过 `INT32_MAX`（置换数组用 `int32_t`）⇒ 越界返
+ *      `XF_BAD_PARAM`（**不**静默截断）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/mem、math/value
  *  导出:   XfDenseUplo、XfDenseTrans、XfDenseLu、XfDenseLdlt、XfDenseQr、
@@ -44,6 +46,21 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（D-09 裁定 27~38 + D-10 裁定 39~5x；19 入口）
+ *      2026-10-20  rev2  **落地前的缺陷订正**（D-10 裁定 51~56）。⚠ 本次订正
+ *                        **不是**对外 ABI 破坏：**稠密族尚无任何实现、无外部调用方**，
+ *                        且既有 2495 条 ABI 条目**逐字不动**（只改本族自己的条目）。
+ *                        ① `Trsm` **补 `alpha`**：rev1 的头注与判据 DC-26 都要 α，
+ *                        而签名漏了该参数 ⇒ rev1 的 `Trsm` **无法按契约实现**；
+ *                        ② `Trsm` **形状订正**为 BLAS 口径「**A 为 m×m**、B/X 为
+ *                        m×n」（rev1 写「A 为 n×n、B/X 为 m×n」⇒ m≠n 时形状不成立）；
+ *                        ③ `Gemv` **补 `trans`**（D-10 裁定 45 ② 要求挂到 Gemv，
+ *                        rev1 漏了 ⇒ Aᵀx 只能由调用方自行转置）；
+ *                        ④ `CheckSymmetry` 写明**全零矩阵**（‖A‖max == 0）返回
+ *                        `XF_OK`（**不得**算成 0/0 = NaN 而误判不对称）；
+ *                        ⑤ `QrFactor` 的秩判据口径订正为 **`min_i |R_ii| ≤ rankTol`**
+ *                        （**不**做 SVD、**不**用 Gram —— AᵀA 的条件数是 κ² ⇒
+ *                        灾难性抵消 ⇒ σ_min 不可由 Gram 可靠求得）；
+ *                        ⑥ 写明**维数上界 `INT32_MAX`**（越界 `XF_BAD_PARAM`）。
  *============================================================================*/
 #ifndef XF_LINALG_DENSE_H
 #define XF_LINALG_DENSE_H
@@ -140,24 +157,28 @@ XfStatus XfDense_Dot(int64_t n, const XfScalar* x, const XfScalar* y, XfScalar* 
 XfStatus XfDense_Nrm2(int64_t n, const XfScalar* x, XfScalar* out);
 
 /**
- * @brief 矩阵-向量乘：y ← α·A·x + β·y（A 为 m×n 行主序）。[STABLE]
+ * @brief 矩阵-向量乘：y ← α·op(A)·x + β·y（A 为 m×n 行主序）。[STABLE]
+ * @param[in]  trans A 的转置标志（`N` ⇒ 用 A；`T` ⇒ 用 Aᵀ）。
  * @param[in]  m     A 的行数（>= 0）。
  * @param[in]  n     A 的列数（>= 0）。
- * @param[in]  alpha A·x 的系数。
- * @param[in]  a     A 的元素（行主序；元素 (i,j) 在 `a[i*lda + j]`；lda >= n）。
- * @param[in]  lda   A 的行间距（元素数；>= n）。
- * @param[in]  x     向量（长度须 >= n；**只读**）。
+ * @param[in]  alpha op(A)·x 的系数。
+ * @param[in]  a     A 的元素（行主序；元素 (i,j) 在 `a[i*lda + j]`；`N` ⇒ lda >= n；
+ *                   `T` ⇒ lda >= m）。
+ * @param[in]  lda   A 的行间距（元素数）。
+ * @param[in]  x     向量（`N` ⇒ 长度须 >= n；`T` ⇒ 长度须 >= m；**只读**）。
  * @param[in]  beta  原有 y 的系数。
- * @param[out] y     目标向量（长度须 >= m；**就地写**）。
- * @return XF_OK；参数非法（NULL / 负维数 / lda 不足）返回 XF_BAD_PARAM；输入或结果
- *         含非有限值返回 XF_OVERFLOW。
+ * @param[out] y     目标向量（`N` ⇒ 长度须 >= m；`T` ⇒ 长度须 >= n；**就地写**）。
+ * @return XF_OK；参数非法（NULL / 负维数 / 枚举越界 / lda 不足）返回 XF_BAD_PARAM；
+ *         输入或结果含非有限值返回 XF_OVERFLOW。
  * @note **零维语义**：`n == 0`（内维为 0）⇒ `y ← β·y`（**按 β 缩放**，不是"不写"）；
  *       `m == 0` ⇒ 没有元素可写，`y` **不写**（DC-13 / DC-14）。
+ * @note **转置时 y 与 x 的长度对调**：`trans == T` 时 `op(A)` 是 n×m ⇒ `x` 长 m、`y` 长 n。
  * @note **确定性**：内积按下标升序串行折叠（DC-62）。
  * @see XfDense_Symv(), XfDense_Gemm()
  */
-XfStatus XfDense_Gemv(int64_t m, int64_t n, XfScalar alpha, const XfScalar* a,
-                      int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y);
+XfStatus XfDense_Gemv(XfDenseTrans trans, int64_t m, int64_t n, XfScalar alpha,
+                      const XfScalar* a, int64_t lda, const XfScalar* x, XfScalar beta,
+                      XfScalar* y);
 
 /**
  * @brief 对称矩阵-向量乘：y ← α·A·x + β·y（A 为 n×n 行主序、**整填且逐元素对称**）。[STABLE]
@@ -253,27 +274,31 @@ XfStatus XfDense_Syrk(XfDenseTrans trans, int64_t n, int64_t k, XfScalar alpha,
                       int64_t ldc);
 
 /**
- * @brief 三角矩阵求解组：X ← α·op(A)⁻¹·B（A 为 n×n 三角，B 与 X 为 m×n）。[STABLE]
+ * @brief 三角矩阵求解组：X ← α·op(A)⁻¹·B（**左侧求解**；A 为 m×m 三角，B 与 X 为 m×n）。[STABLE]
  * @param[in]  uplo A 的存储半区。
  * @param[in]  trans 运算对象（`N` ⇒ A；`T` ⇒ Aᵀ）。
- * @param[in]  m     B / X 的行数（>= 0）。
- * @param[in]  n     B / X 的列数（>= 0；亦为 A 的阶数）。
- * @param[in]  a     A 的元素（行主序；lda >= n；**只读 uplo 指定的那一半**）。
- * @param[in]  lda   A 的行间距（元素数；>= n）。
- * @param[in]  b     B 的元素（行主序；ldb >= n；**只读**）。
- * @param[in]  ldb   B 的行间距（元素数；>= n）。
- * @param[out] x     X 的元素（行主序；ldx >= n；**就地写**）。
- * @param[in]  ldx   X 的行间距（元素数；>= n）。
+ * @param[in]  m     A 的阶数（>= 0；亦为 B / X 的行数）。
+ * @param[in]  n     B / X 的列数（>= 0）。
+ * @param[in]  alpha 乘积的系数。
+ * @param[in]  a     A 的元素（行主序；m×m；lda >= m；**只读 uplo 指定的那一半**）。
+ * @param[in]  lda   A 的行间距（元素数；>= m）。
+ * @param[in]  b     B 的元素（行主序；m×n；ldb >= m；**只读**）。
+ * @param[in]  ldb   B 的行间距（元素数；>= m）。
+ * @param[out] x     X 的元素（行主序；m×n；ldx >= m；**就地写**）。
+ * @param[in]  ldx   X 的行间距（元素数；>= m）。
  * @return XF_OK；参数非法（NULL / 负维数 / 枚举越界 / lda·ldb·ldx 不足）返回
  *         XF_BAD_PARAM；A 奇异（对角元为 0）返回 `XF_LINALG_SINGULAR`；输入或结果
  *         含非有限值返回 XF_OVERFLOW。
+ * @note **左侧求解**：本入口解 `op(A)·X = α·B`（A 乘在 B 的左边）⇒ **A 是 m×m**。
+ *       **右侧求解**（`X·op(A) = B`）**不在本入口**——调用方可自行转置后逐列用
+ *       `XfDense_Trsv`；**不**引入 `side` 参数（避免枚举与形状的组合爆炸）。
  * @note **求值顺序**：先算 `α·B`，再解 `op(A)·X = α·B`（BLAS 同款）。
- * @note **零维（n == 0）**：返回 XF_OK，X **逐位不变**。
+ * @note **零维（m == 0）**：返回 XF_OK，X **逐位不变**。
  * @see XfDense_Trsv()
  */
 XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n,
-                      const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb,
-                      XfScalar* x, int64_t ldx);
+                      XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* b,
+                      int64_t ldb, XfScalar* x, int64_t ldx);
 
 /**
  * @brief 稠密 LU 分解（**部分选主元 Doolittle**；因子不透明）。[STABLE]
@@ -362,7 +387,9 @@ XfStatus XfDense_LdltSolve(const XfDenseLdlt* ldlt, int64_t n, const XfScalar* b
  *         （m < n）返回 `XF_LINALG_SHAPE`；**秩亏**返回 `XF_LINALG_SINGULAR`；Arena
  *         配额不足返回 XF_OOM；输入含非有限值返回 XF_OVERFLOW。
  * @note **秩亏 ⇒ `XF_LINALG_SINGULAR`**（不假装成功、**不**用出参表达秩）：判据是
- *       `σ_min < rankTol`，其中 `rankTol = min(m,n)·ε·‖A‖max`（ε = 2⁻⁵²）。
+ *       **`min_i |R_ii| ≤ rankTol`**，其中 `rankTol = min(m,n)·ε·‖A‖max`（ε = 2⁻⁵²）。
+ *       ⚠ **不**用 SVD、**不**用 Gram 矩阵（`AᵀA` 的条件数是 κ² ⇒ 灾难性抵消 ⇒
+ *       `σ_min` 不能由 Gram 可靠求得；实测该口径在秩亏/不亏两侧的判定与 `σ_min` 口径一致）。
  *       ⚠ 秩是**阈值秩**、精确秩是 ℚ 秩 ⇒ 两者只在**有谱间隔证明**时相等；
  *       调用方若需要"精确秩"，必须自己给出间隔证明（DC-45）。
  * @note **符号约定**：R 的对角线**非负**（规范化后分解唯一）；R 的**严格下三角显式
@@ -437,6 +464,8 @@ XfStatus XfDense_QrApplyT(const XfDenseQr* qr, int64_t m, int64_t n, const XfSca
  *       （例如 `A = [[1, 2⁻⁶⁰],[0, 1]]`：全局相对 = 8.67e-19 ⇒ 判对称；
  *       逐元素相对 = 1.0 ⇒ 假报）。全局相对量不随元素量级漂移。
  * @note **边界取 `<=`**：全局相对恰等于 `tol` ⇒ **判对称**（通过）。
+ * @note **全零矩阵**（`‖A‖max == 0`）平凡对称 ⇒ 返回 `XF_OK`（实现里**特判**，
+ *       **不得**算成 `0/0 = NaN` 而误判为不对称）。
  * @note **与稀疏层同名判据的码义分叉已登记**：稀疏 `XfMat_CheckSymmetry` 不符返回
  *       `XF_LINALG_ILL_COND`（FATAL），本入口返回 `XF_LINALG_SHAPE`（SERIOUS）——
  *       "矩阵不对称"是**调用方输入错**（改输入即可）⇒ 惩罚不该是 FATAL。

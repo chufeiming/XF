@@ -62,10 +62,10 @@ XfStatus XfDense_Nrm2(int64_t n, const XfScalar* x, XfScalar* out)
     return XF_NOT_IMPLEMENTED;
 }
 
-XfStatus XfDense_Gemv(int64_t m, int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x,
-                      XfScalar beta, XfScalar* y)
+XfStatus XfDense_Gemv(XfDenseTrans trans, int64_t m, int64_t n, XfScalar alpha, const XfScalar* a,
+                      int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y)
 {
-    (void)m; (void)n; (void)alpha; (void)a; (void)lda; (void)x; (void)beta; (void)y;
+    (void)trans; (void)m; (void)n; (void)alpha; (void)a; (void)lda; (void)x; (void)beta; (void)y;
     return XF_NOT_IMPLEMENTED;
 }
 
@@ -99,10 +99,11 @@ XfStatus XfDense_Syrk(XfDenseTrans trans, int64_t n, int64_t k, XfScalar alpha, 
     return XF_NOT_IMPLEMENTED;
 }
 
-XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n, const XfScalar* a,
-                      int64_t lda, const XfScalar* b, int64_t ldb, XfScalar* x, int64_t ldx)
+XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n, XfScalar alpha,
+                      const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb, XfScalar* x, int64_t ldx)
 {
-    (void)uplo; (void)trans; (void)m; (void)n; (void)a; (void)lda; (void)b; (void)ldb; (void)x; (void)ldx;
+    (void)uplo; (void)trans; (void)m; (void)n; (void)alpha; (void)a; (void)lda; (void)b; (void)ldb; (void)x;
+    (void)ldx;
     return XF_NOT_IMPLEMENTED;
 }
 

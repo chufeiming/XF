@@ -702,12 +702,12 @@ FN XfStatus XfDense_Axpy(int64_t n, XfScalar alpha, const XfScalar* x, XfScalar*
 FN XfStatus XfDense_Scal(int64_t n, XfScalar alpha, XfScalar* x);
 FN XfStatus XfDense_Dot(int64_t n, const XfScalar* x, const XfScalar* y, XfScalar* out);
 FN XfStatus XfDense_Nrm2(int64_t n, const XfScalar* x, XfScalar* out);
-FN XfStatus XfDense_Gemv(int64_t m, int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y);
+FN XfStatus XfDense_Gemv(XfDenseTrans trans, int64_t m, int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y);
 FN XfStatus XfDense_Symv(int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* x, XfScalar beta, XfScalar* y);
 FN XfStatus XfDense_Trsv(XfDenseUplo uplo, XfDenseTrans trans, int64_t n, const XfScalar* a, int64_t lda, const XfScalar* b, XfScalar* x);
 FN XfStatus XfDense_Gemm(XfDenseTrans transA, XfDenseTrans transB, int64_t m, int64_t n, int64_t k, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb, XfScalar beta, XfScalar* c, int64_t ldc);
 FN XfStatus XfDense_Syrk(XfDenseTrans trans, int64_t n, int64_t k, XfScalar alpha, const XfScalar* a, int64_t lda, XfScalar beta, XfScalar* c, int64_t ldc);
-FN XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n, const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb, XfScalar* x, int64_t ldx);
+FN XfStatus XfDense_Trsm(XfDenseUplo uplo, XfDenseTrans trans, int64_t m, int64_t n, XfScalar alpha, const XfScalar* a, int64_t lda, const XfScalar* b, int64_t ldb, XfScalar* x, int64_t ldx);
 FN XfStatus XfDense_LuFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t lda, XfDenseLu** out);
 FN XfStatus XfDense_LuSolve(const XfDenseLu* lu, int64_t n, const XfScalar* b, XfScalar* x);
 FN XfStatus XfDense_LdltFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t lda, XfDenseLdlt** out);
