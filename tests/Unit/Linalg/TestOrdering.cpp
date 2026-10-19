@@ -3,7 +3,8 @@
  *------------------------------------------------------------------------------
  *  文件:   TestOrdering.cpp
  *  模块:   tests / unit / linalg（L2 排序）
- *  职责:   ORDER-EXTDEG：AMDe **外部度长度语义**的契约兑现对账
+ *  职责:   ① ORDER-EXTDEG：AMDe **外部度长度语义**的契约兑现对账
+ *          ② ORDER-SYMGRAPH：三种**存储形态**下的排序合法性与置换双射对账
  *          （`txt/XF/16_测试与验证方法学.md §2`）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
@@ -36,6 +37,17 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（ORDER-EXTDEG：外部度长度校验的契约兑现对账）
+ *      2026-10-20  rev2  **只新增**用例 5 / 6（ORDER-SYMGRAPH：三种存储形态下的
+ *                        排序合法性与置换双射）。**既有 4 个用例的断言与输出
+ *                        一字未改**。新增判据：
+ *                        ① 三形态 × 六族**全部** `XF_OK`，且置换是 `[0,n)` 的
+ *                           **排列**（独立 oracle：自备 seen 表判越界/重复/缺失，
+ *                           另核 `invPerm[perm[k]] == k`）；
+ *                        ② **跨形态恒等**：只依赖图的族（RCM/ND/NDS/AMD/AMDe）
+ *                           在三种存储形态下必须给出**同一个置换**（该事实由
+ *                           `BuildSymGraph` 的**契约**给出：行 i 的邻接 =
+ *                           {c ∈ 存储行 i} ∪ {j : (j,i) ∈ 存储} ⇒ 与「存哪
+ *                           一半」无关）⇒ 对「图是否被重复边污染」可观测。
  *============================================================================*/
 #include "XF/Linalg/Ordering.h"
 #include "XF/Linalg/Sparse.h"
@@ -454,6 +466,269 @@ void CaseFamilyBaselines()
     XfArena_Destroy(arena);
 }
 
+// ── 测试基（扩展）：同一个 5 点 Laplacian 的**三种存储形态** ────────────────
+// ⚠ **三种形态的「对称图」按构造相同**：行 i 的邻接 =
+//   {c ∈ 存储行 i} ∪ {j : (j,i) ∈ 存储} ⇒ 与「存哪一半」无关。
+//   ⇒ 只依赖图的族（RCM / ND / NDS / AMD / AMDe）在三种形态下**必须给出
+//     同一个置换**（用例 6 的判据）。
+// ⚠ **全存储形态是缺陷的触发条件**：存储里同时含 (i,j) 与 (j,i) ⇒ 对称补全
+//   后每行都有重复邻居 ⇒ 修复前的压缩趟（改了偏移却**不搬数据**）会把图污染
+//   ⇒ RCM / ND / NDS 在该形态下直接返 `XF_LINALG_ORDER_REJECT`。
+enum StorageForm {
+    kFormLower = 0,   ///< 只存下三角（XF_MAT_SYMMETRIC 的存储契约）
+    kFormFull  = 1,   ///< 全存储（XF_MAT_GENERAL；存储里同时含 (i,j) 与 (j,i)）
+    kFormUpper = 2    ///< 只存上三角（XF_MAT_GENERAL，非对称存储）
+};
+
+const char* FormName(int form)
+{
+    switch (form) {
+    case kFormLower: return "下三角";
+    case kFormFull:  return "全存储";
+    default:         return "上三角";
+    }
+}
+
+/// 构造 5 点 Laplacian 的**指定存储形态**（行内列索引升序）。
+Grid MakeGridForm(int32_t k, int form)
+{
+    Grid g;
+    g.n = static_cast<int64_t>(k) * k;
+    g.rowPtr.push_back(0);
+    for (int32_t j = 0; j < k; ++j) {
+        for (int32_t i = 0; i < k; ++i) {
+            if (form != kFormUpper) {              // 下三角项：列号 < 行号
+                if (i > 0) { g.colIdx.push_back(Node(k, i - 1, j)); }
+                if (j > 0) { g.colIdx.push_back(Node(k, i, j - 1)); }
+            }
+            g.colIdx.push_back(Node(k, i, j));     // 对角元
+            if (form != kFormLower) {              // 上三角项：列号 > 行号
+                if (i + 1 < k) { g.colIdx.push_back(Node(k, i + 1, j)); }
+                if (j + 1 < k) { g.colIdx.push_back(Node(k, i, j + 1)); }
+            }
+            g.rowPtr.push_back(static_cast<int64_t>(g.colIdx.size()));
+        }
+    }
+    // 行内列索引**升序**（`Sparse.h` 的模式契约：降序会被拒）
+    for (int64_t r = 0; r < g.n; ++r) {
+        const int64_t b = g.rowPtr[static_cast<size_t>(r)];
+        const int64_t e = g.rowPtr[static_cast<size_t>(r) + 1];
+        for (int64_t a = b + 1; a < e; ++a) {
+            const int32_t key = g.colIdx[static_cast<size_t>(a)];
+            int64_t t = a - 1;
+            while (t >= b && g.colIdx[static_cast<size_t>(t)] > key) {
+                g.colIdx[static_cast<size_t>(t) + 1] = g.colIdx[static_cast<size_t>(t)];
+                --t;
+            }
+            g.colIdx[static_cast<size_t>(t) + 1] = key;
+        }
+    }
+    return g;
+}
+
+/// 建矩阵句柄（按形态选对称性）。**不吞返回码**——调用方须经 `XF_REQUIRE_ST` 判码。
+XfStatus BuildMatForm(const Grid& g, int form, XfArena* arena, XfMat* mat)
+{
+    XfMatDesc desc;
+    std::memset(&desc, 0, sizeof(desc));
+    desc.structSize = static_cast<int32_t>(sizeof(XfMatDesc));
+    desc.symmetry = (form == kFormLower) ? XF_MAT_SYMMETRIC : XF_MAT_GENERAL;
+    desc.valueKind = XF_VALUE_F64;
+    desc.rowNums = g.n;
+    desc.rowPtrNums = g.n + 1;
+    desc.colIdxNums = static_cast<int64_t>(g.colIdx.size());
+    desc.rowPtr = g.rowPtr.data();
+    desc.colIdx = g.colIdx.data();
+    desc.domainNums = 4;
+    return XfMat_CreatePattern(arena, &desc, mat);
+}
+
+/// **独立 oracle**：置换是否为 `[0,n)` 的**排列**。
+/// ⚠ 判据用**自己的一份** seen 表（不复用被测实现的任何数据结构）逐项判：
+///   越界 / 重复 / 缺失；再独立核对 `invPerm[perm[k]] == k`。
+struct Bijection {
+    int32_t bad = 0;       ///< 越界项数
+    int32_t dup = 0;       ///< 重复项数
+    int32_t missing = 0;   ///< 缺失的节点数
+    int32_t invBad = 0;    ///< `invPerm[perm[k]] != k` 的处数
+    bool IsPermutation() const
+    {
+        return bad == 0 && dup == 0 && missing == 0 && invBad == 0;
+    }
+};
+
+Bijection CheckBijection(int64_t n, const int32_t* perm, const int32_t* inv)
+{
+    Bijection b;
+    std::vector<int8_t> seen(static_cast<size_t>(n), 0);
+    for (int64_t i = 0; i < n; ++i) {
+        const int32_t x = perm[i];
+        if (x < 0 || x >= n) { ++b.bad; continue; }
+        if (seen[static_cast<size_t>(x)] != 0) { ++b.dup; }
+        seen[static_cast<size_t>(x)] = 1;
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        if (seen[static_cast<size_t>(i)] == 0) { ++b.missing; }
+    }
+    for (int64_t i = 0; i < n; ++i) {
+        const int32_t x = perm[i];
+        if (x < 0 || x >= n) { ++b.invBad; continue; }
+        if (inv[x] != static_cast<int32_t>(i)) { ++b.invBad; }
+    }
+    return b;
+}
+
+/// 取一个排序的置换（失败 ⇒ 返回**空**向量）。
+std::vector<int32_t> PermOf(XfArena* arena, XfMat mat, XfOrderingKind kind, int64_t n,
+                             const int32_t* extDeg, int32_t extNums)
+{
+    XfOrderingOpts opts;
+    std::memset(&opts, 0, sizeof(opts));
+    opts.structSize = static_cast<int32_t>(sizeof(XfOrderingOpts));
+    if (extDeg != nullptr) {
+        opts.externalDeg = extDeg;
+        opts.externalDegNums = extNums;
+    }
+    OrdSlot slot;
+    if (XfOrder_Create(arena, mat, kind, &opts, slot.As()) != XF_OK) {
+        return std::vector<int32_t>();
+    }
+    const int32_t* perm = nullptr;
+    const int32_t* inv = nullptr;
+    if (XfOrder_AskPerm(slot.AsC(), &perm, &inv) != XF_OK || perm == nullptr) {
+        return std::vector<int32_t>();
+    }
+    return std::vector<int32_t>(perm, perm + n);
+}
+
+// ── 用例 5：三种存储形态 × 六个族**全部合法**，且置换是 `[0,n)` 的排列 ────
+// ⚠ 判据（`Ordering.h` 的不变量）：`perm` 是双射、`invPerm[perm[k]] == k`。
+//   本用例把**存储形态**从「XF 契约内的下三角」扩到「全存储 / 上三角」：
+//   全存储是**缺陷的触发条件**（存储里同时含 (i,j) 与 (j,i)）⇒ 修复前
+//   RCM / ND / NDS 在该形态下直接返 `XF_LINALG_ORDER_REJECT`（ND/NDS 的拒绝点
+//   另在「置换没写满」，RCM 的拒绝点是双射校验 ⇒ 状态码相同、归因不同）。
+void CaseStorageFormsAllFamilies()
+{
+    XfArena* arena = nullptr;
+    XF_ASSERT_OK(XfArena_Create(64u << 20, &arena));
+    const int32_t k = 12;                       // n = 144
+    const int64_t n = static_cast<int64_t>(k) * k;
+    const XfOrderingKind kinds[6] = {
+        XF_ORDER_AMD, XF_ORDER_AMDE, XF_ORDER_COLAMD,
+        XF_ORDER_RCM, XF_ORDER_ND, XF_ORDER_NDS
+    };
+    const char* names[6] = { "AMD", "AMDe", "COLAMD", "RCM", "ND", "NDS" };
+    const int forms[3] = { kFormLower, kFormFull, kFormUpper };
+
+    // AMDe 的外部度：**非均匀**（均匀取值不改变排序 ⇒ 拿它当证据会假通过）
+    std::vector<int32_t> ext(static_cast<size_t>(n), 0);
+    for (int64_t i = 0; i < n; ++i) {
+        ext[static_cast<size_t>(i)] = static_cast<int32_t>((i * 7 + 3) % 11);
+    }
+
+    for (int f = 0; f < 3; ++f) {
+        const Grid g = MakeGridForm(k, forms[f]);
+        XfMat mat = XF_HANDLE_NULL;
+        XF_REQUIRE_ST("XfMat_CreatePattern", BuildMatForm(g, forms[f], arena, &mat));
+        XF_REQUIRE_HANDLE(mat);
+        for (int t = 0; t < 6; ++t) {
+            XfOrderingOpts opts;
+            std::memset(&opts, 0, sizeof(opts));
+            opts.structSize = static_cast<int32_t>(sizeof(XfOrderingOpts));
+            if (kinds[t] == XF_ORDER_AMDE) {
+                opts.externalDeg = ext.data();
+                opts.externalDegNums = static_cast<int32_t>(n);
+            }
+            OrdSlot slot;
+            const XfStatus st = XfOrder_Create(arena, mat, kinds[t], &opts, slot.As());
+            XF_ASSERT_ST(st, XF_OK);
+            if (st != XF_OK) {
+                std::printf("  %-6s %-6s st=%d（≠XF_OK）\n", FormName(forms[f]),
+                            names[t], static_cast<int>(st));
+                continue;
+            }
+            const int32_t* perm = nullptr;
+            const int32_t* inv = nullptr;
+            XF_ASSERT_OK(XfOrder_AskPerm(slot.AsC(), &perm, &inv));
+            XF_ASSERT_TRUE(perm != nullptr && inv != nullptr);
+            if (perm == nullptr || inv == nullptr) { continue; }
+            const Bijection b = CheckBijection(n, perm, inv);
+            XF_ASSERT_TRUE(b.IsPermutation());
+            std::printf("  %-6s %-6s st=0 XF_OK | 越界=%d 重复=%d 缺失=%d "
+                        "invPerm[perm[k]]!=k=%d\n",
+                        FormName(forms[f]), names[t],
+                        static_cast<int>(b.bad), static_cast<int>(b.dup),
+                        static_cast<int>(b.missing), static_cast<int>(b.invBad));
+        }
+        XfMat_Destroy(mat);
+    }
+    XfArena_Destroy(arena);
+}
+
+// ── 用例 6：**跨形态恒等**（只依赖图的族）——「图未被重复边污染」的强判据 ──
+// ⚠ 推论（由 `BuildSymGraph` 的**契约**给出，与实现无关）：行 i 的邻接 =
+//   {c ∈ 存储行 i} ∪ {j : (j,i) ∈ 存储} ⇒ 与「存哪一半」无关 ⇒ 三种存储形态
+//   的**对称图相同** ⇒ 只依赖图的族（RCM / ND / NDS / AMD / AMDe）必须给出
+//   **同一个置换**。
+//   ⇒ 修复前「全存储」的图被重复边污染 ⇒ 该形态的置换与另两种**不同**
+//     （RCM / ND / NDS 更糟：直接被拒）⇒ 本判据对「图是否被污染」**可观测**。
+// ⚠ **COLAMD 不参与本判据**：CAM 的消元树取自**矩阵自身模式**
+//   （`XfCsr_SymbolicAnalyze` 吃 `rowPtr/colIdx`）⇒ 按构造随存储形态变化。
+void CaseGraphEquivalentAcrossForms()
+{
+    XfArena* arena = nullptr;
+    XF_ASSERT_OK(XfArena_Create(64u << 20, &arena));
+    const int32_t k = 12;                       // n = 144
+    const int64_t n = static_cast<int64_t>(k) * static_cast<int64_t>(k);
+    const XfOrderingKind kinds[5] = {
+        XF_ORDER_AMD, XF_ORDER_AMDE, XF_ORDER_RCM, XF_ORDER_ND, XF_ORDER_NDS
+    };
+    const char* names[5] = { "AMD", "AMDe", "RCM", "ND", "NDS" };
+    const int forms[3] = { kFormLower, kFormFull, kFormUpper };
+
+    // AMDe 的外部度：**非均匀**（均匀取值不改变排序 ⇒ 拿它当证据会假通过）
+    std::vector<int32_t> ext(static_cast<size_t>(n), 0);
+    for (int64_t i = 0; i < n; ++i) {
+        ext[static_cast<size_t>(i)] = static_cast<int32_t>((i * 7 + 3) % 11);
+    }
+
+    // 三个矩阵句柄（每形态一个，**同存于一个 Arena**）
+    XfMat mats[3] = { XF_HANDLE_NULL, XF_HANDLE_NULL, XF_HANDLE_NULL };
+    for (int f = 0; f < 3; ++f) {
+        const Grid g = MakeGridForm(k, forms[f]);
+        XF_REQUIRE_ST("XfMat_CreatePattern",
+                      BuildMatForm(g, forms[f], arena, &mats[f]));
+        XF_REQUIRE_HANDLE(mats[f]);
+    }
+
+    for (int t = 0; t < 5; ++t) {
+        const int32_t* deg = (kinds[t] == XF_ORDER_AMDE) ? ext.data() : nullptr;
+        const int32_t degN = (kinds[t] == XF_ORDER_AMDE) ? static_cast<int32_t>(n) : 0;
+        std::vector<int32_t> perms[3];
+        for (int f = 0; f < 3; ++f) {
+            perms[f] = PermOf(arena, mats[f], kinds[t], n, deg, degN);
+        }
+        // ⚠ 任一形态失败 ⇒ 恒等判据无从谈起 ⇒ 先断言三者都**建出来了**
+        for (int f = 0; f < 3; ++f) {
+            XF_ASSERT_TRUE(perms[f].size() == static_cast<size_t>(n));
+        }
+        const bool eq01 = !perms[0].empty() && !perms[1].empty() && perms[0] == perms[1];
+        const bool eq02 = !perms[0].empty() && !perms[2].empty() && perms[0] == perms[2];
+        const bool eq12 = !perms[1].empty() && !perms[2].empty() && perms[1] == perms[2];
+        XF_ASSERT_TRUE(eq01);
+        XF_ASSERT_TRUE(eq02);
+        XF_ASSERT_TRUE(eq12);
+        std::printf("  %-6s 下三角≡全存储: %s  下三角≡上三角: %s  全存储≡上三角: %s\n",
+                    names[t], eq01 ? "是" : "否", eq02 ? "是" : "否",
+                    eq12 ? "是" : "否");
+    }
+
+    for (int f = 0; f < 3; ++f) {
+        XfMat_Destroy(mats[f]);
+    }
+    XfArena_Destroy(arena);
+}
+
 }  // namespace
 
 
@@ -467,6 +742,9 @@ int main()
     CaseExtDegLengthAccepted();
     CaseExtDegNullPointer();
     CaseFamilyBaselines();
+    std::printf("== L2 排序 · ORDER-SYMGRAPH 存储形态 × 排序族对账 ==\n");
+    CaseStorageFormsAllFamilies();
+    CaseGraphEquivalentAcrossForms();
     XfTest::Report("LinalgOrdering");
     return XfTest::FailCount();
 }
