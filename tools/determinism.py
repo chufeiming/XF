@@ -518,6 +518,18 @@ bool Compute(const CaseDef& cd, Ctx& c, std::vector<uint8_t>& out, std::string& 
         po.iluDropU = 1e-12;
         PreSlot slot;
         st = XfPrecond_Create(c.arena, c.mat, &po, slot.As());
+        if (st == XF_LINALG_PRECOND_APPLIC) {
+            /* ⚠ **γ 门（对称声明 + ILU 族 ⇒ 构造期拒绝；D-08 裁定 33 ③ /
+             *   裁定 34）**：`ilu0_sym` 这一格的矩阵**声明**为对称 ⇒ ILU0
+             *   在构造期被拒 ⇒ **拒绝本身也是确定性结果** ⇒ 记录状态码并
+             *   返回（参与逐字节比较），**不是**探针错误。
+             *   ⚠ **门禁强度不变**：该格仍参与「线程数 / 重复 / 跨进程 /
+             *   域数」四组逐字节比较，只是比的内容从"施加结果"变成
+             *   "拒绝状态码"⇒ 拒得稳不稳照样被门禁盯着。*/
+            const int32_t code = static_cast<int32_t>(st);
+            AppendBytes(out, &code, sizeof(code));
+            break;
+        }
         if (st != XF_OK) { err = "XfPrecond_Create st=" + std::to_string(static_cast<int>(st)); return false; }
         st = XfPrecond_Apply(slot.As(), c.hx, c.hz);
         if (st != XF_OK) { err = "XfPrecond_Apply st=" + std::to_string(static_cast<int>(st)); return false; }

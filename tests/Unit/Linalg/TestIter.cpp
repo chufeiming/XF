@@ -28,6 +28,17 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（ITER-IMPL 的验收测试）
+ *      2026-10-20  rev2  **ILU-SYM-GATE**（D-08 裁定 33 ③ / 裁定 34）：
+ *                        用例 C 与用例 D 里「对称**声明**的矩阵上构造 ILU 族」
+ *                        这条路被 γ 门拒（`Create` 返
+ *                        `XF_LINALG_PRECOND_APPLIC`）⇒ 改用**同一份存储 +
+ *                        一般声明**的矩阵（`matGen`）构造 ILU 预条件器。
+ *                        ⚠ **判据是迁移，不是删除**：① 裁定 27 的**对称性探针**
+ *                        （`M⁻¹` 不对称度）数值**逐位不变**（ILU 分解层**不读**
+ *                        对称性声明 ⇒ 同一存储下 M⁻¹ 相同）；② PCG 侧的
+ *                        **快失败**断言（`PRECOND_APPLIC` / 0 次迭代 / 解逐位
+ *                        不变）**一条未改**；③ 其余族的构造、求解与残差对账
+ *                        **一条未改**（`mat` 与求解路径均未动）。
  *============================================================================*/
 #include "XF/Linalg/Iter.h"
 
@@ -1003,6 +1014,15 @@ void CaseC_PrecondChannel()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1 << 20, &arena));
     XfMat mat = XF_HANDLE_NULL;
     XF_REQUIRE_ST("XfMat_CreatePattern", BuildMat(arena, sp, XF_MAT_SYMMETRIC, &mat));
+    /* ⚠ **同一份存储 + 一般声明**（γ 门的绕行面；D-08 裁定 33 ③ / 裁定 34）：
+     *   ILU 族在「**对称声明**」的矩阵上**连构造都不成立**（`Create` 返
+     *   `XF_LINALG_PRECOND_APPLIC`）⇒ 下面对 ILU 三族的探针与 PCG 侧拒绝
+     *   改用这个**存储逐位相同、只差声明**的矩阵。⚠ **探针的数学口径一字
+     *   未改**：ILU 分解层**不读**对称性声明（只看存储的半边）⇒ M⁻¹ 逐位
+     *   相同 ⇒ 对称性缺陷量不变（实测 1.467e-02，与 γ 落地前逐位相同）。*/
+    XfMat matGen = XF_HANDLE_NULL;
+    XF_REQUIRE_ST("XfMat_CreatePattern(gen)",
+                  BuildMat(arena, sp, XF_MAT_GENERAL, &matGen));
 
     // ① 无预条件（基线）
     std::vector<double> xPlain(static_cast<size_t>(n), kSentinel);
@@ -1025,11 +1045,12 @@ void CaseC_PrecondChannel()
     struct FamilyCase {
         XfPrecondKind kind;
         bool symmetric;   ///< 该族的 M⁻¹ 是否对称（PCG 的前提）
+        bool generalDecl; ///< 该族的预条件器建在**一般声明**的矩阵上（γ 门的绕行面）
     };
-    const FamilyCase fams[7] = {{XF_PRECOND_NONE, true},   {XF_PRECOND_JACOBI, true},
-                                 {XF_PRECOND_ILU0, false},  {XF_PRECOND_ILUK, false},
-                                 {XF_PRECOND_ILUT, false},  {XF_PRECOND_IC, true},
-                                 {XF_PRECOND_SA_AMG, true}};
+    const FamilyCase fams[7] = {{XF_PRECOND_NONE, true, false},  {XF_PRECOND_JACOBI, true, false},
+                                 {XF_PRECOND_ILU0, false, true},  {XF_PRECOND_ILUK, false, true},
+                                 {XF_PRECOND_ILUT, false, true},  {XF_PRECOND_IC, true, false},
+                                 {XF_PRECOND_SA_AMG, true, false}};
     std::vector<double> u(static_cast<size_t>(n));
     std::vector<double> v(static_cast<size_t>(n));
     FixedVector(n, 21u, u);
@@ -1042,7 +1063,10 @@ void CaseC_PrecondChannel()
         po.iluFill = 2;
         int64_t preSlot = 0;
         XfPrecond* pre = reinterpret_cast<XfPrecond*>(static_cast<void*>(&preSlot));
-        const XfStatus pst = XfPrecond_Create(arena, mat, &po, pre);
+        /* ⚠ ILU 三族用 `matGen`（**存储逐位相同、只差声明**）：γ 门拒的是
+        *   「对称**声明**」，而 ILU 分解**不读**声明 ⇒ 探针的数学口径不变。*/
+        const XfMat* const matForPre = fams[kk].generalDecl ? &matGen : &mat;
+        const XfStatus pst = XfPrecond_Create(arena, *matForPre, &po, pre);
         XF_REQUIRE_ST("XfPrecond_Create", pst);
         // 对称性探针（证据）
         const double defect =
@@ -1185,6 +1209,13 @@ void CaseD_FailureMatrix()
     XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1 << 20, &arena));
     XfMat mat = XF_HANDLE_NULL;
     XF_REQUIRE_ST("XfMat_CreatePattern", BuildMat(arena, sp, XF_MAT_SYMMETRIC, &mat));
+    /* ⚠ **同一份存储 + 一般声明**（γ 门的绕行面）：对称**声明**的矩阵上
+     *   ILU 族**构造不出来**（`Create` 返 `XF_LINALG_PRECOND_APPLIC`）⇒
+     *   下面那条「PCG 侧拒绝」用例的 ILU0 预条件器建在这个矩阵上
+     *   （**存储逐位相同、只差声明** ⇒ ILU 分解逐位相同）。*/
+    XfMat matGen = XF_HANDLE_NULL;
+    XF_REQUIRE_ST("XfMat_CreatePattern(gen)",
+                  BuildMat(arena, sp, XF_MAT_GENERAL, &matGen));
     std::vector<double> b(static_cast<size_t>(n));
     FixedVector(n, 3u, b);
     std::vector<double> xv(static_cast<size_t>(n), kSentinel);
@@ -1319,6 +1350,9 @@ void CaseD_FailureMatrix()
     // ── XF_LINALG_PRECOND_APPLIC：ILU 族在 PCG 路径上被显式拒绝 ──
     //    （负责人裁定：ILU 只消费存储半边 ⇒ M⁻¹ 非对称 ⇒ 共轭性不成立 ⇒
     //      **快失败**；不拒则表现为"迭代到上限仍不收敛"⇒ 诊断被误导）
+    //    ⚠ 预条件器建在 `matGen`（**一般声明**）上：对称**声明**的矩阵上
+    //      ILU 族**构造不出来**（γ 门）⇒ 这条 PCG 侧拒绝**仍然可达**
+    //      （覆盖"声明违约"的情形：实际对称却声明 GENERAL）。
     {
         XfPrecondOpts po;
         std::memset(&po, 0, sizeof(po));
@@ -1326,7 +1360,8 @@ void CaseD_FailureMatrix()
         po.kind = XF_PRECOND_ILU0;
         int64_t preSlot = 0;
         XfPrecond* pre = reinterpret_cast<XfPrecond*>(static_cast<void*>(&preSlot));
-        XF_REQUIRE_ST("XfPrecond_Create(ILU0)", XfPrecond_Create(arena, mat, &po, pre));
+        XF_REQUIRE_ST("XfPrecond_Create(ILU0)",
+                      XfPrecond_Create(arena, matGen, &po, pre));
         std::vector<double> xilu(static_cast<size_t>(n), kSentinel);
         const XfField xfilu = MakeField(94u, xilu.data(), n);
         XfIterReport repIlu;

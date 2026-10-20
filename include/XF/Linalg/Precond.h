@@ -96,6 +96,29 @@
  *                           混成一个码即丢失诊断信息；
  *                        ⑤ **判据边界不动**：`XF_BAD_PARAM` 仍留给**参数本身
  *                           非法**（NULL 指针等）。
+ *      2026-10-20  rev6  **ILU 方案 γ 的公开契约补写**（D-08 裁定 29 / 裁定 34
+ *                        ⑥；**纯注释级 ⇒ 接口、字段、枚举成员均未变 ⇒ ABI 快照
+ *                        零变化**）：
+ *                        ① `XfPrecondKind` **枚举体之前**的块注释：写明 ILU 族
+ *                           （ILU0/ILUK/ILUT）**不产生对称分解** ⇒ 其 M⁻¹ 非对称
+ *                           ⇒ **不得用于对称问题**；对称问题上合法的族是
+ *                           NONE / JACOBI / IC / SA_AMG；并写明 γ 门（对称**声明**
+ *                           ⇒ `Create` 与 `EstimateMemory` 两处都返
+ *                           `XF_LINALG_PRECOND_APPLIC`）与 **IC 门的差别**
+ *                           （IC = 必要条件门；γ = 否决门 ⇒ 会误杀"声明违约"的
+ *                           合法非对称用法 ⇒ 只读**声明**、不推断、不抽查）；
+ *                        ② `XfPrecond_Create` 的 `@return` / `@retval` 与
+ *                           `XfPrecond_EstimateMemory` 的 `@return`：写明对称
+ *                           声明上 ILU 三族返回 `XF_LINALG_PRECOND_APPLIC`
+ *                           （**失败矩阵零改动**：该码早已在两入口的矩阵内）；
+ *                        ③ `XfPrecond_Apply` 的 `@note`：写明 ILU 族的 M⁻¹
+ *                           非对称、**与 PCG 数学上不兼容**，并点明与 IC 的差别；
+ *                        ④ ⚠ **`XfPrecondOpts._pad0` 的头注同步改写**
+ *                           （D-08 裁定 35 ①）：它现在是 **AMG 循环类型**载体
+ *                           （2 = W 循环；其余含 0 = V 循环，**缺省仍是 V**）
+ *                           ⇒ 原「显式填充至 8 字节对齐」与实际语义不符 ⇒
+ *                           契约缺口。⚠ **枚举成员的行内 `///<` 注释一字未动**
+ *                           （它进 ABI 快照，D-08 裁定 1）。
  *============================================================================*/
 #ifndef XF_LINALG_PRECOND_H
 #define XF_LINALG_PRECOND_H
@@ -114,6 +137,23 @@ extern "C" {
 #define XF_LINALG_PRECOND_APPLIC XF_MAKE_STATUS(XF_SEG_LINALG, 7)  ///< 预条件器不适用：算法前提不满足（如 SA-AMG 用于非对称矩阵）
 
 /// 预条件器算法族（**与 `XfSolverKind` 解耦**，ADR-04-9）[STABLE]
+///
+/// ⚠ **族能力边界：ILU 族（ILU0 / ILUK / ILUT）不产生对称分解**（D-08 裁定 27
+///   / 裁定 29 / 裁定 33 / 裁定 34）：
+///   · **为什么**：XF 的 ILU 族只消费矩阵的**存储半边**（对称存储只存下三角
+///     ⇒ U 段只剩对角）⇒ M⁻¹ = D⁻¹L⁻¹ **非对称** ⇒ 分解的根本不是那个算子
+///     ⇒ **不得用于对称问题**的预条件（PCG 的共轭性前提不成立）。
+///   · **γ 门（构造期准入）**：矩阵**声明**为 `XF_MAT_SYMMETRIC` 时，ILU0 /
+///     ILUK / ILUT 在 `XfPrecond_Create` **与** `XfPrecond_EstimateMemory`
+///     **两处**均返回 `XF_LINALG_PRECOND_APPLIC`（**与 IC 门同码同路径**；
+///     已在两入口的失败矩阵内 ⇒ **失败矩阵零改动**）——调用方应**换族**
+///     （NONE / JACOBI / IC / SA_AMG），**不是**调容差。
+///   · **与 IC 门的差别**：IC 门是**必要条件门**（IC 在数学上**要求**对称矩阵
+///     ⇒ 声明错了就是"选错算法"，拒绝是**帮忙**）；γ 门是**否决门**（ILU 在
+///     **非对称**问题上是**合法**的 ⇒ 声明错了会误杀合法用法）⇒ 两者读的都是
+///     **声明**（`XfMatDesc.symmetry`），**不推断、不抽查**（对称性的显式校验
+///     走 `Oper.h` 的 `XfMat_CheckSymmetry`）⇒ 与既有族门同源。
+///   · 对称问题上合法的族：**NONE / JACOBI / IC / SA_AMG**。
 typedef enum XfPrecondKind {
     XF_PRECOND_NONE    = 0,  ///< 不预条件（仅用于对照与残差核对）
     XF_PRECOND_JACOBI  = 1,  ///< 对角：O(n) 存储，兜底用（**不会让迭代变慢**）
@@ -145,7 +185,7 @@ typedef struct XfPrecondOpts {
     int32_t       amgGMRESDepth;     ///< 预条件 GMRES 深度 d（0 ⇒ 用 V 循环）
     int32_t       reuseSymbolic;     ///< 1 = 复用数值分解路径（因子结构不变时）
     int64_t       memoryLimitBytes;  ///< 预条件器内存上限（0 = 不限；超限报 XF_OOM）
-    int32_t       _pad0;             ///< 显式填充至 8 字节对齐
+    int32_t       _pad0;             ///< **AMG 循环类型**（裁定 35 ①）：2 = W 循环；其余（含 0）= V 循环（**缺省仍是 V**）
 } XfPrecondOpts;
 
 /// AMG 层级配置（**只读回显**，供诊断与复现实验设置）[STABLE]
@@ -218,6 +258,10 @@ typedef struct XfPrecondVtable {
  * @retval XF_LINALG_PRECOND_APPLIC 该算法对当前矩阵不适用——**调用方应换算法
  *         而不是调容差**。SA-AMG 要求近 M-矩阵的强对角占优；把 AMG 用到反对称
  *         或强非对称块上属于选型错误，会以"收敛因子尚可但精度下降"的形式表现。
+ *         ⚠ **矩阵声明为 `XF_MAT_SYMMETRIC` 时，ILU0 / ILUK / ILUT 也返回本码**
+ *         （γ 门，D-08 裁定 33 ③ / 裁定 34）：ILU 族**不产生对称分解**
+ *         （只消费存储的半边 ⇒ M⁻¹ 非对称）⇒ **不得用于对称问题** ⇒ 调用方
+ *         应换 **IC / SA_AMG / JACOBI / NONE**，而不是调容差。
  * @note **构造期一次性完成符号工作**：ILU 的位置集合与 AMG 的聚合/延拓算子
  *       在此定下并按域号升序折叠（§7.4.3）。数值阶段只做更新，这是非线性迭代
  *       每增量成本降到约 1/3 的同源收益（ADR-04-5）。
@@ -255,6 +299,15 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
  * @note ILU/ILUT **不保证 M⁻¹A 的特征落在单位圆内**（§7.3），故本入口可能
  *       收敛、也可能不收敛；不收敛由上层 `XfSolveReport` 表达为
  *       `XF_LINALG_NO_CONVERGE`，**不是**本入口的失败。
+ * @note ⚠ **ILU 族（ILU0 / ILUK / ILUT）的 M⁻¹ 是非对称的**（D-08 裁定 27 /
+ *       裁定 29 / 裁定 34）：它们只消费矩阵的**存储半边**（对称存储只存下三角
+ *       ⇒ U 段只剩对角）⇒ M⁻¹ = D⁻¹L⁻¹ 非对称 ⇒ **不得用于对称问题**的预条件
+ *       （PCG 的共轭性前提不成立）。**与 IC 的差别**：IC 产生**对称**分解
+ *       （其 M⁻¹ 对称正定）⇒ 与 PCG 兼容；ILU 族产生**非对称**分解 ⇒ 与 PCG
+ *       **数学上不兼容**（不是"精度差一点"，是前提不成立）。
+ *       ⇒ 矩阵**声明**为 `XF_MAT_SYMMETRIC` 时，ILU 三族在 `XfPrecond_Create`
+ *       **与** `XfPrecond_EstimateMemory` **两处**均被拒（`XF_LINALG_PRECOND_APPLIC`）；
+ *       迭代侧另有一道**按族**的防线（`XfIter_Solve` 对 ILU 三族恒返该码）。
  * @note AMG 的粗层耦合累加按 (源行号, 列号) 字典序折叠到域内私写缓冲、
  *       步末升序合并（§7.4.3 第三点）——这是 AMG 数值结果与线程数相关的唯一
  *       来源，此处已封死。
@@ -313,6 +366,10 @@ XfStatus XfPrecond_AskAmgConfig(const XfPrecond* pre, XfAmgConfig* cfg);
  *         `XF_LINALG_PRECOND_APPLIC` 且不写 model；**未落地的族（ILUB / HM_AMG）
  *         与 USER 族返回 `XF_NOT_IMPLEMENTED`（MILD）且不写 model**
  *         （未落地的族不编造预算；USER 族的内存由用户实现自报，事前不可知）。
+ *         ⚠ **矩阵声明为 `XF_MAT_SYMMETRIC` 时，ILU0 / ILUK / ILUT 也返回
+ *         `XF_LINALG_PRECOND_APPLIC`**（γ 门，与 `XfPrecond_Create` **成对**）：
+ *         否则会出现"**预算算得出、构造却失败**"⇒ 失败被推迟到构造期 ⇒
+ *         诊断被推迟。
  * @note **本入口不分配任何内存**（O(1) + O(层数) 的标量模型），可在选型循环
  *       里反复调用对比 ILU0/ILUT/AMG 三条路线的预算。
  * @note ⚠ **两族口径不同（rev3 订正）**：ILU/ILUK/ILUT/IC/JACOBI 族的估计是

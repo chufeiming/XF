@@ -103,6 +103,23 @@
  *                           （kAmgRatioFirst 2 → 4）。
  *                        **实测**：一阶模态的单步 A-范数误差比 0.8545（40² 网格）
  *                        → 0.6751；插值空间内的粗校正精确性 5.4e-16（保持）。
+ *      2026-10-20  rev7  **落地 ILU 方案 γ：对称声明 + ILU 族 ⇒ 构造期拒绝**
+ *                        （D-08 裁定 33 ③ / 裁定 34；**纯准入门，零数值改动**）：
+ *                        ① `XfPrecond_Create` 与 `XfPrecond_EstimateMemory`
+ *                           **两处成对**新增一道门（与 IC 的两道门成对存在同款
+ *                           理由）：矩阵声明为 `XF_MAT_SYMMETRIC` 且族是
+ *                           ILU0 / ILUK / ILUT ⇒ 返回 `XF_LINALG_PRECOND_APPLIC`
+ *                           （**与 IC 门同码同路径**；已在 `Create` 与
+ *                           `EstimateMemory` 的失败矩阵内 ⇒ **失败矩阵零改动**）；
+ *                        ② **触发信号 = `XfMat` 句柄已携带的对称性声明**
+ *                           （经 `XfCsr_PatternView` 回传）⇒ **公共面零变化、
+ *                           零新增取数路径**；只读**声明**、不推断、不抽查；
+ *                        ③ **落点硬约束**：门落在「ILUB / HM_AMG ⇒
+ *                           `XF_NOT_IMPLEMENTED`」**之后** ⇒ 那两个族在对称
+ *                           矩阵上的码不变；
+ *                        ④ **零数值改动**：`FactorIlu` / `ApplyIlu` 一字未动；
+ *                           被改掉的只是「对称声明的矩阵上仍能构造」这一条
+ *                           **可观察行为**（D-08 裁定 27 的结论落地）。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -2739,6 +2756,22 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     if (needIc && symmetry != XF_MAT_SYMMETRIC) {
         return XF_LINALG_PRECOND_APPLIC;   ///< IC 要求对称（SPD）矩阵
     }
+    /* ── γ 门（对称声明 + ILU 族 ⇒ 拒；D-08 裁定 33 ③ / 裁定 34 ①③④）──
+     *   **为什么**：ILU 族只消费矩阵的**存储半边**（对称存储只存下三角 ⇒ U 段
+     *   只剩对角）⇒ M⁻¹ = D⁻¹L⁻¹ **非对称** ⇒ 分解的根本不是那个算子
+     *   ⇒ ILU 族**不得**用于对称问题（D-08 裁定 27）。
+     *   **触发信号**：`XfMat` 句柄已携带的对称性**声明**（`XF_MAT_SYMMETRIC`，
+     *   经 `XfCsr_PatternView` 回传）——**公共面零变化、零新增取数路径**。
+     *   **码**：`XF_LINALG_PRECOND_APPLIC`（与 IC 门**同码同路径**；码义含
+     *   「对称性不符」；已在 `Create` 的失败矩阵内 ⇒ 失败矩阵零改动）。
+     *   ⚠ **落点硬约束**：本门**必须**落在上面「ILUB / HM_AMG ⇒
+     *   `XF_NOT_IMPLEMENTED`」之后 ⇒ 否则那两个族在对称矩阵上的码会从
+     *   NOT_IMPLEMENTED 变成 PRECOND_APPLIC（`TestPrecondAmg.cpp` 的判据⑤ 会红）。
+     *   ⚠ 本门**只读声明、不推断、不抽查**（对称性的显式校验走
+     *   `Oper.h` 的 `XfMat_CheckSymmetry`）——与既有族门同源。*/
+    if (needIlu && symmetry == XF_MAT_SYMMETRIC) {
+        return XF_LINALG_PRECOND_APPLIC;   ///< 对称声明上 ILU 族不适用（换 IC / SA_AMG）
+    }
 
     /* ── 分配结构体 ── */
     void* pRaw = nullptr;
@@ -3188,6 +3221,15 @@ XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
     }
     if (opts->kind == XF_PRECOND_IC && symmetry != XF_MAT_SYMMETRIC) {
         return XF_LINALG_PRECOND_APPLIC;
+    }
+    /* ── γ 门（与 `Create` **成对**；D-08 裁定 34 ③：范围 = 两处成对）──
+     *   与 IC 的两道门成对存在同款理由：本入口是**构造前**的选型依据
+     *   （`Precond.h` 明写「可在选型循环里反复调用」）⇒ 若只拒构造期，
+     *   就会出现「**预算算得出、构造却失败**」⇒ 失败被推迟到构造期 ⇒
+     *   诊断被推迟 ⇒ 与 γ 的初衷（快失败、语义精确）相悖。*/
+    if ((opts->kind == XF_PRECOND_ILU0 || opts->kind == XF_PRECOND_ILUK ||
+         opts->kind == XF_PRECOND_ILUT) && symmetry == XF_MAT_SYMMETRIC) {
+        return XF_LINALG_PRECOND_APPLIC;   ///< 与 Create 同门同码（对称声明上 ILU 族不适用）
     }
 
     /* ── AMG 族（SA-AMG）：**事前标量模型**（O(层数)、**零分配**、**不读数值**）──

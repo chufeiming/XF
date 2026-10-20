@@ -17,20 +17,20 @@
  *        ⑥ AskMem/AskAmgConfig/EstimateMemory 出参自洽
  *
  *      **M 怎么测**：因子是私有的（公共头只有不透明句柄），测试读不到 L/U。
- *      故 M 由**外部反演**得到：先用 Apply 把 M⁻¹ 的稠密表示攒出来（对每个
- *      单位向量施加一次），再稠密求逆得 M。这条测量路径不读任何私有状态，
- *      是**对拍**而非自证。
+ *      故 M 由**外部反演**得到：先用 Apply 把 M⁻¹ 的稠密表示攒出来（对每个单位
+ *      向量施加一次），再稠密求逆得 M。这条路径不读私有状态，是**对拍**而非自证。
  *
  *      **A 取哪一半（裁定 D-04 §裁定 2）**：Sparse 存储契约是 XF_MAT_SYMMETRIC
  *      只存下三角，L2 一律"按存储的一半参与计算"（Oper.h 的 SpMV 约定），故
  *      判据 ① 的 A 取**预条件器实际消费的那一半**。该读法下 |A−M| = 0 是
  *      **数学恒等式**（下三角阵上 ILU(0) 的 U 只有对角 ⇒ M = L·U = A）⇒ 它
- *      检验的是分解过程本身，不是恒真式。
- *      ⚠ 为排除"实现其实直接复制了 A"，另立**非退化判据**：在同一矩阵的
- *        **全存储**（XF_MAT_GENERAL）读法上做 ILU(0)，要求
- *        `1e-6·|A_full| < |A_full − M_full| < 0.5·|A_full|`
- *        （上界排除"直接复制 A"，下界排除"完全没做消元"）。对称补全读法
- *        **只作诊断打印**（数学上不可满足，见裁定 2.2 第 3 条）。
+ *      检验的是分解过程本身，不是恒真式。⚠ 另立**非退化判据**排除"直接复制
+ *      A"：同一矩阵的**全存储**（XF_MAT_GENERAL）读法上做 ILU(0)，要求
+ *      `1e-6·|A_full| < |A_full − M_full| < 0.5·|A_full|`（上界排除"直接复制
+ *      A"，下界排除"完全没做消元"）；对称补全读法**只作诊断打印**（不可满足，裁定 2.2-3）。
+ *
+ *      **对称声明 + ILU 族 ⇒ 构造期被拒**（D-08 裁定 33 ③ / 裁定 34 的 γ 门）：ILU 族
+ *      **不读**对称性声明 ⇒ 判据 ① 的**数值口径一字未改**（同一份下三角存储 + 一般声明 ⇒ 分解逐位相同）⇒ 判据 ① 迁移。
  *
  *      **真矩阵从哪来**：**公共面**（Sparse.h 的两遍装配契约）：
  *      `XfMat_CreatePattern` → `XfMat_Data`（填数值）→ `XfMat_Assemble`。
@@ -56,6 +56,14 @@
  *                        （`Precond.h` rev4 的失败矩阵；D-06 裁定 4 + D-08 裁定 16）。
  *                        ⚠ 本文件原先**没有任何**覆盖 Apply 错配码的断言 ⇒
  *                        这两条是**新增**；**其余既有断言一条未改**。
+ *      2026-10-20  rev4  **ILU-SYM-GATE**（D-08 裁定 33 ③ / 裁定 34）：
+ *                        用例 1 的「对称存储 + ILU0 ⇒ 构造成功」改成
+ *                        **γ 门判据**（`Create` / `EstimateMemory` 两处都返
+ *                        `XF_LINALG_PRECOND_APPLIC`，且**出参不改写**）；
+ *                        判据 ①（|A−M| ≤ 1e-12·|A|）与**非退化判据**
+ *                        （1e-6·|A| < |A−M| < 0.5·|A|）**一条未改**——前者
+ *                        迁到「同一份下三角存储 + 一般声明」那条路（ILU 不读
+ *                        声明 ⇒ 分解逐位相同），后者本就落在全存储读法上。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -407,7 +415,14 @@ void CaseNoneJacobi()
 }
 
 /// 用例 1（判据 ①）：ILU(0) 在 10×10 五点 Laplacian 上的 |A−M|_max。
-///   A = **消费的那一半**（对称存储）+ **全存储非退化判据**。
+///   A = **消费的那一半**（下三角存储）+ **全存储非退化判据**。
+///
+/// ⚠ **对称声明 + ILU 族 ⇒ 构造期被拒**（D-08 裁定 33 ③ / 裁定 34 的 γ 门）：
+///   ILU 族**不读**对称性声明（分解层只看矩阵的存储半边）⇒ 判据 ① 的**数值
+///   口径一字未改**：**同一份下三角存储**（`g.lower`），把声明改成
+///   `XF_MAT_GENERAL` 后分解**逐位相同**（实测 |A−M|max 仍为 0.000e+00）
+///   ⇒ 判据 ① 迁移到 `matHalf`；而**对称声明**的那条路改钉 γ 门
+///   （拒绝 + 出参不改写）——**判据是迁移，不是删除，也不是翻断言**。
 void CaseIlu0Accuracy()
 {
     XfArena* arena = nullptr;
@@ -416,14 +431,36 @@ void CaseIlu0Accuracy()
     const Grid g = MakeGrid(10);          // 10×10 网格 ⇒ n = 100
     XF_ASSERT_EQ(g.n, static_cast<int64_t>(100));
 
-    /* 读法 A：XF_MAT_SYMMETRIC（只存下三角）——判据 ① 的断言对象 */
-    const XfMat matSym = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
-    XF_REQUIRE_ST("CreatePattern(对称存储)", matSym != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     XfPrecondOpts opts;
     MakeOpts(&opts, XF_PRECOND_ILU0, 0);
+
+    /* ── γ 门（对称声明 + ILU0 ⇒ 构造期拒绝；与 IC 门同码同路径）── */
+    const XfMat matSym = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
+    XF_REQUIRE_ST("CreatePattern(对称存储)", matSym != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+    {
+        int64_t guard = 0x5A5A5A5A;
+        XfPrecond* guardSlot = reinterpret_cast<XfPrecond*>(static_cast<void*>(&guard));
+        XF_ASSERT_ST(XfPrecond_Create(arena, matSym, &opts, guardSlot),
+                     XF_LINALG_PRECOND_APPLIC);
+        XF_ASSERT_EQ(guard, 0x5A5A5A5A);                    // 出参未被改写
+        /* 选型期**同门**（与 Create 成对；否则"预算算得出、构造却失败"）*/
+        XfPrecondMemModel est;
+        std::memset(&est, 0, sizeof(est));
+        est.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
+        est.totalBytes = 0x5A5A5A5A;                        // 哨兵：失败后必须原样
+        XF_ASSERT_ST(XfPrecond_EstimateMemory(matSym, &opts, &est),
+                     XF_LINALG_PRECOND_APPLIC);
+        XF_ASSERT_EQ(est.totalBytes, 0x5A5A5A5A);           // 出参未被改写
+    }
+
+    /* 读法 A：下三角存储（**一般声明**）——判据 ① 的断言对象
+     *   ⚠ 存储与上面「对称声明」那条**逐位相同**（同一份 `g.lower`）⇒
+     *     ILU 分解逐位相同 ⇒ |A−M| 的判据上限与实测值**一字未改**。*/
+    const XfMat matHalf = MakeRealMat(arena, g.lower, XF_MAT_GENERAL, g.n);
+    XF_REQUIRE_ST("CreatePattern(下三角存储)", matHalf != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     PrecondSlot pre;
-    XF_REQUIRE_ST("Create(ILU0, 对称存储)",
-                  XfPrecond_Create(arena, matSym, &opts, pre.As()));
+    XF_REQUIRE_ST("Create(ILU0, 下三角存储)",
+                  XfPrecond_Create(arena, matHalf, &opts, pre.As()));
 
     TestField res;
     TestField out;
@@ -431,7 +468,7 @@ void CaseIlu0Accuracy()
     InitField(out, g.n, 2);
 
     std::vector<double> mSym;
-    XF_REQUIRE_ST("RecoverM(对称存储)",
+    XF_REQUIRE_ST("RecoverM(下三角存储)",
                   RecoverM(pre.AsC(), res, out, g.n, mSym) ? XF_OK : XF_BAD_PARAM);
 
     /* A = 消费的那一半（下三角；上三角按 0）*/
@@ -443,7 +480,7 @@ void CaseIlu0Accuracy()
     }
     const double aMax = DenseMaxAbs(aHalf);
     const double errHalf = DiffMaxAbs(aHalf, mSym, g.n);
-    std::printf("[判据1] 读法A(对称存储消费的那一半): |A-M|max=%.3e  |A|max=%.3e  界=%.3e\n",
+    std::printf("[判据1] 读法A(下三角存储消费的那一半): |A-M|max=%.3e  |A|max=%.3e  界=%.3e\n",
                 errHalf, aMax, 1e-12 * aMax);
     XF_ASSERT_TRUE(errHalf <= 1e-12 * aMax);
 
@@ -472,6 +509,7 @@ void CaseIlu0Accuracy()
     XF_ASSERT_TRUE(errFull < 0.5 * fullMax);
 
     XfMat_Destroy(matSym);
+    XfMat_Destroy(matHalf);
     XfMat_Destroy(matFull);
     XfArena_Destroy(arena);
 }
