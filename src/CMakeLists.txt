@@ -211,6 +211,7 @@ target_compile_definitions(xf_form PRIVATE XF_LAYER=7)
 # ── L8 Solver：静力·非线性·屈曲·模态·瞬态·显式·热·流·耦合·优化·疲劳 ──────
 xf_add_library(xf_solver SOURCES
     Solver/Analysis/Stub.cpp
+    Solver/Convergence/Convergence.cpp
     Solver/Convergence/Stub.cpp
     Solver/Coupled/Stub.cpp
     Solver/Explicit/Stub.cpp

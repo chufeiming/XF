@@ -2852,7 +2852,7 @@
     {
       "id": "SOLVER-FAULT-PURE",
       "title": "Solver/Convergence 两纯函数入口真实化（NextAction + FaultText）· 为 L8 fault 出口铺路",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-faultpure",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52 判据 4",
       "priority": 2,
@@ -2873,7 +2873,7 @@
         "ctest --preset dev"
       ],
       "acceptCriteria": "**只做两个纯函数入口**：`XfSolver_NextAction(const XfConvergeFault*, XfConvergeAction*, char*)` 与 `XfSolver_FaultText(const XfConvergeFault*, char*, int32_t)`（`src/Solver/Convergence/Convergence.cpp`，**新文件**；`src/CMakeLists.txt` 接线由**负责人**做，**你不要改 CMakeLists**）⇒ 二者**不依赖任何 ctx/Analysis** ⇒ 纯函数、可独立验证。判据：① 判据表**逐条覆盖** `XF_CONV_F_*` 全部 15 个类别 + `XF_CONV_F_NONE`，每类至少一个断言；② **XF_CONV_F_NONE ⇒ 不给动作、文本非空说明「无故障」**；③ 出参**保持原值**语义（`XfConvergeFault` 不可写）；④ NULL 入参 ⇒ XF_BAD_PARAM，**不得**返 XF_OK；⑤ 缓冲区不足 ⇒ **截断且返回值 = 实际写入长度**（含终止符口径在头注里写明）；⑥ 文本输出**确定性**（同输入逐字节相同 · 无时间戳/无本地化）；⑦ 单测接入 `tests/Unit/Solver/`；⑧ **公共面零变化**（`include/XF/Solver/Convergence.h` **只读**，契约若有缺口**只报告不修改**）。⚠ `XfSolver_AskFault`（Analysis 句柄那一半）**本项不做** —— 它依赖 ctx 来源裁定（登记 A）。",
-      "notes": "裁定 52 判据 4：**fault 通道的三个入口必须全部真实化**，否则「有 fault 读不出」= 事实上的无出口。本项做其中**两个纯函数**（自包含 · 零依赖）；第三个 `XfSolver_AskFault` 须等 **L8-CTX-SOURCE-DESIGN** 的裁定（ctx 来源）⇒ 不在本项范围。**不写实测外的数据**；每条断言都要能复跑。"
+      "notes": "**已关闭（2026-10-20，负责人裁定 62 验收）**：L8 首批「桩 ⇒ 真实现」的公共入口 —— `XfSolver_NextAction` + `XfSolver_FaultText` 两纯函数真实化。产出 `src/Solver/Convergence/Convergence.cpp`（578 行）+ `tests/Unit/Solver/TestConvergence.cpp`（500 行）+ `docs/DEFECTS/evidence/convergence_pure_impl.md`（321 行）。**规则表不是自造**：取自 `09 篇 §7.4` 的 15 条规则（表驱动、按序求值、命中即返回）⇒ 与设计事实源一致。**`XfSolver_AskFault` 的桩原样保留**（等裁定 60 的 ctx 来源）。**负责人认账**：我的简报写「15 个值 + NONE」＝ 16，冻结头 `Convergence.h:70-86` 实为 **15 个取值**（14 类别 + 「无」）⇒ 采信组员订正并把计数用断言钉住。**负责人独立复现**（绕开在飞组员 `Precond.cpp` 的编译红，独立编译链 `libxf_core.a` 直跑）：`-Werror` 编译通过 · **asserts=136 failed=0** · **两次运行 stdout 逐字节相同**。**接线由负责人亲自做**（纪律：桩手术与 CMake 接线归负责人）：`src/CMakeLists.txt` 加实现源 → 重跑 `gen_stub.py` 自动摘桩（`Convergence/Stub.cpp` 只剩 `XfSolver_AskFault`）→ `tests/CMakeLists.txt` 注册 `xf_tests_solver_convergence`。`gen_stub --check` 桩同步 0；**ABI 漂移恰好 3 行且全部来自在飞组员的 `LayerCtx.h`** ⇒ 本项零漂移。组员另报 9 处变异全红（M1–M9），并**主动报出自己测试的漏洞**（M7 阈值没钉住 ⇒ 补断言后才红）。**13 条契约缺口已逐条归口**（裁定 62）：G8/G11/G12 → `CONVERGENCE-HDR-CONTRACT`（头）；G2–G7/G9/G10 → `CONVERGENCE-RULE-GAPS`（设计）；G1 = 我的简报错误（已认账）；G13 = 本轮已完成。"
     },
     {
       "id": "ENC-GATE",
@@ -2977,6 +2977,63 @@
       ],
       "acceptCriteria": "只改 `include/XF/Runtime/Session.h`（**唯一可写文件**）：`XfSession_AskCheckpoint` 的**散文补上参数检查分支**（`XF_BAD_PARAM`）——该入口收 (sess, path, info) 三个指针 ⇒ 契约承诺参数校验码 `XF_BAD_PARAM`，而现有散文只列了数据相关分支（路径不可达 / 畸形 / 校验和不符）⇒ **缺口在散文侧**。判据：① `prose_matrix_check` 的 **PM002 由 14 → 13**（该行不再算「矩阵列了而散文未提」），**PM001 仍 0 / PM003 仍 1 / PM004 仍 314 / 总数仍 329**；② `failmatrix` 违规 **0** / W003 **1**（`Csr.cpp:1061`，既有）/ 登记 **11**（逐项不变）；③ `lint 0` / `plancheck 0` / `abi --check 快照一致（0.1.0，2536 条）**（纯注释 ⇒ ABI 零漂移）；④ 改动**只在散文**：剥掉 C 注释后代码与 HEAD 逐字节相同；⑤ 变更记录补 rev（2026-10-20），措辞用「**失败矩阵块**」；行号引用与当前 rev 一致。⚠ **只补这一个缺口**：该头**其它** PM002 条目**不在本项范围**。⚠ **不要 commit / 不要 git add / 不要 push**。",
       "notes": "裁定 61 的归口项：该条 PM002 是**散文欠账**（矩阵比散文**宽** ⇒ 方向安全 ⇒ 按裁定 56⑦ 不判红、登记），但**散文本身要补** ⇒ 另立项修，不混进码名归一那批。"
+    },
+    {
+      "id": "CONVERGENCE-HDR-CONTRACT",
+      "title": "Solver/Convergence.h 头契约补正（G8 失败矩阵行 · G11 NONE 不写 action · G12 hint 容量口径）",
+      "status": "blocked",
+      "owner": "worker-convheader",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 62",
+      "priority": 2,
+      "owns": [
+        "include/XF/Solver/Convergence.h"
+      ],
+      "readScope": [
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Fault.h",
+        "include/XF/Core/Status.h",
+        "src/Solver/Convergence/Convergence.cpp",
+        "docs/DEFECTS/evidence/convergence_pure_impl.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "blockedBy": [
+        "GATE-CODENAME-PROSE"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "**只改 `include/XF/Solver/Convergence.h`**（**唯一可写文件**）：① **G8（真实契约缺陷）**：`XfSolver_FaultText` 返回类型是 `int32_t`（字符数）⇒ **无法表达状态码**，而失败矩阵给它列了 `XF_BAD_PARAM` 等码 ⇒ **该矩阵行必须改成「返回 0，buf 保持原值」**（诊断路径不返状态码；入参非法时以 **0 + 不写出参**表达）⇒ 该行只保留 `XF_BAD_PARAM`。⚠ **只改 `XfSolver_FaultText` 这一行**：`XfSolver_NextAction` 返回 `XfStatus` ⇒ 其行合法。② **G11**：头注写明「`XF_CONV_F_NONE` ⇒ **不写** `*action`（出参保持原值），文本说明『无故障』」。③ **G12**：头注补 `hint` 出参的**容量要求**（实现按 `XF_DIAG_TEXT_MAX`=96 封顶 ⇒ 头注须写明该上限与「缓冲区不足 ⇒ 截断且返回值 = 实际写入字符数」的口径）。④ **纯注释**（只改散文与矩阵块）⇒ **ABI 零漂移**（`abi --check` 快照一致 2536 条）；⑤ 失败矩阵块与散文**同批改**（裁定 51③）；⑥ 变更记录补 rev（2026-10-20），措辞用「**失败矩阵块**」（**不得**写「入口失败矩阵」六字）；行号引用与当前 rev 一致；⑦ `failmatrix` 违规 **0** / W003 **1**（既有）/ 登记 **11**；`prose_matrix_check` **PM001 0 / PM002 14 / PM003 1 / PM004 314**（逐项不得变）；`lint 0` / `plancheck 0`。⚠ **不要 commit / 不要 git add / 不要 push**。",
+      "notes": "裁定 62 的归口项（G8/G11/G12）。**blockedBy GATE-CODENAME-PROSE** ⇒ **同一个头 ⇒ 必须串行**（`GATE-CODENAME-PROSE` owns `include/XF/Solver/Convergence.h`）。**G8 的紧迫性**：失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 诊断路径存在**伪成功**观感风险。"
+    },
+    {
+      "id": "CONVERGENCE-RULE-GAPS",
+      "title": "收敛诊断规则表的设计缺口（G2–G7 缺量 · G9 action 字段语义 · G10 五类未覆盖）⇒ 出方案对比（**不代裁**）",
+      "status": "ready",
+      "owner": "worker-convgaps",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 62",
+      "priority": 2,
+      "owns": [
+        "docs/DEFECTS/evidence/convergence_rule_gaps.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Fault.h",
+        "src/Solver/Convergence/Convergence.cpp",
+        "docs/DEFECTS/evidence/convergence_pure_impl.md",
+        "docs/DEFECTS/evidence/solver_fault_outlet.md",
+        "txt/XF/09_非线性与线性求解设计.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root ."
+      ],
+      "acceptCriteria": "产出 **docs/DEFECTS/evidence/convergence_rule_gaps.md**（**只出设计报告**，不改任何公共头/实现/测试/工具）：① **逐条列明 8 条缺口**（G2 零值 / G3 churn 率 / G4 `maxCutback` / G5 残差历史 / G6 接触面标识 / G7 残差振荡 / G9 `XfConvergeFault::action` 字段语义 / G10 `09 §7.4` 未覆盖的 `DISP_CORRECTION`/`ENERGY`/`CONTACT_STATE`/`ARCLEN`/`ITER_LIMIT` 五类）—— 每条给出：**规则原文**（引 `09 篇 §7.4` 行号）· **实现侧现行代理**（引 `Convergence.cpp` 行号）· **代理与规则的偏差方向**（偏宽/偏保守/不可判定）· **它对调用方的影响**。② **方案对比 ≥ 3 个**（如：另立公共头承载诊断元数据 / 用既有字段的组合编码 / 接受代理并把规则改写为「可由现有字段判定」的形式 / 其它），每个给出**公共面改动清单**、**ABI 影响**、**是否破坏冻结结构体**、**反向风险**。③ 特别回答：**G9 的 `action` 字段应由谁写、是否应等于规则表结果**（冻结结构体 `XfConvergeFault` 有 `action` 字段但语义未定义 ⇒ 当前实现**不读它**）。④ **特别回答 G10**：那 5 类在 `09 §7.4` 没有规则 ⇒ 现状是走兜底行 15（`REDUCE_STEP`）⇒ 是否应补规则、补在哪（设计资料 §7.4 还是公共头）。⑤ 给出**推荐方案 + 理由 + 反向风险**，**明确写「裁定权归负责人，本报告不代裁」**；⑥ readScope 偏差声明（如读了范围外文件）。",
+      "notes": "裁定 62 的归口项。**扩冻结结构体 `XfConvergeFault` 不可行**（`structSize` 语义 + 调用方须拷走 ⇒ 加字段是破坏性变更）⇒ 若要补齐诊断元数据，**唯一出路是另立公共头**。⚠ 规则 14 因缺残差历史而**总会**命中（比设计资料**宽**）、规则 8 的「已启用 ⇒ `REDUCE_STEP`」分支**永不可达** ⇒ 现状**偏保守**，但 G7 的代理（残差 ≤ 2×容差）与设计资料的「仅略高于容差」**不完全等价** ⇒ 须裁定。"
     }
   ]
 }

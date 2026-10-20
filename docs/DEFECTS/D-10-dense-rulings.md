@@ -1620,3 +1620,31 @@
 
 **关联章节**：`docs/BACKLOG/queue.json`（`GATE-CODENAME-TABLE` · `GATE-CODENAME-PROSE`）· `include/XF/Linalg/Ordering.h`（散文改动采信）· `include/XF/Linalg/{Precond,Sparse}.h` · `include/XF/Solver/{Fault,Fatigue,Convergence}.h` · `include/XF/Mesh/{Sew,Topology}.h` · `include/XF/Field/DofReorder.h` · `include/XF/Runtime/Session.h`；`tools/failmatrix.py`（`parse_matrix` / `resolve_code`）。
 裁定 44、裁定 56、裁定 57、裁定 60。
+
+---
+
+## 裁定 62：L8 收敛诊断规则引擎落地（`NextAction` + `FaultText` 两纯函数**桩 ⇒ 真实现**）· 13 条契约缺口的逐条处置
+
+- **报出来源**：`SOLVER-FAULT-PURE` 组员交稿。
+- **落了什么**：`src/Solver/Convergence/Convergence.cpp`（578 行 · 真实实现）· `tests/Unit/Solver/TestConvergence.cpp`（500 行）· `docs/DEFECTS/evidence/convergence_pure_impl.md`（321 行）。**`XfSolver_AskFault` 的桩原样保留**（它依赖 ctx 来源的裁定 60 ⇒ 尚未解锁）。
+- ⚠ **负责人认账（我的简报写错）**：简报写「`XF_CONV_F_*` 共 **15 个值** + `XF_CONV_F_NONE`」⇒ 冻结头 `Convergence.h:70-86` 实为 **15 个取值**（`NONE=0` … `DISPLACEMENT_CTRL=14` ⇒ **14 个类别 + 1 个「无」**）⇒ 错在**冻结头的计数**上，**采信组员的订正**，并把该计数用断言**钉在测试里**。
+- **规则表不是自造**：规则取自 `txt/XF/09_非线性与线性求解设计.md §7.4` 的 **15 条规则表**（**表驱动、按序求值、命中即返回**）⇒ 与**设计事实源**一致且可逐条审计（负责人此前已独立核到该表的两行：`:889` SNAPBACK→`USE_ARCLEN`、`:890` FORCE_RESIDUAL 跨 ≥3 域→`REVIEW_LOADING`）。
+- **负责人独立复现**（绕开在飞组员 `Precond.cpp` 的编译红，用**独立编译**把实现 + 单测链到已构建的 `libxf_core.a` 直接跑）：
+  - `-Wall -Wextra -Werror` **编译通过**；
+  - **`asserts=136 failed=0`**（与组员报告一致）；
+  - **两次运行 stdout 逐字节相同** ⇒ 确定性成立。
+- **接线（负责人亲自做 —— 纪律「桩手术与 CMake 接线由负责人统一做」）**：`src/CMakeLists.txt` 加 `Solver/Convergence/Convergence.cpp` → **重跑 `gen_stub.py` 自动摘桩**（`Solver/Convergence/Stub.cpp` 现在**只剩** `XfSolver_AskFault`）→ `tests/CMakeLists.txt` 注册 `xf_tests_solver_convergence`（ctest 第 25 项）。`gen_stub --check` 桩同步 **0 处**；**ABI 漂移恰好 3 行、且全部来自在飞组员的 `LayerCtx.h`** ⇒ **本项 ABI 零漂移**。
+- **组员核出的 13 条契约缺口 —— 逐条处置**：
+  - **G8（真实契约缺陷 —— 裁定）**：`XfSolver_FaultText` 的返回类型是 `int32_t`（字符数）⇒ **无法表达状态码**，而公共头失败矩阵给它列了 `XF_BAD_PARAM` 等码 ⇒ **该矩阵行必须改成「返回 0，buf 保持原值」**（诊断路径不返状态码；入参非法时以 **0 + 不写出参**表达）⇒ 归口 `CONVERGENCE-HDR-CONTRACT`（**须等 `GATE-CODENAME-PROSE` 交稿** —— 同一个头 ⇒ **串行**）。
+  - **G11**（NONE 时是否写 `*action` 未规定）⇒ 实现已定「**不写**」⇒ 须写进头注 ⇒ 同上归口。
+  - **G12**（`hint` 出参无容量参数）⇒ 实现按 `XF_DIAG_TEXT_MAX`=96 封顶 ⇒ 须在头注补容量要求 ⇒ 同上归口。
+  - **G2–G7**（`09 §7.4` 的 **5 条规则引用了冻结结构体根本没有的量**：零值 / churn 率 / `maxCutback` / 残差历史 / 接触面标识）⇒ 实现用**代理**并逐条留痕 ⇒ **真实设计缺口**（扩冻结结构体**不可行** ⇒ 唯一出路是**另立公共头**）⇒ 立 `CONVERGENCE-RULE-GAPS`（**先出方案对比，不代裁**）。
+  - **G9**（`XfConvergeFault::action` 字段语义未定义：谁写它？是否应等于规则表结果？）⇒ 本实现**不读它** ⇒ 并入 `CONVERGENCE-RULE-GAPS`。
+  - **G10**（`09 §7.4` 未覆盖 `DISP_CORRECTION` / `ENERGY` / `CONTACT_STATE` / `ARCLEN` / `ITER_LIMIT` 五类）⇒ **设计资料缺口**（实现按兜底行 15 处理，**未自造规则**）⇒ 并入 `CONVERGENCE-RULE-GAPS`。
+  - **G1** ⇒ 我的简报计数错误，**已认账**（见上）。
+  - **G13**（接线）⇒ **本轮已由负责人完成**。
+- **诚实留痕（组员主动报的遗留风险，采信）**：① 规则 14「迭代达上限」因**缺残差历史**而**总会**命中（比设计资料**宽**）；② 规则 8 的「已启用 ⇒ `REDUCE_STEP`」分支**永不可达**（缺启用状态量）⇒ 建议**偏保守**；③ `FaultText` 的失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 这是 **G8 的紧迫理由**。
+- **验收结论**：**采信并合入**（L8 首批「桩 ⇒ 真实现」的公共入口）。
+
+**关联章节**：`src/Solver/Convergence/{Convergence.cpp,Stub.cpp}` · `tests/Unit/Solver/TestConvergence.cpp` · `docs/DEFECTS/evidence/convergence_pure_impl.md` · `include/XF/Solver/Convergence.h:70-86/157/171/185` · `include/XF/Solver/Fault.h` · `txt/XF/09_非线性与线性求解设计.md §7.4` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/gen_stub.py`。
+裁定 52、裁定 55、裁定 60、裁定 61。

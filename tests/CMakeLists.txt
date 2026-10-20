@@ -418,6 +418,19 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fault CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_fault COMMAND xf_tests_solver_fault)
 set_tests_properties(unit_solver_fault PROPERTIES TIMEOUT 120)
 
+# ── L8 收敛诊断规则引擎单元测试（D-10 裁定 62：NextAction + FaultText 两纯函数真实化）──
+# ⚠ 这两个入口此前是**生成桩**（恒返 XF_NOT_IMPLEMENTED）⇒ 「有 fault 读不出」= 事实上的
+#   无出口（裁定 52 判据 4）。本测试覆盖 09 篇 §7.4 的 15 条规则表**逐条**映射。
+add_executable(xf_tests_solver_convergence Unit/Solver/TestConvergence.cpp)
+target_link_libraries(xf_tests_solver_convergence PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_convergence PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_convergence CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_convergence COMMAND xf_tests_solver_convergence)
+set_tests_properties(unit_solver_convergence PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露

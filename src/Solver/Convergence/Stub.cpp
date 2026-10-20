@@ -20,7 +20,7 @@
  *
  *------------------------------------------------------------------------------
  *  依赖:   solver/convergence、core/diag（include/XF/Solver/Convergence.h）
- *  导出:   XfSolver_AskFault、XfSolver_NextAction、XfSolver_FaultText
+ *  导出:   XfSolver_AskFault
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
  *  线程:   immutable（桩期无状态）
  *------------------------------------------------------------------------------
@@ -39,18 +39,6 @@ XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault)
 {
     (void)analysis; (void)fault;
     return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfSolver_NextAction(const XfConvergeFault* fault, XfConvergeAction* action, char* hint)
-{
-    (void)fault; (void)action; (void)hint;
-    return XF_NOT_IMPLEMENTED;
-}
-
-int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap)
-{
-    (void)fault; (void)buf; (void)cap;
-    return 0;
 }
 
 }  // extern "C"
