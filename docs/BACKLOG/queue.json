@@ -4240,7 +4240,7 @@
     {
       "id": "SOLVER-CODE-RUNTIME",
       "title": "补运行期码文本映射：SOLVER 段新登记的 2 码（NO_STEP / COSI_MODEL_FAIL）在 Status.cpp 文本表与 TestCore.cpp 断言里缺 ⇒ 运行期退 XF_UNKNOWN",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-solver-runtime",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 109（组员如实报出的真实缺口）",

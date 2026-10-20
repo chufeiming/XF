@@ -209,8 +209,8 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step,
  *        （双指针绕行）；改后直接传 `&step` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；序号越界返回 XF_BAD_PARAM。
  * @note 步序号不连续返回 `XF_MESH_NOT_FOUND`（步不是网格实体，故复用该码的
- *       "实体不存在"语义；新增专用码需在 `Status.h` 的 SOLVER 段追加，
- *       见 `22 篇 §5` B-13）。
+ *       "实体不存在"语义；专用码 `XF_SOLVER_NO_STEP` **已追加**进 `Status.h`
+ *       的 SOLVER 段）。
  *       ⚠ **出参形态与有效期**：`XfStep` 是 `XfHandle`
  *       （`Core/Handle.h` 的 64 位无符号整数）⇒ 本出参只写**句柄值**
  *       （**只读视图**的句柄，随分析销毁而失效）；句柄变量须**预先初始化

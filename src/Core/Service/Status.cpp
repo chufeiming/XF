@@ -32,6 +32,12 @@
  *                        运行期一律打印「XF_UNKNOWN（未登记状态码）」；并订正本
  *                        文件中「lint L013 会扫描未登记码」的错误说法（真门禁是
  *                        `tests/Unit/TestCore.cpp` 的 `CaseStatusText`）
+ *      2026-10-20  rev3  补 SOLVER 段 2 码的**运行期文本**（`XF_SOLVER_NO_STEP`
+ *                        = 6 / `XF_SOLVER_COSI_MODEL_FAIL` = 7）：裁定 107 已把两码
+ *                        登记进 `Core/Status.h`，但此前**只登记了码、没登记文本**
+ *                        ⇒ 运行期一律退回哨兵「XF_UNKNOWN（未登记状态码）」⇒ 现把
+ *                        文本**逐字**取自该头 SOLVER 段注释语义补进映射表（既有
+ *                        31 条文本**一字未改**；纯常量与注释 ⇒ ABI 快照不变）。
  *============================================================================*/
 #include "XF/Core/Status.h"
 
@@ -127,6 +133,13 @@ const char* const kTextCutbackMax  = "步长二分达上限（无法再缩小）
 const char* const kTextSnapback    = "弧长法检测到 snap-back：需换弧长参数化（如改用位移控制）";
 const char* const kTextEnergyDiv   = "能量平衡发散（数值结果不可信）：减小步长或查模型与边界条件";
 const char* const kTextCoupleOsc   = "耦合不收敛（位移-力相对变化或相位差超限）：放松耦合判据或减小步长";
+// L8 段 6–7（裁定 107 登记的**非数值失败**类：模型/输入非法与外部模型侧失败，
+//   **不受**「数值失败不入状态码」的制度性约束）
+// ⚠ 这两码此前**只登记了码、没登记文本** ⇒ 运行期一律退回哨兵「XF_UNKNOWN」；
+//   现把文本**逐字**取自 `Core/Status.h` 的 SOLVER 段注释语义（**不自造措辞**，
+//   也不改动上列 5 条既有文本）。
+const char* const kTextNoStep     = "步序非法（步序号不连续 / 引用未定义步；非数值失败·模型/输入非法）";
+const char* const kTextCosiFail    = "外部模型本次交换失败（第三方 FMU 失败，XF 只转述；非数值失败·外部模型侧失败）";
 const char* const kTextOpenFail   = "打开失败：路径非法/权限不足/目录不存在";
 const char* const kTextWriteFail  = "写出或刷盘失败：磁盘满/短写";
 const char* const kTextMalformed  = "数据畸形：语法错误/截断（已拒绝）";
@@ -241,6 +254,9 @@ const char* XfStatus_Text(XfStatus st)
         case XF_SOLVER_SNAPBACK:         return kTextSnapback;
         case XF_SOLVER_ENERGY_DIVERGE:   return kTextEnergyDiv;
         case XF_SOLVER_COUPLE_NOT_CONV:  return kTextCoupleOsc;
+        // L8 段 6–7（裁定 107 登记的非数值失败类；文本逐字取自 Core/Status.h）
+        case XF_SOLVER_NO_STEP:         return kTextNoStep;
+        case XF_SOLVER_COSI_MODEL_FAIL:  return kTextCosiFail;
         case XF_IO_OPEN_FAILED:     return kTextOpenFail;
         case XF_IO_WRITE_FAILED:    return kTextWriteFail;
         case XF_IO_MALFORMED:       return kTextMalformed;

@@ -27,6 +27,11 @@
  *      2026-10-20  rev2  新增 `CaseStatusText`：遍历**全部**已定义状态码，
  *                        断言 `XfStatus_Text` 逐条返回非空且非哨兵文本
  *                        （此前 31 个码漏登记，运行期打印「XF_UNKNOWN」）
+ *      2026-10-20  rev3  补 SOLVER 段新增 2 码（`XF_SOLVER_NO_STEP` = 6 /
+ *                        `XF_SOLVER_COSI_MODEL_FAIL` = 7）的**登记与逐码文本断言**：
+ *                        ① `kAllStatus` 表补 2 条（计数 59 → 61）② 新增
+ *                        `CaseSolverNewCodeText`：逐码断言文本 ≠ 哨兵且**逐字**
+ *                        等于期望文本（与 `Status.cpp` 映射表逐字一致）
  *============================================================================*/
 #include "XF/XF.h"
 #include "XF/Mesh/Mesh.h"
@@ -75,8 +80,9 @@ struct StatusEntry {
 };
 
 /// 全部已发布的**错误**码（XF_OK 不在内：它的文本合法地为空串）。
-/// ⚠ 计数 59 = `Core/Status.h` 的 59 个（含 `XF_ELEM_GEOM_MISMATCH`——已归档
-///   进登记表，`Elem/Eval.h` 只是兼容副本）。**新增码时须同步本计数**。
+/// ⚠ 计数 61 = `Core/Status.h` 的 61 个**失败码**（不含 `XF_OK`——它的文本合法
+///   地为空串；含 `XF_ELEM_GEOM_MISMATCH`——已归档进登记表，`Elem/Eval.h` 只是
+///   兼容副本）。**新增码时须同步本计数**。
 const StatusEntry kAllStatus[] = {
     // ── Core 段（L0 底座）────────────────────────────────────────────────
     {"XF_BAD_PARAM",        XF_BAD_PARAM,        XF_SEG_CORE, 1},
@@ -141,6 +147,8 @@ const StatusEntry kAllStatus[] = {
     {"XF_SOLVER_SNAPBACK",         XF_SOLVER_SNAPBACK,         XF_SEG_SOLVER, 3},
     {"XF_SOLVER_ENERGY_DIVERGE",   XF_SOLVER_ENERGY_DIVERGE,   XF_SEG_SOLVER, 4},
     {"XF_SOLVER_COUPLE_NOT_CONV",  XF_SOLVER_COUPLE_NOT_CONV,  XF_SEG_SOLVER, 5},
+    {"XF_SOLVER_NO_STEP",         XF_SOLVER_NO_STEP,         XF_SEG_SOLVER, 6},
+    {"XF_SOLVER_COSI_MODEL_FAIL", XF_SOLVER_COSI_MODEL_FAIL, XF_SEG_SOLVER, 7},
     // ── IO 段（L12）─────────────────────────────────────────────────────
     {"XF_IO_OPEN_FAILED",  XF_IO_OPEN_FAILED,  XF_SEG_IO, 1},
     {"XF_IO_WRITE_FAILED", XF_IO_WRITE_FAILED, XF_SEG_IO, 2},
@@ -157,7 +165,7 @@ const StatusEntry kAllStatus[] = {
 void CaseStatusText()
 {
     // 表规模即「公共头已定义的码数」：防止有人从本表里误删条目而无人察觉。
-    XF_ASSERT_EQ(static_cast<int32_t>(sizeof(kAllStatus) / sizeof(kAllStatus[0])), 59);
+    XF_ASSERT_EQ(static_cast<int32_t>(sizeof(kAllStatus) / sizeof(kAllStatus[0])), 61);
 
     int32_t missing = 0;
     for (const StatusEntry& e : kAllStatus) {
@@ -182,6 +190,31 @@ void CaseStatusText()
     const XfStatus unknown = static_cast<XfStatus>(0x7FFF0001);
     XF_ASSERT_TRUE(XfStatus_Text(unknown) != nullptr);
     XF_ASSERT_TRUE(std::strncmp(XfStatus_Text(unknown), "XF_UNKNOWN", 9) == 0);
+}
+
+// ── SOLVER 段新增 2 码的**逐码文本断言**（裁定 109 补批：登记了码却没有文本）──
+
+/// SOLVER 段 6–7（`XF_SOLVER_NO_STEP` / `XF_SOLVER_COSI_MODEL_FAIL`）的
+/// **逐码**文本断言：文本必须 ① ≠ 哨兵「XF_UNKNOWN…」② **逐字**等于期望文本。
+///
+/// ⚠ **为什么表遍历不够**：`CaseStatusText` 的表遍历只判「非哨兵」⇒ 判不出
+///   「文本写错了但不是哨兵」（如两个码的文本张冠李戴）⇒ 逐码的「逐字相等」
+///   断言是唯一的防呆手段。
+/// ⚠ 期望文本与 `src/Core/Service/Status.cpp` 映射表里的两行**逐字一致**
+///   （两处不得各写各的）⇒ 且与 `Core/Status.h` SOLVER 段注释语义**逐字同源**。
+void CaseSolverNewCodeText()
+{
+    // ① `XF_SOLVER_NO_STEP`（SOLVER 6：步序非法 = 模型/输入非法）
+    const char* noStep = XfStatus_Text(XF_SOLVER_NO_STEP);
+    XF_ASSERT_TRUE(noStep != nullptr);
+    XF_ASSERT_TRUE(std::strncmp(noStep, "XF_UNKNOWN", 9) != 0);
+    XF_ASSERT_ST(std::strcmp(noStep, "步序非法（步序号不连续 / 引用未定义步；非数值失败·模型/输入非法）"), 0);
+
+    // ② `XF_SOLVER_COSI_MODEL_FAIL`（SOLVER 7：外部模型本次交换失败）
+    const char* cosiFail = XfStatus_Text(XF_SOLVER_COSI_MODEL_FAIL);
+    XF_ASSERT_TRUE(cosiFail != nullptr);
+    XF_ASSERT_TRUE(std::strncmp(cosiFail, "XF_UNKNOWN", 9) != 0);
+    XF_ASSERT_ST(std::strcmp(cosiFail, "外部模型本次交换失败（第三方 FMU 失败，XF 只转述；非数值失败·外部模型侧失败）"), 0);
 }
 
 // ── 句柄 ────────────────────────────────────────────────────────────────
@@ -308,6 +341,7 @@ int main()
     std::printf("=== XF 单元测试 · Core 契约层 ===\n");
     CaseStatus();
     CaseStatusText();
+    CaseSolverNewCodeText();
     CaseHandle();
     CaseMem();
     CaseDiag();

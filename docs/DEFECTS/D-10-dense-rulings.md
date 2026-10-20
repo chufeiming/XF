@@ -2692,3 +2692,16 @@
 
 **关联章节**：`tools/verify/demo/{README.md,demo_linalg.cpp,run_demo_linalg.sh,demo_solver.cpp,run_demo_solver.sh}` · `include/XF/Linalg/{Sparse,Iter,Precond,Eigen}.h` · `include/XF/Solver/{Analysis,Fault,Convergence,LayerCtx}.h` · `src/Linalg/{Eigen/Eigen.cpp,Precond/Precond.cpp}` · `src/Solver/Analysis/Analysis.cpp` · `include/XF/Core/Status.h` · `tools/verify/run_l2.sh`（旗串范本）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（D9）· 裁定 88 · 裁定 89 · 裁定 95 · 裁定 102 · 裁定 106 · 裁定 110。
 裁定 78、裁定 88、裁定 89、裁定 95、裁定 102、裁定 106、裁定 110。
+
+---
+
+## 裁定 112：SOLVER 新码的**运行期文本映射**补齐（裁定 109 登记的真实缺口**闭合**）—— 三处**逐字一致**已机器核验 + `Analysis.h` 过期注记已改
+
+- **报出来来源**：`SOLVER-CODE-RUNTIME` 组员交稿（**3 文件** +55/−5：`src/Core/Service/Status.cpp` **+16**（2 常量 + 2 case + 注释 + 变更记录 rev3；**既有 31 条文本一字未改**）· `tests/Unit/TestCore.cpp` **+37/−3**（表 +2 条 · 计数 59→61 · 新增 `CaseSolverNewCodeText` 6 条断言 · main 调用 · rev3）· `include/XF/Solver/Analysis.h` **+2/−2**（**只改 `XfAnalysis_AskStep` 那一条注记**；**矩阵行未动**））。
+- **两条新码的最终文本（逐字，与 `Status.h` 段注释同源）**：`XF_SOLVER_NO_STEP` = 「步序非法（步序号不连续 / 引用未定义步；非数值失败·模型/输入非法）」· `XF_SOLVER_COSI_MODEL_FAIL` = 「外部模型本次交换失败（第三方 FMU 失败，XF 只转述；非数值失败·外部模型侧失败）」⇒ **机器核验三处逐字一致**（`Status.h` 注释 A / `Status.cpp` 常量 B / `TestCore.cpp` 期望 C ⇒ **YES/YES**）⇒ ⇒ **三处**不会各说各话。
+- **验收（负责人复核 · 组员用「对照 HEAD 版二进制」取可归因数字）**：`lint` **0**（201 文件）· `plancheck` **0**（176）· `enccheck` **0**（332）· `abi --check` **快照一致（0.2.0 · 2541 条 · 未变）** ✔（⚠ 这正是「`#define` 与文本表都**不进** ABI 快照」⇒ 补运行期文本**零 ABI 影响**）· `failmatrix` 违规 **0** · **登记表 62 码** · **登记栏 12**（别名 0 + 预留 12）· 告警 1（W003 · 既有）· `prose_matrix_check` 差异 **309**（**PM001 0**）· `ctest` **55 用例全绿**；`xf_tests_core` **asserts 249 → 261（+12 = 2 表项×3 + 新用例 6）** ⇒ **确证新断言被跑到**（不是「写了没跑」）；确定性：同一二进制连跑两次 md5 均 `2cd844a9b52ab9a98fb434b12874735d` ⇒ **逐字节一致**。
+- **⚠ 诚实边界**：① 文本取 `Status.h` SOLVER 段注释**逐字全文**（含「非数值失败·…」后缀）⇒ **未自造补救措辞**（既有 5 条带补救子句，新 2 条按「禁自造」不补）⇒ ⇒ 两条文本**风格上与既有 5 条略有差异**（既有带补救句、新条无）⇒ **登记**（若要统一 ⇒ 另立文案口径项）。② `Analysis.h` 的**矩阵行未动**（`NO_STEP` 已被 `failmatrix` 判为「登记失效」⇒ 再动会改登记栏计数）⇒ ⇒ **该注记与矩阵行的关系维持现状**。
+- **⚠ 组员如实报出的一次瞬时红（我核实成立）**：首轮 `ctest` 曾红 1 项（`gate_plancheck`）⇒ 系**另一组员当时正在改** `tools/verify/demo/demo_solver.cpp`（盒式头未闭合）⇒ **非本改动** ⇒ 该改动已由对方提交（`02ac13d`）⇒ 重跑全绿 ⇒ ⇒ **这正是「验收数字必须落在改动后的产物上」的典型**：我先前已**自行修掉**该文件的两处门禁违规（L001 `cinttypes` + P004 盒式头缺字段）⇒ ⇒ 双方结论一致。
+
+**关联章节**：`src/Core/Service/Status.cpp`（码文本映射）· `tests/Unit/TestCore.cpp`（+12 断言）· `include/XF/Solver/Analysis.h`（`AskStep` 注记）· `include/XF/Core/Status.h`（SOLVER 段 7 码 · 权威）· `tools/failmatrix.py`（登记表 62 / 登记栏 12）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 107（**数字订正：登记 13 → 12**）· 裁定 109。
+裁定 107、裁定 109。
