@@ -2492,3 +2492,59 @@
 
 **关联章节**：`docs/DEFECTS/evidence/contract5_l1_review.md`（413 行）· `txt/XF/03_数学与数值内核设计.md`（`:41` / `:813` / `:848` / `:854` / `:855`）· `include/XF/Core/Status.h`（MATH 段 · `:120` 的段注释含「牛顿」）· `include/XF/Math/Quadrature.h:126-128` · `src/Math/Quadrature/Quadrature.cpp:432` · `txt/XF/09_非线性与线性求解设计.md:1066` · `txt/XF/00_总纲与架构设计.md:71` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（类甲）· 裁定 95 · 裁定 98。
 裁定 78、裁定 95、裁定 98。
+
+---
+
+## 裁定 101：**整数句柄族出参深度门禁**（`GATE-HANDLE-OUTDEPTH`）验收通过 —— 裁定 91 的新门禁提案**落地** + 接线由负责人完成（ctest 51 → **53**）
+
+- **报出来源**：`GATE-HANDLE-OUTDEPTH` 组员交稿（`tools/handle_outdepth.py` 978 行 · `tests/Unit/Gate/TestHandleOutdepth.py` 417 行 · `docs/ABI/XF_0.2.0-handle-outdepth.txt` 110 行 = **53 台账行 + 3 登记行** · **零改动既有文件**）。
+- **验收（负责人独立复跑）**：`--check` ⇒ **exit 0**（判红 **0** · 登记档漂移 0 · 提示 6）· `--strict` ⇒ **exit 0** · 自测 ⇒ **asserts=36 failed=0** · **两次运行输出逐字节相同**（确定性 ✓）⇒ **零回归**：既有 4 份 ABI 基线 `git diff` **为空** · `abi` 快照一致（0.2.0 · 2541 条）· `abi_ptr` 140 槽位 · `typedef_prose` 55/39/72 · `family_name` FN001-004 全 0 · `matrix_geom` 0 违规 · `lint` 0（199 文件）· `plancheck` 0（174 文件）。
+- **实测口径**：公共头 **63** · 函数声明 **435** · **整数句柄族 22**（基类 `XfHandle`@`Core/Handle.h` · `typedef XfHandle XfXxx;` **机械识别**，不硬编码名单）· **真指针族 9**（不透明结构体）· 出参形参 **435**（句柄 44 + 真指针 9 + **其它 382 不在判据内**）⇒ 句柄形参 255 个中**深度 ≥ 2 者 = 0**（0.2.0 迁移的成果被门禁守住）⇒ 真指针出参 9（`T**` 惯例 6 + 槽位 3）。
+- **三级档位（采信）**：**契约级** HO001/002/003 ⇒ **判红**（含「登记缺失」⇒ 登记行被删即判红）· **登记档** HO004（真指针族的槽位地址惯例：`XfEigen_Create` / `XfOrder_Create` / `XfPrecond_Create`）⇒ **单列 + 单列计数**、默认**不判红**、**`--strict` 判红**、**删登记行即恢复判红** ⇒ **登记 ≠ 豁免** · **提示级** HO005（9 个按值传句柄出参）⇒ **永不红**。**零白名单 / 零豁免**。
+- **变异 8 组（逐组「变红 → 撤销复测变绿」，真实树副本）**：M1 `XfAnalysis_Create` → `T**` ⇒ **1 红**（HO001+HO002）→ 0 · M2 `XfAssembly_Create` → `T**` ⇒ 1 → 0 · M3 **真指针** `XfEigen_Create` → `T**` ⇒ **0 不判红**（HO004 单列）· `--strict` 1 → 0 ⇒ ⇒ **口径隔离被实测证明**（真指针族的 `T**` 是**正确惯例** ⇒ 不许误报）· M4 族识别不出 ⇒ **2**（门禁不可用）→ 0 · M5 基线缺失 ⇒ **2** → 0 · M6 删登记行 ⇒ 1（HO003）→ 0 · M7 `XfArena_Create` → 槽位地址且**无登记** ⇒ 1 → 0 · M8 改按值传 ⇒ 1（HO002）→ 0。
+- **接线（负责人亲自做）**：`tests/CMakeLists.txt` 注册 `gate_handle_outdepth` + `gate_handle_outdepth_selftest` ⇒ 并入 300 秒超时组 ⇒ **ctest 51 → 53 用例**。
+- **⚠ 已知边界（登记，不假装覆盖）**：① **9 个按值传句柄出参**只报**提示**、不判红（按值传不是深度问题 ⇒ 归 HO005）② **`void*` 洞**（裁定 91 ⑧：形参类型**不写** ⇒ 快照看不出）**不属本门禁判据** ⇒ 登记为独立缺口。
+
+**关联章节**：`tools/handle_outdepth.py` · `tests/Unit/Gate/TestHandleOutdepth.py` · `docs/ABI/XF_0.2.0-handle-outdepth.txt` · `include/XF/Core/{Handle,Entity}.h` · `include/XF/Solver/Analysis.h` · `include/XF/Linalg/{Eigen,Ordering,Precond}.h` · `src/Linalg/Solve/Solve.cpp`（「实测崩」记注）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 91 / 裁定 99。
+裁定 91、裁定 99。
+
+---
+
+## 裁定 102：`L8-FAM-HEAT-VERDICT` 验收通过（3′ 子项② 的**第 3 族**）—— Heat **必须**纳入 3′ 的裁定 96 落地 + **冻结测试第 3 次分化**（已接入族 1 → **3** 类）+ **诚实边界**登记 + 接线与摘桩由负责人完成（ctest 53 → **54**）
+
+- **报出来源**：`L8-FAM-HEAT-VERDICT` 组员交稿（**新建** `src/Solver/Heat/Heat.cpp` · `tests/Unit/Solver/TestHeat.cpp` · **改** `include/XF/Solver/Heat.h`（散文 + **新建失败矩阵块**）· `src/Solver/SolverInternal.h`（**追加** `XF_FAMILY_HEAT`）· `src/Solver/Analysis/Analysis.cpp`（HEAT 建槽））。
+- **验收（负责人独立复跑）**：单测 **14 例 / 202 断言 0 失败**；**4 组隔离变异**逐组变红 ⇒ 撤销后全 0：**26 / 26 / 3 / 3**；门禁全绿：`matrix_geom` **0 违规** · `prose_matrix_check` **PM001 0**（320 差异）· `failmatrix` 违规 0 · `deadopts` **违规 0**（**Heat 的字段全有消费者 ⇒ 未新增登记**）· `lint` 0 · `plancheck` 0 · `abi` **快照一致 2541** · `abi_ptr` **140** · `gen_stub --check` **桩同步 0**（真实实现 216 → **221** · 桩 247 → **242** ⇒ Heat 的 5 个入口已入构建）· `handle_outdepth` 0。
+- **族的行为（采信）**：族每次返 `XF_OK` 都经 `XfSolver_ReportVerdict` 写判定进 ctx 故障槽（收敛 = `XF_STEP_CONVERGED` + 故障空；不收敛 = **非 CONVERGED** 判定 + 结构化故障）⇒ **单通道**（**不返状态码** ⇒ 与 Transient 同形、**与 Spectral 的双通道不同** ⇒ 因为 Heat **没有**段语义正确的数值失败码可返）。
+- **Heat 自有的「模型病态」判据（采信 ⇒ 这是 Heat 与另两族的**根本差异**）**：**相变区间 < 1e-3 K ⇒ `code = XF_CONV_F_ENERGY`** · **步长降至 `dtMin` 仍不可解析 ⇒ `code = XF_CONV_F_ITER_LIMIT`** ⇒ 两者 `action` **恒 `XF_ACT_FIX_MODEL`**（**≠** Transient 的 `REDUCE_STEP`、**≠** Spectral 的双通道）⇒ 溢出另走 `XF_OVERFLOW` ⇒ ⇒ **三族的「不收敛」语义互不同类**（裁定 96 的横向对照被实现兑现）。
+- **私有表**：`src/Solver/SolverInternal.h` **追加** `XF_FAMILY_HEAT`（枚举 2 · 计数 2 → 3 · `XfHeatState` · size case · **既有成员未改**）⇒ 由**分析层** `EnsureFamilyState` 从分析 Arena 分配、随分析释放 ⇒ **族只填槽不分配** ⇒ 与 Transient / Spectral **同款** ⇒ 裁定 78 的 D1/D2/D4/D6/D7 **全部兑现**。
+- **⚠ 冻结测试第 3 次分化（裁定 89 / 95 的授权扩展 —— 我亲自改）**：`CaseRunStepAllKinds` 的「已接入」段由 **2 类**扩为 **3 类**（`TRANSIENT` / `MODAL` / **`HEAT`**）⇒ 「未接入」段由 6 类缩为 **5 类**（`STATIC` / `FLUID` / `COUPLED` / `OPTIMIZE` / `FATIGUE`）⇒ **未接入段的断言逐字保留**（`XF_NOT_IMPLEMENTED` · 出参保持原值 · 槽空）⇒ ⇒ **未放宽任何原有判据**。实测：改前 `asserts=306 failed=3` ⇒ 改后**全 0**。
+  - ⇒ **⚠ 模式登记（重要）**：「族落地 ⇒ 既有冻结测试的『未接入 N 类』清单失效」这一现象**已连续发生 3 次**（Transient / Spectral / Heat）⇒ ⇒ **它不是三个孤立事故，而是**「**族落地必须同步改冻结测试**」这一**结构性耦合** ⇒ ⇒ **登记为流程义务**：**今后凡有族落地批次 ⇒ 冻结测试的步型清单必须同批核对**（我已把它写进裁定 88/89/95/102 ⇒ **下批起并入派工 brief 的验收清单**，不再靠事后返工）。
+- **⚠ 诚实边界（登记）**：① 「**辐射 Picard 迭代超限**」本批**不可达**（公共面**无面网络/场**）⇒ 是**尚未具备触发条件**，**不是**造假 ⇒ 记为诚实边界；② `XfHeat_AskEnthalpy` / `XfHeat_ViewFactor` / `XfHeat_AskTemperature` 改为**明确 `XF_NOT_IMPLEMENTED`**（无材料 / 几何 / Arena 通道）⇒ 其散文的「`XF_OK`」承诺**退役**（**纯散文**）⇒ ⇒ **登记**：这三个入口的「真实落地」待**材料/几何/Arena 通道**具备后再做。
+- **接线与摘桩（负责人亲自做）**：`src/CMakeLists.txt` 的 `xf_solver` SOURCES 把 `Solver/Heat/Stub.cpp` 换成 `Solver/Heat/Heat.cpp` ⇒ **同批删除**该桩 ⇒ `tests/CMakeLists.txt` 注册 `xf_tests_solver_heat` ⇒ **ctest 53 → 54 用例**。
+- **3′ 的进度账（更新）**：子项①（接线）完成 · 子项③（Analysis 兜底）已兑现 · 子项②（族侧写槽）**已落 3 族**（`Transient` 模板 · `Spectral` 双通道 · `Heat` 模型病态）⇒ ⇒ **剩真 3′ 三族**（`Fluid` / `Fatigue` / `Coupled` · 各自缺**诚实来源**）· 子项④（读端义务 · 三族的族头散文均已补 fault 通道说明）。
+- **⚠ 登记（不假装覆盖）**：① Heat 的**物理收敛判据尚不可用**（无场 ⇒ 只能判步长/相变区间）⇒ 与 Transient 的「执行性收敛」**同类**（裁定 88/89 的诚实边界）⇒ 已在族头散文写明；② 私有表的 `XF_OOM`（惰性创建失败）路径**仍无单测覆盖**（三族都走不到）⇒ 登记；③ `XF_FAMILY_HEAT` 的加入使私有头**第三次被追加** ⇒ 私有头的**族枚举**是唯一的族槽位登记处（裁定 94 已定）⇒ **本项无越权**（**纯追加**）。
+
+**关联章节**：`src/Solver/Heat/Heat.cpp` · `src/Solver/SolverInternal.h`（`XF_FAMILY_HEAT`）· `src/Solver/Analysis/Analysis.cpp`（HEAT 建槽）· `include/XF/Solver/Heat.h`（新建失败矩阵块 + 散文）· `include/XF/Solver/Convergence.h`（`XF_CONV_F_ENERGY` / `XF_ACT_FIX_MODEL`）· `tests/Unit/Solver/TestHeat.cpp` · `tests/Unit/Solver/TestAnalysis.cpp`（第 3 次分化）· `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78 / 裁定 88 / 裁定 89 / 裁定 94 / 裁定 95 / 裁定 96。
+裁定 78、裁定 88、裁定 89、裁定 94、裁定 95、裁定 96。
+
+---
+
+## 裁定 103：`GATE-FAULT-TEXT-DESIGN` 验收（`XfSolver_FaultTextStatus` 的形态调查）—— **新公共头形态定案**（负责人起草的输入已就绪）+ 队列项的 ABI 增量数字**订正**（+1 ⇒ 实为 **+2**）
+
+- **报出来源**：`GATE-FAULT-TEXT-DESIGN` 组员交稿（`docs/DEFECTS/evidence/faulttext_status_design.md`，491 行 · 只出报告不代裁 · **未改任何源文件**；全部 ABI / 几何实测在**副本树**上做）。
+- **现状（采信）**：`XfSolver_FaultText` 返回 `int32_t` **字符数**（「**0 = 未写入**」是唯一失败信号，正常路径恒 ≥1 ⇒ **表达不了状态码**）⇒ ⇒ **需要真状态码的是宿主侧「按码分派」者**（按文本解析者**已够用**）。
+- **4 条候选形态（采信其对比）**：**甲 新头 + 并列入口**（纯新增）· **乙 改原入口返回类型**（快照 1 删 1 增 ⇒ 判红）· **丙 原入口加 out 参数**（同上，且 13 处调用点全改）· **丁 新头 + 状态码走出参**（纯新增，但**与全仓「返回 `XfStatus`」范式相悖** ⇒ 宿主易漏判）。
+- **⚠ 队列项的 ABI 增量数字订正（我认账）**：队列项写「新增一个公共函数 ⇒ 快照 **+1**」⇒ ⇒ **实测是 +2**（`abi.py` 的快照里新头会额外产生 **1 条 `# 头路径` 行** + **1 条 `FN` 行**）⇒ **2541 → 2543**；同头加函数 **+1**；改既有签名 ⇒ 2541 → 2541 但 `FN` 行 1 删 1 增 ⇒ 判红 ⇒ ⇒ **订正为 +2**（**队列项的数字错了 ⇒ 认账我的错**）。
+- **⚠ 实现路径的实测发现（裁定 69 登记项的落位修正）**：**G11（`tools/gen_stub.py`）只在「实现在构建清单里」时**才认它为真实实现 ⇒ ⇒ 若把实现放在 `src/Solver/Convergence/FaultText.cpp`（队列项原写的落位）而**不**改 `xf_solver` 的 SOURCES ⇒ **G11 会忽略它**（仍认为该头「真实 0 / 桩 N」）⇒ ⇒ **落位必须与 SOURCES 接线一致** ⇒ 裁定：**实现放 `src/Solver/FaultText/FaultText.cpp`**（**镜像头目录** ⇒ G9/G11 的既有约定）+ **由负责人接线**（SOURCES 加该文件 + 同批删 `src/Solver/FaultText/Stub.cpp`）。
+- **形态定案（负责人裁定 · 供我起草公共头）**：
+  - **头名**：`include/XF/Solver/FaultText.h`（守卫 `XF_SOLVER_FAULTTEXT_H`）⇒ **与 `Fault.h` / `LayerCtx.h` 同族命名**（`Solver/` 层的第 4 个公共头）。
+  - **符号**：**`XfSolver_FaultTextStatus`**（与 `XfSolver_FaultText` **同名族前缀** ⇒ 调用方一眼看出是同一族的两条通道）。
+  - **签名**：`XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf, int32_t cap, int32_t* written)`。
+  - **语义**：**返回真状态码**（成功 ⇒ `XF_OK`；参数非法 ⇒ `XF_BAD_PARAM`；**本族无内容可写** ⇒ `XF_NOT_IMPLEMENTED`（MILD））⇒ 与 `XfSolver_FaultText` 的「0 = 未写入」**并存、互不替代**（**双通道**：字符数通道 + 状态码通道）。
+  - **出参契约**：`written` 出参写入**实际写入的字符数**（失败时**保持原值** ⇒ 遵守「失败保持出参原值」的共同纪律）；`buf` 失败时**不写**。
+  - **实测**：该形态在副本树上**11 道门禁零新增违规**（**PM001 仍 0**）⇒ ⇒ 形态可行。
+- **⚠ 仍待我裁的 8 条（组员列出）**：D1 头名/落位（**已由上条定案**）· D2 状态码走返回还是 out（**已定：走返回** ⇒ 与全仓范式一致）· D3 矩阵块码集合（**待我起草时定**）· D4 新旧入口分工（**待定**）· D5 实现路径 + 接线（**已定落位** ⇒ 接线由我）· D6 基线重基线范围（**待定**：新头 ⇒ `abi.txt` +2 条 ⇒ 须 `--accept`）· D7 MILD 判读写进散文（**待定**）· D8 是否入伞头 `include/XF/XF.h`（**待定**）。
+- **⚠ 登记**：① `XfDiag_FillText`（`include/XF/Core/Diag.h`）是**同款 `int32_t` 字符数形态**的**既有先例** ⇒ ⇒ **全仓的「文本填充」族入口都带这个歧义** ⇒ ⇒ 登记为**同族推广问题**（本轮只解决 `FaultText` 一处）② 队列项的落位（`src/Solver/Convergence/FaultText.cpp`）**与 G11 的要求不符** ⇒ 已在上面订正。
+
+**关联章节**：`docs/DEFECTS/evidence/faulttext_status_design.md`（491 行）· `include/XF/Solver/Convergence.h`（`XfSolver_FaultText`）· `include/XF/Solver/Fault.h` · `include/XF/Core/{Status,Diag}.h`（`XfDiag_FillText` 先例）· `src/Solver/Convergence/Convergence.cpp` · `tools/{abi,abi_ptr,matrix_geom,prose_matrix_check,typedef_prose,failmatrix,gen_stub,ghostapi,depscan,lint,plancheck}.py` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 69 / 裁定 80 / 裁定 83。
+裁定 69、裁定 80、裁定 83。
