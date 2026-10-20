@@ -4060,7 +4060,7 @@
     {
       "id": "L8-FAM-FLUID-VERDICT",
       "title": "3' 子项② 第 4 族：Fluid 族真实写 ctx 故障槽（**先解「外迭代步数 + 出参缓冲归属」的诚实来源**）",
-      "status": "ready",
+      "status": "done",
       "priority": 1,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（族落地顺序）+ 裁定 106（族层翻译义务） + **裁定 108（诚实来源口径已裁 ⇒ 可开工）**",
@@ -4151,7 +4151,7 @@
     {
       "id": "DEMO-VERIFY",
       "title": "端到端 demo：L2 稀疏/特征值/预条件 + L8 编排与 fault 通道（**与独立 oracle 对照**）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 0,
       "owner": "worker-demo-linalg + worker-demo-solver",
       "source": "用户要求（2026-10-20）：『快速跑出一个 demo，验证实现的可行性和正确性』",
@@ -4240,9 +4240,9 @@
     {
       "id": "SOLVER-CODE-RUNTIME",
       "title": "补运行期码文本映射：SOLVER 段新登记的 2 码（NO_STEP / COSI_MODEL_FAIL）在 Status.cpp 文本表与 TestCore.cpp 断言里缺 ⇒ 运行期退 XF_UNKNOWN",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-solver-runtime",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 109（组员如实报出的真实缺口）",
       "owns": [
         "src/Core/Service/Status.cpp",
@@ -4263,6 +4263,30 @@
       ],
       "acceptCriteria": "按裁定 109 补**运行期**缺口（**必须同批**）：① `src/Core/Service/Status.cpp` 的**码文本映射表**补 `XF_SOLVER_NO_STEP` 与 `XF_SOLVER_COSI_MODEL_FAIL` 两条（**逐字核对 `Core/Status.h` 的段注释语义**）⇒ ⇒ 运行期遇到这两个码**不再退化成 `XF_UNKNOWN`**；② `tests/Unit/TestCore.cpp` 补对应断言（**逐码**断言文本映射**非** `XF_UNKNOWN` 且**逐字等于**期望文本）⇒ **断言期望值必须来自 `Status.h` 的段注释**（不得自造措辞）；③ `include/XF/Solver/Analysis.h` 的 `AskStep` 那条**已过期**的注记（写着「新增专用码需在 `Status.h` 的 SOLVER 段追加」⇒ **现已追加**）⇒ 改为「**已追加 `XF_SOLVER_NO_STEP`**」⇒ ⚠ **只改这一条注记**（**不得**改该头的矩阵行 —— 那是裁定 107 批次已定并**已被 `failmatrix` 判为「登记失效」** ⇒ 改了会让计数再变）④ 门禁：`lint` 0 · `plancheck` 0 · `abi --check` **2541 条不变**（⚠ `#define` 与文本表都**不进** ABI 快照）· `ctest` 全绿。",
       "notes": "裁定 109 登记。⚠ **不是可选补齐**：登记了码却没有运行期文本 ⇒ 属**半成品** ⇒ 必须同批补。⚠ 与 `DOC-SOLVER-DANGLING-REF`（09 篇 / 12 篇 / 13 篇的散文侧）**不同项**。⚠ `Analysis.h` 的矩阵行**已被 `failmatrix` 判为「登记失效」** ⇒ 本项**不得**再动它。"
+    },
+    {
+      "id": "GATE-EIGEN-HOWMANY",
+      "title": "`howMany` 与实现侧 Krylov 维数的口径耦合（要 6 个特征值被迫请求 300 个）—— 出方案对比，不代裁",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 111（demo 暴露的接口口径缺陷）",
+      "owns": [
+        "docs/DEFECTS/evidence/eigen_howmany.md"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Eigen.h（只读 · 冻结头）",
+        "src/Linalg/Eigen/Eigen.cpp（只读）",
+        "tests/Unit/Linalg/TestEigen.cpp（只读）",
+        "include/XF/Core/Status.h（只读）",
+        "docs/DEFECTS/evidence/eigen_general_design.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 111 段"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "按裁定 111 出**方案对比**（**不代裁**）：① **精确刻画**实现侧的 Krylov 维数口径（`mCap = min(max(2·howMany, howMany+8), maxIter, n)` ⇒ **要 6 个特征值被迫请求 howMany=300**，否则 `mCap=14` ⇒ 前 6 阶相对误差 **1.7e+01**）—— 逐字取自 `src/Linalg/Eigen/Eigen.cpp`，**不得凭记忆转述**；② **候选方案**逐条给：**改 `mCap` 口径**（动实现 ⇒ 影响收敛性与内存）· **把 `howMany` 语义改为「至少要几个」**（动**冻结头** ⇒ 破坏性变更 ⇒ 须走 minor + 接口评审）· **新增并列入口**（如 `XfEigen_SolveN` 取前 N 个 ⇒ 新增公共面）· **保持现状并写明「调用方须请求 maxIter/n 量级」**（零改动，但把负担推给调用方）—— 逐条给：公共面影响 · 实现影响 · **对「收敛标志覆盖全部请求对」这一行为的连带影响**（实测：k=48 返 `XF_LINALG_NO_CONVERGE` 的根因）· 误用风险 · 可验证判据；③ **必须先裁的决策点清单**（逐条：问题 / 读法 / 后果 / 倾向）；④ 给出**每条方案的最小复现算例**（k 与 howMany 的取值）与**期望数字**（供实现批次验收）。⚠ 引用码名/符号**逐字核实**；⚠ **不得**改任何源文件/头文件/测试（**只出报告**）。",
+      "notes": "裁定 111 登记。⚠ 根因是「**接口参数与内部维数口径耦合**」⇒ 宿主**无法只取 6 个** ⇒ 属**真实接口缺陷**（不是 demo 的问题）⇒ 但**修法**要么动实现、要么动冻结头 ⇒ **由负责人裁定**。"
     }
   ]
 }
