@@ -3618,7 +3618,7 @@
     {
       "id": "COUPLED-CALLBACK-NEWCTX",
       "title": "耦合回调新契约落地（新头 + 新回调 typedef + 新入口）—— **须负责人先起草新公共头**",
-      "status": "in-flight",
+      "status": "blocked",
       "priority": 1,
       "owner": "worker-coupledfault",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（走乙 + D0/D2/D5/D6/D7/D10）",
@@ -3638,9 +3638,10 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 79 走**乙**：新建公共头承载新回调 typedef（回调**带出**故障，父层只转发）+ 新耦合求解入口；旧 `XfBlockSolveFn` 冻结为「非规范」（保留 ABI 兼容但不再允许表达 fault）。⚠ **新公共头由负责人起草**（ADR-0016）⇒ 组员先不动笔，等负责人给出头草案后开工。",
-      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。 ⚠ **裁定 90 追加的强制前置**：回调 typedef 的 `@return` 被 `docs/ABI/XF_0.1.0-typedef-prose.txt` 以 **P 行（契约级）**冻结 ⇒ 抽 `XF_MATH_NO_CONVERGE`（裁定 79 D0）会触发 **TP002 判红** ⇒ **必须同批 `--accept` 重基线该基线**（而 `prose_matrix_check` 对回调 typedef 完全失明 ⇒ 「PM001 仍 0」不是契约未漂移的证据）。 ⚠ 另：失败矩阵块 + 段内码 + 散文 **必须同批**（裁定 90 四态实测）。\n【裁定 127 解锁】公共头已冻结（ABI 2582 条）⇒ **可开工**。⚠ 判据来源：裁定 120 裁定③（`cond₁` 闸门 = **下界闸门**，估计值 > 1e6 ⇒ `XF_LINALG_ILL_COND`；精度保证归**逐对广义残差**）· 裁定 120 裁定②（失败码表）· 裁定 126（层内接缝已就位：`XfCsr_LdltApplyRaw` / `XfCsr_LdltCheckPositive`）。⚠ **桩与实现必须同批切换**：`src/Linalg/EigenGeneral/Stub.cpp`（5 个入口）在实现落地时**同批摘除**。\n⚠ **路权提醒（裁定 128 登记的过程缺陷）**：在飞组员**动了路权外的文件** `src/Solver/SolverInternal.h`（族私有状态槽落位）—— 该文件**不在任何在途项的 `owns` 里** ⇒ 既是路权外写入、又是**两名组员同写一文件**（改动交错的风险）⇒ ⇒ **只许写你独占的那两个文件**，其余一律**先报我** ⇒ 交付时请**列出**你改过的每一个文件（含路权外的）并说明改了什么。⚠ 该文件的盒式头目前**缺「线程」字段** ⇒ `plancheck` P004 判红 ⇒ 集成时由我修（不抢写）。",
+      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。 ⚠ **裁定 90 追加的强制前置**：回调 typedef 的 `@return` 被 `docs/ABI/XF_0.1.0-typedef-prose.txt` 以 **P 行（契约级）**冻结 ⇒ 抽 `XF_MATH_NO_CONVERGE`（裁定 79 D0）会触发 **TP002 判红** ⇒ **必须同批 `--accept` 重基线该基线**（而 `prose_matrix_check` 对回调 typedef 完全失明 ⇒ 「PM001 仍 0」不是契约未漂移的证据）。 ⚠ 另：失败矩阵块 + 段内码 + 散文 **必须同批**（裁定 90 四态实测）。\n【裁定 127 解锁】公共头已冻结（ABI 2582 条）⇒ **可开工**。⚠ 判据来源：裁定 120 裁定③（`cond₁` 闸门 = **下界闸门**，估计值 > 1e6 ⇒ `XF_LINALG_ILL_COND`；精度保证归**逐对广义残差**）· 裁定 120 裁定②（失败码表）· 裁定 126（层内接缝已就位：`XfCsr_LdltApplyRaw` / `XfCsr_LdltCheckPositive`）。⚠ **桩与实现必须同批切换**：`src/Linalg/EigenGeneral/Stub.cpp`（5 个入口）在实现落地时**同批摘除**。\n⚠ **路权提醒（裁定 128 登记的过程缺陷）**：在飞组员**动了路权外的文件** `src/Solver/SolverInternal.h`（族私有状态槽落位）—— 该文件**不在任何在途项的 `owns` 里** ⇒ 既是路权外写入、又是**两名组员同写一文件**（改动交错的风险）⇒ ⇒ **只许写你独占的那两个文件**，其余一律**先报我** ⇒ 交付时请**列出**你改过的每一个文件（含路权外的）并说明改了什么。⚠ 该文件的盒式头目前**缺「线程」字段** ⇒ `plancheck` P004 判红 ⇒ 集成时由我修（不抢写）。\n【裁定 129：实现交稿 · **暂不接线**】组员交 274 行实现 + asserts=119 failed=0 ⇒ **组员列的 8 处出入/冲突由我逐条裁定**（C1 冻结头 ctx 语义订正 ⇒ `CoupledFault.h` **rev2**；C2/L1/L2 判为集成项；C3 因族槽迁移而消解 ⇒ 矩阵块不动；C4 类别缺失改判 `XF_INVALID_DATA`；C5/C6 采信；C7 上限 64 写入契约；C8 目录保留 `src/Solver/Coupled/`）⇒ **两条真缺陷**（挂载点被族状态表占用 ⇒ **整族不可用**；状态块不释放 ⇒ **泄漏**）⇒ ⇒ **暂不接线**（`src/Solver/SolverInternal.h` 正被在飞组员改 ⇒ 串行）⇒ 等 `SOLVER-FAMILY-SLOT-MIGRATION`（负责人执行）。",
       "blockedBy": [
-        "COUPLED-FAULT-HEADER"
+        "COUPLED-FAULT-HEADER",
+        "SOLVER-FAMILY-SLOT-MIGRATION"
       ]
     },
     {
@@ -4771,6 +4772,37 @@
       ],
       "acceptCriteria": "按冻结头 `include/XF/Solver/FatigueCurve.h` 实现两个入口（**不得**改冻结头的一字）：① `XfFatigueCurve_Register` = **分析级登记**（曲线表住在**分析自己的 Arena** ⇒ 随分析存活与释放；**深拷贝**曲线数据 ⇒ 宿主可在返回后释放自己的副本；**同名即失败、不静默覆盖** ⇒ `XF_BAD_PARAM`）；② `XfFatigueCurve_Ask` = **借用只读视图**（语义**必须**与旧入口 `XfFatigue_AskCurve` 一致 —— 那边是**借用只读视图**（`Fatigue.h` 原文：「全量拷贝反而让每次评估多一次无关访存」）⇒ **不要**改成拷贝）；③ 失败码逐条照冻结头失败矩阵块（`XF_BAD_PARAM` / `XF_STALE_HANDLE` / `XF_OOM` / `XF_NOT_IMPLEMENTED`）⇒ **失败不出参**；④ **零进程级状态**（曲线表随分析分配与释放 ⇒ 族私有状态槽走 `EnsureFamilyState`，**族只填槽、不分配不释放**）；⑤ **禁止文件作用域静态可变状态**；⑥ **桩与实现必须同批切换** ⇒ **不得**删 `src/Solver/FatigueCurve/Stub.cpp`（**接线与摘桩由负责人做**）⇒ 在报告里明确写「请负责人摘桩」；⑦ **不得**改 `include/`、CMakeLists、队列、裁定文档；**不得** git add/commit/push。",
       "notes": "裁定 127 后解锁。⚠ **旧入口 `XfFatigue_RegisterCurve` 是进程级、无注销入口、同名跨分析共用** ⇒ 它登记的曲线**对族侧不可见**（族只查分析级表）⇒ 本批**只做分析级**路径，**不改**旧入口语义。⚠ 组员不得改 CMakeLists ⇒ 新单测**未进 ctest**（接线由负责人做）⇒ 须用自建脚本证明可编译可跑。\n⚠ **路权提醒（裁定 128 登记的过程缺陷）**：在飞组员**动了路权外的文件** `src/Solver/SolverInternal.h`（族私有状态槽落位）—— 该文件**不在任何在途项的 `owns` 里** ⇒ 既是路权外写入、又是**两名组员同写一文件**（改动交错的风险）⇒ ⇒ **只许写你独占的那两个文件**，其余一律**先报我** ⇒ 交付时请**列出**你改过的每一个文件（含路权外的）并说明改了什么。⚠ 该文件的盒式头目前**缺「线程」字段** ⇒ `plancheck` P004 判红 ⇒ 集成时由我修（不抢写）。"
+    },
+    {
+      "id": "SOLVER-FAMILY-SLOT-MIGRATION",
+      "title": "族私有状态表落槽（**两个族同时占挂载点** ⇒ 耦合族不可用 + 状态块泄漏）⇒ 报告存储迁入 `SolverInternal.h` 的族槽 + 摘桩接线",
+      "status": "blocked",
+      "priority": 1,
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 129（COUPLED-CALLBACK-NEWCTX 的 C2/L1/L2）",
+      "owns": [
+        "src/Solver/SolverInternal.h",
+        "src/Solver/Coupled/CoupledFault.cpp",
+        "src/Solver/FatigueCurve/FatigueCurve.cpp",
+        "src/CMakeLists.txt",
+        "tests/CMakeLists.txt"
+      ],
+      "readScope": [
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 129 段（只读）",
+        "src/Solver/SolverInternal.h（只读 · **本项的写入权在我**）",
+        "src/Solver/LayerCtx/LayerCtx.cpp（只读 · 族状态表挂载约定）",
+        "include/XF/Solver/LayerCtx.h（只读 · 挂载点的公开承诺）"
+      ],
+      "acceptance": [
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "按裁定 129 裁定②执行（**负责人亲自做 · 串行**）：① `src/Solver/SolverInternal.h` 的族私有状态表新增 **`XF_FAMILY_COUPLED` 槽**（与疲劳族的槽**同表** ⇒ 一处统一）⇒ 耦合族的报告存储迁入该槽 ⇒ 随分析 Arena 释放 ⇒ **L1**（挂载点被占用 ⇒ 数值失败路径返 BAD_PARAM = 整族不可用）与 **L2**（状态块不释放 ⇒ 泄漏）**同时消除**；② **补 P004**：`SolverInternal.h` 盒式头**缺「线程」字段**（在飞组员的改动引入 ⇒ 由我修）⇒ ⚠ **逐行审该文件**（两名在飞组员都动过它 ⇒ 改动可能交错）；③ **摘桩 + 接线**：`src/Solver/CoupledFault/Stub.cpp`（2 入口）与 `src/Solver/FatigueCurve/Stub.cpp`（2 入口）**同批摘除**（桩与实现同批切换 ⇒ 不留链接期重复符号）· `src/CMakeLists.txt` 接 `Solver/Coupled/CoupledFault.cpp` 与 `Solver/FatigueCurve/FatigueCurve.cpp` · `tests/CMakeLists.txt` 注册 `unit_coupled_fault` 与 `unit_fatigue_curve`；④ **重建 + ctest 全量** ⇒ 测试清单 58 → **60** 项 ⇒ **必须全绿**；⑤ **不得**改 `include/` 下任何文件（冻结头；缺陷 ⇒ 报告给我）。",
+      "notes": "裁定 129 判定的集成项。⚠ **阻塞原因**：`src/Solver/SolverInternal.h` **正被在飞组员 `L8-FAM-FATIGUE-CURVE-IMPL` 修改** ⇒ **同文件多写者必须串行** ⇒ 等其交稿后再做。⚠ 该文件**不在任何在途项的 `owns` 里** ⇒ 组员路权外写入 ⇒ 本项的 `owns` 由**我**收口。",
+      "blockedBy": [
+        "L8-FAM-FATIGUE-CURVE-IMPL"
+      ]
     }
   ]
 }

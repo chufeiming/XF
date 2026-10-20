@@ -3198,3 +3198,28 @@
 
 **关联章节**：`src/Linalg/Eigen/EigenGeneral.cpp`（926 行 · 含 `EstimateCond1` / `ApplyInverse` / 稠密循环 Jacobi / `BuildReduction`）· `tests/Unit/Linalg/TestEigenGeneral.cpp`（asserts=279）· `include/XF/Linalg/EigenGeneral.h`（**rev2** · 纯散文订正）· `src/CMakeLists.txt`（换源 + 摘桩）· `tests/CMakeLists.txt`（注册 `unit_linalg_eigengeneral`）· `src/Solver/SolverInternal.h`（**在飞组员的在途文件** · P004 待集成时修）。
 裁定 82、裁定 117、裁定 120、裁定 126、裁定 127。
+
+---
+
+## 裁定 129：耦合子问题**故障带出**实现**交稿**（裁定 79 走乙）—— 组员列 **8 处出入/冲突**由我**逐条裁定**（含**冻结头散文订正** `CoupledFault.h` **rev2**）· 两条真缺陷（**挂载点争用** + **状态块泄漏**）**判为集成项** ⇒ **实现暂不接线**（在飞组员正改同一文件 ⇒ 同文件多写者必须串行）
+
+- **报出来源**：`COUPLED-CALLBACK-NEWCTX` 组员交稿（`src/Solver/Coupled/CoupledFault.cpp`（274 行）+ `tests/Unit/Solver/TestCoupledFault.cpp`（**asserts=119 failed=0**）· 自建脚本落 `build/coupledfault_worker/`；**未** git add/commit/push）。
+- **✅ 采信的落点（逐条对上冻结头）**：白名单两码 ⇒ **数值失败也返 `XF_OK`** 并写判定与故障（**不返失败码**）· 白名单外码 ⇒ **原样透传**（不翻译/不改写/不写槽）· 父层参数校验**全在回调调用之前** ⇒ 场数组**未被触碰** · 父层**栈上另备** `scratch[64]` 作为回调的 `out` ⇒ **别名禁令结构上成立**（回调拿到的是两块**不同**数组 ⇒ `const` 承诺不撒谎）· 回调后**无论成败都 `memcpy` 回写** ⇒ **半更新原样留存、不回滚**（与 D3 一致）· `status` 写回调返回的**确切码**、`subProblemId` 写父层告知的 id（**不臆断**）· 无报告时 `XfCoupled_AskFaultReport` ⇒ `XF_NOT_IMPLEMENTED`（MILD）且**不写 out**（哨兵 12345）· 无裸 `new/delete`（`XfMem_Alloc`）· 无异常/RTTI · 无文件作用域可变状态 · 同线程同步 · 无 RNG/时间戳 ⇒ **逐位可复现**。
+- **✅ 裁定 ①~⑧（组员列的 8 处出入/冲突 —— 我逐条裁）**：
+
+| # | 出入 / 冲突 | 裁定 |
+|---|---|---|
+| **C1** | 冻结头称回调拿到的是「**子问题上下文**（**不是层内上下文**）」，但本入口**没有子问题上下文的入口位** ⇒ 父层只能把层内上下文**原样透传** ⇒ **裁定 79 的「结构上不可写槽」前提被削弱** | ✅ **订正冻结头散文**（`CoupledFault.h` **rev2** · **纯散文** ⇒ ABI 条目**逐字不动**）：本入口**没有独立的子问题上下文通道** ⇒ 父层**原样透传**（**与旧入口 `XfCoupled_Solve` 的旧回调同款**）⇒ 「回调**不能**写层内上下文的故障槽」由**结构保证**降级为**契约纪律**（回调**不得**写）⇒ **三处如实订正**（文件头说明段 + 回调 `@param ctx` + 回调 `@note`）⇒ ⇒ **登记待裁**：将来若要**独立的**子问题上下文通道 ⇒ 须**另立新入口**（ADR-0016）——**本轮不做** |
+| **C2 / L1 / L2** | 报告存**私有状态块**挂 `XfSolverCtx::familyState` ⇒ **L1**：挂载点被**族状态表**占用时 ⇒ 数值失败路径返 `XF_BAD_PARAM`（= **整族不可用**）；**L2**：该块**不释放** ⇒ 泄漏 | ✅ **判为集成项（我来做）**：报告存储**必须**迁入 `src/Solver/SolverInternal.h` 的**族私有状态表**并新增 **`XF_FAMILY_COUPLED` 槽** ⇒ 随分析 Arena 释放 ⇒ **L1 与 L2 同时消除** ⇒ ⇒ **本实现暂不接线**（在飞组员正改同一文件 ⇒ **同文件多写者必须串行**）⇒ 队列立 `SOLVER-FAMILY-SLOT-MIGRATION`（owner = 负责人） |
+| **C3** | 状态块分配失败返 `XF_OOM`，而失败矩阵块 `SolveFault` 行只列 `XF_BAD_PARAM / XF_INVALID_DATA` | ✅ **消解**（无需改矩阵块）：迁入族槽后 **SolveFault 路径不再有分配** ⇒ **OOM 路径消失** ⇒ 失败矩阵块**保持原样**（**码集合不动** ⇒ 无 ABI/契约变动） |
+| **C4** | 回调交来的报告**类别缺失** ⇒ 实现返 `XF_BAD_PARAM` | ✅ **订正为 `XF_INVALID_DATA`**（**我改了实现那一行** + 头注写明「`structSize` 不符 **或** 类别缺失 ⇒ **一律 `XF_INVALID_DATA`**」）：`XF_BAD_PARAM` 是「**参数本身非法**」（指调用方**自己**的参数）⇒ 而这里是**回调交来的报告**无效 ⇒ **父层无过错** ⇒ 与「尺寸不符」**同码**才对 |
+| **C5** | 成功路径写 `XF_STEP_CONVERGED` 并**清空上一份报告** | ✅ **采信**：与 `Heat`/`Transient`/`Fluid`/`Spectral` 同款；清空与故障槽**同源** ⇒ 是对的 |
+| **C6** | 报告 `structSize` 由**生产方**填，父层每次**清零** ⇒ 未填 ⇒ 尺寸不符 | ✅ **采信**：这样「未填」自然落到 `XF_INVALID_DATA` ⇒ **不需要额外的「未填」标志位** |
+| **C7** | `fieldNums > 64` 返 `XF_BAD_PARAM`（栈缓冲上限）—— **契约里没写** | ✅ **写入契约**（rev2 的 `@param fields`）⇒ 调用方**无从预知**的限制不该只活在实现里 |
+| **C8** | 目录落 `src/Solver/Coupled/`（与 `CoupledFault/` 一族一目录的惯例不符） | ✅ **裁定：保留 `src/Solver/Coupled/CoupledFault.cpp`**：`src/Solver/Coupled/` **已是耦合族的家**（旧桩在此）⇒ 一族一目录 ⇒ 与 `Fatigue/Fatigue.cpp` 同款；`src/Solver/CoupledFault/` 只是**桩**的目录 ⇒ **摘桩后即消失** ⇒ 不是族目录 |
+
+- **✅ 冻结头 `CoupledFault.h` **rev2** 的 ABI 中性已实测**：`abi --check` ⇒ **仍 2582 条 / 一致**（接口/字段/枚举/宏**一字未动**）· `lint` 0(216) · `failmatrix` 0 违规 · `prose` **PM001 0**。
+- **⚠ 登记（四条）**：① **本实现暂不接线**（等 C2/L1/L2 的族槽迁移）⇒ 这正是「**在飞实现不进 SOURCES**」纪律的正解（文件已入库，但不进构建面 ⇒ 不会被 CI 跑到半成品）；② 组员**未**跑全量 ctest（接线归我）与 ASan 构型 ⇒ **集成时补**；③ 「独立子问题上下文通道」列为**待裁**（ADR-0016 新入口 · 本轮不做）；④ 报告存储的**族槽归属**（`XF_FAMILY_COUPLED`）与疲劳族的槽位**同表** ⇒ 由 `SolverInternal.h` **一处**统一 ⇒ 集成时一次性落。
+
+**关联章节**：`src/Solver/Coupled/CoupledFault.cpp`（274 行 · **暂未接线**）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=119 · **暂未注册**）· `include/XF/Solver/CoupledFault.h`（**rev2** · 纯散文订正）· `src/Solver/SolverInternal.h`（族私有状态表 · **待迁移**）· `build/coupledfault_worker/`（组员自建脚本与日志）。
+裁定 52、裁定 79、裁定 127。
