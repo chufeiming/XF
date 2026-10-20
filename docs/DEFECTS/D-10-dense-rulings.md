@@ -1026,3 +1026,57 @@
 **关联章节**：`include/XF/Linalg/Sparse.h`（rev10）· `include/XF/Mesh/Sew.h`（rev3）·
 `include/XF/Field/DofReorder.h`（rev4）；`tools/failmatrix.py`（`parse_matrix` /
 `resolve_code`）；裁定 37、裁定 44、裁定 46。
+
+## 裁定 48：B6 批次验收 · `XF_LINALG_SINGULAR` 的**归属行订正**（负责人 brief 认账）· 一处总纲张力登记
+
+- **报出来源**：`G14-B6`（`Solver/Fatigue.h`）、`G14-PRECOND-SINGULAR`（`Precond.h`）。
+- ⇒ **裁定**：
+  ① **B6 验收通过**：`Solver/Fatigue.h` 新建 6 行矩阵块（每行含 `XF_NOT_IMPLEMENTED`、
+     码列全名）⇒ **W002 消 1**（`XF_MATH_DOMAIN`）、**W003 未增**、W001 = 0、
+     lint 0 · plancheck 0 · abi 2521 一致 · gen_stub 0 · 编译 42/42 · **ctest 35/35**。
+     ⚠ 组员**未自读** `src/`（`src/` 在其 readScope 外）⇒ **负责人补验实现侧事实**：
+     `src/Solver/Fatigue/Stub.cpp` 的 **6 个入口全部恒返 `XF_NOT_IMPLEMENTED`**
+     （`:42/48/54/60/67/74`）⇒ 其「散文承诺 + 当前恒返」的写法**忠实**。
+  ② ⚠ **`XF_LINALG_SINGULAR` 的归属行订正 —— 负责人 brief 认账**：任务书（源自台账
+     acceptCriteria）写「补进 `Create` / `EstimateMemory` 的失败矩阵」，**这是错的**。
+     **负责人独立复核**调用链（`Precond.cpp:685-691` / `:706-714` / `:3038-3050`）：
+     该码只在 `ApplyIlu`（U 段回代零主元）与 `ApplyIc`（对角除零）里产生 ⇒ 二者
+     **只**被 `XfPrecond_Apply:3045-3046` 的族分派调用 ⇒ `:3047-3049` **原样返调用方**
+     ⇒ **该码的公共宿主是 `XfPrecond_Apply`**；而 `Create`/`Refactor` 走
+     `FactorIlu:2925`/`FactorIc:2927`（零主元归 `XF_LINALG_PRECOND_APPLIC`）、
+     `EstimateMemory:3190-3287` 只返 BAD_PARAM/NOT_IMPLEMENTED/PRECOND_APPLIC
+     ⇒ **那两入口从不说 SINGULAR**。
+     ⇒ **驳回 brief 的行归属，采纳 `XfPrecond_Apply` 行**：若补到 `Create`/
+     `EstimateMemory` 行即**两行假承诺**（调用方会写永不触发的分支），而真正返码的
+     行仍无承诺 ⇒ 属**把缺口做假**。
+     ⚠ **佐证**：D-10 裁定 37 ② 引用的 rev5 行号 `:382-383` / `:238-240` 经 git 核对
+     **正是 Apply 的矩阵行与 Apply 的 `@return`** ⇒ 原裁定本意即 Apply 行；
+     台账 acceptCriteria 的「Create / EstimateMemory」是**抄错的**。
+  ③ **队列项 `G14-PRECOND-SINGULAR` 的 acceptCriteria 表述有误 ⇒ 订正为
+     `XfPrecond_Apply`**（已改；本项已 done）。⚠ 教训：台账的**行归属**必须由
+     **调用链实测**确认，不能照抄裁定正文里的行号（行号会随头文件改版漂移）。
+  ④ **矩阵块内标注该码的可达性**：采纳 `Sparse.h` rev5 ⑥ 的体例 —— 在 `Precond.h`
+     的块里注明 `XF_LINALG_SINGULAR` 在 **IC 族上当前不可达**（`FactorIc` 构造期已拒
+     `d_i == 0` ⇒ `p->diag[i]` 恒 ≠ 0）⇒ 属**防御性兜底**，保留以备判据变化
+     （组员已在 `@retval` 写明该事实 ⇒ 本裁定把它**提升到矩阵块旁**，避免读者
+     误以为 IC 族真会命中）。
+  ⑤ **出参列口径维持**：`Fatigue.h` 的「保持原值」**不要求**逐入口细化 —— 该层
+     **无会写出参的失败码**（BAD_PARAM / NOT_IMPLEMENTED / MATH_NO_CONVERGE 都不
+     写出参，且实现是桩）⇒ 总则复述即准确；**细化条件**仍为裁定 45 ③（当某失败码
+     会写出参时）。
+  ⑥ ⚠ **登记一处总纲张力（只报发现，不擅改契约）**：`Fatigue.h` 的 `@return` 明文
+     承诺 `XF_MATH_NO_CONVERGE`（MATH 段已登记），而 `Core/Status.h` 的 SOLVER 段
+     自述「**数值不收敛不入状态码**，走 `XfConvergeFault`」（`00 篇 §1.1` /
+     `09 篇 §7`）⇒ **同一项目里两条口径并存**。⇒ **裁定：矩阵照散文列**（保持矩阵
+     与散文一致，保守自洽），**不擅自改散文**（改散文 = 改契约 = 须先裁定）⇒ 立
+     `MATH-NOCONVERGE-SCOPE` 专查：`XF_MATH_NO_CONVERGE` 的使用面（哪些入口承诺、
+     哪些实现真返、它与 `XfConvergeFault` 通道的关系、先例 `Solver/Fluid.h:218`）
+     ⇒ 后续由负责人裁定「撤承诺」还是「划 MATH 段为例外」。
+  ⑦ **W002 已归零**（B3B4 与 B6 落地后）⇒ 残余 **W003 1** 条（`Csr.cpp:1061` 的
+     `XF_OVERFLOW`，裁定 39 ④ 登记的**工具侧已知缺口**，非头/实现的缺陷）。
+
+**关联章节**：`include/XF/Solver/Fatigue.h`（矩阵块）· `include/XF/Linalg/Precond.h`
+（rev7）；`src/Linalg/Precond/Precond.cpp:685-691`、`:706-714`、`:3038-3050`、
+`:2925`、`:2927`、`:3190-3287`；`src/Solver/Fatigue/Stub.cpp:42/48/54/60/67/74`；
+`include/XF/Core/Status.h`（SOLVER 段 · `00 篇 §1.1`）；裁定 37、裁定 44、裁定 45、
+裁定 46、裁定 47。

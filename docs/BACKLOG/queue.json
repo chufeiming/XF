@@ -1930,7 +1930,7 @@
     {
       "id": "G14-PRECOND-SINGULAR",
       "title": "Precond.h 的 XF_LINALG_SINGULAR 补矩阵 + @return（rev5 冻结头）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
       "priority": 1,
@@ -1946,8 +1946,8 @@
       "acceptance": [
         "python3 tools/failmatrix.py --root ."
       ],
-      "acceptCriteria": "把 `XF_LINALG_SINGULAR` 补进 `Precond.h` 的 `Create` / `EstimateMemory` 失败矩阵（`:382-383`）**并**补 `Precond.h:238-240` 的 `@return` ⇒ 消 W003-01/02（实现 `Precond.cpp:656/679` 经 `XfPrecond_Apply:2457` 直达调用方）。⚠ **纯注释、ABI 中性**。",
-      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。 ⛔ 2026-10-20：**同文件串行** —— `ILU-SYM-GATE` 正在改 `Precond.h` / `Iter.h` ⇒ 本项须等其交稿（同改 `Precond.h` = 两写者踩踏）。⚠ rev5 冻结头 ⇒ 须先落裁定。 ✅ 2026-10-20：`ILU-SYM-GATE` 已交稿（`Precond.h` rev6 / `Iter.h` rev3）⇒ **解除阻塞，转 ready**。⚠ 实现行号已移动（台账写 `Precond.cpp:656/679`，现为 `:689/:712`）⇒ 派工前须取实况。",
+      "acceptCriteria": "⚠ **2026-10-20 裁定 48③ 订正**：本项原写「补进 `Precond.h` 的 `Create` / `EstimateMemory` 失败矩阵（`:382-383`）并补 `Precond.h:238-240` 的 `@return`」——**行归属抄错了**。实测调用链证明该码的公共宿主是 **`XfPrecond_Apply`**（`ApplyIlu`/`ApplyIc` 只被 `XfPrecond_Apply:3045-3046` 调用），而 `Create`/`EstimateMemory` **从不说 SINGULAR**。⇒ 已按 `XfPrecond_Apply` 行实施并验收完毕（见本项 notes）。",
+      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。 ⛔ 2026-10-20：**同文件串行** —— `ILU-SYM-GATE` 正在改 `Precond.h` / `Iter.h` ⇒ 本项须等其交稿（同改 `Precond.h` = 两写者踩踏）。⚠ rev5 冻结头 ⇒ 须先落裁定。 ✅ 2026-10-20：`ILU-SYM-GATE` 已交稿（`Precond.h` rev6 / `Iter.h` rev3）⇒ **解除阻塞，转 ready**。⚠ 实现行号已移动（台账写 `Precond.cpp:656/679`，现为 `:689/:712`）⇒ 派工前须取实况。 ✅ 2026-10-20 负责人验收：`Precond.h` rev7 —— 失败矩阵块补 `XF_LINALG_SINGULAR`（8 行码名全名化 + Apply 行双层补写 `@return`/`@retval`）⇒ **W003 3 → 1**（残余 1 条是 `Csr.cpp:1061` 的 `XF_OVERFLOW`，已登记的工具侧已知缺口）。⚠⚠ **归属行订正 = 负责人 brief 认账**：任务书写「补进 `Create`/`EstimateMemory`」**是错的** —— 负责人独立复核调用链（`Precond.cpp:685-691`/`:706-714`/`:3038-3050`）：该码只在 `ApplyIlu`/`ApplyIc` 产生 ⇒ 二者**只**被 `XfPrecond_Apply:3045-3046` 调用 ⇒ **公共宿主是 `XfPrecond_Apply`**；Create/EstimateMemory **从不说 SINGULAR** ⇒ 补到那两行即**两行假承诺**。⚠ 佐证：裁定 37② 引用的 rev5 行号 `:382-383`/`:238-240` 经 git 核对**正是 Apply 的矩阵行与 Apply 的 `@return`** ⇒ 台账 acceptCriteria 抄错了。⚠ 裁定：该码在 **IC 族上当前不可达**（`FactorIc` 构造期已拒 `d_i == 0`）⇒ 防御性兜底，保留并须在矩阵块旁标注。⇒ 落 D-10 裁定 48②③④。",
       "blockedBy": []
     },
     {
@@ -2128,7 +2128,7 @@
     {
       "id": "G14-B6",
       "title": "B 类·批次 6：Solver/Fatigue.h 失败矩阵块（1 条 · W002 −1）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 3,
       "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B6）+ D-10 裁定 41 ⑦",
@@ -2147,7 +2147,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "失败矩阵块（纯注释、每行列 `XF_NOT_IMPLEMENTED`）。⚠ `XfFatigue_Life` 的收敛码口径按方案文档逐条核对。判据：W002 −1、W003 不增、lint 0、abi 2521 一致。 ⚠ **D-10 裁定 44①：码名一律用全名（`XF_` 前缀）**（遵裁定 37①；变更记录**不得**出现门禁锚定用的字面记号 ⇒ 写「失败矩阵块」）。",
-      "notes": "⚠ 收益最小（W002 −1）⇒ 排在 B1/B3B4 之后。"
+      "notes": "⚠ 收益最小（W002 −1）⇒ 排在 B1/B3B4 之后。 ✅ 2026-10-20 负责人验收：`Solver/Fatigue.h` 新建 6 行矩阵块（每行含 `XF_NOT_IMPLEMENTED`、码列全名）⇒ **W002 消 1**（`XF_MATH_DOMAIN`）、W003 未增、W001 0、lint 0 / plancheck 0 / abi 2521 / gen_stub 0 / 编译 42/42 / **ctest 35/35**。⚠ 组员未自读 `src/`（在其 readScope 外）⇒ **负责人补验**：`src/Solver/Fatigue/Stub.cpp` 6 个入口全部恒返 `XF_NOT_IMPLEMENTED`（:42/48/54/60/67/74）⇒ 其「散文承诺 + 当前恒返」写法忠实。⚠ 出参列口径**维持**「保持原值」（该层无会写出参的失败码；细化条件见裁定 45③）。⇒ 落 D-10 裁定 48①⑤。"
     },
     {
       "id": "G14-B3B4",
@@ -2403,6 +2403,35 @@
       ],
       "acceptCriteria": "把这 4 个头**矩阵块下方「共同纪律」散文段**里残留的**短码名**（如 `MESH_NOT_SEWN` / `MESH_NON_MANIFOLD` / `NO_CONVERGE`）改为**全名**（`XF_` 前缀），使**码列与散文口径一致**。⚠ **只改矩阵块内的散文段**，不改入口的 `@return` 散文、接口、字段、枚举成员、宏。⚠ **纯注释、ABI 中性**。⚠ **不得**出现门禁锚定用的那句标题记号（写「失败矩阵块」）。⚠ 判据：failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。",
       "notes": "⚠ **此后新建的矩阵块一律全名**（已写进 B3B4 / B6 及其后续批次的 brief）⇒ 本项只清**已存在的 4 个块**的账，不必回头清新块。⚠ 优先级低（可读性问题，不影响任何判定）。"
+    },
+    {
+      "id": "MATH-NOCONVERGE-SCOPE",
+      "title": "XF_MATH_NO_CONVERGE 的口径归属核查（与「数值不收敛不入状态码」总纲的张力）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 48 ⑥",
+      "owns": [
+        "docs/DEFECTS/evidence/math_noconverge_scope.md"
+      ],
+      "readScope": [
+        "include/XF/Core/Status.h",
+        "include/XF/Math/Value.h",
+        "include/XF/Solver/Fatigue.h",
+        "include/XF/Solver/Fluid.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Core/Converge.h",
+        "txt/XF/00_",
+        "txt/XF/09_",
+        "src/Solver/Fatigue/Stub.cpp",
+        "src/Solver/Fluid/Stub.cpp",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "**只出核查报告，不改任何代码或散文**（改契约须负责人裁定）。核查 `XF_MATH_NO_CONVERGE` 的使用面：① **哪些公共入口的 `@return` 承诺了它**（逐条列 文件:行）；② **哪些实现真的会返它**（逐条列 文件:行 + 触发条件）；③ 它与 `XfConvergeFault` 收敛报告通道（`00 篇 §1.1` / `09 篇 §7`）**分工是否冲突**（同一处数值不收敛，会不会两条通道都报）；④ 先例 `Solver/Fluid.h:218` 的口径；⑤ 给出**两三个可选口径**（撤承诺 / 划 MATH 段为例外 / 其它）**各自的代价与波及面**，供负责人裁定。⚠ **不得**以「让门禁安静」为理由建议任何改法。",
+      "notes": "⚠ 本项是**张力登记**，不是缺陷单：`Fatigue.h` 的 `@return` 承诺 `XF_MATH_NO_CONVERGE`（MATH 段已登记），而 `Core/Status.h` 的 SOLVER 段自述「数值不收敛不入状态码」⇒ 两条口径并存。⚠ 裁定 48⑥ 已定：**矩阵照散文列**（不擅自改散文）⇒ 本项只查、不改。"
     }
   ]
 }

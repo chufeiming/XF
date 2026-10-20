@@ -35,6 +35,8 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
+ *      2026-10-20  rev2  新建失败矩阵块（`00 篇 §1.3`；G14-B6 批次：消 W002-30
+ *                      `XF_MATH_DOMAIN`）—— **纯注释**：接口/结构体/枚举/宏一字未改
  *============================================================================*/
 #ifndef XF_SOLVER_FATIGUE_H
 #define XF_SOLVER_FATIGUE_H
@@ -208,6 +210,37 @@ XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFatigueConfig* cfg,
 XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
                           const XfFatigueCurve* curve, double kf,
                           double* damage, double* lifeTotal);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块 · G14-B6 批次）
+ *
+ *   入口                     失败状态码                                                      出参
+ *   --------------------- ---------------------------------------------------------- --------
+ *   XfFatigue_Defaults     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
+ *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
+ *   XfFatigue_AskCurve     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
+ *   XfFatigue_Life         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_NO_CONVERGE    保持原值
+ *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
+ *   XfFatigue_Damage       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN         保持原值
+ *   --------------------- ---------------------------------------------------------- --------
+ *
+ *  共同纪律（对全表成立）：
+ *  · **码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码，**并**补
+ *    `XF_NOT_IMPLEMENTED` —— 本层 6 个入口当前**全部**是生成桩（实现侧
+ *    `src/Solver/Fatigue/Stub.cpp` 恒返该码）⇒ 桩换真实实现后若不列该码，
+ *    头与实现就会失同步 ⇒ 每行**一律**列它（裁定 44 ⑥）。
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；
+ *    「保持原值」是项目总则的复述，不是本层新增的契约（裁定 45 ③）。
+ *  · `XF_BAD_PARAM` = **参数本身非法**（空指针、`structSize` 不符、越界枚举、
+ *    数据点非升序、时程步数不足、同名重复注册）。
+ *  · `XF_NOT_IMPLEMENTED` = 曲线未注册（MILD，可换曲线重试）或**该能力尚未落地**。
+ *  · `XF_MATH_NO_CONVERGE` = 寿命评估**不收敛**（`XfFatigue_Life`）—— 数值结果，
+ *    不是内核失败；调用方的动作是放松判据/换模型，不是重建 Analysis。
+ *  · `XF_MATH_DOMAIN` = **曲线外推**（`XfFatigue_Damage`）—— **不是错误**：外推段
+ *    本就不该用，需换曲线；它与 `XF_BAD_PARAM` 的调用方动作不同（换曲线 vs 改
+ *    参数本身），故独立成码（`Core/Status.h` 的粒度判据）。
+ *  · 本表**不列 `XF_OK`**（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

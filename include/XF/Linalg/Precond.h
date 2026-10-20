@@ -119,6 +119,29 @@
  *                           ⇒ 原「显式填充至 8 字节对齐」与实际语义不符 ⇒
  *                           契约缺口。⚠ **枚举成员的行内 `///<` 注释一字未动**
  *                           （它进 ABI 快照，D-08 裁定 1）。
+ *      2026-10-20  rev7  **失败矩阵块补 `XF_LINALG_SINGULAR` + 码名统一为全名**
+ *                        （D-10 裁定 37 ① / 裁定 44 ①；**纯注释级 ⇒ 接口、字段、
+ *                        枚举成员均未变 ⇒ ABI 快照零变化**）：
+ *                        ① **补码**：`XF_LINALG_SINGULAR` 补进
+ *                           `XfPrecond_Apply` 行的码列——**该入口是实现里唯一
+ *                           直达调用方的 SINGULAR 出口**（`Precond.cpp:689` 的
+ *                           ILU 回代零主元、`:712` 的 IC 对角除法零主元，均经
+ *                           `XfPrecond_Apply` 的族分派原样返回）⇒ 消 W003 两条；
+ *                        ② ⚠ **归属按实现事实定，不按旧台账的行号**：`Create` /
+ *                           `EstimateMemory` 两入口**从不说** SINGULAR（构造期的
+ *                           零主元归 `XF_LINALG_PRECOND_APPLIC`，见
+ *                           `FactorIlu` / `FactorIc`）⇒ 把本码写进那两行是
+ *                           **假承诺**（调用方会写一个永不触发的分支）；
+ *                        ③ **双层补写**（D-08 裁定 30 的体例）：`XfPrecond_Apply`
+ *                           的 `@return` 散文 + `@retval` 段同步补本码与语义
+ *                           （**因子奇异 ≠ 输入矩阵前提不满足** ⇒ 换族或改矩阵，
+ *                           **不是调容差**）；
+ *                        ④ **码名统一为全名**（D-10 裁定 44 ①，源自裁定 37 ①）：
+ *                           本块 8 行的码列由短名（`BAD_PARAM` / `PRECOND_APPLIC`
+ *                           / `LINALG_SHAPE` / …）改为全名（`XF_BAD_PARAM` /
+ *                           `XF_LINALG_PRECOND_APPLIC` / `XF_LINALG_SHAPE` / …）
+ *                           ⇒ **只变写法、不变码集合**（逐行比对：除 ① 新增的
+ *                           `XF_LINALG_SINGULAR` 外**逐行同集**）。
  *============================================================================*/
 #ifndef XF_LINALG_PRECOND_H
 #define XF_LINALG_PRECOND_H
@@ -280,7 +303,8 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
  * @param[in]  residual 输入残差/右端向量场。
  * @param[out] out      输出向量场（**覆写**；与 residual 可为同一场）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；**场未绑定数据段返回
- *         `XF_STALE_HANDLE`**；**长度/值型错配返回 `XF_LINALG_SHAPE`**；数值出现
+ *         `XF_STALE_HANDLE`**；**长度/值型错配返回 `XF_LINALG_SHAPE`**；**ILU /
+ *         IC 族因子奇异返回 `XF_LINALG_SINGULAR`**；数值出现
  *         非有限值返回 XF_OVERFLOW。
  * @retval XF_LINALG_SHAPE 长度/值型错配（长度 ≠ 阶数、值型非 F64）——与同层
  *         `Oper.h` / `Sparse.h` **同码**（D-06 裁定 4「以冻结头为准」+ D-08
@@ -294,6 +318,13 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
  * @retval XF_BAD_PARAM 参数**本身**非法（NULL 指针、越界枚举、`structSize`
  *         不符等），或实现不支持 `out` 与 `residual` 原地——两种情形都
  *         **不写出参**。
+ * @retval XF_LINALG_SINGULAR **ILU / IC 族的预条件因子奇异**（分解出的主元为零
+ *         ⇒ 回代 / 对角除法无解）：**不写出参**。⚠ **与构造期的
+ *         `XF_LINALG_PRECOND_APPLIC` 是两件事**：后者判**输入矩阵**的前提
+ *         （缺对角 / 零对角 / 非 SPD / 对称声明上 ILU 族不适用），本码判
+ *         **已构造出的因子**在**施加时**才暴露的奇阵（IC 族构造期已拒零主元 ⇒
+ *         该码在 IC 族上是防御性兜底）⇒ **调用方应换族**（JACOBI / NONE /
+ *         SA_AMG）**或改矩阵**（补对角、改边界条件），**不是调容差**。
  * @note **失败不写出参**：残差路径上"半修正"的迭代方向比不修正更坏，调用方
  *       必须能凭返回值判定，而不能凭 out 的内容判定。
  * @note ILU/ILUT **不保证 M⁻¹A 的特征落在单位圆内**（§7.3），故本入口可能
@@ -432,20 +463,20 @@ XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
  *
- *   入口                        失败状态码                              出参
- *   -------------------------- --------------------------------------- --------
- *   XfPrecond_Create            BAD_PARAM / PRECOND_APPLIC / OOM /      保持原值
- *                              NOT_IMPLEMENTED
- *   XfPrecond_Apply             BAD_PARAM / STALE_HANDLE /              保持原值
- *                              LINALG_SHAPE / OVERFLOW
- *   XfPrecond_Refactor          BAD_PARAM / NOT_IMPLEMENTED            保持原值
- *   XfPrecond_AskMem            BAD_PARAM                              保持原值
- *   XfPrecond_AskAmgConfig      BAD_PARAM / NOT_IMPLEMENTED            保持原值
- *   XfPrecond_EstimateMemory    BAD_PARAM / PRECOND_APPLIC /           保持原值
- *                              NOT_IMPLEMENTED
- *   XfPrecond_RegisterVtable    BAD_PARAM                              注册表不变
- *   XfPrecond_AskVtable         BAD_PARAM / NOT_IMPLEMENTED            保持原值
- *   -------------------------- --------------------------------------- --------
+ *   入口                       失败状态码                                           出参
+ *   -------------------------- ---------------------------------------------------- ----------
+ *   XfPrecond_Create           XF_BAD_PARAM / XF_LINALG_PRECOND_APPLIC / XF_OOM /   保持原值
+ *                              XF_NOT_IMPLEMENTED
+ *   XfPrecond_Apply            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /   保持原值
+ *                              XF_LINALG_SINGULAR / XF_OVERFLOW
+ *   XfPrecond_Refactor         XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   XfPrecond_AskMem           XF_BAD_PARAM                                         保持原值
+ *   XfPrecond_AskAmgConfig     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   XfPrecond_EstimateMemory   XF_BAD_PARAM / XF_LINALG_PRECOND_APPLIC /            保持原值
+ *                              XF_NOT_IMPLEMENTED
+ *   XfPrecond_RegisterVtable   XF_BAD_PARAM                                         注册表不变
+ *   XfPrecond_AskVtable        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   -------------------------- ---------------------------------------------------- ----------
  *
  *  共同纪律：`XF_NOT_IMPLEMENTED` 是**失败码**（MILD），调用方须用
  *  `XfStatus_Severity` 决定是否可忽略，**不得**用 `XF_SUCCEEDED` 判定（它按
