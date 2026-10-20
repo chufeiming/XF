@@ -94,14 +94,16 @@ constexpr double kEps = 2.220446049250313e-16;
 
 /// 特征值段请求的特征对个数。
 ///
-/// ⚠ **为什么是 300 而不是 6**：实现的 Krylov 维数口径是
-///   `mCap = min(max(2·howMany, howMany+8), maxIter, n)`
-///   （`src/Linalg/Eigen/Eigen.cpp` 的 `SolveLanczos`）⇒ **howMany 同时决定
-///   Krylov 子空间大小**。howMany=6 ⇒ mCap=14 ⇒ 在 n=576/2304 的矩阵上
-///   低阶 Ritz 值根本达不到 1e-8（实测最大相对误差 1.7e+01）。
-///   howMany=300 ⇒ mCap=600（k=48）/ 576=k（k=24）⇒ 前 6 阶相对误差 ~1e-13。
+/// ⚠ **为什么是 6**（D-10 裁定 116 后 `howMany` **不再**决定 Krylov 子空间大小）：
+///   旧口径 `mCap = min(max(2·howMany, howMany+8), maxIter, n)` ⇒ `howMany` 同时
+///   决定「要几阶」与「子空间多大」⇒ 要 6 阶就得请求 300（把子空间撑到 600 维）
+///   ⇒ **接口参数与内部维数口径耦合**（宿主无法只取 6 个）⇒ 那正是本轮修掉的**缺陷
+///   本身**（旧口径下 k=24 前 6 阶相对误差 1.707000e+01 且 `XF_LINALG_NO_CONVERGE`）。
+///   新口径：`howMany` 只决定「**要几阶**」，子空间**按需增长**、凑够「已收敛且谱序
+///   稳定」的对即停 ⇒ 填 6 即得 6（实测 k=24 前 6 阶最大相对误差 5.830848e-14、
+///   k=48 2.126029e-13，状态 `XF_OK`、converged=6/6）⇒ ⇒ **本段按真实需要填 6**。
 ///   ⇒ 实测见本段输出。
-constexpr int32_t kEigenHowMany = 300;
+constexpr int32_t kEigenHowMany = 6;
 
 /// 特征值段**报告并逐阶对账**的阶数（前若干个）。
 constexpr int32_t kEigenReport = 6;
@@ -648,9 +650,9 @@ void SectionEigen(XfArena* arena, const Grid& g, int32_t howMany)
                 erep.requested, erep.converged, erep.iterations, erep.reorthCount,
                 erep.residRel);
     std::printf("  ⚠ 说明：tol 只作「收不收敛」的判定门，不改变算出的特征值；"
-                "howMany 同时决定 Krylov 子空间大小（mCap = min(max(2·howMany, "
-                "howMany+8), maxIter, n)）⇒ 请求 %d 阶是为了把子空间撑到 %d 维。\n",
-                howMany, (2 * howMany < g.n) ? (2 * howMany) : static_cast<int32_t>(g.n));
+                "D-10 裁定 116 后 `howMany` 只决定「要几阶」（Krylov 子空间**按需增长**、"
+                "凑够「已收敛且谱序稳定」的对即停）⇒ 请求 %d 阶 = 真的要 %d 阶。\n",
+                howMany, howMany);
     double worst = 0.0;
     int32_t reportedConverged = 0;
     const int32_t m = (count < kEigenReport) ? count : kEigenReport;
