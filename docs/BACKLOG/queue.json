@@ -3986,9 +3986,9 @@
     {
       "id": "DOC-L1-CODE-SCOPE",
       "title": "03 篇 2 处**加限定**（:813 必改 1 行 · :41 建议加括注）—— 裁定 100（L1 口径正确，**不改口径只加限定**）",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
-      "owner": null,
+      "owner": "worker-l1-scope",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 100（组员复核结论：L1 口径正确、与 L8 不冲突）",
       "owns": [
         "txt/XF/03_数学与数值内核设计.md"
