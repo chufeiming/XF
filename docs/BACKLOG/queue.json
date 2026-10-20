@@ -1490,7 +1490,7 @@
     {
       "id": "GATE-FAILMATRIX",
       "title": "新门禁 G14：失败矩阵 vs Core/Status.h 段内码的**双向**对账器（tools/failmatrix.py）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-failmatrix-gate",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 引用 ADR-0028 决策 7（负责人裁定，待裁项 3）",
       "priority": 2,
@@ -1516,7 +1516,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "判红**两个方向**：① 公共头的失败矩阵里出现 `Core/Status.h` **段内没有**的码（假码）；② `Core/Status.h` 段内的码在公共头的失败矩阵里**既没列、也没写明「本入口不产生该码」**（漏写）。**必须有「新增即红」的反例**（造一个假码与一个漏写样例，证明工具会红）——没有阳性对照的断言按恒绿处理。**基线必须为 0 判红**（若既有头真的漏写 ⇒ 工具先判红并在报告里逐条列出，由负责人决定是补头还是登记豁免，**不得**用白名单掩盖）。**不得**改任何公共头（对账器只报告）⇒ 既有头的漏写单独立项修。",
-      "notes": "**【工具已由负责人验收 2026-10-20】** 组员**中途死于 TPM 限流**，但**产物已全部落盘**：`tools/failmatrix.py` + `tests/Gate/cases/FAILMATRIX_ok.h.in` / `FAILMATRIX_bad.h.in` + `tests/Gate/TestGateCounterexamples.cpp`（已改）。**负责人实测**：`--selftest` **通过**（每条规则都有能触发它的反例，退出码 0）；真实树：扫描 **61 个公共头**（33 含失败矩阵块 / 28 无块）· 状态码登记表 **59 码** · **违规 0 处** · 告警 51 处（W002 42 / W003 9）· 登记 156 处（**1 项别名规则**）。⚠ **首次实跑的真实发现**：失败矩阵里有 **156 处**用了短名 `NOT_IMPL`，而全仓**不存在** `XF_NOT_IMPL`（同块正文却写 `XF_NOT_IMPLEMENTED`）⇒ 历史缩写遗留。⇒ **已派 `NOTIMPL-ZERO` 消零**（26 个公共头机械替换 + 删掉那条别名登记行）。⚠ **待负责人做**：① 接线（`tests/CMakeLists.txt` 加 G14 的 ctest 项 + 沙箱目录）；② 消零后复跑，目标是**登记 0 处** ⇒ 门禁输出不再被 156 行淹没。⚠ **W002/W003 是告警不是判红**（段内预留码、以及头与实现的落差都只告警）—— 这是刻意的：把它们做成判红就变成「永远红的规则」，是本项目明令禁止的形态。"
+      "notes": "**【工具已由负责人验收 2026-10-20】** 组员**中途死于 TPM 限流**，但**产物已全部落盘**：`tools/failmatrix.py` + `tests/Gate/cases/FAILMATRIX_ok.h.in` / `FAILMATRIX_bad.h.in` + `tests/Gate/TestGateCounterexamples.cpp`（已改）。**负责人实测**：`--selftest` **通过**（每条规则都有能触发它的反例，退出码 0）；真实树：扫描 **61 个公共头**（33 含失败矩阵块 / 28 无块）· 状态码登记表 **59 码** · **违规 0 处** · 告警 51 处（W002 42 / W003 9）· 登记 156 处（**1 项别名规则**）。⚠ **首次实跑的真实发现**：失败矩阵里有 **156 处**用了短名 `NOT_IMPL`，而全仓**不存在** `XF_NOT_IMPL`（同块正文却写 `XF_NOT_IMPLEMENTED`）⇒ 历史缩写遗留。⇒ **已派 `NOTIMPL-ZERO` 消零**（26 个公共头机械替换 + 删掉那条别名登记行）。⚠ **待负责人做**：① 接线（`tests/CMakeLists.txt` 加 G14 的 ctest 项 + 沙箱目录）；② 消零后复跑，目标是**登记 0 处** ⇒ 门禁输出不再被 156 行淹没。⚠ **W002/W003 是告警不是判红**（段内预留码、以及头与实现的落差都只告警）—— 这是刻意的：把它们做成判红就变成「永远红的规则」，是本项目明令禁止的形态。 **【已关闭 2026-10-20，负责人集成验证】** 工具 tools/failmatrix.py **已上线并接线**（tests/CMakeLists.txt 的 XF_GATE_LAYOUT 已补 failmatrix/ 沙箱目录 + xf_tests_gate_counterexamples 的 G14 正反例已注册）⇒ 全量 ctest **33/33 → 34/34 全绿**；G14 实测：扫描 61 个公共头 · 状态码登记表 59 码 · **违规 0 处** · 告警 51 处 · **登记 0 处**（NOT_IMPL 短名 156 处消零后）。⚠ **后续工作已按裁定 37 拆成 6 项**：G14-A（19 入口矩阵补齐）· G14-B（21 条实现侧）· G14-C-RESERVED（工具加 RESERVED 表）· G14-SPARSE-MATRIX · G14-NOMATRIX-HEAD · G14-PRECOND-SINGULAR ⇒ 本项**只留门禁本体**，不再承载告警处置。"
     },
     {
       "id": "FAILMATRIX-02",
@@ -1711,7 +1711,7 @@
     {
       "id": "G14-LEDGER",
       "title": "G14 门禁的 51 处告警落成台账 + 可安全消零的契约缺口订正方案",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-g14-ledger",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 16 / 30 + D-10 裁定 41 / 42",
       "priority": 2,
@@ -1740,7 +1740,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把 G14 首次实跑的 **51 处告警**（W002 42 + W003 9）**逐条**落成台账：每条写「文件:行 · 规则码 · 问题是什么 · 分类 · 消零条件 · 责任项」；分类为 **A 可安全消零**（只补注释/失败矩阵文本、**不改**任何既有公共结构体字段或枚举成员 ⇒ ABI 中性）/ **B 需实现侧配合** / **C 有意保留**。⚠ **A 类须给出逐条的精确改法清单**（哪个头、哪一行、改成什么文字）交负责人批量执行 —— **组员不得自行改公共头**。⚠ **有意的码义分叉归 C 类**（D-10 裁定 41 / 42 已登记：稀疏 `ILL_COND` vs 稠密 `SHAPE`；稠密 `tol <= 0` 取默认 2⁻²⁶ 而稀疏仍拒）⇒ **不要当缺陷**。⚠ **禁动枚举的行内 `///<` 注释**（`abi.py` 抓枚举成员整行 ⇒ 改它就是破坏性变更）。每处告警必须能指到「文件:行」；指不到写「未能定位」。**禁止编造**。",
-      "notes": "G14 首次实跑：扫描 61 个公共头 · 状态码登记表 59 码 · **违规 0 处** · 告警 **51 处**（W002 42 / W003 9）· 登记 0 处。⚠ **51 处只打印不落档 = 没人管** ⇒ 每次门禁运行刷屏后被忽略 ⇒ 本项把它变成可跟踪的台账。"
+      "notes": "**【已关闭 2026-10-20，负责人裁定 37】** 组员交稿 `docs/DEFECTS/evidence/g14_warning_ledger.md`（**46 KB**；include/src/tests/tools **零改动**）。台账 **51 条逐条覆盖**、(文件:行,码) 集合与门禁输出**完全匹配**、**未能定位 0 条**、分类计数自洽（自检脚本在 `build/g14-ledger/`）。**分类结果 A 19 / B 21 / C 11** ⇒ 详见 **D-10 裁定 37**：A 类批量消零（`G14-A`，已派工）· Precond.h 两处另批（rev5 冻结头须先落裁定）· B 类 21 条**不得挂回**已关闭的 FAILMATRIX-01/-01A ⇒ 另立 `G14-B` · C 类 11 条需工具侧加 `RESERVED` 表 ⇒ `G14-C-RESERVED` · S-4 ⇒ `G14-SPARSE-MATRIX`（新建 Sparse.h 矩阵块）· S-2 ⇒ `G14-NOMATRIX-HEAD`。⚠ **方法论入册**：**门禁的告警必须配台账** —— 51 处每次刷屏后被忽略，而其中 **19 处是可安全消零的真实契约缺口** ⇒「不判红」若无人管就等于「没人负责」。"
     },
     {
       "id": "DOC-ROUND2",
@@ -1803,6 +1803,153 @@
       ],
       "acceptCriteria": "**补上裁定 36 ③ 要求的临界点回归防线**（缺陷已由负责人修，但**测试还没钉住**⇒ 可复发而不被察觉）：① 构造 **m≥2 的零维 m×0 因子**（如 m=4, n=0）并调 `XfDense_QrApply`；② **复验 Arena 尾部未被写**（canary：因子分配后把 Arena 剩余区填成哨兵值，调用后逐位复验未被改写）；③ **零维 m=1 也要保留**（它恰好占满 1 个元素 ⇒ 内存安全，是**不掩盖**越界的对照点）；④ 顺带把 `QrApplyT` 的 **m==0, n>0** 情形也钉住（裁定 34 ② 定的「公共面不可达」⇒ 断言 `QrFactor(0,n)` 返 `XF_LINALG_SHAPE` 且因子为 `NULL`）。⚠ **变异测试**：把 `DenseQr.cpp` 的 `work` 分配退回 1 项 ⇒ **本用例必须变红**（否则说明 canary 没钉住）。lint 0 处。",
       "notes": "⚠ 缺陷已修（负责人改 `DenseQr.cpp` 的零维 `work` 分配为 `max(m,n)` 项），但**既有零维判据只取 m=1** ⇒ 恰好占满 1 个元素 ⇒ **掩盖**了越界 ⇒ 本项补 m≥2 + canary 的临界点。⚠ **只写测试**，不改实现。⚠ **文件所有权零冲突**（`TestDenseQr.cpp` 无他人在飞）。"
+    },
+    {
+      "id": "G14-A",
+      "title": "G14 台账 A 类 19 个入口的失败矩阵补齐（纯注释 · ABI 中性）",
+      "status": "in-flight",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
+      "priority": 1,
+      "owns": [
+        "include/XF/Comp/Registry.h",
+        "include/XF/Field/Boundary.h",
+        "include/XF/Form/Assembly.h",
+        "include/XF/Form/Constraint.h",
+        "include/XF/Form/Contact.h",
+        "include/XF/IO/MeshIO.h",
+        "include/XF/IO/ModelIO.h",
+        "include/XF/IO/ResultIO.h",
+        "include/XF/IO/Stream.h",
+        "include/XF/Material/Damage.h",
+        "include/XF/Material/Plasticity.h",
+        "include/XF/Math/Tensor.h",
+        "include/XF/Post/Result.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Fluid.h",
+        "include/XF/Solver/Optimization.h",
+        "include/XF/Runtime/Session.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md",
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "把台账 A 类的 19 个入口（39 行）**矩阵码列**补进实现**实际返回**的码（一律全名）；4 处超 120 列须**折行**（门禁解析器支持续行）；**保持列对齐**。**纯注释 ⇒ ABI 中性**（零改动 Status.h）。**不得**改任何 src/** 的行为。复验：failmatrix 的 (违规, W002, W003, 登记) 四元组**改前 vs 改后**对照 + abi --check 2521 条一致 + lint/plancheck 0 处 + 全量 ctest 仍全绿。",
+      "notes": "⚠ **这是「让契约追上实现」，不是「让实现闭嘴」**。⚠ 明确**排除** `Precond.h`（rev5 冻结头，另批）与 `Sparse.h`（要新建矩阵块，另项）。"
+    },
+    {
+      "id": "G14-B",
+      "title": "G14 台账 B 类 21 条：头与实现落差（需实现侧配合）",
+      "status": "ready",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
+      "priority": 2,
+      "owns": [
+        "src/",
+        "include/XF/"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md",
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "逐条处置 B 类 21 条：每条判定是「**实现应改**」还是「**契约应补**」或「**有意保留**」⇒ **逐条给结论与理由**。⚠ **不得**为了让门禁安静而改实现的行为（那是把缺陷藏起来）。⚠ 按族分批（Mesh / IO / Material / Math / Solver / Runtime）。**改既有实现 ⇒ 须先落裁定**（由负责人做）。",
+      "notes": "⚠ **不得挂回**已关闭的 `FAILMATRIX-01` / `-01A`（它们已关闭且范围不同）⇒ 另立本项。"
+    },
+    {
+      "id": "G14-C-RESERVED",
+      "title": "G14 工具侧：C 类 11 条需加 RESERVED 表才能消音（照 ALIASES 纪律）",
+      "status": "ready",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
+      "priority": 2,
+      "owns": [
+        "tools/failmatrix.py"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md",
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "给 `tools/failmatrix.py` 加一张 `RESERVED` 表（**照 `ALIASES` 的纪律**：**照常打印**、**单列计数**、`--strict` 判红、**删行即恢复判红**）⇒ C 类 11 条（段内预留码等）不再被刷屏淹没，但**仍可见**。⚠ **不得**改门禁的判据逻辑（F001-F003 / W001-W004）—— 只加消音机制。⚠ `--selftest` 必须覆盖新机制（每条规则都要有能触发它的反例）。",
+      "notes": "⚠ C 类 11 条**在当前工具下无法消音**（W002 判定无条件；`ALIASES` 只服务「公共面上不存在的短名」，而这 11 码都在登记表里）。⚠ **登记 ≠ 豁免**。"
+    },
+    {
+      "id": "G14-SPARSE-MATRIX",
+      "title": "新建 Sparse.h 的失败矩阵块（W003 三处归属头失真的真相宿主）",
+      "status": "ready",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
+      "priority": 2,
+      "owns": [
+        "include/XF/Linalg/Sparse.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md",
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "给 `include/XF/Linalg/Sparse.h` **新建**失败矩阵块（**新块 + 纯注释 + ABI 中性**）：它是 W003 三处「归属头失真」的**真相宿主**（实现返回的码挂在别的头上）⇒ 本头**至今无矩阵块**。逐入口列出实际失败码。",
+      "notes": "⚠ **新建块**而非改既有块（该头没有块）⇒ 不动任何既有内容。⚠ 该头是**冻结头** ⇒ 须先落裁定（按 D-08 裁定 30 体例）。"
+    },
+    {
+      "id": "G14-NOMATRIX-HEAD",
+      "title": "「散文已承诺、模块仍 Stub」的 37 行：矩阵补齐（4 个同类先例）",
+      "status": "ready",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
+      "priority": 2,
+      "owns": [
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Linalg/Ordering.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md",
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "台账 S-2：约 37 行属「**散文（Doxygen）已承诺、模块仍是桩**」⇒ 矩阵未列。⚠ **倾向补**（有 `Eigen.h:332` / `Oper.h:379` / `Backend.h:365` 四个同类先例）⇒ 逐行把散文已承诺的码补进矩阵。**纯注释、ABI 中性**。",
+      "notes": "⚠ 这几头是**冻结头** ⇒ 须先落裁定。⚠ 与 `FAILMATRIX-01A`（已关闭）范围不同（那批只补 Sparse.h 4 处 + Eigen.h 1 处），本项是**其余无矩阵块的 Linalg 头**。"
+    },
+    {
+      "id": "G14-PRECOND-SINGULAR",
+      "title": "Precond.h 的 XF_LINALG_SINGULAR 补矩阵 + @return（rev5 冻结头）",
+      "status": "ready",
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
+      "priority": 1,
+      "owns": [
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Iter.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md",
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "把 `XF_LINALG_SINGULAR` 补进 `Precond.h` 的 `Create` / `EstimateMemory` 失败矩阵（`:382-383`）**并**补 `Precond.h:238-240` 的 `@return` ⇒ 消 W003-01/02（实现 `Precond.cpp:656/679` 经 `XfPrecond_Apply:2457` 直达调用方）。⚠ **纯注释、ABI 中性**。",
+      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。"
     }
   ]
 }
