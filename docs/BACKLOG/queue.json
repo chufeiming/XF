@@ -3215,7 +3215,7 @@
     {
       "id": "GATE-CODENAME-FAMILY",
       "title": "枚举成员（族名）在散文里的引用口径待裁：全名 / 简称 / 分场景",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-codename-family",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 65",
@@ -3547,7 +3547,7 @@
     {
       "id": "AMG-ISO48-ANCHOR",
       "title": "AMG iso48 的 0.1770 是真实退化还是判定口径下限？（裁定 81 立：解锁 A/B/D 三条候选的前置）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owner": "worker-amg-iso48",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 81（4 条候选全部阻塞于 iso48）",
@@ -3571,9 +3571,9 @@
     {
       "id": "GATE-COUPLED-PARTIAL-FIELD",
       "title": "耦合回调中途失败 ⇒ fields 半更新 ⇒ 须整族重解（裁定 79 D3 强制登记）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-coupled-partial",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（D3）",
       "owns": [
         "docs/DEFECTS/evidence/coupled_partial_field.md"
@@ -3593,7 +3593,7 @@
     {
       "id": "GATE-COUPLED-GEOM-CODE",
       "title": "类丙两处（XfOverset_Create 几何搜索失败 · XfCosi_Exchange 外部模型透传）的专属码裁定",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-coupled-geom",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（类丙）+ 裁定 79（末段）",
@@ -3664,6 +3664,62 @@
       ],
       "acceptCriteria": "按裁定 82 落地：① 公共头 include/XF/Linalg/EigenGeneral.h **由负责人起草**（ADR-0016）⇒ 组员在头草案给出前**不得开工**；② 广义路径 = 分解 B（XF_DIRECT_LDLT）后归约为标准问题；③ **B 非 SPD 或病态 ⇒ XF_LINALG_ILL_COND（FATAL）**，**不得**退化、**不得**静默当标准问题（退化代价实测 = 100.0% 误差）；④ **只支持 SPD**（半正定/不定明确不支持）；⑤ 失败矩阵块在 EigenGeneral.h **自带**；Eigen.h 的 XfEigen_Solve 行**保持不变**；⑥ **cond(B) 拒绝阈值必须带来源**（组员实测取 1e8 但未给来源 ⇒ 落地前必须写清依据）；⑦ **B 的 LDLT 对用户提供的 B 的可用性**须在实现批次里实测核实；⑧ **不得**新增段内状态码（复用 XF_LINALG_ILL_COND）。",
       "notes": "裁定 82 的实施批次。⚠ 前置未闭合两项：cond(B) 阈值来源 · LDLT 可用性 ⇒ **负责人起草头之前不得开工**。⚠ 非对称广义（D9）不在本批。"
+    },
+    {
+      "id": "AMG-DENSE-THRESHOLD",
+      "title": "AMG 稠密直解规模上限（kAmgMaxDenseCoarse）改造：方案对比 + 实现 + 独立复现（解除 iso48 的 0.1770 伪影）",
+      "status": "in-flight",
+      "priority": 1,
+      "owner": "worker-amg-dense",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 85（DP-1~DP-6 裁定 + 负责人独立复现 768 变体）",
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "tests/Unit/Linalg/TestPrecondAmg.cpp",
+        "docs/DEFECTS/evidence/amg_dense_threshold.md"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp（**本项获授权改**：kAmgMaxDenseCoarse 与守卫逻辑）",
+        "include/XF/Linalg/Precond.h（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 66 / 77 / 81 / 85 段",
+        "docs/DEFECTS/evidence/amg_ratio_sweep.md",
+        "docs/DEFECTS/evidence/amg_coarse_quality.md",
+        "docs/DEFECTS/evidence/amg_iso48_anchor.md",
+        "build/amg_iso48/（探针与变体 · 只读复用）",
+        "build/amg_sweep/（探针与脚本 · 只读复用）"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 85：① **同时给「固定常量」与「规模相关」两种形态的方案对比**（不得只把 512 换成另一个固定常量了事 ⇒ 须证明不是把伪影挪到另一个规模）；② 判据 = K1（**14 项不得劣化**）+ K2（空间地板 FLOOR 不劣化 · iso48 目标区间 [0.1255, 0.3300)）+ K3（达成度 1−外占比 不劣化）+ K4（逐层曲线不劣化）+ K5（深度不倒退）+ K6（三量联判）⇒ **D2 只作参照量**（不进硬前置）；③ **代价必须实测**（时间/内存；组员此前的 Cholesky 耗时只是量级估计未实测 ⇒ 本项必须实测）；④ **跨规模普适性**：不止 iso48，须在**跨规模的算例族**上检验（DP-2 的硬要求）；⑤ **D 路径（守卫作用域统一）不得单独实施**（实测单独实施使 iso48 +26.8%）⇒ 若要一并做，**必须与阈值路径捆绑**且单独给出捆绑后的对照；⑥ **改层级/阈值必须全量重跑阈值扫描**（裁定 77 的重跑义务 ⇒ 须重跑并报曲线）；⑦ 探针**无 RNG**、基线逐位复现 ⇒ **容差 0**（浮点余量 1e-6 · 解残差 1e-14）；⑧ **CMake 接线与桩手术由负责人统一做**。",
+      "notes": "裁定 85 的实现批次。⚠ **基线**（负责人独立复现）：512→768 使 iso48 M2 **0.177037 → 0.100206（−43.40%）**、D2 0.233160 → 0.125498，**其余 24 项逐位不变** ⇒ 0.1770 是**伪影**（阈值 × 守卫耦合）⇒ **订正裁定 81 决策点⑦**（不再是硬锚）⇒ 4 条候选路径（A/B/D）**不再被 iso48 阻塞**。⚠ 本项只改 `src/Linalg/Precond/Precond.cpp`（**独占路权**）⇒ 派工前确认该文件无其他在飞项。⚠ **不得**放宽任何既有判据。"
+    },
+    {
+      "id": "GATE-FAMILY-NAME",
+      "title": "族名引用口径门禁（裁定 87 立：独立新门禁 · 符号语境判别 · 登记≠豁免）—— 须先落「族名简称清单」",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 87（①~⑥ 裁定 + 负责人 resolve_code 机制实测）",
+      "owns": [
+        "tools/family_name.py",
+        "tests/Unit/Gate/TestFamilyName.py",
+        "docs/ABI/XF_0.1.0-family-name.txt",
+        "docs/DEFECTS/evidence/family_name_list.md"
+      ],
+      "readScope": [
+        "include/XF/**（只读 · 普查对象）",
+        "tools/prose_matrix_check.py（只读）",
+        "tools/failmatrix.py（只读 · resolve_code / ALIASES 范式）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 61 / 65 / 87 段",
+        "docs/DEFECTS/evidence/codename_family_policy.md"
+      ],
+      "acceptance": [
+        "python3 tools/family_name.py --check --root .",
+        "python3 tests/Unit/Gate/TestFamilyName.py"
+      ],
+      "acceptCriteria": "按裁定 87 独立新门禁（**禁并入 prose_matrix_check** —— 负责人实测：放宽 token 口径会让 SHAPE 被解析成 XF_LINALG_SHAPE ⇒ 必假 PM001）：① **先落「族名简称清单」**（docs/DEFECTS/evidence/family_name_list.md，**以落地时的工作区重跑普查** ⇒ 组员上轮的普查数字绑定旧 HEAD，不当恒定事实）；② 判据 = **同头并存收口**：凡用简称处，其所属清单的**全名**须在**同一头**某处出现一次（A 类 19 头 / B 类 10 头为历史基线，落地时重算）；③ **必须用符号语境判别**（非裸 token）⇒ 272 处可证误报（SI 141 / ABI 94 / N 30 / T 4 / GP 3）与 30 处歧义 tail（NONE×23 / USER×15）不得淹没真实问题 ⇒ 歧义 tail 的**消歧规则须逐条给**（裁定 87 决策点⑥ 登记待裁 ⇒ 本项给方案）；④ **表内不动 · 表外散文用全名**（分场景）⇒ 判据须能区分表内/表外；⑤ 零白名单 + 登记 ≠ 豁免 + --strict 可判红 + 删行即恢复判红（借 failmatrix.ALIASES 范式）；⑥ 退出码 0/1/2 对齐 abi_ptr（2 = 不可用 ⇒ 用例红）；⑦ 自证 ≥5 组变异（含「简称无全名锚 ⇒ 判红」「表内简称 ⇒ 不判红」「消歧 tail 误判 ⇒ 判红」等）。",
+      "notes": "裁定 87 立的新门禁。⚠ 落地顺序：**先落清单 → 再落门禁**（清单是基线的前提）。⚠ **禁并入 prose_matrix_check**（机制已实测）。⚠ **不新增公共面**（纯工具 + 文档）。⚠ 族名简称本身**不算错**（裁定 61 的全名化只针对状态码）⇒ 门禁只管「同头并存收口」，不强制全名化。"
     }
   ]
 }
