@@ -1988,3 +1988,39 @@
 
 **关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev4）· `src/Solver/Convergence/Convergence.cpp`（rev3）· `src/Solver/Convergence/Stub.cpp`（**已删**）· `src/CMakeLists.txt` · `include/XF/Runtime/Session.h`（rev4）· `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `tests/Unit/Solver/TestAnalysis.cpp` · `include/XF/Solver/{Fault,LayerCtx,Convergence}.h`。
 裁定 52、裁定 60、裁定 63、裁定 66、裁定 69、裁定 72、裁定 73、裁定 74。
+
+---
+
+## 裁定 78：3′ **子项②** 的落地范围定案（D1–D10 逐条裁定）+ **族落地顺序** + **第 4 步「撤 6 处承诺」的拆分**（不是同一种撤法）+ 子项③ 兑现确认
+
+- **报出来源**：`L8-CTX-FAM-WRITE-SCOPE` 组员交稿（`docs/DEFECTS/evidence/l8_fam_write_scope.md`，397 行 · **只出方案不代裁**）。
+- **⚠ 负责人独立复核（逐条复现，全部成立）**：
+  - **「撤 6 处承诺」定位准确**：全仓 `XF_MATH_NO_CONVERGE` 在 `include/XF/Solver/` 命中 **11** 处（4 个头）⇒ 逐条对账为 **6 处 `@return` 承诺** + **3 处矩阵/纪律段附带**（`Fatigue.h` 矩阵行与纪律段 · `Fluid.h` 矩阵行）+ **Optimization 的 2 处**（不在清单）。6 处主键：`XfFatigue_Life` · `XfFluid_Solve` · `XfBlockSolveFn` · `XfOverset_Create` · `XfCosi_Exchange` · `XfCoupled_Solve` ⇒ **与裁定 51①甲 逐条对应**，且与裁定 73①「清单维持 6 处、不扩为 7」一致。
+  - **两处易混项的排除正确**：`XfOpt_Solve`（承诺 `XF_MATH_NO_CONVERGE` 但语义是「**无可行解**」⇒ 模型事实 ≠ 不收敛 ⇒ 不并入）· `XfSpectral_Solve`（承诺 `XF_LINALG_NO_CONVERGE` ⇒ **LINALG 段码**，编排层透传已有同款先例 ⇒ 允许双通道）⇒ **两者均不入 6 处清单**。
+  - **「九族零承诺写 ctx fault 槽」成立**：实测 `verdict` / `Solver/Fault.h` / `XfSolver_ReportVerdict` 在 `include/XF/Solver/` 下**只出现在 `Fault.h`（12 处）与 `LayerCtx.h`（5 处）**，**九族公共头零命中** ⇒ 九族今天**根本没有承诺**写 ctx 故障槽 ⇒ 3′ 子项② 是**新增族侧义务**，不是「兑现旧承诺」。
+  - **「族不写判定 ⇒ 整步失败」的代码事实成立**：`src/Solver/Analysis/Analysis.cpp` 的 `XfAnalysis_RunStep` 在族返 `XF_OK` 后立刻 `XfSolver_AskVerdict`，`vs != XF_OK` ⇒ `return XF_BAD_PARAM`；而 `src/Solver/Fault/Fault.cpp` 的 `XfSolver_AskVerdict` 在 `hasVerdict == 0` 时返 `XF_NOT_IMPLEMENTED` ⇒ **族不写判定 ⇒ 整步失败**（判定与故障**成对**才放行）。
+  - **「子项② 零新增公共面」成立**：`Solver/Fault.h` 四入口（`XfFaultCtx_Init` / `XfSolver_ReportVerdict` / `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict`）齐备且 **7 个承载符号全在 ABI 基线** ⇒ **写侧强制 + 强制 verdict 出参已由现有公共面全部承载** ⇒ **不触发 ADR-0016** ⇒ 族私有状态走**内核私有头**（`src/Linalg/LinalgInternal.h` 有同形态先例）。
+- **D1–D10 逐条裁定（组员请裁处，全部由我裁定；D5 为我的细化）**：
+  - **D1 挂载点实体 ⇒ 单表**（`XfFamilyTable`，表内按族分槽）。依据：`LayerCtx.h` 的「族私有状态**表**」措辞三处一致 + `tests/Unit/Gate/TestAbiPtr.py` 的挂载点变异样本名 `XfFamilyTable* familyState;` ⇒ **一次分配、释放责任集中、未启用的族槽为空**。
+  - **D2 分配者 ⇒ 分析层**（`XfAnalysis_Create` 内随分析 Arena 分配，销毁随分析释放）。理由：`XfSolverCtx_Init` 的契约是**零分配** ⇒ 私有表不属于 ctx 的初始化；且释放责任必须与分析同寿 ⇒ **无泄漏、无跨分析串台**。族只填自己的槽，**不分配、不释放**。
+  - **D3 表布局 ⇒ 内核私有头**（`src/Solver/` 下的层内私有头，裸文件名 include，不进 `include/`、不进 ABI 快照）⇒ **公共面零变化** ⇒ **不触发 ADR-0016**。
+  - **D4 「启用族」时点 ⇒ 惰性创建**（首次分派该族**之前**创建该族的状态槽）。⚠ **连带订正裁定 77 的登记**：裁定 77 登记的「`XfSolver_AskCtx` 矩阵多声明了不可达码 `XF_OOM`」这一条**撤销**，改记为「**私有表落地后 `XF_OOM` 将变为可达**（惰性创建失败）⇒ `Solver/LayerCtx.h` 的矩阵行**无需订正**，反而与最终形态自洽」；⚠ 在私有表落地**之前**，该码仍不可达 ⇒ 该登记项**转为待复评**（不阻塞）。
+  - **D5 复位口径 ⇒ 拆成两件事（本裁定对组员框架的细化，组员把两者混在一处）**：① **故障槽 = 步级** ⇒ 每步开始前复位（已由裁定 77 的实现落地：`XfFaultCtx_Init` ⇒ `hasVerdict = 0` ⇒ 不串台）⇒ 故障里的定位字段由 `MergeStepFault` 二次合并覆盖 ⇒ **与组员「随步」的倾向一致**；② **族私有状态 = 分析级** ⇒ **跨步累积、不随步清**（反证：`XfEnergyBalance` 是**累计量**，跨步累加 ⇒ 随步清会把能量账清零 ⇒ 物理错误）⇒ **组员「随分析累积会与 `MergeStepFault` 口径矛盾」的顾虑不成立**（`MergeStepFault` 覆盖的是**故障对象**的步级字段，与**族私有状态**是两件事）。
+  - **D6 跨分析隔离 ⇒ 随分析**（每分析一份私有表）⇒ 进程级共享**必串台**，不采纳。
+  - **D7 `familyState` 类型 ⇒ 保持 `void*`**（改成具体类型 = 改已冻结头 ⇒ ADR-0016 + ABI 批次，**代价远大于收益**）⇒ 私有表的具体类型**只在内核私有头**出现。
+  - **D8 私有表与公共槽的分工 ⇒ 诊断一律进公共槽**：`XfFaultCtx`（故障 + 判定）是**唯一的诊断事实源**；私有表**只放族内部工作面**（控制体、振型缓冲、牛顿骨架、能量账累计…）⇒ **不出现第二份诊断事实源**。
+  - **D9「已收敛 + 无故障」的表示 ⇒ 确立为族的最小落地契约**：族**每次返回 `XF_OK` 都必须写一次判定** —— 收敛写 `XF_STEP_CONVERGED` + **故障为空**（`XfSolver_ReportVerdict` 明确支持 `fault == nullptr`）；不收敛写**非 CONVERGED** 判定 + `code != XF_CONV_F_NONE` 的故障（否则上报被拒收）⇒ 与分析层兜底（族未写判定 ⇒ 整步失败）**配套**。
+  - **D10 族头散文 ⇒ 只提 fault 通道，不提私有状态**：族头 `@note` 补「不收敛 ⇒ 返回 `XF_OK` 且把结构化故障写进 ctx 的故障槽；调用方用 `XfSolver_AskVerdict` 读回（判定 + 故障成对解读）」⇒ 私有状态属内核内部，**不进公共散文**。
+- **⚠ 子项③ 兑现确认（组员请我确认的项 —— 确认成立）**：裁定 73④ 的子项③「Analysis 兜底检出『族未写 verdict』」**已由裁定 77 的实现落地**（`RunStep` 中 `vs != XF_OK ⇒ return XF_BAD_PARAM`）⇒ **3′ 的子项①③ 已完成**，**剩子项②（族侧写槽）与子项④（读端义务）**。
+- **族落地顺序（我裁定 —— 采用报告的「甲：模板先行」）**：**`Transient` → `Spectral` → 真 3′ 三族**。理由：按「全部形参有诚实来源」实测，**`Transient`（`XfTransient_Step`）与 `Spectral`（`XfSpectral_Solve`）是当前唯一两个既已接线（`CallSolveBackend` 的 `XF_STEPKIND_TRANSIENT` / `XF_STEPKIND_MODAL`）、又能立即写槽的族** ⇒ 先在最简单场景把 `familyState` 挂载点验证掉 ⇒ 真 3′ 三族（`Fluid` / `Fatigue` / `Coupled`）各自**缺诚实来源**（`steps` 无来源 · 曲线名属宿主语义 · 回调与场缺失 ⇒ 均属**独立的公共面/宿主语义问题**，**不属子项② 范围**）⇒ 逐族另立。
+- **⚠ 第 4 步「撤 6 处承诺」必须拆成三类（这是本裁定的关键修正 —— 6 处不是同一种撤法）**：
+  - **类甲（可由 ctx 通道承载，3 处）**：`XfFatigue_Life`（#1）· `XfFluid_Solve`（#2）· `XfCoupled_Solve`（#6）⇒ 走「删 `XF_MATH_NO_CONVERGE` + 族写 ctx 故障槽 + 矩阵/散文同批改」；⚠ **顺序不得颠倒**（裁定 52⑥：撤承诺严禁早于承载落地 ⇒ 否则「无出口 ⇒ 退化成返 `XF_OK` 伪成功」）。
+  - **类乙（回调边界，另立项）**：`XfBlockSolveFn`（#3）⇒ 回调返回值是 `int32_t`（**不是 `XfStatus`**）⇒ 无 verdict 出参位置；改已发布签名 = **破坏性变更** ⇒ ADR-0016 ⇒ **走 `SOLVER-FAULT-CALLBACK`**（先出方案对比，**不代裁**）。
+  - **类丙（不是 XF 的「步不收敛」，2 处）**：`XfOverset_Create`（#4，**几何/插值搜索失败**，不接 ctx）· `XfCosi_Exchange`（#5，**外部模型**不收敛、**原样透传**，不接 ctx）⇒ 二者**不得**改写成「写 ctx 槽」⇒ 应改为**各自语义的专属码**（几何/搜索失败类、外部模型透传类）⇒ **这是公共面问题（`Core/Status.h` 段内码表 + 族头矩阵）⇒ 另立裁定**，**不混进子项②**。
+  - ⇒ **「撤 6 处」不是一次动作，而是 3 类的 3 条路径**；**类甲的 3 处**在真 3′ 三族落地**之后**才可撤；**类乙**等 `SOLVER-FAULT-CALLBACK` 裁定；**类丙**等新裁定。
+- **失败矩阵块缺口（与族落地同批补）**：`Coupled.h` 与 `Transient.h` **无失败矩阵块** ⇒ 各自新建（行的码集合须与各自 `@return` 散文**逐条对齐**，否则新建即 PM001/PM002）⇒ `Coupled.h` 的新建块可**一次到位**（含类丙两处的定性结论），**避免同一头二次改表**。
+- **门禁口径提醒（随落地执行）**：① **矩阵与散文必须同批改**（否则既不产生 PM001 也不产生 PM002，但**语义失同步**，门禁不拦、只能靠人工对账）；② 散文里**不得新增未列进矩阵的状态码**（否则 PM001 判红）⇒ fault 通道本身**不引入新状态码** ⇒ 子项② **不产生 PM001**；③ **不得**为「让门禁安静」而改判据。
+- **⚠ 已知缺口（登记，不假装覆盖）**：① 私有表落地前，`XfSolver_AskCtx` 的 `XF_OOM` 仍不可达（D4 的连带项，待复评）；② `Coupled.h` / `Transient.h` 的失败矩阵块**今天不存在** ⇒ `tools/failmatrix.py` 的 W003 粒度是**头**不是**入口** ⇒ 这两个头的「块缺失」**工具抓不到**（与裁定 63 G-3 同族的粒度缺口）；③ 组员自报 readScope 偏差（另读了 `Explicit.h` 等路权外文件）**已披露且不构成问题**。
+
+**关联章节**：`docs/DEFECTS/evidence/l8_fam_write_scope.md`（397 行）· `include/XF/Solver/Fault.h` · `include/XF/Solver/LayerCtx.h` · `src/Solver/Analysis/Analysis.cpp`（rev4）· `src/Solver/Fault/Fault.cpp` · `include/XF/Solver/{Fatigue,Fluid,Coupled,Transient,Spectral,Optimization,Nonlinear,Heat,Explicit}.h` · `tools/prose_matrix_check.py` · `tools/failmatrix.py` · `tools/abi_ptr.py`（`MOUNT_SLOTS`）。
+裁定 51、裁定 52、裁定 53、裁定 60、裁定 73、裁定 77。

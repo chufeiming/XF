@@ -2931,7 +2931,7 @@
     {
       "id": "SOLVER-FAULT-CALLBACK",
       "title": "耦合族回调边界无 fault 出口（`Coupled.h:124` 回调返回 int32_t）⇒ 出方案对比（**不代裁**）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-cbfault",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 60 缺口⑪",
       "priority": 2,
@@ -3461,7 +3461,7 @@
     {
       "id": "L8-CTX-FAM-WRITE-SCOPE",
       "title": "3' 子项② 族侧写 fault 槽：九族落地范围与方案对比（**不代裁** · 只出报告）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owns": [
         "docs/DEFECTS/evidence/l8_fam_write_scope.md"
@@ -3483,6 +3483,38 @@
         "bash build/ 下的自写脚本（清单/对账脚本）"
       ],
       "acceptCriteria": "产出 docs/DEFECTS/evidence/l8_fam_write_scope.md：① 九族现状普查（承诺了什么 / 实现形态 / 失败矩阵有无 / 散文缺口）；② **自行定位**「撤 6 处承诺」到底是哪 6 处并给符号名+文件级证据（找不到须如实写找不到 + 检索方法）；③ 子项② 的最小可行落地路径与九族候选取舍；④ 族私有状态挂 familyState 挂载点的生命周期与「不串台」方案；⑤ 需新增公共面的清单（新增入口一律新建头，ADR-0016）；⑥ 每族失败矩阵行与散文补正清单。**只出报告，不改任何源文件，不代裁**；一切数字实测。"
+    },
+    {
+      "id": "L8-FAM-TRANSIENT-VERDICT",
+      "title": "3' 子项② 第一族落地：Transient 族真实写 ctx 故障槽（模板族）+ familyState 私有表内核私有头 + 族头失败矩阵块新建",
+      "status": "ready",
+      "priority": 1,
+      "owner": "worker-fam-transient",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（D1-D10 裁定 + 族落地顺序 + 类甲/乙/丙拆分）",
+      "owns": [
+        "src/Solver/Transient/Transient.cpp",
+        "src/Solver/SolverInternal.h",
+        "include/XF/Solver/Transient.h",
+        "tests/Unit/Solver/TestTransient.cpp",
+        "src/Solver/Analysis/Analysis.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/Transient.h（**本项获授权改散文与新建失败矩阵块**）",
+        "src/Solver/Analysis/Analysis.cpp（**本项获授权改**：私有表惰性创建）",
+        "src/Solver/Fault/Fault.cpp（只读）",
+        "src/Solver/Convergence/Convergence.cpp（只读）",
+        "src/Linalg/LinalgInternal.h（私有头形态先例 · 只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 段",
+        "docs/DEFECTS/evidence/l8_fam_write_scope.md"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "Transient 族真实实现：① 族每次返回 XF_OK **必须写一次判定**（收敛写 CONVERGED+故障为空；不收敛写非 CONVERGED+code!=XF_CONV_F_NONE 的故障）⇒ 走公开入口 XfSolver_ReportVerdict；② 族私有状态表走**内核私有头**（src/Solver/SolverInternal.h）+ **分析层**分配（随分析 Arena，销毁随分析释放），族只填自己的槽；③ 族级失败不收敛时**宿主可读回**（XfSolver_AskFault 按 Analysis 句柄转发 ⇒ 判定非空 + fault.code != XF_CONV_F_NONE）；④ **新建 Transient.h 的失败矩阵块**（行的码集合与 @return 散文逐条对齐，否则 PM001/PM002）；⑤ Transient.h 的 @note 补 fault 通道说明（**只提通道，不提私有状态**）；⑥ **不得**改任何公共头的既有 ABI 条目（structSize/字段/枚举成员逐字不动）⇒ 纯散文 + 新头块；⑦ 门禁回归：lint 0 · plancheck 0 · abi 快照一致（新增条目须先报我）· failmatrix 违规 0 · prose_matrix_check PM001 0 · gen_stub --check 桩同步 0；⑧ **桩手术与 CMake 接线由负责人统一做**（组员不提交、不改 CMakeLists）。",
+      "notes": "裁定 78 的模板族（族落地顺序 = Transient → Spectral → 真 3' 三族）。⚠ **同文件多写者必须串行**：本项独占 src/Solver/Analysis/Analysis.cpp（自裁定 77 起由负责人持有）⇒ 派工前确认该文件无其他在飞项。"
     }
   ]
 }
