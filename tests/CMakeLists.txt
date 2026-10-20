@@ -620,8 +620,21 @@ if(Python3_FOUND)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/determinism.py
                      --root ${CMAKE_SOURCE_DIR})
     set_tests_properties(gate_determinism PROPERTIES TIMEOUT 1800)
+    # G5-ptr 指针字段门禁：公共结构体**指针字段**槽位（存在性 · 序号 · 指针类别）
+    # （`tools/abi_ptr.py`）。⚠ 与 G5（`tools/abi.py`）**互补**：G5 的 `FIELD_RE`
+    # 类型候选表里没有 `void` ⇒ 非 const `void*` 字段不进 G5 快照 ⇒ 它们的增 / 删 /
+    # 改名 / 重排不被 G5 捕获；本门禁补上（**主快照 2541 条零重基线**）。
+    # ⚠ 登记项**不是豁免**：照常打印、单列计数、`--strict` 可判红、删掉登记行即恢复
+    # 判红。⚠ 退出码 2 = 门禁**不可用**（基线缺失 / 有判不了的成员 / 同名成员）
+    # ⇒ 用例会红，**绝不静默通过**。自证见 `tests/Unit/Gate/TestAbiPtr.py`。
+    add_test(NAME gate_abi_ptr
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/abi_ptr.py
+                     --check --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_abi_ptr_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestAbiPtr.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
+                         gate_abi_ptr gate_abi_ptr_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
