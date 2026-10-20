@@ -2848,3 +2848,33 @@
 
 **关联章节**：`include/XF/Solver/FaultText.h`（rev3 · 已冻结）· `src/Solver/FaultText/FaultText.cpp` · `tests/Unit/Solver/TestFaultText.cpp` · `src/Solver/Convergence/Convergence.cpp`（`:82-198` 的 `TextBuf` 渲染器 · `:649` 的旧入口）· `include/XF/Core/Status.h`（`XF_BAD_PARAM` 登记语义 · `XF_NOT_IMPLEMENTED` 的 MILD 级）· `tools/abi.py`（快照 2543 条不变）。
 裁定 44、裁定 52、裁定 114。
+
+---
+
+## 裁定 119：`howMany` 口径解耦**实现验收通过**（裁定 116 的落地批次）—— **停止判据必须两道**（残差全绿也可能谱错位）· 授权改块测试的钉子与 demo 的调用点 · **代价 4.2× 如实登记**
+
+- **报出来源**：`EIGEN-HOWMANY-REFACTOR` 组员交稿（`src/Linalg/Eigen/Eigen.cpp` · `include/XF/Linalg/Eigen.h`（**仅注释**）· `tests/Unit/Linalg/TestEigen.cpp`；探针落 `build/`，**未接线前即完成实测**）。
+- **✅ 采信的两个最小复现（裁定 116 判据 ①）**：
+  | 算例 | 旧口径 | 新口径 | 实测 |
+  |---|---|---|---|
+  | k=24 `howMany=6` | `XF_LINALG_NO_CONVERGE` · 0/6 · 前 6 阶相对误差 **1.707000e+01** | **`XF_OK` · 6/6 · 5.830848e-14**（iterations=512） | ≤1e-8 ✅ |
+  | k=48 `howMany=6` | `XF_LINALG_NO_CONVERGE` · 0/6 · **6.722861e+01** | **`XF_OK` · 6/6 · 2.126029e-13**（iterations=1024） | ≤1e-10 ✅ |
+  | 块路径 k=24 `howMany=6` | — | **`XF_OK` · 6/6 · 1.194571e-13**（iterations=576） | ✅ 块路径**同批**改 |
+- **⚠⚠ 采信的关键机制复现（组员在本机独立复现了我裁定 116 引用的机制 ⇒ 升级为「必须两道判据」的实测依据）**：k=24 逐维数扫 ⇒ **m=128 时「前 6 阶逐对残差全部 ≤ tol（6/6 全绿）」却交付错 17 倍的特征值**（6.845554e-01）⇒ ⇒ **任何以「残差达标」为判据的停止判据都修不了它**（残差是**逐对**的，而错位是**跨对**的）⇒ ⇒ **停止判据必须两道**：
+  ① `TrialSatisfied`（选中的特征对**全部**达 tol **且** `npick ≥ howMany` —— 与 `FinalizeRitz` 的 `XF_OK` 判据**同口径**）；
+  ② `PicksStable`（与**上一阶段**取值一致 ⇒ 谱序已稳定 ⇒ **位置不错位**）。
+  ⇒ ⇒ **这是可迁移的方法论**（登记入台账）：**残差全绿 ≠ 交付正确**；凡「按位置取前 N 个」的特征类求解，停止判据必须含**跨阶段一致性**这一道。
+- **采信的实现要点**：① **预算与请求解耦**：`mHard = min(maxIter>0 ? maxIter : 3000, n)`（`howMany` **不再出现于预算**，`:1174`/`:1570`）· 初始阶段 `kInitialStage = 64`（**与请求无关**）· 阶段 **2 倍**递增、上限 = `mHard`；② **工作区逐阶段分配**（`StageWorkspace`）—— 预算上限可能 = n ⇒ 按上限一次分配直接 `XF_OOM` ⇒ **全部分配成功才挂到 state** ⇒ 增长阶段装不下时**退回上一次成功阶段**（**不交半成品**），连第一阶段都装不下才如实报 `XF_OOM`；③ **残差口径单一化**：`RitzModeResidual` 被试算与最终收尾**共用**（`FinalizeRitz` 改为调用它）⇒ 不会出现「试算说收敛、收尾说不收敛」。
+- **✅ 负责人授权的两处改动（均在我所有权内，已由我亲自改）**：
+  ① **`tests/Unit/Linalg/TestEigenBlock.cpp`**（组员因不在其所有权内未擅改）：探针「块路径 ≠ 单向量路径（不是静默代跑）」「块宽被真的消费」两条断言**由本改动触发失败**（A/B 已证：旧码 618/0、新码 618/3）—— 原因：探针用 **`howMany` 钉住 20 维子空间**（旧口径的耦合点）⇒ 新口径下子空间变全空间 ⇒ 块/向量谱一致（5.3e-15）⇒ 探针前提消失。⇒ **裁定：把钉子换成 `maxIter = 20`**（探针的「20 维子空间」含义与三条断言**逐字保住** ⇒ **不是放宽**）。
+     ⚠ **我独立核实的前提**（非采信）：实现的阶段夹取为 `mStage = (mHard < kInitialStage) ? mHard : kInitialStage`（`Eigen.cpp:1223`/`:1607`）⇒ **`maxIter=20 < 初始 64` 时会夹到 20** ⇒ 钉子可行（若不夹，改 `maxIter=20` 会直接坏）。已改 `SolveSpectrum`（加 `maxIter` 形参，0 = 默认上限）+ 4 处调用 + 探针注释。
+  ② **`tools/verify/demo/demo_linalg.cpp` 的 `kEigenHowMany = 300`（旧口径调用点）**：新口径下要凑 **300 个已收敛对** ⇒ 必须撑满全空间（iterations=2304）⇒ demo 单遍 **~10 min → ~24 min**（脚本 ~47 min）⇒ ⇒ **裁定：改 6**（demo 的真实需要；实测 k=48 2.126029e-13 ≤ 1e-8 判据仍全绿）⇒ 并**同批订正** demo 里那句已过期的散文（「howMany 同时决定 Krylov 子空间大小…」⇒ 旧口径的描述）⇒ **README 的实测数字随本轮重跑一并更新**（裁定 116 的**强制义务**，不得以「数字没变」为由跳过）。
+- **⚠ 成本登记（不可忽略，如实报出）**：k=48 拿到**同样**的前 6 阶 ⇒ **18.320 s → 77.505 s（4.2×）**、峰值 **40 → 76 MiB（1.9×）**。来源有二：谱序稳定第二道判据把停止点从 ~600 推到 **1024**；增长阶段各自重跑 Lanczos（平方级 ⇒ 几何和 ≈ 1.33×）。⇒ ⇒ **旧口径的 66/300 + `NO_CONVERGE` 并不是「更便宜」—— 它没交付宿主要的东西**（拿 18.3 s 换一个错的答案没有意义）。
+- **✅ 行为变更登记（裁定 116 义务已履行）**：`include/XF/Linalg/Eigen.h` **rev13** 明写「**行为变更，非 ABI 变更**」+ 新口径 + 调用点须复核；并订正一句**被新行为推翻**的 `@retval` 散文（减 `howMany` 现在**省不下**子空间）⇒ **接口/字段/枚举/宏零改动** ⇒ **ABI 条目逐字不动**（组员 A/B 证明：漂移输出与还原 HEAD **逐字节相同** ⇒ 本改动 **ABI 零贡献**；快照仍 2543 条）。
+- **✅ 测试纪律（只许加严）**：判据 ⑥ 的旋钮由 `howMany` 换到 `maxIter`（**维数序列与期望值逐字未变** —— 旧 `howMany∈{1,2,3,5,8,12,20}` ⇒ {9,10,11,13,16,24,36}；新 `maxIter∈` 同一串 ⇒ 同一序列）⇒ **不是放宽**；**新增判据 ⑦**（`CaseDecoupledHowMany`）**只加严**（阈值取**实测值之上**的整数档：1e-8 / 1e-10，实测 1.07e-13 / 2.06e-13）⇒ 且**旧口径下这一组必然失败** ⇒ 是**真回归护栏**。
+- **⚠ 旧 README 的两条「诚实边界」已过期（随本轮重跑删除/改写）**：① 「k=48 的 `XfEigen_Solve` 返 `XF_LINALG_NO_CONVERGE`（收敛标志覆盖全部 300 个请求对）」—— **新口径下 k=48 返 `XF_OK` 且 converged=300/300**；② 「要 6 个特征值就必须请求 `howMany = 300`」—— **该耦合已被裁定 116 修掉** ⇒ 这两条**曾经是真的**，现在**不再成立** ⇒ **必须删改**（⚠ **诚实边界只许随事实更新，不许保留过期条目来充数**）。
+- **登记**：demo 的 k=48 段在新口径下**反而更好**（`XF_OK` + converged=300/300；且证据里记的「m=2304 在 16 MiB hint 下 `XF_OOM`」在本实现下**不再发生** —— 分阶段分配更适配 Arena 分块，RSS 峰值 ~303 MB）⇒ ⇒ **Arenas 分块策略**那条登记**部分消解**（仍保留：大请求下 `XF_OOM` 仍可能发生，只是触发点变了）。
+- **⚠ 待我裁定（下一条）**：`EIGEN-GENERAL-SEAM` 组员已交稿（`docs/DEFECTS/evidence/eigen_general_seam.md`）—— 层内三角解接缝的最小形态 + `cond₁` 估计器可实现性 + 「`L` 直接当 Cholesky 用」是否已在树里踩坑 ⇒ 裁定 117 路线 A 的落地形态据此定。
+
+**关联章节**：`src/Linalg/Eigen/Eigen.cpp`（`:1174`/`:1570` 预算 · `:1223`/`:1607` 阶段夹取 · `:761` `TrialSatisfied` · `:804` `PicksStable` · `:835` 阶段工作区）· `include/XF/Linalg/Eigen.h`（rev13 · 仅注释）· `tests/Unit/Linalg/{TestEigen.cpp,TestEigenBlock.cpp}` · `tools/verify/demo/demo_linalg.cpp` · `docs/DEFECTS/evidence/eigen_howmany.md`（1127 行）。
+裁定 89、裁定 111、裁定 116。
