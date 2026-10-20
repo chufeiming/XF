@@ -164,11 +164,11 @@ XfStatus XfVisco_Ask(XfViscoKind kind, XfViscoUpdateFn* update);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfVisco_Defaults     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfVisco_Update       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfVisco_Modulus      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfVisco_Register     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfVisco_Ask          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfVisco_Defaults     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfVisco_Update       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfVisco_Modulus      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfVisco_Register     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfVisco_Ask          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

@@ -174,11 +174,11 @@ XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfSpectral_Defaults  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSpectral_Solve     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSpectral_AskReport XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSpectral_TakeMode  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSpectral_FreqResponse XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfSpectral_Defaults  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSpectral_Solve     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSpectral_AskReport XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSpectral_TakeMode  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSpectral_FreqResponse XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

@@ -222,13 +222,13 @@ void XfAnalysis_Destroy(XfAnalysis* ana);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfAnalysis_Create    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAnalysis_AddStep   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAnalysis_RunStep   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAnalysis_AskStep   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStep_AskSpec       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStep_Restart       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfRamp_Eval          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfAnalysis_Create    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAnalysis_AddStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAnalysis_RunStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAnalysis_AskStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStep_AskSpec       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStep_Restart       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfRamp_Eval          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

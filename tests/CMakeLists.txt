@@ -286,6 +286,28 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_qr CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_dense_qr COMMAND xf_tests_linalg_dense_qr)
 set_tests_properties(unit_linalg_dense_qr PROPERTIES TIMEOUT 900)
 
+# ── L2 稠密族**白盒**判据单测（DCW-01~DCW-08）─────────────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证，DENSE-CASES-WB）：把 v1 判据里**写了但从无
+#   测试执行**的 8 条白盒判据落成可执行断言 —— 经**层内接缝**（`XfDense_LuFactors`
+#   / `XfDense_LdltFactors` / `XfDense_QrFactors`）**直取因子内部布局** ⇒
+#   **公共面零变化**（不碰 `include/XF/**`）。
+#   判据实测（组员交稿 + 负责人复验）：**asserts=138 failed=0**；DCW-01/03/05 残差
+#   8.881784e-16 ~ 4.440892e-15；DCW-06 正交性 3.330669e-16 ~ 1.332268e-15；
+#   DCW-02/04 行列式相对误差 0.000000e+00 ~ 1.742306e-16（Leibniz 精确整数展开
+#   与三对角递推**互相对拍**）；独立 MGS oracle 对拍 max|ΔR| 8.881784e-16。
+#   ⚠ **带「误读对照」**：把因子误读成 Lᵀ 时残差 2.665600e+02（正确读法 8.881784e-16）
+#   ⇒ 防「判据恒真」的假绿。⚠ **数据集含非方阵**（7×4 / 9×2 / 4×3 / 6×6 / 5×5）
+#   —— 方阵是 QR 缺陷的天然盲区（D-10 裁定 64 ⑤）。
+add_executable(xf_tests_linalg_dense_whitebox Unit/Linalg/TestDenseWhitebox.cpp)
+target_link_libraries(xf_tests_linalg_dense_whitebox PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_dense_whitebox PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_whitebox CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_dense_whitebox COMMAND xf_tests_linalg_dense_whitebox)
+set_tests_properties(unit_linalg_dense_whitebox PROPERTIES TIMEOUT 900)
+
 # ── L2 填充预估单测（AMDe 与真分解同口径，481 断言）─────────────────────────
 # ✅ 2026-10-20 接线（负责人集成验证）：修前 AMDe 预估**系统性低估**填充
 #   （grid2 估 656 / 实际 696 = 低估 5.8%；grid3 估 3218 / 实际 3933 = 低估 18.2%）
@@ -391,7 +413,11 @@ set(XF_GATE_LAYOUT
     plancheck/P003_pub_neg/include/XF/Math plancheck/P003_pub_pos/include/XF/Math
     plancheck/P004_neg/src            plancheck/P004_pos/src
     plancheck/P005_neg/src            plancheck/P005_pos/src
-    plancheck/P006_neg/src            plancheck/P006_pos/src)
+    plancheck/P006_neg/src            plancheck/P006_pos/src
+    failmatrix/FAILMATRIX_bad/include/XF/Linalg
+    failmatrix/FAILMATRIX_bad/include/XF/Core
+    failmatrix/FAILMATRIX_ok/include/XF/Linalg
+    failmatrix/FAILMATRIX_ok/include/XF/Core)
 foreach(_p IN LISTS XF_GATE_LAYOUT)
     file(MAKE_DIRECTORY "${XF_GATE_SANDBOX}/${_p}")
 endforeach()

@@ -185,14 +185,14 @@ void XfAssembly_Destroy(XfAssembly* asmb);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfAssembly_Create    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_Attach    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_RowOwner  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_ElemNodes XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_DomainElems XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_BeginDomain XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_Apply     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfAssembly_EndDomain XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfAssembly_Create    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_Attach    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_RowOwner  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_ElemNodes XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_DomainElems XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_BeginDomain XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_Apply     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_EndDomain XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

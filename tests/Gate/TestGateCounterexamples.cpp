@@ -3,9 +3,9 @@
  *------------------------------------------------------------------------------
  *  文件:   tests/Gate/TestGateCounterexamples.cpp
  *  模块:   tests / gate（G12 门禁反例测试集）
- *  职责:   为 lint L001-L014 / depscan D001-D004 / plancheck P001-P006 的每一条
- *          规则各准备一条能触发它的反例 + 一条不得误报的正例
- *          （`txt/XF/24_安全与健壮性设计.md §8.3`）
+ *  职责:   为 lint L001-L014 / depscan D001-D004 / plancheck P001-P006 /
+ *          failmatrix F001-F003 的每一条规则各准备一条能触发它的反例 +
+ *          一条不得误报的正例（`txt/XF/24_安全与健壮性设计.md §8.3`）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -36,7 +36,7 @@
  *        而非"通过"。本套件末尾如实打印这张表——把没做的说成做了，是 XF 明确
  *        反对的那类假绿。
  *------------------------------------------------------------------------------
- *  依赖:   tests/framework（断言）、tools/{lint,depscan,plancheck}.py（被调用）
+ *  依赖:   tests/framework（断言）、tools/{lint,depscan,plancheck,failmatrix}.py（被调用）
  *  导出:   （无；测试目标只提供 main）
  *  不变量: ①沙箱路径不含 /tests/（否则 L005 豁免使反例失效）
  *          ②每条已实现规则的负例被捕获、正例零误报
@@ -45,6 +45,9 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（裁定 D11）
+ *      2026-10-20  rev2  接入 G14 失败矩阵对账门禁（`tools/failmatrix.py`）：
+ *                        F001 悬空码的正反例；**真实**的
+ *                        `include/XF/Core/Status.h` 进沙箱当登记表
  *============================================================================*/
 #include "Framework/Assert.h"
 
@@ -80,6 +83,15 @@ struct Placement {
 std::string Join(const std::string& a, const std::string& b)
 {
     return a + "/" + b;
+}
+
+/// 仓库根：由 CMake 注入的 `tools/` 路径取**父目录**（`${CMAKE_SOURCE_DIR}/tools`
+/// ⇒ 父目录 = 仓库根）。⚠ 刻意**不**新增编译宏 ⇒ CMake 接线面保持最小。
+std::string RepoRoot()
+{
+    const std::string tools(XF_GATE_TOOLS);
+    const std::size_t pos = tools.find_last_of("/\\");
+    return (pos == std::string::npos) ? std::string(".") : tools.substr(0, pos);
 }
 
 bool WriteText(const std::string& path, const std::string& text)
@@ -137,6 +149,27 @@ void CleanUp(const Placement* files, int count)
     }
 }
 
+/// 把**仓库内**的文件复制到沙箱（`Materialise` 只认 `cases/` 目录下的片段）。
+///
+/// ⚠ G14 的正反例必须用**真实**的 `include/XF/Core/Status.h` 当登记表 ⇒
+///   "正例的码都在 Status.h 里存在"这句话才对得上**真实**登记表；用自造的
+///   登记表证明不了任何事（那是自证）。
+bool MaterialiseRepoFile(const char* repoRel, const char* sandboxRel)
+{
+    const std::string src = Join(RepoRoot(), repoRel);
+    const std::string text = ReadText(src);
+    if (text.empty()) {
+        std::printf("       [materialise] 仓库文件读不到或为空：%s\n", src.c_str());
+        return false;
+    }
+    const std::string dst = Join(XF_GATE_SANDBOX, sandboxRel);
+    if (!WriteText(dst, text)) {
+        std::printf("       [materialise] 写入失败：%s\n", dst.c_str());
+        return false;
+    }
+    return true;
+}
+
 /// 跑一个门禁脚本，返回其 stdout+stderr。
 /// ⚠ 退出码**不作判据**：本套件验的是"门禁报不报这条规则"，不是"脚本返不返非零"
 ///   （判退出码会把"因为别的原因非零"混进来）。报告里另行打印供人工核对。
@@ -170,7 +203,9 @@ bool Contains(const std::string& hay, const std::string& needle)
 ///   的反例都被判成"没抓到"，而门禁其实已经报了。
 bool HasFinding(const std::string& out, const char* tool, const char* rule)
 {
-    if (std::strcmp(tool, "lint") == 0) {
+    if (std::strcmp(tool, "lint") == 0 || std::strcmp(tool, "failmatrix") == 0) {
+        // lint 与 failmatrix 的发现行形态是 `路径:行: [规则码] 正文` ⇒ 方括号
+        // 形态天然带边界（`[F001]` 不会命中 `[F0010]`）。
         return Contains(out, std::string("[") + rule + "]");
     }
     return Contains(out, std::string(rule) + " ");
@@ -481,6 +516,60 @@ void CasePlancheck()
 }
 
 // ═══════════════════════════════════════════════════════════════════════
+// G14 failmatrix（失败矩阵 ↔ 状态码表双向对账）
+// ═══════════════════════════════════════════════════════════════════════
+void CaseFailmatrix()
+{
+    // ⚠ **沙箱必须落在 `${CMAKE_BINARY_DIR}`**（不得在 `tests/` 下）：
+    //   `lint.py` 的 L005 对路径含 `/tests/` 的文件**整条豁免** ⇒ 沙箱若在
+    //   `tests/` 下，反例会因豁免而**永远抓不到** ⇒ 一条「永远绿的规则」被
+    //   登记成「已验证」（本项目记录过的事故形态）。`Preflight()` 已有断言。
+    //
+    // **登记表用真实的 `include/XF/Core/Status.h`**：正例要证明的是"这些码在
+    // **真实**状态码登记表里存在" ⇒ 自造的登记表证明不了任何事（自证）。
+    const char* statusRel = "include/XF/Core/Status.h";
+    const Placement ok[] = {
+        { "FAILMATRIX_ok.h.in",
+          "failmatrix/FAILMATRIX_ok/include/XF/Linalg/FAILMATRIX_ok.h" } };
+    const Placement bad[] = {
+        { "FAILMATRIX_bad.h.in",
+          "failmatrix/FAILMATRIX_bad/include/XF/Linalg/FAILMATRIX_bad.h" } };
+    const char* okStatus = "failmatrix/FAILMATRIX_ok/include/XF/Core/Status.h";
+    const char* badStatus = "failmatrix/FAILMATRIX_bad/include/XF/Core/Status.h";
+
+    // ── 反例：悬空码必须被抓到（F001）────────────────────────────────────
+    XF_ASSERT_TRUE(Materialise(bad[0]));
+    XF_ASSERT_TRUE(MaterialiseRepoFile(statusRel, badStatus));
+    const std::string negOut = RunGate("failmatrix", "failmatrix/FAILMATRIX_bad");
+    CleanUp(bad, 1);
+    std::remove(Join(XF_GATE_SANDBOX, badStatus).c_str());
+    const bool caught = HasFinding(negOut, "failmatrix", "F001");
+    if (!caught) {
+        Report("failmatrix", "F001", "failmatrix/FAILMATRIX_bad", negOut);
+    }
+    XF_ASSERT_TRUE(caught);
+
+    // ── 正例：不得误报（三条判红规则都不得出现）─────────────────────────
+    XF_ASSERT_TRUE(Materialise(ok[0]));
+    XF_ASSERT_TRUE(MaterialiseRepoFile(statusRel, okStatus));
+    const std::string posOut = RunGate("failmatrix", "failmatrix/FAILMATRIX_ok");
+    CleanUp(ok, 1);
+    std::remove(Join(XF_GATE_SANDBOX, okStatus).c_str());
+    bool falseRed = false;
+    const char* rules[] = { "F001", "F002", "F003" };
+    for (const char* rule : rules) {
+        if (HasFinding(posOut, "failmatrix", rule)) {
+            falseRed = true;
+        }
+    }
+    if (falseRed) {
+        Report("failmatrix", "F001", "failmatrix/FAILMATRIX_ok", posOut);
+    }
+    XF_ASSERT_FALSE(falseRed);
+    std::printf("       FAILMATRIX failmatrix F001   反例(悬空码)=捕获 正例=零违规\n");
+}
+
+// ═══════════════════════════════════════════════════════════════════════
 // 规则覆盖台账：没做的必须说成"未验证"，不得混进"通过"
 // ═══════════════════════════════════════════════════════════════════════
 struct RuleRow {
@@ -517,6 +606,13 @@ void ReportCoverage()
         { "plancheck", "P004", "已验证", "反例=盒式头缺四字段；正例=零发现" },
         { "plancheck", "P005", "已验证", "反例=导出列了无声明符号；正例=零发现" },
         { "plancheck", "P006", "已验证", "反例=有声明未列入导出；正例=零发现" },
+        { "failmatrix", "F001", "已验证", "反例=悬空码（全名+短名）；正例=零违规" },
+        { "failmatrix", "F002", "已验证", "短名歧义 ⇒ 工具自测（--selftest）覆盖" },
+        { "failmatrix", "F003", "已验证", "无归属码行 ⇒ 工具自测（--selftest）覆盖" },
+        { "failmatrix", "W001", "已验证", "码未归档 ⇒ 工具自测（--selftest）覆盖" },
+        { "failmatrix", "W002", "已验证", "段内码未引用 ⇒ 工具自测（--selftest）覆盖" },
+        { "failmatrix", "W003", "已验证", "头与实现落差 ⇒ 工具自测（--selftest）覆盖" },
+        { "failmatrix", "W004", "已验证", "矩阵内出现成功码 ⇒ 工具自测（--selftest）覆盖" },
     };
     std::printf("--- 门禁规则反例覆盖台账 ---\n");
     int implemented = 0;
@@ -547,7 +643,12 @@ void Preflight()
     XF_ASSERT_TRUE(ReadText(Join(XF_GATE_TOOLS, "lint.py")).size() > 0);
     XF_ASSERT_TRUE(ReadText(Join(XF_GATE_TOOLS, "depscan.py")).size() > 0);
     XF_ASSERT_TRUE(ReadText(Join(XF_GATE_TOOLS, "plancheck.py")).size() > 0);
+    XF_ASSERT_TRUE(ReadText(Join(XF_GATE_TOOLS, "failmatrix.py")).size() > 0);
     XF_ASSERT_TRUE(ReadText(Join(XF_GATE_CASES, "L001_neg.h.in")).size() > 0);
+    XF_ASSERT_TRUE(ReadText(Join(XF_GATE_CASES, "FAILMATRIX_ok.h.in")).size() > 0);
+    XF_ASSERT_TRUE(ReadText(Join(XF_GATE_CASES, "FAILMATRIX_bad.h.in")).size() > 0);
+    // G14 的登记表必须是**真实**的 `include/XF/Core/Status.h`（沙箱外的仓库根）
+    XF_ASSERT_TRUE(ReadText(Join(RepoRoot(), "include/XF/Core/Status.h")).size() > 0);
     std::printf("       sandbox = %s\n", sb.c_str());
 }
 
@@ -560,6 +661,7 @@ int main()
     CaseLint();
     CaseDepscan();
     CasePlancheck();
+    CaseFailmatrix();
     ReportCoverage();
     XfTest::Report("Gate/Counterexamples");
     return XfTest::FailCount() == 0 ? 0 : 1;

@@ -178,11 +178,11 @@ XfStatus XfHyper_Ask(XfStrainEnergyKind kind, XfHyperEnergyFn* energy,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfHyper_Defaults     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHyper_Energy       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHyper_Stress       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHyper_Register     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHyper_Ask          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfHyper_Defaults     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHyper_Energy       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHyper_Stress       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHyper_Register     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHyper_Ask          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

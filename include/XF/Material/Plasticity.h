@@ -232,11 +232,11 @@ XfStatus XfPlastic_Ask(XfYieldKind kind, XfPlasticYieldFn* yield,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfPlastic_Defaults   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfPlastic_Yield      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfPlastic_ReturnMap  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfPlastic_Register   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfPlastic_Ask        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfPlastic_Defaults   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfPlastic_Yield      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfPlastic_ReturnMap  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfPlastic_Register   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfPlastic_Ask        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

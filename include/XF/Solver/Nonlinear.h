@@ -179,10 +179,10 @@ XfStatus XfNewton_DetectSnapback(const double* ctrlSeq, int32_t count,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfNewton_Defaults    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfNewton_Solve       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfNewton_AskReport   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfNewton_DetectSnapback XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfNewton_Defaults    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfNewton_Solve       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfNewton_AskReport   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfNewton_DetectSnapback XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

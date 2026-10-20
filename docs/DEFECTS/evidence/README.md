@@ -1,6 +1,7 @@
-# 缺陷证据快照（Evidence）
+# 缺陷证据快照（Evidence）—— 索引
 
 本目录存放**已验证的代码快照与门禁自证**，用于在缺陷单与实现之间建立可追溯的证据链。
+**本文件是该目录的检索入口**：文件名 → 一句话主题 → 对应裁定编号。
 
 ## 为什么需要它
 
@@ -8,32 +9,86 @@ L2 稀疏的实现在 `build/wip-linalg/` 下迭代（`build/` 被 gitignore）�
 一旦目录被清理，**已验证的修复会连同缺陷单一起丢失**——缺陷单说"修好了"，
 但没人能再看到"修好的那一版"。
 
-本目录是那条链的**证据端**：
+本目录是那条链的**证据端**。
 
-| 文件 | 对应缺陷 / 门禁 | 内容 | 验证状态 |
+---
+
+## 1. 证据文档索引（`*.md`）
+
+> **检索口径**：「裁定编号」列写 **缺陷单文件 + 裁定号**（如 `D-10` 裁定 53）；
+> 无独立裁定的证据件写 **门禁号**（G8/G9/G10）或「—」⇒ **不假装有裁定来源**。
+> 「状态」列只写**实跑得到**的结果；未实测的写「未实测」（`docs/DEFECTS/README.md` 经验 3/4/5）。
+
+| 文件名 | 一句话主题 | 对应裁定编号 | 状态 / 备注 |
 |---|---|---|---|
-| `Csr.symfix.cpp` | D-02-a | 对称存储隐式展开后的 CSR 实现 | T-a1/T-a2/T-a3 三条判据同时通过，误差 `0.000e+00` |
-| `TestSparse.symfix.cpp` | D-02-a / D-02-d | 裁定后的稀疏测试（判据已按 D-02-d 裁定分层） | 历史快照（已被受管副本取代，见下） |
-| `ghostapi_selftest.md` | **G9 幽灵 API 门禁** | 5 条规则（G901–G905）的自造反例与触发输出 | 判红 34 → **0**（23 处转为层内接缝） |
-| `deadopts_selftest.md` | **G10 死选项门禁** | DO01/DO02/DO03 三条规则的反例、登记机制的可证伪性、15 条登记项的分类 | `--selftest` 退出码 **0**；`--strict` 退出码 1 |
-| `l2_directsolve_spec.md` | **D-05 直解器契约** | L2 直解/Krylov 落地前的 14 条契约缺口、三方案对比、13 条用例设计、失败矩阵一致性检查 | 负责人已裁定（`docs/DEFECTS/D-05-…md` 裁定 1–6） |
-| `probe_pred_expect.cpp` / `oracle_pred_fix.py` | D-03 谓词期望裁定 | 三处断言的独立 oracle（精确有理数）+ 实现探针双向对拍 | 448 断言 / 0 失败 |
-| `probe_oper_sym.cpp` | D-02 OPER-SYM | 句柄级乘法与 Raw 级对拍（含非退化判据：改声明即回到半边乘积） | 14 条判据全过 |
-| `nd_check.cpp` / `nd_exp3.cpp` | D-02 ND 剖分质量 | 分隔集结构探针（剩余集连通分量数）与跨规模 nnz(L) | 每层连通分量数 ≥ 2；8×8/12×12/16×16/20×20 全部优于 RCM |
+| `dense_contract_research.md` | 稠密族契约**调研报告**：19 入口的形态、11 处冲突清单与用例设计（99 条判据的来源） | `D-09` 裁定 27~38 的**输入** | 冻结头 `Dense.h` 起草的前置附件 |
+| `dense_contract_cases_v1.md` | 稠密族契约判据 **v1**：62 条公共面（`DC-01`~`DC-62`）+ 8 条白盒（`DCW-01`~`DCW-08`） | `D-09` 裁定 27~38（逐条转写）+ `D-10` 裁定 50；`DC-48` 措辞按 **`D-10` 裁定 64** 订正 | v1 的 62 条**逐条保留、阈值一个未改**（`D-10` 裁定 57） |
+| `dense_contract_cases_v2.md` | 稠密族契约判据 **v2**：新增 66 条（`DC2-01`~`DC2-66`）——`trans×uplo` 全矩阵、`lda` 不足、全零矩阵、秩判据边界、维数上界、`Trsm` 左口径 | `D-10` 裁定 45④ / 48 / 49 / 51~57；**验收：裁定 58** | v2 是 v1 的**纯增量**（只增不改） |
+| `dense_impl_design.md` | 稠密族**实现设计稿**：19 入口签名草案、逐入口算法选择、层内接缝、批次切分、12 条实现者须知、数值风险清单 | `D-09` 裁定 27~38 + `D-10` 裁定 39~50；口径确认 **裁定 63 / 64** | 抓出了冻结头 rev1 的 3 处缺陷（`D-10` 裁定 51） |
+| `l2_directsolve_spec.md` | L2 直解器（Krylov / 直接法）落地前的契约调研与用例设计：7 条契约缺口 + 13 条用例 | `D-05` 裁定 1~6 | 其中 `CS-02` 阻塞 `GATE-UNI` |
+| `iter_contract_cases.md` | Krylov 族（`Linalg/Iter.h`）契约细则与用例设计 **v1**：33 条用例 / 9 类独立 oracle / 1 入口 × 8 失败码矩阵 | `D-05` 裁定 1 / 4 / 5 / 6 | v1 **原样保留作历史**，未被 v2 改写 |
+| `iter_contract_cases_v2.md` | 迭代法契约用例设计 **v2**（`Iter.h` 的回写体例） | `D-07` 裁定 0~8 + `D-08` 裁定 1~16 | `D-08` 裁定 20~26 即据此定案 |
+| `ilu_symmetry.md` | ILU 族对称性证据：PCG 路径上 ILU 的 `M⁻¹` **非对称** ⇒ ILU 族不可用于对称问题的依据 | `D-08` 裁定 1 / 7 / 16 / 20~26；**处置：裁定 27**（方案 B） | 探针实测残差：ILU 族 `1.467e-02`、IC `5.737e-17`、SA_AMG `2.188e-16` |
+| `ilu_negpivot.md` | ILU 族**负主元**的定性与契约提案（"只查零主元、不查负主元"的边界） | `D-08` 裁定 27 / 28；定性见 **裁定 33** | 探针 + 精确有理数（`Fraction`）oracle，3 次连跑 md5 全等 |
+| `ordering_symgraph_fix.md` | ORDER-SYMGRAPH 修复证据：压缩趟「改了偏移却不搬数据」的根因与修复 | `D-08` 裁定 18 | 独立复核组员 + 修复组员**两路复现** |
+| `determinism_selftest.md` | **G8 确定性门禁**自证证据（`tools/determinism.py`）：每条规则的"新增即红"承诺都配一条能触发它的反例 | —（门禁 **G8**；文末 §9 登记了**待负责人裁定**的问题） | rev2：基数为 0 的退出码由 1 改为 2 |
+| `ghostapi_selftest.md` | **G9 幽灵 API 门禁**自证证据（`tools/ghostapi.py`）：公共头有声明、实现无实现者 | —（门禁 **G9**；依据 ADR-0016 / ADR-0025 / ADR-0029） | 判红 5 处；已登记待裁定 2 处（`--strict` 可令其判红） |
+| `deadopts_selftest.md` | **G10 死选项门禁**自证证据（`tools/deadopts.py`）："写了从不读"的选项 | `D-04` §裁定 2.4 与 §裁定 6 | 10 条登记项的分类（**负责人裁定**，2026-10-20 刷新） |
+| `README.md` | **本文件**：证据索引与维护规则 | — | 新增证据件**必须**在此登记一行（见 §5） |
 
-## 与受管位置的关系
+## 2. 代码 / 脚本快照索引（`*.cpp` / `*.py` / `*.txt`）
+
+> 这些是**探针与快照**，不是交付物；数值以其正文所引的 `build/` 原始输出为准。
+
+| 文件名 | 一句话主题 | 对应裁定 / 缺陷单 |
+|---|---|---|
+| `Csr.symfix.cpp` | 对称存储隐式展开后的 CSR 实现快照 | `D-02-a` |
+| `TestSparse.symfix.cpp` | 裁定后的稀疏测试快照（判据已按 `D-02-d` 分层） | `D-02-a` / `D-02-d` |
+| `Oper.symfix.cpp` | OPER-SYM 修复后的 `Oper.cpp` 快照 | `D-02`（OPER-SYM） |
+| `Ordering.amd-fixed.cpp` | ORDER-SYMGRAPH 修复后的 `Ordering.cpp` 快照 | `D-08` 裁定 18 |
+| `probe_oper_sym.cpp` | 句柄级乘法与 Raw 级对拍探针（含非退化判据：改声明即回到半边乘积） | `D-02`（OPER-SYM） |
+| `probe_amd.cpp` | AMD 消元序的**决定性探针**（对标"经验 2：探针替 bug 作证"） | `D-02`（排序） |
+| `probe_ordering_ref.py` | 排序缺陷的**独立参考实现**（纯 Python，不依赖 XF 实现） | `D-02-d` |
+| `probe_nd.cpp` | ND（嵌套剖分）编号策略的决定性探针 | `D-02-f` |
+| `nd_check.cpp` | ND 新算法的结构性质校验（独立复刻逐位对拍 + 每层连通分量数 ≥ 2） | `D-02-f` |
+| `nd_exp3.cpp` | ND 最终候选算法在多种网格规模上的量测（定「分隔集准则 + 叶子阈值」） | `D-02-f` |
+| `probe_out.txt` | 排序探针的**原始输出**快照（AMD 消元节点表） | `D-02`（排序） |
+| `probe_pred_expect.cpp` | 谓词期望的**独立探针**（只用实现 + 独立 oracle 对拍） | `D-03` |
+| `oracle_pred_fix.py` | 负责人独立 oracle #2（精确判定期望对错 + 数据是否退化） | `D-03` |
+| `oracle_pred_3.py` | 负责人独立 oracle #3（`Fraction` 精确判定三处断言的期望） | `D-03` |
+| `probe_pred.cpp` | 谓词自检 7 处不匹配的定位探针 | `D-03` |
+| `probe_selftest.cpp` | 取 `XfPred_SelfTest` 的真实 bad 数与 maxElen（诊断用） | `D-03` |
+| `dbg_families.py` | 给 `Predicate.cpp` 的**副本**加分族计数（只写 scratch，不动真源） | `D-03` |
+| `check_filter.py` | 检验「族 5 失败样本是静态滤波放行了垃圾 double 结果」这一假设 | `D-03`（族 5） |
+| `probe_quad.cpp` / `probe_quad2.cpp` | 求积的矩误差与噪声底探针（给断言挑**有实测裕度**的判据） | —（L1 求积判据裕度，**无 D-xx 裁定**） |
+
+## 3. 与受管位置的关系
 
 - `tests/Unit/Linalg/TestSparse.cpp` —— **受管副本**（入 git），与
   `TestSparse.symfix.cpp` 内容一致；**已接回构建**（队列项 `L2-ADOPT` 于
   2026-10-20 关闭，ctest 项 `unit_linalg_sparse`，1103 断言 / 0 失败）。
-- `src/Linalg/{Sparse,Ordering,Oper,Precond}/*.cpp` —— **已接回构建**
+- `src/Linalg/{Sparse,Oper,Ordering,Precond,Eigen,Iter,Dense}/*.cpp` —— **已接回构建**
   （`01 篇 §8`「实现未达标就不进构建」已满足：各自先过了自己的测试）。
-- `src/Linalg/Eigen/Eigen.cpp` —— **仍在构建外**（特征判据未全过 ⇒ 公共入口
-  暂由 `Linalg/Eigen/Stub.cpp` 承担，恒返 `XF_NOT_IMPLEMENTED`，**不伪装成功**）。
+  ⚠ 稠密族**分批落地**：`DenseBlas.cpp` / `DenseCheck.cpp` / `DenseFactor.cpp` / `DenseQr.cpp`
+  已接线（**14/19 入口**），余 5 个（`Gemv`/`Gemm`/`Syrk`/`Trsv`/`Trsm`）**仍由
+  `Dense/Stub.cpp` 承担** ⇒ 恒返 `XF_NOT_IMPLEMENTED`（**不伪装成功**）。
+- `src/Linalg/Eigen/Eigen.cpp` —— **已接回构建**（7 个公共入口由真实实现承担）；
+  ⚠ 仍恒返 `XF_NOT_IMPLEMENTED` 的是 4 个 **kind**（`LOBPCG`/`ARNOLDI`/`KRYLOV_SCHUR`/
+  `INVERSE_ITER`）⇒ **入口已通、非对称能力未到**。
 - `src/Linalg/LinalgInternal.h` —— **层内私有头**（不入 `include/` ⇒ 不进 ABI 快照），
-  收容 23 个 L2 跨 TU 接缝声明。
+  现收容 **26** 条 L2 跨 TU 接缝声明（稀疏 / 操作 / **稠密取因子 3 条** / 迭代裸缓冲 / 向量核）。
 
-## 纪律
+## 4. 纪律
 
 快照**只作证据**，不是工作副本。任何修改都应落在**受管位置**（`src/`、`tests/`），
 验证后再在此目录留下快照。**不要直接改快照文件。**
+
+## 5. 索引的维护规则
+
+- **新增证据件 ⇒ 必须在本索引登记一行**（§1 或 §2），否则该件**不可检索** ⇒ 等于没入档。
+- 一行只写三件事：**文件名** / **一句话主题** / **对应裁定编号**；主题写"它证明了什么"，
+  **不写**文件名复述。
+- 裁定编号**必须逐字核对**（`docs/DEFECTS/D-*.md` 的「裁定 N」标题）；查不到就写「—」，
+  **不得**凭印象写编号。
+- 证据件里若含"**未实测**"，索引的「状态」列也要如实写「未实测」——
+  索引本身不得比证据件更乐观。

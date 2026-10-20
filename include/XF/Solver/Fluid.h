@@ -211,12 +211,12 @@ XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfFluid_Defaults     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfFluid_RegisterTurbulence XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfFluid_AskTurbulence XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfFluid_BuildCells   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfFluid_Solve        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfFluid_AskResidual  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfFluid_Defaults     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfFluid_RegisterTurbulence XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfFluid_AskTurbulence XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfFluid_BuildCells   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfFluid_Solve        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfFluid_AskResidual  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

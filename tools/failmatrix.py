@@ -1,0 +1,876 @@
+#!/usr/bin/env python3
+#===============================================================================
+#  XF — 工业级 CAE 求解内核与引擎套件
+#------------------------------------------------------------------------------
+#  文件:   tools/failmatrix.py
+#  模块:   tools / gate（G14 失败矩阵对账门禁）
+#  职责:   把公共头的「入口失败矩阵」与 `Core/Status.h` 的段内状态码表**双向
+#          对账**：① 矩阵里的每个码都必须能在公共状态面查到（查不到 ⇒ 判红：
+#             调用方按它写 `switch` 会落进 `default`，错误被静默吞掉）；
+#          ② 状态码表里的码是否都被矩阵引用（只告警）；③ 实现返回的码是否
+#             落在其公共头的矩阵里（只告警）
+#  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+#------------------------------------------------------------------------------
+#  说明:
+#      **为什么要有这道门禁**（ADR-0028 的立法理由）：XF 的状态码与数值失败
+#      严格分离，每个公共入口都有一张「失败矩阵」表，声明该入口可能返回哪些
+#      失败码。矩阵与状态码表会**各自漂移**：
+#        · 头里写了一个码，但 `Core/Status.h` 里**没有** ⇒ 调用方按头写的
+#          `switch` 落进 `default`，错误被**静默吞掉**；
+#        · 实现改了返回码，但矩阵没同步 ⇒ 调用方捕不到。
+#      对账成本随入口数**线性增长** ⇒ 必须机器化，否则人工对账必然漏项。
+#      **本项目已因此出过真实事故**：`Oper.h` 的失败矩阵**双层**漏写
+#      `XF_STALE_HANDLE` 与 `XF_NOT_IMPLEMENTED`（逐入口 `@return` 与汇总表
+#      **都**漏了），而实现实际会返回它们 ⇒ 靠人工复核对账才发现（D-08 裁定 30）。
+#
+#      **公共状态面的定义（判红的唯一依据）**：一个码算「存在」当且仅当它在
+#        ① `Core/Status.h` 的段内码表里，或 ② 某个公共头里以
+#           `XF_MAKE_STATUS(...)` 形式**就地**定义过。
+#      ① 是登记表（单一真相源），② 是「已定义但未归档」的中间态。两者都收，
+#      是为了**不把"没归档"误判成"不存在"**（后者是假红；假红会让门禁被整体
+#      忽略 ⇒ `24 篇 §8`）。未归档本身单列为 W001 告警，由负责人裁定归档。
+#
+#      **短名与全名都要认**：公共头里既写 `XF_BAD_PARAM`（全名）也写
+#      `BAD_PARAM` / `LINALG_SHAPE`（短名：去掉 `XF_` 前缀，可再省掉段名）。
+#      ⇒ 短名的候选集 = {`XF_`+短名} ∪ {以 `_`+短名 结尾的码}。候选多于一个
+#      时用**本头上下文**（该头正文里出现过的全名）消歧；仍多于一个 ⇒ F002
+#      判红（读者无从知道是哪一个码，与悬空码同属"读头读不出契约"）。
+#
+#      **只告警不判红的三条**（做成判红就会变成"永远红的规则"，是本项目明令
+#      禁止的假绿/假红形态）：
+#        · W002 段内码未被任何矩阵引用 —— 段内**预留码**是正常的（为未来能力
+#          预留的序号），不是缺陷；
+#        · W003 实现返回的码不在对应头的矩阵里 —— 实现可能返回公共面未暴露的
+#          内部码（层内接缝），不是公共契约的破缺；
+#        · W001 码未归档进 Status.h —— 是**登记漂移**，不是悬空码。
+#
+#      **登记机制（登记 ≠ 豁免）**：短名别名登记表 `ALIASES`（本文件内）把
+#      **公共状态面上不存在**的短名显式登记成「按某个全名解释」，并**每次运行
+#      照常打印**、汇总里单列计数、`--strict` 可令其判红、**删掉登记行即恢复
+#      判红**（判据在表里，不在代码里）。⇒ 登记是**待裁项**，不是已批准的豁免。
+#      ⚠ **当前登记表为空（0 项）**：唯一那条登记（短名 `NOT_IMPL` ⇒
+#      `XF_NOT_IMPLEMENTED`）已于 2026-10-20 **消零** —— 26 个公共头的失败矩阵
+#      已改写为 `NOT_IMPLEMENTED`（全仓孤立短名 `NOT_IMPL` 归零）⇒ 登记行随之
+#      删除 ⇒ 门禁以**零登记**的干净状态运行，输出不再被 156 行登记淹没。
+#      ⇒ 今后矩阵里若再出现 `NOT_IMPL`，本门禁按**悬空码 F001 判红**（不再有
+#      任何登记把它吞掉）—— 这正是「消零」要买到的效果。
+#
+#      **已知覆盖缺口（宁可承认，不假装覆盖）**：
+#        ① **只查「有失败矩阵块」的头**：没有矩阵块的头（当前 61 个公共头里
+#           28 个）本门禁**不覆盖** —— 没有表就没有"表与码表对不上"这回事。
+#           头数在汇总行里单列，供人工清点。
+#        ② **W003 的粒度是"头"不是"入口"**：矩阵是**逐入口**列码的，而本工具
+#           只做「实现文件 × 其 include 的公共头」的并集比较 ⇒ 无法定位到具体
+#           哪个入口返回了哪个码（那需要 C++ 前端，不在本工具的能力内）。
+#        ③ **短名消歧依赖头内正文**：若某头正文同时提到两个同后缀的码，短名
+#           仍判为歧义（F002）—— 宁可报"读不出契约"，不替读者猜。
+#        ④ **不查逐入口 `@return` 与汇总表是否一致**：XF 的 `@return` 正文里
+#           有「**不**返 `XF_NOT_IMPLEMENTED`」这类**否定式**提及（见 `Oper.h`
+#           的对称性两入口）⇒ 靠正文抽码必然把否定句读成"该返这个码" ⇒ 假红。
+#           故本工具**只**对账汇总矩阵表，不碰 `@return`（那半边的缺口由人工
+#           复核 + D-08 裁定的逐条取证承担）。
+#        ⑤ **W003 跳过生成桩**（带 `XF_STUB_GENERATED` 哨兵的文件）：桩恒返
+#           `XF_NOT_IMPLEMENTED`，那是「入口尚未落地」的**进度事实**而非契约
+#           破缺（与 `deadopts.py` 对生成桩的同款纪律）。
+#------------------------------------------------------------------------------
+#  依赖:   Python 3.9+ 标准库（argparse/pathlib/re/sys/tempfile）
+#  导出:   main()（CLI：--root / --strict / --selftest）
+#  不变量: ① 同一棵树重复运行输出逐字节相同（不写时间戳/绝对路径/遍历序）
+#          ② 零第三方依赖
+#          ③ 公共头基数为 0 或找不到状态码登记表 ⇒ 退出码 2（绝不报「通过」）
+#          ④ 登记项每次运行照常打印（登记 ≠ 豁免 ⇒ 不许静默放过）
+#          ⑤ 自测样本只落系统临时目录（绝不写进仓库）
+#  线程:   immutable（纯读，无共享可变状态）
+#------------------------------------------------------------------------------
+#  变更:
+#      2026-10-20  rev1  初版（G14 落地：F001 悬空码 / F002 短名歧义 /
+#                          F003 无归属码行；W001 未归档 / W002 段内预留码 /
+#                          W003 头与实现落差 / W004 矩阵内出现成功码；
+#                          短名别名登记机制 + `--strict` + `--selftest`）
+#      2026-10-20  rev2  短名 `NOT_IMPL` **消零**：26 个公共头的失败矩阵改写为
+#                          `NOT_IMPLEMENTED` ⇒ 全仓孤立短名归零 ⇒ **删除别名
+#                          登记行**（`ALIASES` 归 0 项）⇒ 门禁以「零登记」的
+#                          干净状态运行（输出不再被 156 行登记淹没）。
+#                          登记**机制**保留（自测改为运行时现造自测专用短名）
+#                          ⇒ `NOT_IMPL` 若再现即按悬空码 F001 判红
+#==============================================================================
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import pathlib
+import re
+import sys
+import tempfile
+
+# ── 规则号（本工具独立编号空间，与 L0xx/D0xx/P0xx/W0xx 互不冲突）──────────
+RULE_DANGLING = "F001"      # 悬空码：矩阵引用的码在公共状态面不存在
+RULE_AMBIGUOUS = "F002"     # 短名歧义：短名匹配多个码且头内上下文无法消歧
+RULE_ORPHAN = "F003"        # 无归属码行：矩阵里有码却没有入口名
+ADV_UNARCHIVED = "W001"     # 码定义在公共头但未归档进 Core/Status.h
+ADV_UNUSED = "W002"         # 段内码未被任何入口失败矩阵引用（可能是预留码）
+ADV_IMPL_GAP = "W003"       # 实现返回的码未出现在其公共头的矩阵里
+ADV_OK_IN_MATRIX = "W004"   # 失败矩阵里出现成功码 XF_OK
+
+# ── 形态常量 ───────────────────────────────────────────────────────────────
+STATUS_REL = pathlib.PurePosixPath("include/XF/Core/Status.h")
+MATRIX_MARK = "入口失败矩阵"          # 失败矩阵块的标题记号（XF 全仓统一措辞）
+XF_PREFIX = "XF_"
+
+# `Core/Status.h` 的段内码形态：**宏**（`XF_MAKE_STATUS(段, 序号)`），不是枚举。
+# ⚠ 形态以实际写法为准：段号是 `XF_SEG_*` 宏、序号是十进制字面量。
+CODE_DEF_RE = re.compile(
+    r"^[ \t]*#[ \t]*define[ \t]+(XF_[A-Z0-9_]+)[ \t]+[^/\n]*?"
+    r"XF_MAKE_STATUS[ \t]*\([ \t]*XF_SEG_([A-Z0-9_]+)[ \t]*,[ \t]*(\d+)[ \t]*\)",
+    re.M)
+OK_DEF_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+XF_OK\b", re.M)
+
+ENTRY_RE = re.compile(r"^Xf[A-Za-z0-9_]*$")      # 矩阵里的入口名
+CODE_TOKEN_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")  # 矩阵里的码（全名或短名）
+XF_NAME_RE = re.compile(r"\bXF_[A-Z0-9_]+\b")     # 正文里出现的全名（消歧用）
+INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"')
+RETURN_CODE_RE = re.compile(r"\breturn[ \t]+(XF_[A-Z0-9_]+)[ \t]*;")
+STUB_MARK = "XF_STUB_GENERATED"   # 生成桩哨兵（与 tools/gen_stub.py 同源）
+
+# =============================================================================
+# 短名别名登记（**待项目负责人裁定**，不是已批准的豁免）
+# -----------------------------------------------------------------------------
+# 纪律（与 `tools/deadopts.py` 的 `REGISTERED` 同款）：
+#   · 登记项**每次运行照常打印**（不静默放过），汇总里**单列计数**；
+#   · `--strict` 让登记项一并判红（负责人一键看清全量问题）；
+#   · **删掉本表中的一行 ⇒ 该短名立即变回悬空码（判红）**。
+#   · 登记理由必须写清「为什么现在不是缺陷」与「什么时候必须消零」两件事。
+# 键的形态：短名（不含 `XF_` 前缀）→ (登记表里的全名, 登记理由)。
+# ⚠ **当前 0 项**（2026-10-20 消零）：唯一那条登记（`NOT_IMPL` ⇒
+#   `XF_NOT_IMPLEMENTED`）已随 26 个公共头的失败矩阵改写而删除 ⇒ 全仓孤立短名
+#   `NOT_IMPL` 归零 ⇒ 本表无登记项 ⇒ 门禁以**零登记**状态运行。
+#   机制本身**保留**：今后若再出现「语义唯一的短名缩写」，在此登记 ⇒ 它会被
+#   照常打印、计入汇总、`--strict` 判红，且**删掉本行即恢复判红**。
+# =============================================================================
+ALIASES: dict = {
+}
+
+# 自测专用的短名（**不写进上面的登记表**）：自测在运行时临时登记它，跑完即撤
+# ⇒ 登记机制（照常打印 / 默认不判红 / `--strict` 判红）始终有反例覆盖，
+#   而真实的登记表保持 0 项（消零后的干净状态）。
+SELFTEST_ALIAS = "SELFTEST_ALIAS"
+
+
+# =============================================================================
+# 基础工具
+# =============================================================================
+def _read_lines(path: pathlib.Path) -> list[str]:
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except (UnicodeDecodeError, OSError):
+        return []
+
+
+def _code_only(lines: list[str]) -> list[tuple[int, str]]:
+    """返回 [(行号, 去注释后的代码)]——**语义规则只作用于代码**。
+
+    ⚠ 门禁扫注释是假红的首要来源：XF 的注释规范要求写明"为什么这样判"，
+      而这些词一旦被当成代码扫描，就会把**规则说明本身**报成违规
+      （`lint.py` 的 L004 第一版就踩到过）。故本工具一律先剥注释。
+    """
+    out: list[tuple[int, str]] = []
+    in_block = False
+    for i, line in enumerate(lines, 1):
+        if in_block:
+            if "*/" in line:
+                in_block = False
+            continue
+        s = line.strip()
+        if s.startswith("//"):
+            continue
+        if s.startswith("/*"):
+            if "*/" not in line:
+                in_block = True
+            continue
+        cut_block = line.find("/*")
+        cut_line = line.find("//")
+        if cut_block >= 0:
+            line = line[:cut_block]
+        if cut_line >= 0:
+            line = line[:cut_line]
+        out.append((i, line))
+    return out
+
+
+def _strip_comment_prefix(line: str) -> str:
+    """剥掉块注释行的行首 `*`（矩阵表格全在块注释里）。"""
+    s = line.strip()
+    if s.startswith("/*"):
+        s = s[2:].strip()
+    if s.startswith("*"):
+        s = s[1:].strip()
+    if s.startswith("//"):
+        s = s[2:].strip()
+    return s
+
+
+def _is_separator(text: str) -> bool:
+    """表格分隔行：去掉空白后全是 `-`（或制表框线 `─`）且至少 3 个。"""
+    t = text.replace(" ", "").replace("\t", "")
+    if len(t) < 3:
+        return False
+    return all(ch in "-─—" for ch in t)
+
+
+# =============================================================================
+# 状态码登记表
+# =============================================================================
+class Registry:
+    """`Core/Status.h` 的段内码表（**单一真相源**）。"""
+
+    def __init__(self) -> None:
+        self.codes: dict = {}        # 全名 -> (段名, 段内序号, 行号)
+        self.path: pathlib.Path | None = None
+        self.ok_line: int = 0
+
+    def add(self, name: str, seg: str, num: int, line: int) -> None:
+        self.codes[name] = (seg, num, line)
+
+    def has(self, name: str) -> bool:
+        return name in self.codes
+
+
+def parse_registry(path: pathlib.Path) -> Registry:
+    reg = Registry()
+    reg.path = path
+    lines = _read_lines(path)
+    text = "\n".join(lines)
+    for name, seg, num in CODE_DEF_RE.findall(text):
+        # 行号：CODE_DEF_RE 是多行匹配 ⇒ 逐行重扫定位（登记表规模小，可接受）
+        line = 0
+        for i, ln in enumerate(lines, 1):
+            if re.match(r"^[ \t]*#[ \t]*define[ \t]+" + re.escape(name) + r"\b", ln):
+                line = i
+                break
+        reg.add(name, seg, int(num), line)
+    m = OK_DEF_RE.search(text)
+    if m:
+        reg.ok_line = text[:m.start()].count("\n") + 1
+        # ⚠ `XF_OK` **不是** `XF_MAKE_STATUS` 组装的（它是常量 0），故上面的
+        #   正则抓不到它；但它**是**一个合法状态码 ⇒ 必须进登记表，否则矩阵里
+        #   写 `XF_OK` 会被误判成"悬空码"（假红）。
+        reg.add("XF_OK", "CORE", 0, reg.ok_line)
+    return reg
+
+
+# =============================================================================
+# 公共头的「就地定义码」（已定义但未归档进 Status.h）
+# =============================================================================
+def parse_local_codes(path: pathlib.Path, reg: Registry) -> dict:
+    """本头里以 `XF_MAKE_STATUS(...)` 就地定义的码（不在 Status.h 里的那些）。"""
+    lines = _read_lines(path)
+    text = "\n".join(lines)
+    out: dict = {}
+    for name, seg, num in CODE_DEF_RE.findall(text):
+        if reg.has(name):
+            continue
+        line = 0
+        for i, ln in enumerate(lines, 1):
+            if re.match(r"^[ \t]*#[ \t]*define[ \t]+" + re.escape(name) + r"\b", ln):
+                line = i
+                break
+        out[name] = (path, line, seg, int(num))
+    return out
+
+
+# =============================================================================
+# 失败矩阵块解析
+# =============================================================================
+class Row:
+    """矩阵的一行：入口名 + 该行列出的码（记行号，便于定位）。"""
+
+    __slots__ = ("entry", "line", "codes")
+
+    def __init__(self, entry: str, line: int) -> None:
+        self.entry = entry
+        self.line = line
+        self.codes: list = []       # [(码记号, 行号)]
+
+
+def parse_matrix(lines: list[str]) -> tuple:
+    """抽出失败矩阵块。返回 (rows, orphan_rows, block_line)。
+
+    **表块边界**：先找「入口失败矩阵」记号行，再找**第一条分隔线**（去掉空白
+    后全是 `-`），其后**连续的数据行**直到表结束。表结束的判据有两条（缺一
+    就会把块下的散文吃进表里）：
+      ① 遇到**空注释行**（只含 `*`）—— XF 全部矩阵块在表后都有一行空注释；
+      ② 遇到**第二条分隔线**（收尾分隔行）。
+    ⚠ **不能用"两条分隔线之间"当表区间**：`Dense.h` / `Iter.h` 的表**没有收尾
+      分隔行**（表末行直接接空注释行）⇒ 那种判据会把这两个头的表整块漏掉
+      （第一版就是这么写的 ⇒ 静默少扫 2 个头 ⇒ 假绿）。
+    """
+    start = -1
+    for i, ln in enumerate(lines):
+        if MATRIX_MARK in ln:
+            start = i
+            break
+    if start < 0:
+        return [], [], 0
+    first_sep = -1
+    for i in range(start, min(len(lines), start + 400)):
+        if _is_separator(_strip_comment_prefix(lines[i])):
+            first_sep = i
+            break
+    if first_sep < 0:
+        return [], [], start + 1
+    rows: list[Row] = []
+    orphans: list[tuple] = []
+    cur: Row | None = None
+    i = first_sep + 1
+    while i < len(lines):
+        text = _strip_comment_prefix(lines[i])
+        if not text or _is_separator(text):
+            break                     # 空注释行 / 收尾分隔行 ⇒ 表结束
+        toks = text.split()
+        name_idx = -1
+        for j, t in enumerate(toks):
+            if ENTRY_RE.match(t):
+                name_idx = j
+                break
+        codes: list = []
+        rest = toks[name_idx + 1:] if name_idx >= 0 else toks
+        for t in rest:
+            if t == "/":
+                continue
+            if CODE_TOKEN_RE.match(t):
+                codes.append((t, i + 1))
+            else:
+                break                  # 出了码列（出参列是中文/小写）⇒ 停
+        if name_idx < 0 and not codes:
+            break                     # 既无入口名又无码 ⇒ 不是数据行 ⇒ 表结束
+        if name_idx >= 0:
+            cur = Row(toks[name_idx], i + 1)
+            rows.append(cur)
+        for tok, line in codes:
+            if cur is None:
+                orphans.append((line, tok))
+            else:
+                cur.codes.append((tok, line))
+        i += 1
+    return rows, orphans, start + 1
+
+
+# =============================================================================
+# 短名解析
+# =============================================================================
+def resolve_code(token: str, ctx: set, known: set, archived: set):
+    """把矩阵里的码记号解析成登记表里的全名。
+
+    返回 (全名, 来源, 候选集)：
+      · (None, "dangling", ())     —— 公共状态面查无此码
+      · ("", "ambiguous", 候选集)  —— 短名匹配多个码且头内上下文无法消歧
+      · (全名, "registry"|"local"|"alias", ())
+    来源：`registry`（已归档进 Status.h）/ `local`（就地定义未归档）/
+    `alias`（登记别名）。
+    """
+    if token.startswith(XF_PREFIX):
+        if token not in known:
+            return None, "dangling", ()
+        return token, ("registry" if token in archived else "local"), ()
+    cands = sorted(c for c in known
+                   if c == XF_PREFIX + token or c.endswith("_" + token))
+    if len(cands) == 1:
+        return cands[0], "registry", ()
+    if len(cands) > 1:
+        narrowed = [c for c in cands if c in ctx]
+        if len(narrowed) == 1:
+            return narrowed[0], "registry", ()
+        return "", "ambiguous", cands
+    alias = ALIASES.get(token)
+    if alias:
+        return alias[0], "alias", ()
+    return None, "dangling", ()
+
+
+# =============================================================================
+# 主体
+# =============================================================================
+class Finding:
+    __slots__ = ("path", "line", "rule", "msg", "kind")
+
+    def __init__(self, path: str, line: int, rule: str, msg: str,
+                 kind: str = "warn") -> None:
+        self.path, self.line, self.rule, self.msg, self.kind = path, line, rule, msg, kind
+
+    def __str__(self) -> str:
+        return f"{self.path}:{self.line}: [{self.rule}] {self.msg}"
+
+
+def _rel(root: pathlib.Path, path: pathlib.Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _layer_of(root: pathlib.Path, path: pathlib.Path) -> str:
+    """取「层」名：`src/Linalg/Solve/Solve.cpp` → `Linalg`；`include/XF/Core/Mem.h`
+    → `Core`。用于判断两个文件是否同层。"""
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        return ""
+    if not parts:
+        return ""
+    if parts[0] == "include" and len(parts) > 2:
+        return parts[2]
+    if parts[0] == "src" and len(parts) > 1:
+        return parts[1]
+    return parts[0]
+
+
+def analyze(root: pathlib.Path) -> dict:
+    """扫整棵树：解析登记表 → 解析各头矩阵 → 双向对账 → 实现落差。"""
+    inc = root / "include" / "XF"
+    headers: list[pathlib.Path] = []
+    if inc.is_dir():
+        headers = sorted(p for p in inc.rglob("*.h") if p.is_file())
+    status = root / STATUS_REL
+    if not status.is_file():
+        raise SystemExit(2)
+    if not headers:
+        raise SystemExit(2)
+
+    reg = parse_registry(status)
+    if not reg.codes:
+        raise SystemExit(2)
+
+    # 公共状态面：登记表 ∪ 公共头就地定义的码
+    local: dict = {}
+    for h in headers:
+        local.update(parse_local_codes(h, reg))
+    known = set(reg.codes) | set(local)
+
+    violations: list[Finding] = []
+    warnings: list[Finding] = []
+    registered: list[Finding] = []
+    referenced: set = set()
+    matrix_heads = 0
+    alias_hits: dict = {}
+
+    for h in headers:
+        rel = _rel(root, h)
+        lines = _read_lines(h)
+        rows, orphans, block_line = parse_matrix(lines)
+        if not rows and not orphans:
+            continue
+        matrix_heads += 1
+        ctx = set(XF_NAME_RE.findall("\n".join(lines)))
+
+        for line, tok in orphans:
+            violations.append(Finding(
+                rel, line, RULE_ORPHAN,
+                f"矩阵行只有码 `{tok}` 却没有入口名 ⇒ 该码无处归属（读者不知它属于谁）",
+                "violation"))
+
+        for row in rows:
+            for tok, line in row.codes:
+                name, info, cands = resolve_code(tok, ctx, known, set(reg.codes))
+                if info == "ambiguous":
+                    violations.append(Finding(
+                        rel, line, RULE_AMBIGUOUS,
+                        f"入口 `{row.entry}` 的矩阵行里短名 `{tok}` 歧义："
+                        f"同时匹配 {'、'.join(cands)}，且本头正文无法消歧 "
+                        f"⇒ 读者无从知道是哪一个码",
+                        "violation"))
+                    continue
+                if name is None:
+                    violations.append(Finding(
+                        rel, line, RULE_DANGLING,
+                        f"入口 `{row.entry}` 的矩阵行引用了悬空码 `{tok}`："
+                        f"公共状态面（Core/Status.h 段内码表 + 公共头就地定义）"
+                        f"无此码 ⇒ 调用方按它写 switch 会落进 default",
+                        "violation"))
+                    continue
+                referenced.add(name)
+                if info == "alias":
+                    alias_hits[tok] = (name, ALIASES[tok][1])
+                    registered.append(Finding(
+                        rel, line, "已登记",
+                        f"入口 `{row.entry}` 的矩阵行用了短名 `{tok}`，"
+                        f"按登记解释为 `{name}`（全仓无此短名对应的码）",
+                        "registered"))
+                    continue
+                if info == "local" or name in local:
+                    src, sline, _seg, _num = local[name]
+                    warnings.append(Finding(
+                        rel, line, ADV_UNARCHIVED,
+                        f"入口 `{row.entry}` 的矩阵行引用了 `{name}`，而它定义在 "
+                        f"{_rel(root, src)}（第 {sline} 行）但**未归档**进 "
+                        f"Core/Status.h ⇒ 不 include 该头的调用方看不到它",
+                        "warn"))
+                if name == "XF_OK":
+                    warnings.append(Finding(
+                        rel, line, ADV_OK_IN_MATRIX,
+                        f"入口 `{row.entry}` 的失败矩阵里出现成功码 `XF_OK` "
+                        f"⇒ 失败矩阵只应列失败码",
+                        "warn"))
+
+    # ── 反向对账（W002）：段内码未被任何矩阵引用 ─────────────────────────
+    for name in sorted(reg.codes):
+        if name == "XF_OK" or name in referenced:
+            continue
+        _seg, _num, line = reg.codes[name]
+        warnings.append(Finding(
+            _rel(root, status), line, ADV_UNUSED,
+            f"段内码 `{name}` 未被任何入口失败矩阵引用"
+            f"（可能是为未来能力预留的段内码，不是缺陷）",
+            "warn"))
+
+    # ── 头与实现的落差（W003，只告警）────────────────────────────────────
+    src = root / "src"
+    impl_scanned = 0
+    if src.is_dir():
+        for cpp in sorted(p for p in src.rglob("*.cpp") if p.is_file()):
+            cpp_lines = _read_lines(cpp)
+            if any(STUB_MARK in ln for ln in cpp_lines):
+                continue     # 生成的桩恒返 XF_NOT_IMPLEMENTED（"入口未落地"是
+                              # 进度事实而非契约破缺；与 `deadopts.py` 同款纪律）
+            inc_names = [m.group(1) for _, m in
+                         ((i, INCLUDE_RE.match(ln)) for i, ln in _code_only(cpp_lines))
+                         if m]
+            heads = []
+            for inc_name in inc_names:
+                if not inc_name.startswith("XF/"):
+                    continue
+                hp = root / "include" / inc_name
+                if hp.is_file() and hp not in heads:
+                    heads.append(hp)
+            if not heads:
+                continue
+            head_codes: set = set()
+            used_heads: list = []
+            bare_heads: list = []
+            for hp in heads:
+                hrows, _o, _b = parse_matrix(_read_lines(hp))
+                if not hrows:
+                    bare_heads.append(hp)
+                    continue
+                hctx = set(XF_NAME_RE.findall("\n".join(_read_lines(hp))))
+                for hrow in hrows:
+                    for htok, _hl in hrow.codes:
+                        hname, hinfo, _hc = resolve_code(htok, hctx, known,
+                                                         set(reg.codes))
+                        if hname and hinfo != "ambiguous":
+                            head_codes.add(hname)
+                used_heads.append(hp)
+            if not used_heads:
+                continue
+            impl_scanned += 1
+            head_list = "、".join(_rel(root, h) for h in used_heads)
+            # 同层的「无矩阵块」头才是真正该补表的地方（跨层的 Core/* 头没有
+            # 失败矩阵是正常的）⇒ 只报同层者，避免把对账信息稀释成噪音。
+            layer = _layer_of(root, cpp)
+            same_layer_bare = [h for h in bare_heads if _layer_of(root, h) == layer]
+            if same_layer_bare:
+                head_list += ("；" + "、".join(_rel(root, h)
+                                             for h in same_layer_bare)
+                              + " 无矩阵块未参与对账")
+            for i, ln in _code_only(cpp_lines):
+                m = RETURN_CODE_RE.search(ln)
+                if not m:
+                    continue
+                code = m.group(1)
+                if code == "XF_OK":
+                    continue     # 成功码不是失败码：失败矩阵**不列** XF_OK
+                if code not in known or code in head_codes:
+                    continue
+                warnings.append(Finding(
+                    _rel(root, cpp), i, ADV_IMPL_GAP,
+                    f"实现返回 `{code}`，但其公共头矩阵未列该码（{head_list}）"
+                    f"⇒ 头与实现有落差（公共面未承诺该码）",
+                    "warn"))
+
+    return {
+        "violations": violations,
+        "warnings": warnings,
+        "registered": registered,
+        "headers": len(headers),
+        "matrix_heads": matrix_heads,
+        "no_matrix": len(headers) - matrix_heads,
+        "impl_scanned": impl_scanned,
+        "registry": len(reg.codes),
+        "alias_hits": alias_hits,
+    }
+
+
+def run(root: pathlib.Path, strict: bool = False) -> tuple:
+    """主体：分析 → 分类（违规 / 告警 / 已登记）→ 打印 → 退出码。"""
+    res = analyze(root)
+    violations = res["violations"]
+    warnings = res["warnings"]
+    registered = res["registered"]
+
+    for fd in violations:
+        print(f"  {fd}")
+    for fd in warnings:
+        print(f"  {fd}")
+    for fd in registered:
+        print(f"  {fd}")
+
+    def tally(items) -> str:
+        n: dict = {}
+        for fd in items:
+            n[fd.rule] = n.get(fd.rule, 0) + 1
+        return "、".join(f"{r} {n[r]}" for r in sorted(n)) or "0"
+
+    print(f"failmatrix: 扫描 {res['headers']} 个公共头"
+          f"（{res['matrix_heads']} 个含失败矩阵块 / {res['no_matrix']} 个无块，"
+          f"本门禁不覆盖）/ 状态码登记表 {res['registry']} 码 / "
+          f"实现文件 {res['impl_scanned']} 个")
+    print(f"failmatrix: 发现 {len(violations)} 处违规（{tally(violations)}）；"
+          f"告警 {len(warnings)} 处（{tally(warnings)}）；"
+          f"登记 {len(registered)} 处（别名 {len(res['alias_hits'])} 项）")
+    if registered:
+        print("  ⚠ 登记项**不是豁免**：每次运行照常打印，`--strict` 可令其判红，"
+              "删掉登记行即恢复判红")
+        for tok, (name, reason) in sorted(res["alias_hits"].items()):
+            print(f"  ⚠ 登记别名 `{tok}` → `{name}`：{reason}")
+    if strict and (warnings or registered):
+        print(f"  ⚠ `--strict`：{len(warnings)} 处告警 + {len(registered)} 处登记项一并判红")
+    code = 1 if (violations or (strict and (warnings or registered))) else 0
+    return code, res
+
+
+# =============================================================================
+# 自测：反例样本（`--selftest`）
+# -----------------------------------------------------------------------------
+# 样本只落在**系统临时目录**（`tempfile.TemporaryDirectory`），跑完即删 ⇒
+# 绝不污染仓库。⚠ 仓库内的 `tests/Gate/cases/*.h.in` 是**另一套**物料：它们是
+# C++ 侧反例测试集的片段，路径必须在 `${CMAKE_BINARY_DIR}` 沙箱里（否则
+# `lint.py` 的 L005 对 `/tests/` 路径整条豁免 ⇒ 反例永远抓不到）。
+# =============================================================================
+SAMPLE_STATUS = """/*==== 自测样本：状态码登记表 ====*/
+#ifndef XF_CORE_STATUS_H
+#define XF_CORE_STATUS_H
+#define XF_SEG_CORE   0x0000
+#define XF_SEG_MATH   0x0001
+#define XF_SEG_LINALG 0x0002
+#define XF_MAKE_STATUS(seg, no) ((seg) << 16 | (no))
+#define XF_OK                (0)
+#define XF_BAD_PARAM         XF_MAKE_STATUS(XF_SEG_CORE, 1)
+#define XF_OVERFLOW          XF_MAKE_STATUS(XF_SEG_CORE, 2)
+#define XF_STALE_HANDLE      XF_MAKE_STATUS(XF_SEG_CORE, 3)
+#define XF_NOT_IMPLEMENTED   XF_MAKE_STATUS(XF_SEG_CORE, 5)
+#define XF_MATH_SINGULAR     XF_MAKE_STATUS(XF_SEG_MATH, 1)
+#define XF_LINALG_SINGULAR   XF_MAKE_STATUS(XF_SEG_LINALG, 1)
+#endif
+"""
+
+# 正例样本的登记表**只含矩阵里真用到的码** ⇒ 反向对账（W002）零告警
+SAMPLE_STATUS_GOOD = """/*==== 自测样本：状态码登记表（正例）====*/
+#ifndef XF_CORE_STATUS_H
+#define XF_CORE_STATUS_H
+#define XF_SEG_CORE   0x0000
+#define XF_MAKE_STATUS(seg, no) ((seg) << 16 | (no))
+#define XF_OK                (0)
+#define XF_BAD_PARAM         XF_MAKE_STATUS(XF_SEG_CORE, 1)
+#define XF_OVERFLOW          XF_MAKE_STATUS(XF_SEG_CORE, 2)
+#endif
+"""
+
+SAMPLE_HEADER_GOOD = """/*==== 自测样本：合规的失败矩阵 ====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码            出参
+ *   ---------------- ---------------------- --------
+ *   XfDemo_Run        BAD_PARAM / OVERFLOW   保持原值
+ *   ---------------- ---------------------- --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
+SAMPLE_HEADER_BAD = """/*==== 自测样本：违规的失败矩阵 ====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+#define XF_DEMO_ONLY XF_MAKE_STATUS(XF_SEG_CORE, 9)
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码                          出参
+ *   ---------------- ------------------------------------ --------
+ *   OVERFLOW                                             保持原值
+ *   XfDemo_Run        BAD_PARAM / XF_NO_SUCH_CODE /      保持原值
+ *                     SINGULAR / XF_DEMO_ONLY / XF_OK
+ *   ---------------- ------------------------------------ --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
+SAMPLE_HEADER_ALIAS = """/*==== 自测样本：登记别名（SELFTEST_ALIAS）====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码                  出参
+ *   ---------------- --------------------------- --------
+ *   XfDemo_Run        BAD_PARAM / SELFTEST_ALIAS  保持原值
+ *   ---------------- --------------------------- --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
+SAMPLE_SRC = """/*==== 自测样本：实现 ====*/
+#include "XF/Linalg/Demo.h"
+int32_t XfDemo_Run(void)
+{
+    return XF_STALE_HANDLE;
+}
+"""
+
+# 正例样本的实现：只返回**矩阵里列过的码** ⇒ 头与实现无落差（W003 零告警）
+SAMPLE_SRC_GOOD = """/*==== 自测样本：实现（正例）====*/
+#include "XF/Linalg/Demo.h"
+int32_t XfDemo_Run(void)
+{
+    return XF_BAD_PARAM;
+}
+"""
+
+
+def _write_sample(base: pathlib.Path, status: str, header: str,
+                  src: str) -> pathlib.Path:
+    """在临时目录里造一份样本树（**不落进仓库**）。"""
+    inc = base / "include" / "XF" / "Core"
+    lin = base / "include" / "XF" / "Linalg"
+    sdir = base / "src" / "Linalg"
+    for d in (inc, lin, sdir):
+        d.mkdir(parents=True, exist_ok=True)
+    (inc / "Status.h").write_bytes(status.encode("utf-8"))
+    (lin / "Demo.h").write_bytes(header.encode("utf-8"))
+    (sdir / "Demo.cpp").write_bytes(src.encode("utf-8"))
+    return base
+
+
+def selftest() -> int:
+    """跑一遍**反例**：造违规样本 ⇒ 每条规则都必须被抓到；再造干净样本 ⇒ 零发现。
+
+    这是 `lint.py` 头注那条纪律（「任何一条规则的"新增即红"承诺，都必须有一条
+    能触发它的反例测试」，否则该规则视为未验证）在本工具上的落实。
+    """
+    ok = True
+    with tempfile.TemporaryDirectory(prefix="failmatrix_selftest_") as tmp:
+        base = pathlib.Path(tmp)
+        good = _write_sample(base / "good", SAMPLE_STATUS_GOOD,
+                             SAMPLE_HEADER_GOOD, SAMPLE_SRC_GOOD)
+        bad = _write_sample(base / "bad", SAMPLE_STATUS,
+                            SAMPLE_HEADER_BAD, SAMPLE_SRC)
+        alias = _write_sample(base / "alias", SAMPLE_STATUS,
+                              SAMPLE_HEADER_ALIAS, SAMPLE_SRC_GOOD)
+
+        print("failmatrix --selftest: 违规样本树（系统临时目录，跑完即删）")
+        code_bad, res_bad = run(bad)
+        rules = {fd.rule for fd in res_bad["violations"]}
+        rules |= {fd.rule for fd in res_bad["warnings"]}
+        print(f"failmatrix --selftest: 违规样本命中规则 {sorted(rules)}"
+              f"（退出码 {code_bad}）")
+        for want in (RULE_DANGLING, RULE_AMBIGUOUS, RULE_ORPHAN,
+                     ADV_UNARCHIVED, ADV_UNUSED, ADV_IMPL_GAP, ADV_OK_IN_MATRIX):
+            if want not in rules:
+                print(f"  ✘ 反例未触发 {want} —— 该规则视为**未验证**",
+                      file=sys.stderr)
+                ok = False
+        if code_bad == 0:
+            print("  ✘ 违规样本未判红", file=sys.stderr)
+            ok = False
+
+        print("failmatrix --selftest: 正例样本树")
+        code_good, res_good = run(good)
+        n_good = len(res_good["violations"]) + len(res_good["warnings"])
+        print(f"failmatrix --selftest: 正例样本发现 {n_good} 处（退出码 {code_good}）")
+        if n_good or code_good:
+            print("  ✘ 正例样本被误报（规则不是「永远红」）", file=sys.stderr)
+            ok = False
+
+        # 幂等：同一棵树跑两次，输出必须逐字节相同
+        out1 = _capture(good)
+        out2 = _capture(good)
+        if out1 != out2:
+            print("  ✘ 两次运行输出不一致（幂等性破）", file=sys.stderr)
+            ok = False
+        else:
+            print("failmatrix --selftest: 幂等性（两次运行输出逐字节相同）通过")
+
+        # 登记别名：默认不判红，`--strict` 下判红（登记 ≠ 豁免）
+        # ⚠ **登记项在运行时现造**（与 `tools/deadopts.py` 的自证同款）：真实的
+        #   `ALIASES` 表当前是**空的**（`NOT_IMPL` 已消零）⇒ 不能依赖表里恰好有
+        #   某一条 ⇒ 自测临时登记一个**自测专用**短名，跑完即撤 ⇒ 机制本身
+        #   （照常打印 / 默认不判红 / `--strict` 判红）始终有反例覆盖。
+        ALIASES[SELFTEST_ALIAS] = ("XF_NOT_IMPLEMENTED",
+                                   "自测用的登记项（登记 ≠ 豁免）")
+        try:
+            code_alias, res_alias = run(alias)
+            print(f"failmatrix --selftest: 别名样本登记 {len(res_alias['registered'])} 处"
+                  f"（退出码 {code_alias}）")
+            if not res_alias["registered"]:
+                print("  ✘ 登记别名未被识别", file=sys.stderr)
+                ok = False
+            if code_alias != 0:
+                print("  ✘ 登记别名被判红（登记 ≠ 豁免 ⇒ 默认不该判红）",
+                      file=sys.stderr)
+                ok = False
+            code_strict, _ = run(alias, strict=True)
+            print(f"failmatrix --selftest: 别名样本加 `--strict` 退出码 {code_strict}"
+                  f"（应非 0：登记项不得被吞掉）")
+            if code_strict == 0:
+                print("  ✘ `--strict` 未让登记项判红 ⇒ 登记项被吞掉了",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            ALIASES.pop(SELFTEST_ALIAS, None)
+
+        # 「基数为 0 ⇒ 判红」的自证（假绿纪律）
+        empty = base / "empty"
+        (empty / "include" / "XF").mkdir(parents=True, exist_ok=True)
+        try:
+            run(empty)
+            print("  ✘ 公共头基数为 0 却未判红", file=sys.stderr)
+            ok = False
+        except SystemExit as exc:
+            code_empty = exc.code
+            print(f"failmatrix --selftest: 公共头基数为 0 ⇒ 退出码 {code_empty}"
+                  f"（应非 0：扫了 0 个公共头不是「通过」）")
+            if not code_empty:
+                ok = False
+
+    print(f"failmatrix --selftest: {'通过' if ok else '失败'}"
+          f"（每条规则都有能触发它的反例）")
+    return 0 if ok else 1
+
+
+def _capture(root: pathlib.Path) -> str:
+    """跑一次并抓取 stdout（用于幂等性比对）。"""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run(root)
+    return buf.getvalue()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="XF G14：失败矩阵 ↔ 状态码表双向对账门禁")
+    ap.add_argument("--root", default=".", help="仓库根目录")
+    ap.add_argument("--strict", action="store_true",
+                    help="把告警与登记项一并按判红处理（证明它们没被吞掉）")
+    ap.add_argument("--selftest", action="store_true",
+                    help="跑反例自测：造违规样本 ⇒ 必须被抓到（样本只在临时目录）")
+    args = ap.parse_args()
+    if args.selftest:
+        return selftest()
+    root = pathlib.Path(args.root).resolve()
+    code, _ = run(root, args.strict)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

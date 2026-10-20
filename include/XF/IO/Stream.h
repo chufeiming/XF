@@ -212,15 +212,15 @@ XfStatus XfStream_SetLimits(const XfStreamLimits* limits);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfStream_Register    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_Open        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_Read        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_Write       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_Seek        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_Tell        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_Close       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_AskLimits   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfStream_SetLimits   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfStream_Register    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_Open        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_Read        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_Write       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_Seek        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_Tell        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_Close       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_AskLimits   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfStream_SetLimits   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

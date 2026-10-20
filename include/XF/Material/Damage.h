@@ -189,11 +189,11 @@ XfStatus XfDamage_Ask(XfDamageKind kind, XfDamageDriveFn* drive,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfDamage_Defaults    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDamage_Drive       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDamage_Evolve      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDamage_Register    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDamage_Ask         XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfDamage_Defaults    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDamage_Drive       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDamage_Evolve      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDamage_Register    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDamage_Ask         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

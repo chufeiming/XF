@@ -198,14 +198,14 @@ int32_t XfReg_Abi(void);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfReg_Register       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_Find           XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_Catalog        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_LoadPlugin     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_Subscribe      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_Emit           XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_Count          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfReg_Abi            XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfReg_Register       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_Find           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_Catalog        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_LoadPlugin     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_Subscribe      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_Emit           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_Count          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_Abi            XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

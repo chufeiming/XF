@@ -71,6 +71,18 @@
  *                        ② **精确化 `Gemv` 的零维语义表述**：「内维」随 `trans`
  *                           换角色（`N` ⇒ `n`；`T` ⇒ `m`）⇒ 改成分 `trans` 两行，
  *                           **语义与 rev2 逐字一致**（只改表述，不改语义）。
+ *      2026-10-20  rev4  **契约下界订正 + 分叉登记**（D-10 裁定 35 / 裁定 41；
+ *                        纯注释 + 实现同步；**ABI 中性**）：
+ *                        ① **`Trsm` 的 `ldb` / `ldx` 下界由 `>= m` 改为 `>= n`** ——
+ *                           B / X 是 m×n 行主序，元素 (i,j) 在 `b[i*ldb + j]`，
+ *                           i<m、j<n ⇒ `ldb < n` 时第 0 行的第 n−1 列会**落到
+ *                           第 1 行** ⇒ 逻辑块与存储块**跨行重叠** ⇒ 数据被
+ *                           **静默覆盖**（**不是越界**）⇒ 原下界**过松**，调用方
+ *                           按契约分配缓冲即踩。⚠ 这是**收紧**（判据只许变严）。
+ *                        ② **补写裁定 41 的跨族分叉登记**：稠密侧 `tol <= 0` 取
+ *                           默认 **2⁻²⁶**，而**稀疏侧仍拒**（`Sparse.h` /
+ *                           `Oper.h` / `Precond.h` 口径**不变**）⇒ 两族的默认
+ *                           口径不同，**登记在案**（本轮不改既有头）。
  *============================================================================*/
 #ifndef XF_LINALG_DENSE_H
 #define XF_LINALG_DENSE_H
@@ -295,10 +307,11 @@ XfStatus XfDense_Syrk(XfDenseTrans trans, int64_t n, int64_t k, XfScalar alpha,
  * @param[in]  alpha 乘积的系数。
  * @param[in]  a     A 的元素（行主序；m×m；lda >= m；**只读 uplo 指定的那一半**）。
  * @param[in]  lda   A 的行间距（元素数；>= m）。
- * @param[in]  b     B 的元素（行主序；m×n；ldb >= m；**只读**）。
- * @param[in]  ldb   B 的行间距（元素数；>= m）。
- * @param[out] x     X 的元素（行主序；m×n；ldx >= m；**就地写**）。
- * @param[in]  ldx   X 的行间距（元素数；>= m）。
+ * @param[in]  b     B 的元素（行主序；m×n；**ldb >= n**；**只读**）。
+ * @param[in]  ldb   B 的行间距（元素数；**>= n** —— 行主序的**行间距下界是列数**
+ *                    不是行数：`ldb < n` 时逻辑块与存储块**跨行重叠** ⇒ 静默错误）。
+ * @param[out] x     X 的元素（行主序；m×n；**ldx >= n**；**就地写**）。
+ * @param[in]  ldx   X 的行间距（元素数；**>= n** —— 同 `ldb`）。
  * @return XF_OK；参数非法（NULL / 负维数 / 枚举越界 / lda·ldb·ldx 不足）返回
  *         XF_BAD_PARAM；A 奇异（对角元为 0）返回 `XF_LINALG_SINGULAR`；输入或结果
  *         含非有限值返回 XF_OVERFLOW。

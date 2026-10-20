@@ -216,12 +216,12 @@ XfStatus XfSurrogate_Predict(void* ctx, const double* x, double* pred,
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfOpt_Defaults       XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfOpt_Solve          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfOpt_AskResult      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfOpt_AskSens        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSurrogate_Build    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSurrogate_Predict  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfOpt_Defaults       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfOpt_Solve          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfOpt_AskResult      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfOpt_AskSens        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSurrogate_Build    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSurrogate_Predict  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

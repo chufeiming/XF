@@ -151,11 +151,11 @@ XfStatus XfResultIO_AskStat(XfResultIoStat* stat);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfResultIO_Defaults  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfResultIO_Open      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfResultIO_WriteStep XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfResultIO_Close     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfResultIO_AskStat   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfResultIO_Defaults  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfResultIO_Open      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfResultIO_WriteStep XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfResultIO_Close     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfResultIO_AskStat   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

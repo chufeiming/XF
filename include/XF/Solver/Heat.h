@@ -161,11 +161,11 @@ XfStatus XfHeat_AskTemperature(void* ctx, int64_t stepId, XfField* temp);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfHeat_Defaults      XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHeat_AskEnthalpy   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHeat_Step          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHeat_ViewFactor    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfHeat_AskTemperature XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfHeat_Defaults      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHeat_AskEnthalpy   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHeat_Step          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHeat_ViewFactor    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfHeat_AskTemperature XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

@@ -224,14 +224,14 @@ void XfConstraint_Destroy(XfConstraint* con);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfConstraint_Create  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_AddSpc  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_AddLinearMpc XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_AddRigidRegion XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_AddConnector XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_ChooseMethod XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_Apply   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfConstraint_AskReaction XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfConstraint_Create  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_AddSpc  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_AddLinearMpc XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_AddRigidRegion XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_AddConnector XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_ChooseMethod XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_Apply   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfConstraint_AskReaction XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

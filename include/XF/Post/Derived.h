@@ -180,10 +180,10 @@ void XfDerived_Destroy(XfDerived* derived);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfDerived_Register   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDerived_AskInfo    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDerived_Evaluate   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfDerived_Catalog    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfDerived_Register   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDerived_AskInfo    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDerived_Evaluate   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDerived_Catalog    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

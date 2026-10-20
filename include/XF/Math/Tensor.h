@@ -247,23 +247,23 @@ XfStatus XfQuat_FromAxisAngle(const double axis[3], double angle, XfQuat* q);
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfTensor_Contract33  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_Product33   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_Deviatoric  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_I1          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_I2          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_I3          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_J2          XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_EquivalentStress XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_VoigtToTensor6 XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfTensor_TensorToVoigt6 XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfEigen_Symmetric3   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfEigen_Symmetric3Fast XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfQuat_Mul           XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfQuat_Normalize     XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfQuat_ToRot3        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfRot3_ToQuat        XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfQuat_FromAxisAngle XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfTensor_Contract33  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_Product33   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_Deviatoric  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_I1          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_I2          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_I3          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_J2          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_EquivalentStress XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_VoigtToTensor6 XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfTensor_TensorToVoigt6 XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfEigen_Symmetric3   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfEigen_Symmetric3Fast XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfQuat_Mul           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfQuat_Normalize     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfQuat_ToRot3        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfRot3_ToQuat        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfQuat_FromAxisAngle XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

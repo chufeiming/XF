@@ -189,9 +189,9 @@ int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap)
  *
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
-   XfSolver_AskFault    XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSolver_NextAction  XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
-   XfSolver_FaultText   XF_BAD_PARAM / NOT_IMPL / OVERFLOW 保持原值
+   XfSolver_AskFault    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSolver_NextAction  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSolver_FaultText   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
