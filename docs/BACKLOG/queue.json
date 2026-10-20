@@ -3310,7 +3310,7 @@
     {
       "id": "GATE-MATRIX-OUTCOL",
       "title": "失败矩阵出参列的多值结构口径待裁（Sparse.h 的 x 保持原值 / report 回填 / 空续行）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-outcol",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 65 订正",
@@ -3326,7 +3326,7 @@
         "python3 tools/prose_matrix_check.py --root ."
       ],
       "acceptCriteria": "**全仓普查**：出参列出现多值结构的头清单与形态分类；给出至少两条口径方案（统一单值 / 允许标记列并在纪律段声明 / 门禁按形态分判）各自的代价与误报风险；**只出方案对比交负责人裁定，不许自行统一改写**",
-      "notes": "裁定 65 订正的登记项：Sparse.h 的出参列是**多值结构**（主值「保持原值」@85 与 g2=85 齐平；另有「x 保持原值」@87、「report 回填」@92、以及出参为空的纯续行）⇒ 「出参列四者齐平」在它身上**不适用单值判据** ⇒ 该偏差**既存**（非本项引入）。⚠ 登记 ≠ 豁免。"
+      "notes": "裁定 65 订正的登记项：Sparse.h 的出参列是**多值结构**（主值「保持原值」@85 与 g2=85 齐平；另有「x 保持原值」@87、「report 回填」@92、以及出参为空的纯续行）⇒ 「出参列四者齐平」在它身上**不适用单值判据** ⇒ 该偏差**既存**（非本项引入）。⚠ 登记 ≠ 豁免。\n\n**已验收（2026-10-20 负责人，D-10 裁定 76）**：全仓普查 42 块 / 63 头 / 281 数据行 / 56 续行 / 284 出参单元格 / 15 种出参文本（复用 failmatrix.parse_matrix，不另写解析器）。**关键纠偏（负责人第 4 次自我订正）**：我此前把「单元格起点」与「值文本起点」混同 ⇒ 实测 **41/42 块出参单元格起点精确齐平**；Sparse.h/Dense.h/Iter.h 的多值是**同一入口多子项**（单元格起点仍齐平）；**唯一真错位 = Solver/LayerCtx.h**（我上轮新建的公共头 ⇒ 责任在我）⇒ **已自提订正并落地**（表头两标签 + 两数据行按分隔线组起点重排 ⇒ 复核 Δ 全 0，纯空白 ABI 零变化，补 rev2）。**口径定案**：锚点取**单元格起点**（非值文本起点 ⇒ 不因 ASCII 标记词产生假偏差）· **允许多子项**但子项边界须在共同纪律段声明 · **不引入白名单**（否决「分判+白名单」⇒ 登记≠豁免，用纪律段声明替代）⇒ 立 GATE-MATRIX-OUTCOL-GATE。⚠ 登记待裁：「report 回填 + status」是一项折两行还是两项（表判不出，不阻塞几何门禁）。⚠ 量化：码列→出参列溢出余量全仓最小 1（无一行 ≤0）⇒ 几何门禁须容许余量 1 而不判红；块最宽行 120。"
     },
     {
       "id": "L8-CTX-INIT-SINGLE",
@@ -3381,7 +3381,7 @@
     {
       "id": "L8-CTX-WIRING",
       "title": "3′ 子项①：ctx 接线（RunStep 把内嵌 ctx 传给族入口）+ XfSolver_AskFault 换桩为真",
-      "status": "blocked",
+      "status": "in-flight",
       "owner": "worker-wiring",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73（裁定 ④）",
@@ -3407,7 +3407,7 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "RunStep 的「求解后端接入点」**真实接线**：把分析的内嵌 ctx 传给族入口（族入口首参即 void* ctx）且**不静默失败**（未接入的后端须以明确状态码/失败路径报告，不得 XF_BAD_PARAM 静默）；XfSolver_AskFault **由桩换为真实现**（只读转发到该分析的 ctx fault 槽，失败不写出参）⇒ 公共面零变化（ABI 2541 不变，桩数 260→259、真实实现 203→204）；测试钉住：接线后族能读到本分析的 ctx、AskFault 读到的是同一份 fault 槽、失败路径不写出参",
-      "notes": "裁定 73 子项①。⚠ **同文件串行**：owns 的 Analysis.cpp 与在飞的 L8-CTX-INIT-SINGLE 冲突 ⇒ **blockedBy L8-CTX-INIT-SINGLE**。⚠ **接线与桩手术仍由负责人统一做**（src/CMakeLists.txt 与 tests/CMakeLists.txt 组员不得改；src/Solver/Convergence/Stub.cpp 的删除由 gen_stub 依接线自动完成 ⇒ 组员改 Stub.cpp 时只须确保入口归属正确）。⚠ 零 ABI 变化是硬要求。⚠ 不得擅自扩到族侧写 fault 槽（那是子项②）。",
+      "notes": "裁定 73 子项①。⚠ **同文件串行**：owns 的 Analysis.cpp 与在飞的 L8-CTX-INIT-SINGLE 冲突 ⇒ **blockedBy L8-CTX-INIT-SINGLE**。⚠ **接线与桩手术仍由负责人统一做**（src/CMakeLists.txt 与 tests/CMakeLists.txt 组员不得改；src/Solver/Convergence/Stub.cpp 的删除由 gen_stub 依接线自动完成 ⇒ 组员改 Stub.cpp 时只须确保入口归属正确）。⚠ 零 ABI 变化是硬要求。⚠ 不得擅自扩到族侧写 fault 槽（那是子项②）。\n\n**已交稿，负责人待验收**（2026-10-20 15:38）：3′ 子项① 接线 + XfSolver_AskFault 换桩为真已交稿（工作树含 src/CMakeLists.txt 的接线变更 + Convergence/Stub.cpp 删除 + Convergence.cpp + Analysis.cpp + TestAnalysis.cpp）⇒ ⚠ **本项与 L8-CTX-INIT-SINGLE 的改动合并为一个提交**（同文件多写者串行）⇒ 负责人验收后统一提交。",
       "blockedBy": [
         "L8-CTX-INIT-SINGLE"
       ]
@@ -3432,6 +3432,31 @@
       ],
       "acceptCriteria": "给出 Heat 的不收敛定性复核：当前「时间步降到下限仍不收敛 ⇒ XF_BAD_PARAM（模型病态）」在**线性传导**前提下是否成立；列出 Heat 引入非线性（辐射/相变）后将失效的具体判据；给出届时该归入数值不收敛（写 fault 槽）还是维持模型病态的判据建议；**只出分析交负责人裁定，不许改公共头**",
       "notes": "裁定 73 裁定 ① 的登记项。⚠ Heat 的定性是**有意设计**（契约里写明了理由）⇒ 本轮**不改**；本项是**前瞻性复核**，不是当前缺陷。⚠ 登记 ≠ 豁免。"
+    },
+    {
+      "id": "GATE-MATRIX-OUTCOL-GATE",
+      "title": "失败矩阵几何门禁（码列起点 == 第二组起点 · 出参单元格起点 == 第三组起点 · 零假红零豁免）",
+      "status": "ready",
+      "owner": "worker-outcol-gate",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 76",
+      "owns": [
+        "tools/matrix_geom.py",
+        "tests/Unit/Gate/TestMatrixGeom.py"
+      ],
+      "readScope": [
+        "tools/failmatrix.py（parse_matrix 只读复用）",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/evidence/matrix_outcol_policy.md",
+        "include/XF/**（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 57 / 61 / 65 / 76"
+      ],
+      "acceptance": [
+        "python3 tools/matrix_geom.py --check --root .",
+        "python3 tests/Unit/Gate/TestMatrixGeom.py"
+      ],
+      "acceptCriteria": "判据：每个数据行/续行的**码文本起点** == 分隔线第二组起点；每个**出参单元格起点**（出参区第一个非空白字符）== 分隔线第三组起点；表头两标签分别对齐对应组起点；**允许多子项**（按单元格起点判，不按值文本起点）；**零豁免、零白名单**；变异对照：错位块 ⇒ 判红（用 Solver/LayerCtx.h 的**改前**版本作阳性对照）；**余量为 1 不得判红**（全仓最小余量实测为 1）",
+      "notes": "裁定 76 的落地项。⚠ 锚点取**单元格起点**（非值文本起点）——否则 Dense.h/Iter.h 因 ASCII 标记词（x 保持原值）产生**假偏差**。⚠ 复用 tools/failmatrix.py 的 parse_matrix 做块定位，**不另写第二份解析器**。⚠ 判据只许变严。⚠ 登记≠豁免。⚠ tests/CMakeLists.txt 的注册由负责人统一做（组员不得改 CMake）。⚠ 零第三方依赖、纯文本、不编译。"
     }
   ]
 }
