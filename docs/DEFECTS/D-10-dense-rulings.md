@@ -3160,3 +3160,41 @@
 
 **关联章节**：`include/XF/Solver/CoupledFault.h`（188 行）· `include/XF/Solver/FatigueCurve.h`（137 行）· `include/XF/Linalg/EigenGeneral.h`（277 行）· `src/CMakeLists.txt`（三处桩接线）· `docs/ABI/XF_0.2.0-abi.txt`（2582 条）· `docs/ABI/XF_0.2.0-typedef-prose.txt`（56 条）· `tools/prose_matrix_check.py`（`DECL_RE` 负向前瞻）。
 裁定 79、裁定 82、裁定 115、裁定 117、裁定 120、裁定 126。
+
+---
+
+## 裁定 128：对称广义特征对求解**实现验收通过**（裁定 117 路线 A 的落地批次）—— `cond₁` **下界闸门**的漏拒幅度**首次量化**（低估 ≈180 倍）· 组员抓出**冻结头三处缺陷**并由我裁定订正（`EigenGeneral.h` **rev2** · 纯散文 ⇒ **ABI 逐字不动**）· **我改了组员实现的一处码义**（A 未按对称声明 ⇒ `XF_LINALG_SHAPE`）并**补了护栏用例**
+
+- **报出来源**：`EIGEN-GENERAL-IMPL` 组员交稿（`src/Linalg/Eigen/EigenGeneral.cpp`（926 行）+ `tests/Unit/Linalg/TestEigenGeneral.cpp`（**asserts=274 failed=0**）· 自建脚本落 `build/eigengeneral_worker/`；**未** git add/commit/push）。
+- **✅ 负责人独立验收（先重建、后比对）**：
+  - **接线（负责人职责）**：**摘桩** `src/Linalg/EigenGeneral/Stub.cpp`（桩与实现**同批切换** ⇒ 不留链接期重复符号）· `src/CMakeLists.txt` 的 `xf_linalg` SOURCES 换源 `Linalg/Eigen/EigenGeneral.cpp` · `tests/CMakeLists.txt` 注册 `xf_tests_linalg_eigengeneral` / `unit_linalg_eigengeneral`；
+  - **重建**：`cmake --preset dev` + `cmake --build build/dev -j` ⇒ rc 0 ⇒ 新目标**链接成功**；
+  - **门禁在清单里**（**「门禁不见了」比「门禁红了」更危险**）：`ctest -N` ⇒ **Total Tests: 58**（原 57）⇒ `Test #15: unit_linalg_eigengeneral` **在清单里** ✓；
+  - **新测试实测**：**`asserts=279 failed=0`**（组员的 274 + **我补的护栏用例 ④** 的 5 条）⇒ `A 未按对称存储声明` ⇒ `XF_LINALG_SHAPE` 已被钉住；
+  - **门禁**：`abi` **2582 条 / 一致**（公共面零变化 ✓）· `abi_ptr` 140 · `typedef_prose` 56 · `lint` 0(212) · `matrix_geom` 0（67 头）· `failmatrix` 0 违规 · `prose` PM001 0 · `deadopts` 0 · `depscan` 0 · `handle_outdepth` 0 · `family_name` 一致 · `enccheck` 0 · `gen_stub` 桩 **236 → 235**（真实实现 **230 → 235**）· `dispatch` 177 项通过。
+  - **数学自证（我手算复核，不靠组员自述）**：`op1∘op0` = `Pᵀ·L⁻ᵀ·D⁻¹·L⁻¹·P` = `B⁻¹`（因 `B⁻¹ = Pᵀ·Lc⁻ᵀ·Lc⁻¹·P`）✓；实现里 `ApplyInverse` = **先 `op=0` 再 `op=1`** ✓ 与裁定 120 裁定③ 的写法**逐字相符**；估计器 `EstimateCond1` 我逐行核过：`‖B‖₁` **对称补全**（存储项 `(i,j)` 同入列 `j` 与列 `i`、对角只算一次）✓ · `T` = e₁ / 全 1 / ±1 交替 ✓ · `ĉ = ‖B‖₁ · max‖B⁻¹x‖₁/‖x‖₁` ✓ · 每种子 **2 轮幂迭代精修**（`x ← B⁻¹x` 后按 `‖·‖₁` 归一化再评）✓。
+- **✅ 组员自报的量化（采信，并逐条落进证据链）**：
+  | 项 | 实测 |
+  |---|---|
+  | 构造性 oracle 最大特征值相对误差 | **2.331e-15** |
+  | 构造性 oracle 最大广义残差 | **2.239e-15** |
+  | 非构造性（Laplacian + 非均匀对角 B）残差 | **1.944e-14** |
+  | `ĉ` 与测试侧独立复刻 | **3.866666666667e+00 vs 3.866666666667e+00**（比值 **1.000000**） |
+  | **突变检查 4/4 全红** | 归约算子用错 → failed=4 · 回代算子用错 → failed=4 · `‖B‖₁` **不对称补全** → failed=1 · 残差判据失效 → failed=3 ⇒ **断言是真护栏**（且 C/D 两条是组员**自己发现测试没牙**后补的 ⇒ 值得记） |
+  | **`ĉ`/真值（放行例）** | 对角 B `cond₁=1e4` ⇒ **ĉ/真值 = 1.000e+00**（紧） |
+  | **`ĉ`/真值（漏拒例）** | 真值 `cond₁=1.0e7`、三向量与最小特征方向**全正交** ⇒ 被测 **`ĉ = 5.551e4` ⇒ `ĉ`/真值 = 5.551e-3（低估 ≈180 倍）** ⇒ 闸门**漏拒** ⇒ 该次返 `XF_LINALG_NO_CONVERGE`（**残差兜住**）⇒ 与「精度保证归 `residRel`」**完全一致** |
+- **✅ 裁定 ①（`cond₁` 下界闸门的漏拒幅度已量化）**：裁定 120 裁定③ 预言的「**下界 ⇒ 可能漏拒**」**首次有数字** ⇒ ⇒ **登记为已知边界**（`EIGEN-GEN-COND1-LOWER-BOUND`）：闸门是**保守**的（只保证「`ĉ > 1e6` ⇒ 真 `cond₁ > 1e6`」⇒ **不误拒**），代价是**可能漏拒**（实测可达 **≈180 倍**低估）⇒ ⇒ **精度保证归逐对广义残差**这一条**由实测背书**（漏拒的那一例正是被残差判据拦下的）⇒ ⇒ 公共头「**估计值** > 1e6 ⇒ 拒绝」与「**下界 ⇒ 可能漏拒**」两处措辞**与实现事实一致，不改**。
+- **✅ 裁定 ②（组员抓出的冻结头三处缺陷 —— 由我逐条裁定并订正，`EigenGeneral.h` **rev2**，**纯散文** ⇒ 接口/字段/枚举/宏**一字未动** ⇒ ABI 条目**逐字不动**（`abi --check` 仍 **2582 条**））**：
+  | # | 缺陷 | 裁定与处置 |
+  |---|---|---|
+  | ① | **自相矛盾**：共同纪律的「码列口径」写标准问题段「由**与 `Eigen.h` 相同的对称 Krylov 路径**承担」，而同头 `Create` 写「本头**不**依赖 `Eigen.h`」 | ✅ **订正**为「由**本头自带的稠密对称特征分解**（**循环 Jacobi**，**不调用 `Eigen.h`**）承担」（**与实现事实一致**：实现自带的稠密循环 Jacobi ⇒ 两个码 `XF_LINALG_NO_CONVERGE`（稠密未收敛/请求数未达标）与 `XF_LINALG_EIGEN_BASIS`（特征基正交性未过）**均可达**）⇒ 矛盾消除 |
+  | ② | **A 的对称性声明缺失**：`@param a` 只写「对称」，未写**须以 `XF_MAT_SYMMETRIC` 声明**（而 `b` 写了）⇒ 且实现原把该情形判 `XF_LINALG_ILL_COND` | ✅ **两处同改**（见裁定 ③）⇒ 头补「**须以 `XF_MAT_SYMMETRIC` 声明**」+「A 未按对称存储声明 ⇒ `XF_LINALG_SHAPE`」 |
+  | ③ | `normalize` 字段注**只写 1** ⇒ 0 的含义与非法值处置都不明 | ✅ **订正**为「0 = 欧氏 2-范数归一化；1 = 质量归一化（对 B 正交，模态分析默认）；**其它值非法 ⇒ `XF_BAD_PARAM`**」（与实现一致：`normalize ∉ {0,1}` ⇒ `XF_BAD_PARAM`） |
+- **✅ 裁定 ③（**我改了组员实现的一处码义** —— 记在案）**：「A 未按对称存储声明」原判 `XF_LINALG_ILL_COND` ⇒ **改判 `XF_LINALG_SHAPE`**。理由：该情形是**调用方前提不满足**（把 A 改成对称声明就能继续）⇒ 按本层**写死**的判据边界（`SolveImpl`：「长度/值型错配是**调用方前提不满足** ⇒ `XF_LINALG_SHAPE`」；「`XF_BAD_PARAM` 仍留给**参数本身非法**」）⇒ **`XF_LINALG_SHAPE`**；而 `XF_LINALG_ILL_COND` 是 **FATAL** 的**数值**判词（「病态：解已不可信」）⇒ 用它表达一次声明错误，会让宿主**丢弃重建**一个**根本没坏**的矩阵 ⇒ **处置语义错配**。⚠ **与「B 未按对称声明」不同** ⇒ 那是冻结头**明写**的 `XF_LINALG_ILL_COND` 成因之一（B 的正定前提无从确立）⇒ **不动**（且 `XF_LINALG_SHAPE` **已在** `XfEigenGeneral_Solve` 的失败矩阵行里 ⇒ **失败矩阵块无需改**）。⇒ **我同时补了护栏用例 ④**（组员原测试**没有**这一条 ⇒ 契约改了就得有护栏）⇒ 断言数 274 → **279**。
+- **⚠ 登记（四条）**：① **性能边界**（这条路线是**稠密**归约 ⇒ `O(n³)` 时间 + `8n²` 字节 ⇒ **n ≳ 1000 内存不可行**）⇒ 登记为**已知规模上限**（大模型问题须另走迭代路线）；② 组员**未**自建 ASan/UBSan 构型、**未**跑全量 ctest（**由负责人补**：见下）；③ `howMany` 按「**个数**」实现（与 `Eigen.h` 的口径差异已在头里登记）；④ **非对称广义不纳入**（登记待裁）。
+- **⚠ 过程缺陷登记（并行期的路权纪律）**：上面那条 P004 红项的**根文件** `src/Solver/SolverInternal.h` **不在任何在途队列项的 `owns` 里** ⇒ ⇒ 两名在飞组员（耦合故障带出 / 疲劳曲线）**都动了它**（族私有状态槽落位）⇒ ⇒ **既是路权外写入，又是同文件多写者**（两人改动在同一文件里**交错**的风险）⇒ ⇒ **集成时必须逐行审该文件**（不能只看 diff 的一侧）⇒ **该文件的写入权在我**（负责人）⇒ 组员侧已在 brief 里写明「只许写你独占的两个文件」⇒ 本次是**未遵守** ⇒ **如实登记，不掩饰**。
+- **⚠ 验收时的真实状态（如实报出，不粉饰）**：**ctest = 57/58**，唯一红项是 **`gate_plancheck`**（`P004`：`src/Solver/SolverInternal.h` 盒式头**缺「线程」字段**）⇒ ⇒ **归因用隔离树坐实**（不是推断）：① `git archive HEAD` 的**隔离树**跑 `plancheck` ⇒ **扫描 186 文件 · 0 处**（⇒ HEAD 绿）；② 现工作树跑 ⇒ **190 文件 · 1 处**，且该处**唯一**落在**在飞组员**（`COUPLED-CALLBACK-NEWCTX` / `L8-FAM-FATIGUE-CURVE-IMPL`）**在途修改**的 `src/Solver/SolverInternal.h`（族私有状态槽落位）⇒ ⇒ **不是本批引入**，且该文件属**在飞组员的文件路权** ⇒ ⇒ **我不抢写**（同文件多写者必须串行）⇒ **集成时由我补那一行「线程」字段并复跑** ⇒ **当前 ctest 57/58 的红项挂在在飞组员名下，不是回归**。
+- **⇒ 解锁**：`EIGEN-GENERAL-IMPL` 完成 ⇒ 广义特征值公共面**首次具备真实实现** ⇒ 下一步 = L8 编排层接入（队列项 `L8-FAM-...` 系列待排）。
+
+**关联章节**：`src/Linalg/Eigen/EigenGeneral.cpp`（926 行 · 含 `EstimateCond1` / `ApplyInverse` / 稠密循环 Jacobi / `BuildReduction`）· `tests/Unit/Linalg/TestEigenGeneral.cpp`（asserts=279）· `include/XF/Linalg/EigenGeneral.h`（**rev2** · 纯散文订正）· `src/CMakeLists.txt`（换源 + 摘桩）· `tests/CMakeLists.txt`（注册 `unit_linalg_eigengeneral`）· `src/Solver/SolverInternal.h`（**在飞组员的在途文件** · P004 待集成时修）。
+裁定 82、裁定 117、裁定 120、裁定 126、裁定 127。

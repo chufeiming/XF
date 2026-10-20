@@ -64,6 +64,20 @@
  *                        直接当 Cholesky 用 ⇒ 否则对应束 (A, B²)、谱不同）；
  *                        ⑥ **公共面不暴露分解器/因子/接缝**（层内私有 ⇒ 零
  *                        ABI 影响）；⑦ 新头**自带失败矩阵块**。
+ *      2026-10-21  rev2  **冻结后缺陷订正**（D-10 裁定 128；**纯散文** ⇒ 接口/
+ *                        字段/枚举/宏**一字未动** ⇒ ABI 条目逐字不动）：①
+ *                        **消一处自相矛盾**：共同纪律的「码列口径」原写标准问题段
+ *                        「由与 `Eigen.h` 相同的对称 Krylov 路径承担」，与同头
+ *                        `Create` 的「本头**不**依赖 `Eigen.h`」**互相打架** ⇒
+ *                        订正为「由**本头自带的稠密对称特征分解**（循环 Jacobi，
+ *                        **不调用 `Eigen.h`**）承担」（与实现事实一致）；②
+ *                        **A 的对称性声明**：原 `@param` 只写「对称」未写**须以
+ *                        `XF_MAT_SYMMETRIC` 声明** ⇒ 补明，并写明「A 未按对称存储
+ *                        声明 ⇒ `XF_LINALG_SHAPE`」（**调用方前提不满足** ⇒ 改
+ *                        声明即可继续 ⇒ **不是** FATAL 的 `XF_LINALG_ILL_COND`）；
+ *                        ③ `normalize` 的字段注补「0 = 欧氏 2-范数；**其它值非法
+ *                        ⇒ `XF_BAD_PARAM`**」（原注只写 1 ⇒ 0 的含义与非法值处置
+ *                        都不明）。
  *============================================================================*/
 #ifndef XF_LINALG_EIGENGENERAL_H
 #define XF_LINALG_EIGENGENERAL_H
@@ -85,7 +99,7 @@ typedef struct XfEigenGeneral XfEigenGeneral;
 typedef struct XfEigenGeneralOpts {
     int32_t  structSize;  ///< **首字段，必须 == sizeof(XfEigenGeneralOpts)**（属 ABI）
     int32_t  howMany;     ///< 需要广义特征对个数（对称 = 最小阶数）
-    int32_t  normalize;   ///< 1 = 质量归一化（对 B 正交，模态分析默认）
+    int32_t  normalize;   ///< 0 = 欧氏 2-范数归一化；1 = 质量归一化（对 B 正交，模态分析默认）；**其它值非法 ⇒ `XF_BAD_PARAM`**
     int32_t  _pad0;       ///< 显式填充至 8 字节对齐
     XfScalar tol;         ///< 广义相对残差容差（默认 1e-10；口径见 `XfEigenGeneralMode.residRel`）
 } XfEigenGeneralOpts;
@@ -129,11 +143,13 @@ XfStatus XfEigenGeneral_Create(XfArena* arena, const XfEigenGeneralOpts* opts,
 
 /**
  * @brief 求解广义特征对 A x = λ B x（**B 不可空**：本头只承担广义问题）。[STABLE]
- * @param[in] a     问题矩阵 A（对称；数值须已装配）。
+ * @param[in] a     问题矩阵 A（对称；**须以 `XF_MAT_SYMMETRIC` 声明**；数值须已装配）。
  * @param[in] b     质量/内积矩阵 B（**不可空**；须以 `XF_MAT_SYMMETRIC` 声明）。
  * @param[in] eigen 广义特征求解器句柄。
  * @return XF_OK；参数非法（`a`/`b`/`eigen` 为 NULL）返回 XF_BAD_PARAM；
- *         **A 与 B 的阶数/形状不匹配返回 `XF_LINALG_SHAPE`**；矩阵句柄
+ *         **A 与 B 的阶数/形状不匹配返回 `XF_LINALG_SHAPE`**；**A 未按对称存储声明
+ *         也返回 `XF_LINALG_SHAPE`**（调用方**前提不满足** ⇒ 改成对称声明即可继续
+ *         ⇒ **不是** FATAL 的 `XF_LINALG_ILL_COND`）；矩阵句柄
  *         悬空/失效返回 `XF_STALE_HANDLE`；**B 非 SPD 或病态
  *         （`cond₁(B)` 的**估计值** > 1e6）返回 `XF_LINALG_ILL_COND`**；归约后的标准问题
  *         未达容差返回 `XF_LINALG_NO_CONVERGE`；其子空间重正交后仍近似相关
@@ -263,8 +279,11 @@ XfStatus XfEigenGeneral_AskReport(const XfEigenGeneral* eigen,
  *   · ⚠ **`XF_LINALG_ILL_COND` 是 FATAL** ⇒ 处置语义 = **丢弃重建，不得同一
  *     对象重试**。
  *   · **码列口径** = 各入口 `@return` 承诺的失败码：`XF_LINALG_NO_CONVERGE` 与
- *     `XF_LINALG_EIGEN_BASIS` 属**归约后的标准问题**段（该段由与 `Eigen.h`
- *     相同的对称 Krylov 路径承担），其余五码是本头**自有**的承诺。
+ *     `XF_LINALG_EIGEN_BASIS` 属**归约后的标准问题**段（该段由**本头自带的稠密
+ *     对称特征分解**承担 —— 循环 Jacobi，**不调用 `Eigen.h`** ⇒ 与本头「不依赖
+ *     `Eigen.h`」的承诺一致；⚠ 裁定 128 订正：原文写「与 `Eigen.h` 相同的对称
+ *     Krylov 路径」与同头 `Create` 的「本头不依赖 `Eigen.h`」**自相矛盾**），
+ *     其余五码是本头**自有**的承诺。
  *   · ⚠ **本头与 `Eigen.h` 的失败矩阵块承诺各自独立、互不覆盖**：`Eigen.h` 的
  *     `XfEigen_Solve` 对非空 `mass` 仍**显式拒绝**、**一字不改**（那是防
  *     「静默退化」的护栏：实测退化 ⇒ 相对误差 100.0%）。

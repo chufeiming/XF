@@ -237,6 +237,22 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_seam CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_seam COMMAND xf_tests_linalg_seam)
 set_tests_properties(unit_linalg_seam PROPERTIES TIMEOUT 900)
 
+# ── L2 对称广义特征值单测（裁定 82 D3 · 裁定 117 路线 A · 裁定 128 验收）──────────
+# ✅ 2026-10-21 接线（负责人集成验证）：`Linalg/Eigen/EigenGeneral.cpp` 真实实现 ⇒
+#   **`Linalg/EigenGeneral/Stub.cpp` 已同批摘除**（桩与实现同批切换）。
+#   判据核心：逐对验 `A·x = λ·B·x` + `xᵀBx = 1`（normalize==1）+ 归约后的谱与
+#   **独立稠密广义归约**一致 · 不定/半正定 B ⇒ `XF_LINALG_ILL_COND` ·
+#   **A 未按对称声明 ⇒ `XF_LINALG_SHAPE`**（前提不满足）· `cond₁` 下界闸门。
+add_executable(xf_tests_linalg_eigengeneral Unit/Linalg/TestEigenGeneral.cpp)
+target_link_libraries(xf_tests_linalg_eigengeneral PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_eigengeneral PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigengeneral CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_eigengeneral COMMAND xf_tests_linalg_eigengeneral)
+set_tests_properties(unit_linalg_eigengeneral PROPERTIES TIMEOUT 900)
+
 # ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
 # ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
 #   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/

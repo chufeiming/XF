@@ -99,12 +99,11 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Dense/DenseFactor.cpp
     Linalg/Dense/DenseQr.cpp
     Linalg/Dense/DenseTrans.cpp
-    # ✅ `Linalg/EigenGeneral/Stub.cpp` **已接线**（2026-10-21，负责人冻结 `EigenGeneral.h`）：
-    #   广义特征值公共面（裁定 82 D3 · 裁定 117）**尚无实现** ⇒ 5 个入口由生成桩承接
-    #   （恒返 `XF_NOT_IMPLEMENTED`）⇒ 与该头失败矩阵块里的**前瞻性列码**互相呼应。
-    #   ⚠ 实现批次 = `EIGEN-GENERAL-IMPL`（层内三角解接缝已就位 · 见裁定 126）⇒
-    #   实现落地时**必须与本桩同批摘除**（否则链接期重复符号）。
-    Linalg/EigenGeneral/Stub.cpp
+    # ✅ `Linalg/Eigen/EigenGeneral.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 128）：
+    #   广义特征值实现落地（裁定 82 D3 · 裁定 117 路线 A · 裁定 120 裁定③ 的
+    #   `cond₁` **下界闸门** · 层内接缝见裁定 126）⇒ **`Linalg/EigenGeneral/Stub.cpp`
+    #   已同批摘除**（桩与实现同批切换 ⇒ 不留链接期重复符号）。
+    Linalg/Eigen/EigenGeneral.cpp
 )
 # ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、
