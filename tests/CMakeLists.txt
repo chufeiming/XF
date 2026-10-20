@@ -407,6 +407,17 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_arena CACHE INTERNAL "" FORCE)
 add_test(NAME unit_arena COMMAND xf_tests_arena)
 set_tests_properties(unit_arena PROPERTIES TIMEOUT 120)
 
+# ── L8 收敛故障通道单元测试（D-10 裁定 52：ctx 级 fault 通道 + 强制 verdict）────
+add_executable(xf_tests_solver_fault Unit/Solver/TestSolverFault.cpp)
+target_link_libraries(xf_tests_solver_fault PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_fault PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fault CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_fault COMMAND xf_tests_solver_fault)
+set_tests_properties(unit_solver_fault PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露

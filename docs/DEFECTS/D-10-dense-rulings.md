@@ -1332,3 +1332,113 @@
 **关联章节**：`tools/prose_matrix_check.py`（`RULE_PROSPECTIVE` = PM004 · 共同纪律段
 解析器）；`include/XF/Core/Status.h`（登记表）；`tests/CMakeLists.txt`（`gate_prose_matrix`）；
 裁定 50、裁定 53。
+
+## 裁定 55：L8 故障通道落地验收（`Solver/Fault.h` 新公共头）· **版本号不提升**的裁定 · 承载体尚不存在的登记
+
+- **报出来源**：`SOLVER-FAULT-IMPL` 批次交稿。
+- ⇒ **裁定**：
+  ① **验收通过**：新公共头 `include/XF/Solver/Fault.h`（rev1）落地，承载裁定 52② 的
+     「ctx 级 fault 通道 + 强制 verdict 出参」；**4 个入口 + 2 个类型**
+     （`XfFaultCtx` / `XfFaultVerdict`）；⚠ **冻结结构体一律未改**
+     （`XfConvergeFault` / `XfSolverOpts` 零改动；本头**引用**前者，不复制其定义）。
+  ② **负责人补做的一处订正**：新头的失败矩阵块初稿用了**短码名**
+     （`BAD_PARAM` / `NOT_IMPLEMENTED`）⇒ 违反裁定 44①（一律全名）⇒
+     **负责人已改为全名**（纯注释）。
+  ③ ⚠ **版本号不提升**（**否决**组员的 0.1.0 → 0.2.0 建议）：依据
+     `include/XF/XF.h:40-43` 的自述「**次版本号 = ABI 冻结粒度**；**本 minor 内
+     只增不改**公共头签名」⇒ 本次是**纯新增**（ABI **+15 条、0 删除**）⇒ 属
+     minor 内**允许**的新增 ⇒ **保持 0.1.0**，只重新生成
+     `docs/ABI/XF_0.1.0-abi.txt`（0.1.0 **尚未发布** ⇒ 同 minor 内重新基线是
+     既有做法：2466 → 2495 → 2521 皆如此）⇒ **快照重基线由负责人执行**
+     （组员按纪律**未**自行 `--accept`）。
+  ④ **接线由负责人做**（已做）：`src/CMakeLists.txt` 的 `xf_solver` 加
+     `Solver/Fault/Fault.cpp`；`tests/CMakeLists.txt` 新增 `xf_tests_solver_fault`
+     目标 + `unit_solver_fault` 用例（并入 120s 超时组）。
+  ⑤ **组员核事实的 6 项结果（采信）**：① ⚠ **L8 三层 `ctx` 的实型今天并不存在**
+     —— `src/Solver/*/` 的 11 个子目录**全是 Stub.cpp**，无任何内部 ctx 定义，
+     `xf::SolverCtx` 只存在于设计资料伪码（`09 篇:1240`）；② 内部 ctx 无 fault 槽；
+     ③ 宿主调 L8 时**不持有** Analysis 句柄（公共面可判）⇒ 方案乙被否的前提成立；
+     ④ 「已检查且无故障」用新头自有的 `hasVerdict` / `hasFault` 两个 int32 标志
+     表达，**未动**冻结枚举与结构体；⑤ `NextAction` / `FaultText` **未真实化**
+     （超出「只新建」授权）；⑥ ABI 基线**已完整收录** `Convergence.h` 全部条目
+     （重基线前 diff 只有 **+8 条新增、0 删除**）。
+  ⑥ **组员 6 个待裁项逐条处置**：
+     - ①「已检查且无故障」的表示 ⇒ **采纳**组员方案（新头自有
+       `hasVerdict=1 / hasFault=0`）⇒ **不动**冻结的 `XfConvergeFaultCode`
+       ⇒ 公共面零破坏。⚠ **记一条纪律**：**语义标志优先于新增枚举值**
+       （新增枚举成员 = ABI 破坏性变更）。
+     - ② `NextAction` / `FaultText` 真实化 ⇒ **另立** `SOLVER-FAULT-STUB-REALIZE`
+       （要改既有桩文件 + 连带矩阵/散文同批改）。
+     - ③ 严格性口径（判定非「已收敛」**必须**带一条有判别力的故障，否则
+       `XF_BAD_PARAM`）⇒ **采纳更严版**（比裁定 52⑤ 的字面更严）—— 理由：
+       裁定 52⑤ 的立意是「**写不出故障就绝不能报成功**」⇒「写了判定但故障
+       无判别力」在语义上**等同于写不出故障** ⇒ 更严版与立意一致。
+     - ④ ctx 首字段约定（层内上下文的**首成员必须是 `XfFaultCtx`**）⇒ **采纳并
+       入契约**（这是「零分配故障槽」的唯一可行办法，本头已写进头注）。
+     - ⑤ `tests/Unit/Solver/` 目录新建 ⇒ **批准**（未动顶层结构）。
+     - ⑥ 版本号 ⇒ 见 ③（**不提升**）。
+  ⑦ **判据有牙齿（组员自证）**：基线 `asserts=81 failed=0`；变异体 A
+     （verdict 置空 + 降级 `XF_OK`）⇒ **failed=6**；变异体 B（outcome 伪造成
+     「已收敛」）⇒ **failed=3** ⇒ 两处变异均打红。
+  ⑧ ⚠ **登记「承载体尚不存在」这一事实（决定后续顺序）**：本头落地的是**通道
+     契约**，而 L8 的层内上下文（`ctx` 实型）**今天不存在**（全桩）⇒
+     **「撤 L8 那 6 处承诺」的前置尚未真正满足**（承载**契约**有了，承载
+     **实现**还没有）⇒ 裁定 51② / 52⑥ 的顺序约束**继续有效**：撤承诺须等
+     L8 层实现落地并**接入本通道**之后。
+
+**关联章节**：`include/XF/Solver/Fault.h`（rev1）；`src/Solver/Fault/Fault.cpp`；
+`tests/Unit/Solver/TestSolverFault.cpp`；`include/XF/Solver/Convergence.h`（只引用）；
+`include/XF/XF.h:40-43`（版本口径）；`src/CMakeLists.txt` · `tests/CMakeLists.txt`（接线）；
+`docs/ABI/XF_0.1.0-abi.txt`（重基线）；ADR-0016；裁定 51、裁定 52、裁定 54。
+
+## 裁定 56：G10 的**整结构体拷贝盲点**（过渡登记）· `Solver/Fault.h` 落地与 ABI 重基线 · PM001 批 1A/1B 验收
+
+- **报出来源**：`SOLVER-FAULT-IMPL` 的落地（触发门禁红）+ `G15-PM001-BATCH1A` / `-1B`。
+- ⇒ **裁定**：
+  ① ⚠ **G10 的 DO01 有「整结构体拷贝」盲点** ⇒ **这 16 条不是死选项**：
+     `XfSolver_ReportVerdict` 以 const 指针接收 `XfConvergeFault` 并**整体拷贝**进
+     `XfFaultCtx::fault` 槽，调用方可经 `XfSolver_AskFaultCtx` **原样读回**
+     ⇒ 这些字段**有消费者**（**往返可读**）⇒ DO01「只认逐字段读取、未认整体拷贝」
+     ⇒ 判红是**工具盲点**，不是契约缺口。
+     **过渡处置（已做）**：16 条**登记**进 `tools/deadopts.py` 的 `REGISTERED`
+     （键 `XfConvergeFault.<字段>`）⇒ **消音不消迹**（每次运行照常打印、单列计数、
+     `--strict` 可判红、**删行即恢复判红**）⇒ 门禁恢复绿（违规 **0**、已登记 **26**）。
+     **消零条件（硬）**：G10 工具侧把「整结构体拷贝」计为读取后，**本组登记行必须
+     删除**（届时发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉；先例
+     `XfEigenOpts.blockSize`）⇒ 立 `GATE-DEADOPT-STRUCTCOPY`。
+  ② **`Solver/Fault.h` 落地验收**（承接裁定 55）+ **ABI 重基线**：
+     2521 → **2536 条**（**+15、0 删除**）⇒ **版本号不提升**（裁定 55③：
+     `XF.h:40-43`「本 minor 内只增不改」⇒ 纯新增属 minor 内**允许** ⇒ 保持 **0.1.0**，
+     只重生成 `docs/ABI/XF_0.1.0-abi.txt`；0.1.0 未发布 ⇒ 同 minor 内重基线是
+     既有做法：2466 → 2495 → 2521 → 2536）。
+  ③ **PM001 批 1A 验收**：`Solver/{Analysis,Explicit,Spectral}.h` 三头矩阵行补列
+     **4 码**（`XF_OOM` / `XF_LINALG_SINGULAR` ×2 / `XF_LINALG_NO_CONVERGE`）
+     ⇒ PM001 **16 → 8**；**散文一律未改**；**ABI 零漂移**（组员用排除新头的探针树
+     自证）；反向自证：散文承诺集 ⊆ 矩阵行码集 = True（多出的恰是共同纪律声明的
+     **前瞻性列码**）。
+  ④ **PM001 批 1B 验收**：`Runtime/{Session,Domain}.h` ⇒ PM001 **−4**、**PM002 ±0**。
+     ⚠ `SaveCheckpoint` 的归类**优于交底预判**：矩阵行**本就列了**
+     `XF_IO_WRITE_FAILED` ⇒ 散文改写后承诺集 ⊆ 矩阵码集 ⇒ 缺口**净消除**
+     （原预估的「PM002 +1」**未出现**）。
+  ⑤ ⚠ **负责人补做的一处订正**：`Spectral.h` 的「共同纪律」第三条原写「数值上
+     '算不出来'（不收敛）**不是状态码**」，而表内已列 `XF_LINALG_NO_CONVERGE`
+     ⇒ **同表内口径冲突**（1A 组员按路权未动）⇒ **负责人已改写**为裁定 53④ 的
+     **段语义三分**（MATH 段 = L1「算不动」/ LINALG 段 = 「迭代未达容差」，
+     **任何编排层可用** / SOLVER 段 = **制度性留空**）。
+  ⑥ ⚠ **码名整表归一的欠账（登记）**：1A 组员在补码时**保留各表既有的短码名**、
+     新增码用全名 ⇒ 出现**同表内混写** ⇒ 违反裁定 44①「一律全名」⇒ 立
+     `GATE-CODENAME-TABLE`：把**所有既有矩阵块**的码列**整表**归一为全名。
+  ⑦ **既有 PM002 未清**：`Runtime/Session.h` 的 `XfSession_AskCheckpoint` 行列了
+     `XF_BAD_PARAM` 而散文未提（**基线即存在**，不在台账 16 条内）⇒ 判定
+     **不判红、登记**（矩阵比散文**宽** ⇒ 方向安全；PM002 本就不判红）
+     ⇒ 由 `GATE-CODENAME-TABLE` 顺带核对。
+  ⑧ **版式处置确认**：1A/1B 把**逐行错位**的原表**对齐**为单一码列起点
+     （`Session` 25 · `Domain` 21 · `Explicit` 36 · `Spectral` 32 · `Analysis` 27
+     不变；样板 `Sparse.h` = 25）⇒ **采信**；⚠ 两批同时补齐了数据行**缺 ` * `
+     前缀**的既有缺陷（与样板对齐）⇒ **采信**。
+
+**关联章节**：`tools/deadopts.py`（`REGISTERED` + DO01 盲点）；`include/XF/Solver/Fault.h`（rev1）；
+`src/Solver/Fault/Fault.cpp`；`tests/Unit/Solver/TestSolverFault.cpp`；
+`include/XF/Solver/{Analysis,Explicit,Spectral}.h` · `include/XF/Runtime/{Session,Domain}.h`；
+`docs/ABI/XF_0.1.0-abi.txt`（2536 条）；`include/XF/XF.h:40-43`；
+裁定 53、裁定 54、裁定 55。

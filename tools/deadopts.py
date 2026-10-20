@@ -327,6 +327,28 @@ REGISTERED: dict = {
         "**补上校验后本登记自动失效**（届时该字段被读 ⇒ 本条自然消失）",
 }
 
+# ── G10 工具盲点：整结构体拷贝未被计为「读取」（D-10 裁定 56 ②）─────────────
+#   `XfSolver_ReportVerdict` 以 const 指针接收 `XfConvergeFault` 并**整体拷贝**进
+#   `XfFaultCtx::fault` 槽；调用方可经 `XfSolver_AskFaultCtx` **原样读回**
+#   ⇒ 这些字段**有消费者**（往返可读）⇒ **不是死选项** ⇒ 属 G10 的**工具盲点**
+#   （DO01 只认「逐字段读取」，未认「整结构体拷贝」）。
+#   ⚠ **消零条件**：G10 工具侧把「整结构体拷贝」计为读取后，**本组登记行必须删除**
+#   （届时发现自然消失 ⇒ 登记行成为死代码 ⇒ 按纪律删掉，先例：`XfEigenOpts.blockSize`）。
+_FAULT_COPY_REASON = (
+    "**不是死选项**：`XfSolver_ReportVerdict` 以 const 指针接收 `XfConvergeFault` 并"
+    "**整体拷贝**进 `XfFaultCtx::fault` 槽，调用方可经 `XfSolver_AskFaultCtx` "
+    "**原样读回** ⇒ 该字段**有消费者**（往返可读）⇒ 属 G10 的**工具盲点**"
+    "（DO01 未把「整结构体拷贝」计为读取）。"
+    "⚠ **消零条件**：G10 工具侧修好该盲点后**本组登记行必须删除**"
+    "（届时发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉）"
+)
+for _fault_field in ("contactMode", "action", "stepId", "incId", "tryNums",
+                      "iterNums", "maxIterNums", "cutbackCount", "residRatio",
+                      "residTolerance", "incSize", "dominantDof",
+                      "dominantDofNums", "elementMinJac", "contactPairNums",
+                      "actionHint"):
+    REGISTERED.setdefault(f"XfConvergeFault.{_fault_field}", _FAULT_COPY_REASON)
+
 # =============================================================================
 # 派工注记（**只注记，不改变判红状态**）
 # -----------------------------------------------------------------------------

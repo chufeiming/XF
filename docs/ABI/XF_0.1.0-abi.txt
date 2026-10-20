@@ -2189,6 +2189,21 @@ FL damage
 FL safetyUsed
 FL planeAngle
 FL hotElemId
+# include/XF/Solver/Fault.h
+FN XfStatus XfFaultCtx_Init(XfFaultCtx* ctx);
+FN XfStatus XfSolver_ReportVerdict(void* ctx, int32_t outcome, const XfConvergeFault* fault);
+FN XfStatus XfSolver_AskFaultCtx(void* ctx, const XfConvergeFault** fault);
+FN XfStatus XfSolver_AskVerdict(void* ctx, XfFaultVerdict* verdict);
+FL structSize
+FL hasVerdict
+FL outcome
+FL hasFault
+FL fault
+FL structSize
+FL outcome
+FL hasVerdict
+FL hasFault
+FL fault
 # include/XF/Solver/Fluid.h
 FN XfStatus XfFluid_RegisterTurbulence(const XfTurbulenceVtable* vt);
 FN XfStatus XfFluid_AskTurbulence(XfTurbulenceKind kind, const XfTurbulenceVtable** vt);

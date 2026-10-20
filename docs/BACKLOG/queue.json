@@ -2328,8 +2328,7 @@
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 43 ⑥（Eigen.h rev11 已按实现事实订正）",
       "owns": [
-        "src/Linalg/Eigen/Eigen.cpp",
-        "include/XF/Linalg/Eigen.h"
+        "docs/DEFECTS/evidence/eigen_general_design.md"
       ],
       "readScope": [
         "include/XF/Linalg/Eigen.h",
@@ -2343,7 +2342,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**本项只出「设计 + 契约影响评估 + 拆分方案」，不改实现**（属行为变更⇒ 须负责人先落裁定）。评估须覆盖：① 广义路径需要的 **B 的分解**（`XfMat_Factorize` 现有能力是否够、LDLᵀ 与对称性声明的耦合）；② `normalize == 1` 的 **B-内积质量归一化**与 G10 死选项第 4 组（`thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`）的关系；③ 对称/非对称两条广义路径的**数值可验证 oracle**（当前只有标准问题的解析闭式 oracle）；④ 若落地，`Eigen.h` 的失败矩阵与 `@return` **双层补写**清单。⚠ 交回时**不得**先改代码。",
-      "notes": "⚠ 散文已按实现事实订正（`Eigen.h` rev11）⇒ 当前**不承诺**广义能力；本项是把**能力缺口**立项的入口。"
+      "notes": "⚠ 散文已按实现事实订正（`Eigen.h` rev11）⇒ 当前**不承诺**广义能力；本项是把**能力缺口**立项的入口。 ⚠ **owns 已改为新证据件**（本项**只出设计评估、不改实现**）⇒ 不占 `include/XF/Linalg/Eigen.h` 的路权（原 owns 会与 `GATE-CODENAME-TABLE` 撞车）。"
     },
     {
       "id": "GATE-CODENAME-UNIFY",
@@ -2376,7 +2375,7 @@
     {
       "id": "GATE-CODENAME-PROSE",
       "title": "矩阵块「共同纪律」附属散文的码名全名化（4 个已存在的块）",
-      "status": "ready",
+      "status": "blocked",
       "owner": "负责人",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 47 ⑤",
@@ -2400,7 +2399,10 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "把这 4 个头**矩阵块下方「共同纪律」散文段**里残留的**短码名**（如 `MESH_NOT_SEWN` / `MESH_NON_MANIFOLD` / `NO_CONVERGE`）改为**全名**（`XF_` 前缀），使**码列与散文口径一致**。⚠ **只改矩阵块内的散文段**，不改入口的 `@return` 散文、接口、字段、枚举成员、宏。⚠ **纯注释、ABI 中性**。⚠ **不得**出现门禁锚定用的那句标题记号（写「失败矩阵块」）。⚠ 判据：failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。",
-      "notes": "⚠ **此后新建的矩阵块一律全名**（已写进 B3B4 / B6 及其后续批次的 brief）⇒ 本项只清**已存在的 4 个块**的账，不必回头清新块。⚠ 优先级低（可读性问题，不影响任何判定）。"
+      "notes": "⚠ **此后新建的矩阵块一律全名**（已写进 B3B4 / B6 及其后续批次的 brief）⇒ 本项只清**已存在的 4 个块**的账，不必回头清新块。⚠ 优先级低（可读性问题，不影响任何判定）。 ⛔ 2026-10-20 **串行化**：本项与 `GATE-CODENAME-TABLE` **改同一批头** ⇒ 排在它之后（码列先归一，再清共同纪律段散文）。⚠ **优先级低**（可读性问题，不影响任何判定）。",
+      "blockedBy": [
+        "GATE-CODENAME-TABLE"
+      ]
     },
     {
       "id": "MATH-NOCONVERGE-SCOPE",
@@ -2546,7 +2548,7 @@
     {
       "id": "SOLVER-FAULT-IMPL",
       "title": "按裁定 52 落地 L8 收敛故障承载：新建 Solver/Fault.h + ctx 级 fault 通道 + 真实化桩",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52（承载形态已定）",
@@ -2574,12 +2576,12 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "**先核事实再动手**（裁定 52⑧ 的 6 项：ctx 实型 / 内部 ctx 是否已预留fault 槽 / 宿主是否持有 Analysis / 「已检查且无故障」的表示 / `NextAction`/`FaultText` 是否一并真实化 / ABI 基线收录情况）⇒ **核不出来的项不得猜**，回报裁定。随后：① **新建 `include/XF/Solver/Fault.h`**（ADR-0016 ⇒ 公共面新增入口一律新头）：承载 ctx 级 fault 查询入口 + verdict 约定（沿用 `Solver/Nonlinear.h` 的 `XfNewton_AskReport(void* ctx, ...)` 与 `NewtonReport.outcome` 同构形态）；**盒式头 8 项**必须在前 46 行内；② 实现 `src/Solver/Fault/Fault.cpp`（零第三方依赖、禁裸 new/delete、禁异常与 RTTI）；③ `XfSolver_AskFault(analysis)` 保持**只读转发**（读端零破坏）；④ **禁伪成功硬判据**（裁定 52⑤）：不收敛 ⇒ `XF_OK` 且 verdict 非空；写不出 fault 的路径 ⇒ `XF_BAD_PARAM`，**不得降级 `XF_OK`**；⑤ 新增判据 + **变异测试**（把 verdict 置空 ⇒ 判据必须变红）。⚠ **不改** `Convergence.h` / `XfSolverOpts` / `XfConvergeFault`；⚠ 公共面新增符号 ⇒ 须 **minor 提升 + `abi.py --accept`**（由负责人做，组员只报告需要提升到哪个版本）；⚠ **不得**在承载落地前撤 L8 那 6 处承诺（裁定 52⑥ 硬约束）。",
-      "notes": "⚠ 这是裁定 51② 的落地项，**排期在撤 L8 承诺之前**。⚠ `src/Solver/Fault/` 是**新建目录**（由负责人批准，组员不得另建顶层目录）。⚠ ABI 快照的重新生成与版本提升由**负责人**执行。"
+      "notes": "⚠ 这是裁定 51② 的落地项，**排期在撤 L8 承诺之前**。⚠ `src/Solver/Fault/` 是**新建目录**（由负责人批准，组员不得另建顶层目录）。⚠ ABI 快照的重新生成与版本提升由**负责人**执行。 ✅ ✅ 2026-10-20 负责人验收（详见裁定 55/56）：新公共头 `include/XF/Solver/Fault.h`（rev1）落地（4 入口 + 2 类型），冻结结构体零改动；**ABI 重基线 2521 → 2536 条（+15、0 删除）**、**版本号不提升**（保持 0.1.0）；**接线由负责人做**（src/CMakeLists.txt + tests/CMakeLists.txt 新增 `unit_solver_fault`）；判据有牙齿（基线 81 断言 0 失败，两处变异分别 failed=6 / failed=3）。⚠ **落地触发 G10 门禁红 16 处** ⇒ 裁定 56① 判为**工具盲点**（整结构体拷贝未被计为读取 ⇒ 字段往返可读 ⇒ 不是死选项）⇒ 已做**过渡登记**（16 条进 `REGISTERED`，消音不消迹）⇒ 门禁恢复绿（违规 0 / 登记 26）。⚠ 裁定 55⑧ 登记：**承载实现尚不存在**（L8 三层 ctx 实型今天不存在，全是桩）⇒ 撤 6 处承诺的前置**仍未满足** ⇒ 立 `L8-CTX-IMPL`。"
     },
     {
       "id": "G15-PM001-BATCH1A",
       "title": "G15 PM001 批 1A：矩阵行补列散文已承诺的码（Solver/Analysis.h（1 行 · XF_OOM）、Solver/Explicit.h（1 行 · XF_LINALG_SINGULAR）、Solver/Spectral.h（1 行 · XF_LINALG_SINGULAR + XF_LINALG_NO_CONVERGE））",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
@@ -2605,12 +2607,12 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
-      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。 ✅ ✅ 2026-10-20 负责人验收：`Solver/{Analysis,Explicit,Spectral}.h` 三头矩阵行补列 4 码（`XF_OOM` / `XF_LINALG_SINGULAR`×2 / `XF_LINALG_NO_CONVERGE`）⇒ PM001 **16 → 8**；散文一律未改；**ABI 零漂移**（组员用排除新头的探针树自证）；反向自证散文承诺集 ⊆ 矩阵码集 = True。⚠ 负责人另修一处**同表内口径冲突**（`Spectral.h` 共同纪律第三条「不收敛不是状态码」与表内 `XF_LINALG_NO_CONVERGE` 矛盾 ⇒ 改写为裁定 53④ 的段语义三分）。⚠ 欠账：该批**保留各表既有短码名**、新增码用全名 ⇒ 同表内混写 ⇒ 立 `GATE-CODENAME-TABLE`。⇒ 落 D-10 裁定 56③⑤⑥。"
     },
     {
       "id": "G15-PM001-BATCH1B",
       "title": "G15 PM001 批 1B：矩阵行补列散文已承诺的码（Runtime/Session.h（3 行 · XF_OOM×2 + XF_INVALID_DATA×1，其中 SaveCheckpoint 的 XF_OOM 另需**撤散文**：磁盘满归 XF_IO_WRITE_FAILED）、Runtime/Domain.h（1 行 · XF_INVALID_DATA））",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
@@ -2634,7 +2636,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
-      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。 ✅ ✅ 2026-10-20 负责人验收：`Runtime/{Session,Domain}.h` ⇒ PM001 **−4**、**PM002 ±0**；`SaveCheckpoint` 的归类**优于交底预判**（矩阵行本就列了 `XF_IO_WRITE_FAILED` ⇒ 散文改写后承诺集 ⊆ 矩阵码集 ⇒ 缺口净消除，原预估的 PM002 +1 未出现）；散文改动只限「磁盘满」那一处（`XF_OOM` → `XF_IO_WRITE_FAILED`）。⚠ 登记：`Session.h` 的 `XfSession_AskCheckpoint` 行有**基线即存在**的存量 PM002（矩阵列 `XF_BAD_PARAM`、散文未提）⇒ 不判红、登记 ⇒ 由 `GATE-CODENAME-TABLE` 顺带核对。⇒ 落 D-10 裁定 56④⑦。"
     },
     {
       "id": "G15-PM001-BATCH1C",
@@ -2697,6 +2699,84 @@
       ],
       "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
       "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+    },
+    {
+      "id": "GATE-DEADOPT-STRUCTCOPY",
+      "title": "修 G10 的 DO01 盲点：整结构体拷贝（dst = *src / memcpy）应计为字段的「读取」",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 56 ①（16 条登记的消零条件）",
+      "owns": [
+        "tools/deadopts.py"
+      ],
+      "readScope": [
+        "tools/deadopts.py",
+        "include/XF/Solver/Fault.h",
+        "src/Solver/Fault/Fault.cpp",
+        "include/XF/Core/Status.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/deadopts.py --root .",
+        "python3 tools/deadopts.py --selftest"
+      ],
+      "acceptCriteria": "DO01 的「读取」判定须把**整结构体拷贝**计入：形如 `dst = *src` （或 `memcpy(&dst, src, sizeof(*src))`）的语句，**应算作读取了 `src` 的每一个字段** ⇒ 该字段不是死选项。⚠ **修好后 `XfConvergeFault` 的 16 条登记行必须删除**（发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉，先例 `XfEigenOpts.blockSize`）⇒ **本项的验收包含这 16 行被删**。⚠ **不得**放宽其它判定（`--strict` 语义、登记机制、退出码、selftest 反例集**一律不变**）。⚠ 必须**补一条 selftest 反例**：造一个「整结构体拷贝 ⇒ 字段不算死」的样本 ⇒ 改前必须**报出**（证明盲点存在），改后必须**不报**。",
+      "notes": "⚠ 这是**过渡登记的消零条件** ⇒ 不做则 16 条登记长期挂着（= 没人管）。⚠ 登记行在 `tools/deadopts.py` 的 `REGISTERED`（键 `XfConvergeFault.<字段>`）。"
+    },
+    {
+      "id": "GATE-CODENAME-TABLE",
+      "title": "既有失败矩阵块的码列**整表**归一为全名（XF_ 前缀）+ 顺带核 1 条存量 PM002",
+      "status": "blocked",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 56 ⑥⑦（裁定 44① 的收尾）",
+      "owns": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Elem/Eval.h",
+        "include/XF/Elem/ElemKernel.h",
+        "include/XF/Mesh/Sew.h",
+        "include/XF/Mesh/Topology.h",
+        "include/XF/Field/DofReorder.h",
+        "include/XF/Solver/Fatigue.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Explicit.h",
+        "include/XF/Solver/Spectral.h",
+        "include/XF/Runtime/Session.h",
+        "include/XF/Runtime/Domain.h",
+        "include/XF/Form/Assembly.h",
+        "include/XF/Form/Constraint.h",
+        "include/XF/Form/Contact.h",
+        "include/XF/Comp/Registry.h",
+        "include/XF/IO/ModelIO.h",
+        "include/XF/Field/Boundary.h",
+        "include/XF/Solver/Fault.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Core/Status.h",
+        "tools/failmatrix.py",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "把**所有既有失败矩阵块**的码列**整表**归一为**全名**（`XF_` 前缀），消掉「同表内混写」（短名旧码 + 全名新码）—— 这是裁定 44① 的收尾。⚠ **只改码列的写法**（含续行），**不得**改散文、接口、字段、枚举、宏；⚠ 每表改后须**重新对齐**（码列起点不变、出参列随之右移、分隔线长度同步且**全为 `-`**、表头/分隔线/数据行/续行**四者齐平**）；⚠ 顺带核对 `Runtime/Session.h` 的 `XfSession_AskCheckpoint` 行（矩阵列 `XF_BAD_PARAM`、散文未提 = **基线即存在**的存量 PM002）⇒ 给出结论（判它是前瞻性列码还是矩阵多列）。⚠ 判据：failmatrix 四元组**不变**、G15 的 PM001/PM002/PM003/PM004 **分类归属不变**（只许码列写法变）、lint 0、plancheck 0、abi 2521/2536 一致。⚠ **不得**出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
+      "notes": "⚠ **按文件切批**（互斥路权 ⇒ 可并行）；⚠ `Sparse.h` 是 **CRLF** 文件 ⇒ 编辑必须用精确字符串替换，不得整体重写（保持 501/501 全 CRLF）。⚠ `include/XF/Linalg/*` 的多个头同时属 `GATE-CODENAME-PROSE`（共同纪律段）⇒ 两项**须串行**（同文件多写者禁令）⇒ 本项先做码列，后者再做散文。 ⛔ 2026-10-20 **串行化**：批 1C（`Form/{Assembly,Constraint,Contact}.h`）与批 1D（`Comp/Registry.h` + `IO/ModelIO.h` + `Field/Boundary.h`）**改同一批头** ⇒ 本项须等它们交稿。⚠ 另：`GATE-CODENAME-PROSE`（共同纪律段散文）**排在本项之后**（同文件 ⇒ 两写者禁令）。",
+      "blockedBy": [
+        "G15-PM001-BATCH1C",
+        "G15-PM001-BATCH1D"
+      ]
     }
   ]
 }
