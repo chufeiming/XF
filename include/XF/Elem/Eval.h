@@ -51,6 +51,23 @@
  *      2026-10-20  rev3  单元段状态码 4（`XF_ELEM_GEOM_MISMATCH`）**归档进
  *                        `Core/Status.h`**（码值逐字不变 ⇒ ABI 不变）⇒ 本头的
  *                        就地定义改为**条件编译守卫**的兼容副本（D-10 裁定 41 ④）
+ *      2026-10-20  rev4  **新建失败矩阵块**（D-10 裁定 41 ④ 变体 A · 裁定 44 ①
+ *                        全名码 · 裁定 46 ⑨ 归档前置已解除；纯注释，接口/字段/
+ *                        枚举成员均未动 ⇒ ABI 快照零变化）：
+ *                        ① **块体**：逐入口列出本头 10 个入口**实际可能返回**的
+ *                           失败码（`XfElem_Resolve` / `XfElem_Evaluate` /
+ *                           `XfElem_Shape` / `XfElem_Stiffness` /
+ *                           `XfElem_InternalForce` / `XfElem_Mass` /
+ *                           `XfElem_Transport` / `XfElem_GaussCount` /
+ *                           `XfElem_GaussOutput` / `XfElem_NodalOutput`）；
+ *                        ② **码列口径** = 各入口 `@return` 散文承诺的失败码，
+ *                           **并**补本层当前恒返的 `XF_NOT_IMPLEMENTED`（生成桩
+ *                           `src/Elem/Eval/Stub.cpp`）⇒ 每行都列该码；
+ *                        ③ **列 `XF_ELEM_GEOM_MISMATCH`**（变体 A）：该码已归档
+ *                           进 `Core/Status.h` 的单元段（段内序号 4）⇒ 不触发
+ *                           「未归档码」告警；本头的兼容副本**原样保留**；
+ *                        ④ **码名一律用全名**（带 `XF_` 前缀，裁定 44 ①）。
+ *                        ⚠ **纯注释、ABI 中性**：接口、字段、枚举成员均未动。
  *============================================================================*/
 #ifndef XF_ELEM_EVAL_H
 #define XF_ELEM_EVAL_H
@@ -352,6 +369,52 @@ XfStatus XfElem_GaussOutput(const XfElemPlan* plan, const XfElemGeom* g,
  */
 XfStatus XfElem_NodalOutput(const XfElemPlan* plan, const XfElemGeom* g,
                             XfArena* arena, XfEvalOut* out);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 41 ④ 变体 A）
+ *
+ *   入口                     失败状态码                                                           出参
+ *   ---------------------- --------------------------------------------------------------- ---------
+ *   XfElem_Resolve         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED       保持原值
+ *   XfElem_Evaluate        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH / XF_ELEM_JACOBIAN
+ *   XfElem_Shape           XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_GEOM_MISMATCH       保持原值
+ *   XfElem_Stiffness       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH / XF_ELEM_JACOBIAN
+ *   XfElem_InternalForce   XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH
+ *   XfElem_Mass            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH
+ *   XfElem_Transport       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH
+ *   XfElem_GaussCount      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                               保持原值
+ *   XfElem_GaussOutput     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH
+ *   XfElem_NodalOutput     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_ELEM_NOT_SUPPORTED /     保持原值
+ *                          XF_ELEM_GEOM_MISMATCH
+ *   ---------------------- --------------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
+ *    本头各入口的失败路径**一律不写出参**（出参列恒为「保持原值」）。
+ *  · **码列口径** = 各入口 `@return` 散文承诺的失败码，**并**补本层当前
+ *    **恒返**的 `XF_NOT_IMPLEMENTED`（实现是生成桩 `src/Elem/Eval/Stub.cpp`）
+ *    ⇒ **每行都列该码**。⚠ 该码是**进度事实**（入口尚未落地），不是契约破缺；
+ *    实现落地后若不再返回它，须回头改本表。
+ *  · **`XF_ELEM_NOT_SUPPORTED`** = 不可降级能力缺失（族未提供该能力），严重级
+ *    MILD；**可降级**能力缺失只置 `missing` 位、**不失败**。
+ *  · **`XF_ELEM_GEOM_MISMATCH`** = 几何上下文（节点数/层数/GP 数）与族静态契约
+ *    不符；该码**已归档**进 `Core/Status.h` 的单元段（段内序号 4）⇒ 本头保留
+ *    **带条件编译守卫的兼容副本**（宏名与宏值与登记表逐字一致 ⇒ 登记表在场时
+ *    守卫自动失效，两处不会各定义一次）。
+ *  · **`XF_ELEM_JACOBIAN`** = 雅可比退化或近零（相对阈值 `XF_ELEM_JACOBIAN_TOL`）；
+ *    判据为**逐单元一次性**、不随积分点变化；退化**绝不静默回退**。
+ *  · ⚠ **本层当前不可达**的三码：`XF_ELEM_NOT_SUPPORTED` /
+ *    `XF_ELEM_GEOM_MISMATCH` / `XF_ELEM_JACOBIAN`（实现是生成桩，恒返
+ *    `XF_NOT_IMPLEMENTED`）⇒ **保留**以备实现落地后的语义（**不删**：删属改契约）。
+ *  · **码名一律用全名**（带 `XF_` 前缀，裁定 44 ①）⇒ 与 `Core/Status.h` 的
+ *    段内码表**逐字对得上**，调用方可直接照此写 `switch`（落不进 `default`）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

@@ -1953,7 +1953,7 @@
     {
       "id": "AMG-QUALITY-2",
       "title": "AMG 质量续做：粗层插值稳健规则 + 各向异性方向线聚合（冲默认深层层级 0.2）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 35 / DOC-ROUND2 校对报告",
       "priority": 2,
@@ -1969,10 +1969,8 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "攻裁定 35 ② 的两个**已定位残余断点**：① **粗层插值退化为分片常数**（逐层实测 L0 插值 3.6–3.8 条/点 → **L1+ 仅 1.00**）⇒ 换**稳健规则**（共享邻居计数式能量极小化）；② **强各向异性需按方向线聚合**（当前 L 形各向异性聚合是根因）。**目标**：默认深层层级的单步 A-范数比**从 0.35~0.71 压到 ≤0.2**。**不得**放宽判据；不可达就**如实报告分区**。**基线必须先复现再改**。⚠ **只改 Precond.cpp 的 AMG 段**（ILU 段零改动）；⚠ 既有单测**零回归**（522 断言）。",
-      "notes": "⚠ **串行化**：`src/Linalg/Precond/Precond.cpp` 与 `ILU-SYM-GATE` 同文件 ⇒ **必须等 ILU-SYM-GATE 交稿后**再派（ILU 对称门更靠近关键路径）。",
-      "blockedBy": [
-        "ILU-SYM-GATE"
-      ]
+      "notes": "⚠ **串行化**：`src/Linalg/Precond/Precond.cpp` 与 `ILU-SYM-GATE` 同文件 ⇒ **必须等 ILU-SYM-GATE 交稿后**再派（ILU 对称门更靠近关键路径）。 ✅ 2026-10-20：`ILU-SYM-GATE` 已交稿（`src/Linalg/Precond/Precond.cpp` 交还）⇒ **解除阻塞，转 ready**。⚠ 与 `G14-PRECOND-SINGULAR`（已改 `Precond.h`，**不是** `Precond.cpp`）不冲突。",
+      "blockedBy": []
     },
     {
       "id": "DOC-SYNC3",
@@ -2152,7 +2150,7 @@
     {
       "id": "G14-B3B4",
       "title": "B 类·批次 3+4：Elem/Eval.h + Elem/ElemKernel.h 失败矩阵块（3 条 · W002 −3 · 变体 A）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B3/B4 / §6.2）+ D-10 裁定 41 ④⑦",
@@ -2173,7 +2171,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**变体 A**（裁定 41④：矩阵**列** `XF_ELEM_GEOM_MISMATCH`）⇒ 代价是 +8 条 W001（该码未归档进 `Status.h`）⇒ **硬条件：W001 不得成为收口态**⇒ 必须与 `STATUS-ARCHIVE-ELEM` 同批合入。⚠ B3/B4 **共享同一码**（W002 是全局引用集判定）⇒ 两批都做才消零。 ⚠ **D-10 裁定 44①：码名一律用全名（`XF_` 前缀）**（遵裁定 37①；变更记录**不得**出现门禁锚定用的字面记号 ⇒ 写「失败矩阵块」）。",
-      "notes": "⛔ 2026-10-20 阻塞：须等 `STATUS-ARCHIVE-ELEM`（`Core/Status.h` 是冻结头 + `tests/Unit/TestCore.cpp` 的码值表属既有冻结测试 ⇒ 须负责人裁定后由负责人或专项执行）。 ✅ 2026-10-20：`STATUS-ARCHIVE-ELEM` 已 done（`XF_ELEM_GEOM_MISMATCH` 已归档进 `Status.h`）⇒ **变体 A 现在安全**（不会触发那 8 条 W001）⇒ **解除阻塞，转 ready**。⚠ 组员产出已并入 `Elem/Eval.h`（rev3 守卫副本）⇒ 本批在该头继续写矩阵块时**不要覆盖**那三处守卫。",
+      "notes": "⛔ 2026-10-20 阻塞：须等 `STATUS-ARCHIVE-ELEM`（`Core/Status.h` 是冻结头 + `tests/Unit/TestCore.cpp` 的码值表属既有冻结测试 ⇒ 须负责人裁定后由负责人或专项执行）。 ✅ 2026-10-20：`STATUS-ARCHIVE-ELEM` 已 done（`XF_ELEM_GEOM_MISMATCH` 已归档进 `Status.h`）⇒ **变体 A 现在安全**（不会触发那 8 条 W001）⇒ **解除阻塞，转 ready**。⚠ 组员产出已并入 `Elem/Eval.h`（rev3 守卫副本）⇒ 本批在该头继续写矩阵块时**不要覆盖**那三处守卫。 ✅ 2026-10-20 负责人验收：`Elem/Eval.h` 新建 10 行矩阵块 + `Elem/ElemKernel.h` 新建 3 行（每行含 `XF_NOT_IMPLEMENTED`、码列全名）⇒ **W002 15 → 0**（与 B1/B2/B5/B6 合流后归零）· **W003 = 1**（`Csr.cpp:1061` 的 `XF_OVERFLOW`，已登记的工具侧已知缺口）· **W001 = 0** · lint 0 / plancheck 0 / abi 2521 / gen_stub 0 / **ctest 35/35**。⚠ **变体 A 前置闭环**：裁定 41④/46⑨ 要求「归档与 B3/B4 同批合入」⇒ 归档在 `6099f1b`、B3/B4 在本批 ⇒ **W001 未出现** ⇒ 变体 A 零代价落地。⚠ 负责人复核：diff = 99 行纯新增 / 0 删除 / 0 行非注释；`Eval.h:91-93` 的守卫三行原样未动。⚠ 裁定：`ElemKernel.h` 的块**只列 3 个 `XfStatus` 公共入口**，不列 vtable 槽 typedef（槽是用户回调、返回码由族实现决定）⇒ 登记口径「失败矩阵只承载本头声明的公共入口」。⇒ 落 D-10 裁定 49。",
       "blockedBy": []
     },
     {
