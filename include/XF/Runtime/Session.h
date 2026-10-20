@@ -45,6 +45,15 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev4  **散文补齐参数检查分支**（`XfSession_AskCheckpoint`）：
+ *                        该入口收 (sess, path, info) 三个指针，失败矩阵块已列
+ *                        `XF_BAD_PARAM` 而散文只列了数据相关分支（路径不可达 /
+ *                        畸形 / 校验和不符）⇒ 只读 `@return` 的调用方会漏掉参数
+ *                        非法分支 ⇒ 本次**只补散文**：`@return` 补 `XF_BAD_PARAM`，
+ *                        另加一条 `@note` 点明本行另列的 `XF_NOT_IMPLEMENTED` ·
+ *                        `XF_OVERFLOW` 由本块的**共同纪律段**统一声明。
+ *                        ⚠ **矩阵块一字未动**（内容与几何均未改）· 纯注释 ·
+ *                        ABI 零漂移（`abi.py --check` 快照一致）。
  *============================================================================*/
 #ifndef XF_RUNTIME_SESSION_H
 #define XF_RUNTIME_SESSION_H
@@ -153,10 +162,14 @@ XfStatus XfSession_SaveCheckpoint(XfSession* sess, XfJob* job, const char* path,
  * @param[in]  sess 会话句柄。
  * @param[in]  path 检查点路径。
  * @param[out] info 出参检查点信息。
- * @return XF_OK；路径不可达返回 `XF_IO_OPEN_FAILED`；数据畸形返回
- *         `XF_IO_MALFORMED`；校验和不符返回 XF_IO_MALFORMED。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；路径不可达返回 `XF_IO_OPEN_FAILED`；
+ *         数据畸形返回 `XF_IO_MALFORMED`；校验和不符返回 XF_IO_MALFORMED。
  * @note 校验和在读取时**必须校验**：检查点文件被截断或位翻转后静默恢复出来的
  *       状态会让结果"能跑但错"。
+ * @note 失败矩阵块在本入口那一行还列了 `XF_NOT_IMPLEMENTED` 与 `XF_OVERFLOW`
+ *       两码：二者属**全表通用**，由该块的**共同纪律段**统一声明（前者是 MILD
+ *       级失败码、须用 XfStatus_Severity 判可否忽略；后者是「失败保持出参原值」
+ *       的唯一例外）⇒ 逐入口的 `@return` 不重复列出，但调用方须知它们存在。
  * @see XfSession_SaveCheckpoint()
  */
 XfStatus XfSession_AskCheckpoint(XfSession* sess, const char* path,
