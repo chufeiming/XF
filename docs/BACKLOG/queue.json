@@ -2029,7 +2029,7 @@
     {
       "id": "G14-DOC-LAYER",
       "title": "矩阵层先行后的散文层补齐（Eigen/Ordering/Backend 三头逐入口 @return 回填）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-doc-layer",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 40 ③（矩阵层先行、散文层待补）",
@@ -2050,7 +2050,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "按本头失败矩阵**逐入口**回填 `@return` 的漏列码（矩阵块一字不动）⇒ 散文层与矩阵层拉齐。⚠ 纯注释、ABI 中性。",
-      "notes": "🔄 2026-10-20 在飞。⚠ 交稿后由负责人复验并接 `G14-EIGEN-MASS-NOTE`。"
+      "notes": "🔄 2026-10-20 在飞。⚠ 交稿后由负责人复验并接 `G14-EIGEN-MASS-NOTE`。 ✅ 2026-10-20 负责人验收：Eigen/Ordering/Backend 三头 23 入口逐条与失败矩阵拉齐（实补 14 入口 + 1 措辞，矩阵块与 HEAD 逐字节相同，ABI 2521 条零变化）⇒ 裁定 40 ③ 的「矩阵层先行、散文层待补」落差闭合；负责人独立复现：`Ordering` 的 STALE_HANDLE 走 `Ordering.cpp:2225` 的 `XF_PROPAGATE(XfCsr_PatternView(...))`（`Csr.cpp:518` 返该码）、`Backend` 由 `src/Linalg/Backend/Stub.cpp` 恒返 NOT_IMPLEMENTED ⇒ 主张属实。⚠ 裁定 40 ③ 的登记数由 6 **订正为 14**（登记时低估，非漏做）。⇒ 落 D-10 裁定 42。"
     },
     {
       "id": "G14-B5",
@@ -2236,7 +2236,7 @@
     {
       "id": "G14-EIGEN-MASS-NOTE",
       "title": "Eigen.h 广义问题归一化散文的失真订正（@note 说「在此完成」，实现返 NOT_IMPLEMENTED）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 41 ③（裁定 40 ④ 第 1 条）",
@@ -2253,10 +2253,8 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "`Eigen.h:288` 的「模态正交化与质量归一化在此完成」**仅在标准问题（B 为空）时成立**；实现对 `mass != XF_HANDLE_NULL` 返 `XF_NOT_IMPLEMENTED`（`Eigen.cpp:1787`）⇒ 散文须订正为「广义问题未落地」。⚠ **不改实现**（属新能力）。⚠ 纯注释、ABI 中性。",
-      "notes": "⛔ 2026-10-20 阻塞：`G14-DOC-LAYER` 正在改 `Eigen.h` ⇒ 同文件两写者禁令 ⇒ 待其交稿后再派。",
-      "blockedBy": [
-        "G14-DOC-LAYER"
-      ]
+      "notes": "⛔ 2026-10-20 阻塞：`G14-DOC-LAYER` 正在改 `Eigen.h` ⇒ 同文件两写者禁令 ⇒ 待其交稿后再派。 ✅ 2026-10-20：`G14-DOC-LAYER` 已交还 `Eigen.h` ⇒ 解除阻塞，转 ready。",
+      "blockedBy": []
     },
     {
       "id": "G14-OPER-COMMENT",

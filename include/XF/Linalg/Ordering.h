@@ -58,6 +58,14 @@
  *                        `XfOrder_EstimateFill` 补 `XF_NOT_IMPLEMENTED`（METIS 未
  *                        注册，`:2202`）、`XF_OOM`（`:2255`）与 `XF_STALE_HANDLE`
  *                        （`:2225`）。⚠ 均为**契约兑现与自洽性修正**，非新增能力。
+ *      2026-10-20  rev4  **散文层补写**（纯文档，接口与 ABI 未动；G14-DOC-LAYER
+ *                        批次）：按本头失败矩阵**逐入口**回填 `@return` 的漏列码
+ *                        ⇒ `XfOrder_Create` 补 `XF_STALE_HANDLE`（`XF_NOT_IMPLEMENTED`
+ *                        原只写在 `@warning` 里，本条同时回填进 `@return`）；
+ *                        `XfOrder_Apply` 补 `XF_OOM` 与 `XF_STALE_HANDLE`；
+ *                        `XfOrder_EstimateFill` 补 `XF_NOT_IMPLEMENTED` / `XF_OOM` /
+ *                        `XF_STALE_HANDLE`。⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③
+ *                        登记的落差）⇒ 本条把两层拉齐：**矩阵块一字未动**，只改散文。
  *============================================================================*/
 #ifndef XF_LINALG_ORDERING_H
 #define XF_LINALG_ORDERING_H
@@ -135,7 +143,9 @@ typedef struct XfOrderStats {
  * @return XF_OK；参数非法（含 `kind` 越界）返回 XF_BAD_PARAM 且不写 order；
  *         矩阵过小或模式退化返回 `XF_LINALG_ORDER_REJECT`；AMDe 外部度长度
  *         不符返回 XF_BAD_PARAM；预估填充超 `opts->fillLimit` 返回
- *         `XF_LINALG_FILL_EXCEED`；Arena 不足返回 XF_OOM。
+ *         `XF_LINALG_FILL_EXCEED`；Arena 不足返回 XF_OOM；**`XF_ORDER_METIS`
+ *         （本层不内置）返回 `XF_NOT_IMPLEMENTED`（MILD）**；**矩阵句柄
+ *         悬空/失效返回 `XF_STALE_HANDLE`**（模式视图助手原样透传）。
  * @retval XF_LINALG_FILL_EXCEED 预估 nnz(L) 超上限——**调用方应改用迭代法**
  *         并在 `XfSolveReport.fallback` 置 1，而不是放宽上限硬解（§6.6 第 3 级）。
  * @retval XF_LINALG_ORDER_REJECT 阶数过小（排序的索引开销大于收益）或模式退化
@@ -200,7 +210,9 @@ XfStatus XfOrder_MapRow(const XfOrdering* order, int64_t row, int64_t* newRow);
  * @param[in] order 排序句柄。
  * @param[in] mat   待重排的矩阵句柄（**模式须与排序来源同构**）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；模式与排序来源不同构返回
- *         XF_BAD_PARAM 且不改动矩阵。
+ *         XF_BAD_PARAM 且不改动矩阵；**重排缓冲分配失败返回 XF_OOM**（矩阵
+ *         保持原状）；**矩阵句柄悬空/失效返回 `XF_STALE_HANDLE`**（视图助手
+ *         原样透传）。
  * @retval XF_BAD_PARAM 模式与排序来源不同构（阶数或非零元结构不符）——**不改动
  *         矩阵**：一半重排后失败会让模式与数值错位，而这种状态无法从接口上察觉。
  * @note **调用时机是硬约束**：必须在 `XfMat_CreatePattern` 之后、任何
@@ -253,7 +265,9 @@ XfStatus XfOrder_AskFingerprint(const XfOrdering* order, uint64_t* fingerprint);
  * @param[out] estFactorNums 出参预估因子非零元数 nnz(L)（标量模型，**估计值**）。
  * @param[out] estBandwidth 出参预估带宽（可空）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不出参；矩阵过小返回
- *         `XF_LINALG_ORDER_REJECT` 且不出参。
+ *         `XF_LINALG_ORDER_REJECT` 且不出参；**`XF_ORDER_METIS`（本层不内置）
+ *         返回 `XF_NOT_IMPLEMENTED`（MILD）**；**置换数组分配失败返回 XF_OOM**；
+ *         **矩阵句柄悬空/失效返回 `XF_STALE_HANDLE`**（模式视图助手原样透传）。
  * @note **回答的是"不排序/换排序各要多少内存"**：容量规划（§6.5 的决策表）发生
  *       在求解之前，那时排序还没算、因子更没分解。本入口不分配、不排序，只跑
  *       标量模型，因此可以在选型循环里对多种 `kind` 各调一次做对比。

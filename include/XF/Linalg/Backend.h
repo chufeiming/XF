@@ -57,6 +57,17 @@
  *                        一行原已列，其余 8 行补写）。补写依据 = 桩实现逐入口实测
  *                        （**非**按惯例推断）⇒ 调用方按矩阵写 `switch` 才不会漏掉这一支
  *                        （ADR-0028）。⚠ 均为**契约兑现与自洽性修正**，非新增能力。
+ *      2026-10-20  rev4  **散文层补写**（纯文档，接口与 ABI 未动；G14-DOC-LAYER
+ *                        批次）：按本头失败矩阵**逐入口**回填 `@return` 的漏列码 ⇒
+ *                        8 个入口（`XfBackend_Register` / `XfBackend_Catalog` /
+ *                        `XfBackend_LoadPlugin` / `XfBackend_Select` /
+ *                        `XfBackend_NoteFallback` / `XfBackend_AskFallback` /
+ *                        `XfBackend_SetFallbackPolicy` /
+ *                        `XfBackend_AskFallbackPolicy`）补 `XF_NOT_IMPLEMENTED`；
+ *                        `XfBackend_Ask` 一行原已列该码，本条只补**「当前为生成桩」**
+ *                        的同款措辞以保持头内逐入口一致。
+ *                        ⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③ 登记的落差）⇒
+ *                        本条把两层拉齐：**矩阵块一字未动**，只改散文。
  *============================================================================*/
 #ifndef XF_LINALG_BACKEND_H
 #define XF_LINALG_BACKEND_H
@@ -219,7 +230,9 @@ typedef struct XfBackendPlugin {
  * @param[in] desc 后端描述（`structSize` 须 == sizeof(XfBackendDesc)，`solve` 与
  *              `caps` 必填；插件式后端 `abiVersion` 须等于宿主运行时 ABI）。
  * @return XF_OK；参数非法（含必填槽缺失、`caps->symSupport == 0`）返回
- *         XF_BAD_PARAM；同名重复注册返回 XF_BAD_PARAM 且**不覆盖**。
+ *         XF_BAD_PARAM；同名重复注册返回 XF_BAD_PARAM 且**不覆盖**；**当前实现
+ *         为生成桩 ⇒ 恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**（实现落地
+ *         后该码逐行退出，见文末失败矩阵块）。
  * @note **同名拒绝覆盖**：覆盖会让"两个后端库都注册了 mumps"变成静默取后者，
  *       而用户以为自己用的是前者（与 `XfReg_Register` 同一理由）。
  * @note `caps` 必须**自洽**：声明 `needsSymbolic` 却只给了 `solve` 槽的后端会在
@@ -236,7 +249,9 @@ XfStatus XfBackend_Register(const XfBackendDesc* desc);
  * @param[in]  name 后端稳定名。
  * @param[out] desc 出参后端描述（**禁止改写**；恒非 NULL）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 desc；未注册返回
- *         `XF_NOT_IMPLEMENTED`（MILD，可换名重试）且不写 desc。
+ *         `XF_NOT_IMPLEMENTED`（MILD，可换名重试）且不写 desc；**当前实现为
+ *         生成桩 ⇒ 恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**（实现落地
+ *         后该码逐行退出，见文末失败矩阵块）。
  * @note 视图指向注册表内的只读存储，在登记表不再变动时恒有效；调用方**不得**
  *       缓存它跨版本使用（每次取用经本入口，ABI 升级后才不会取到旧布局）。
  * @see XfBackend_Register()
@@ -250,7 +265,9 @@ XfStatus XfBackend_Ask(const char* name, const XfBackendDesc** desc);
  * @param[in]  cap    容量（元素个数）。
  * @param[out] count  出参条目数（可空；容量不足时给出实际总数）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；容量不足返回 XF_OVERFLOW 且仍写出
- *         条目数（`00 篇 §1.3` 的唯一豁免项）。
+ *         条目数（`00 篇 §1.3` 的唯一豁免项）；**当前实现为生成桩 ⇒ 恒返回
+ *         `XF_NOT_IMPLEMENTED`（MILD）且不写出参**（实现落地后该码逐行退出，
+ *         见文末失败矩阵块）。
  * @note **排序固定**是为了让"这次分析用了哪些后端"有一份可复现的答案——
  *       该清单进结果元数据，跨运行必须一致。
  * @see XfBackend_Register()
@@ -264,7 +281,9 @@ XfStatus XfBackend_Catalog(XfBackendKind kind, const XfBackendDesc** entries,
  * @param[out] acceptedNums 出参成功登记的后端数（可空）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；`plugin->abiVersion` 与运行时不符
  *         返回 XF_INVALID_DATA 且**不留下半加载状态**；数组内任一条目非法返回
- *         XF_BAD_PARAM 且**全部不登记**（原子性）。
+ *         XF_BAD_PARAM 且**全部不登记**（原子性）；**当前实现为生成桩 ⇒ 恒返回
+ *         `XF_NOT_IMPLEMENTED`（MILD）且不写出参**（实现落地后该码逐行退出，
+ *         见文末失败矩阵块）。
  * @note **ABI 不符立即拒绝而不带病运行**：结构体布局错配的后果是静默读到错位
  *       字段，比崩溃危险得多（`Comp/Registry.h` 文件头同一理由）。
  * @note 本入口**不加载动态库**：加载与符号解析由宿主或 L10 完成，本层只接收
@@ -281,7 +300,9 @@ XfStatus XfBackend_LoadPlugin(const XfBackendPlugin* plugin, int32_t* acceptedNu
  * @param[in]  query    选型输入（`structSize` 须 == sizeof(XfBackendQuery)）。
  * @param[out] decision 出参决策（`structSize` 须 == sizeof(XfBackendDecision)）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 decision；登记表内无任何
- *         满足约束的后端返回 `XF_LINALG_NO_BACKEND` 且不写 decision。
+ *         满足约束的后端返回 `XF_LINALG_NO_BACKEND` 且不写 decision；**当前实现
+ *         为生成桩 ⇒ 恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**（实现落地
+ *         后该码逐行退出，见文末失败矩阵块）。
  * @retval XF_LINALG_NO_BACKEND 无可用后端——**这不是"本层坏了"**，而是配置
  *         问题：没有注册直解后端却在问直解，或后端的能力区间全部排除当前规模。
  * @note 判据逐条对应 `04 篇 §6.5` 的选型决策表与 §9.5 的规模分界：
@@ -308,7 +329,9 @@ XfStatus XfBackend_Select(const XfBackendQuery* query, XfBackendDecision* decisi
  * @param[in] info 降级记录（`structSize` 须 == sizeof(XfFallbackInfo)，
  *              `fromSolverKind` 与 `toSolverKind` 必须不同）。
  * @return XF_OK；参数非法（含两者相同）返回 XF_BAD_PARAM；策略禁止该原因返回
- *         XF_BAD_PARAM 且**不登记**（调用方应据失败改为直接报错而非静默继续）。
+ *         XF_BAD_PARAM 且**不登记**（调用方应据失败改为直接报错而非静默继续）；
+ *         **当前实现为生成桩 ⇒ 恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**
+ *         （实现落地后该码逐行退出，见文末失败矩阵块）。
  * @note 登记的**唯一作用是让 `fallback` 位有据可查**：`XfMat_Solve` 下一次经
  *       本层路径完成时会据此把 `XfSolveReport.fallback` 置 1，并把 `reason`
  *       写进本记录。降级本身由后端执行，本入口不参与计算。
@@ -325,7 +348,9 @@ XfStatus XfBackend_NoteFallback(XfMat mat, const XfFallbackInfo* info);
  * @param[in]  mat  矩阵句柄。
  * @param[out] info 出参降级记录（`structSize` 须 == sizeof(XfFallbackInfo)）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 info；**未发生降级时返回
- *         XF_OK 并把 `reason` 置 `XF_FALLBACK_NONE`**（这是合法答案而非失败）。
+ *         XF_OK 并把 `reason` 置 `XF_FALLBACK_NONE`**（这是合法答案而非失败）；
+ *         **当前实现为生成桩 ⇒ 恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**
+ *         （实现落地后该码逐行退出，见文末失败矩阵块）。
  * @note 三种原因的正确处置完全不同：内存超限 ⇒ 换迭代/减规模；填充超限 ⇒
  *       换排序（`Ordering.h`）；奇异 ⇒ 查约束与秩亏（**不要**降级）。把它们
  *       混在一个布尔位里，是"降级了但不知道为什么"的根源。
@@ -338,7 +363,9 @@ XfStatus XfBackend_AskFallback(XfMat mat, XfFallbackInfo* info);
 /**
  * @brief 设置降级策略（进程级，须在任何求解开始前调用）。[STABLE]
  * @param[in] policy 策略（`structSize` 须 == sizeof(XfFallbackPolicy)）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；`enabled == 0` 时其余开关被忽略。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；`enabled == 0` 时其余开关被忽略；
+ *         **当前实现为生成桩 ⇒ 恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**
+ *         （实现落地后该码逐行退出，见文末失败矩阵块）。
  * @note `enabled == 0` 表示**禁止一切自动降级**：因子超限时直接报 XF_OOM，
  *       让调用方自己决定是减规模、换机器还是接受超时。这比自动降级更慢，
  *       但它把"我以为是直解"这件事从隐式变成显式。
@@ -352,7 +379,9 @@ XfStatus XfBackend_SetFallbackPolicy(const XfFallbackPolicy* policy);
 /**
  * @brief 取当前降级策略（回显实际生效值）。[STABLE]
  * @param[out] policy 出参策略（`structSize` 须 == sizeof(XfFallbackPolicy)）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 policy。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 policy；**当前实现为生成桩 ⇒
+ *         恒返回 `XF_NOT_IMPLEMENTED`（MILD）且不写出参**（实现落地后该码逐行
+ *         退出，见文末失败矩阵块）。
  * @note 回显**实际生效值**而非请求值：策略会与内建默认合并，只回显请求值会
  *       让"我设的 onSingular 去哪了"无法回答。
  * @see XfBackend_SetFallbackPolicy()

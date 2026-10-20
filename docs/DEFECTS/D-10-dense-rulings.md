@@ -769,3 +769,42 @@
 `Mesh/Topology.h:76-77`；`src/Linalg/Sparse/Csr.cpp:1424/1446/1459/1489/1502`；
 `src/Linalg/Solve/Solve.cpp:920/928/1249-1311`；`src/Linalg/Eigen/Eigen.cpp:1787`；
 `docs/DEFECTS/evidence/g14_b_class_plan.md`；裁定 30、裁定 37、裁定 39、裁定 40。
+
+## 裁定 42：散文层补齐闭合（Eigen / Ordering / Backend 三头）· 登记数订正
+
+- **报出来源**：`G14-DOC-LAYER`（裁定 40 ③ 登记的「矩阵层先行、散文层待补」批次）。
+- ⇒ **裁定**：
+  ① **确认该批落地**（**纯注释、ABI 2521 条零变化**，三头的**失败矩阵块与 HEAD
+     逐字节相同**）：3 个头 **23 个入口**逐条与本头失败矩阵拉齐 —— 实补 **14 个
+     入口**的漏列码（`Eigen.h` 3 · `Ordering.h` 3 · `Backend.h` 8），另在
+     `XfBackend_Ask` 补同款「当前为生成桩」措辞保头内一致（**共动 15 个 `@return` 块**）。
+     ⇒ **裁定 40 ③ 登记的落差就此闭合**。
+  ② **负责人独立复现**了「助手透传」类主张（不只读报告）：
+     `Ordering.h` 的 `XF_STALE_HANDLE` **不是字面 `return`** —— 实为
+     `Ordering.cpp:2225` 的 `XF_PROPAGATE(XfCsr_PatternView(...))`，
+     而 `Csr.cpp:518` 对失效句柄**确实**返 `XF_STALE_HANDLE` ⇒ 散文表述
+     「模式视图助手原样透传」**属实**；`Backend.h` 的 8 个入口由
+     `src/Linalg/Backend/Stub.cpp` 承担，**恒返 `XF_NOT_IMPLEMENTED`** ⇒ 补该码
+     **属实**。⚠ 这一族（`return st;` 助手透传）正是 `failmatrix.py` W003
+     **结构上看不见**的形态 ⇒ 散文层补齐在当前只能**人工逐条对**（⇒ 见裁定 41⑧
+     的 `GATE-PROSE-MATRIX`）。
+  ③ **登记数订正**：裁定 40 ③ 登记「6 个入口」，实测为 **14 个**（`Backend.h` 另有
+     8 个入口的 `@return` 同样未列 `XF_NOT_IMPLEMENTED`）⇒ 登记数**订正为 14**
+     （属**登记时低估**，非组员漏做）。
+  ④ **组员只报未改的 3 条，逐条处置**：
+     - `Eigen.h` 广义问题归一化 `@note` 与实现矛盾 ⇒ 已由**裁定 41③** 裁定
+       （以实现事实为准、散文订正、不改实现）⇒ 归 `G14-EIGEN-MASS-NOTE`；
+       **本批已交还 `Eigen.h`** ⇒ 该项**解除阻塞**，转 `ready`。
+     - `Eigen.h` `XfEigen_BuildShifted` 的 `@note` 提到 `XF_LINALG_SINGULAR`
+       —— 那是 `XfMat_Factorize` 的返回码、非本入口承诺 ⇒ **语义正确，不改**。
+     - `Backend.h` `XfBackend_SetFallbackPolicy` 的 `@note` 提到 `XF_OOM` ——
+       指求解路径禁用降级时的报错、非本入口返回码 ⇒ **不改**。
+  ⑤ **复验**：组员实跑 `ctest --preset dev` = **35/35 全绿**（含 `gate_determinism`）；
+     `lint` 0、`abi` 2521 一致、`failmatrix` 四元组 `(0,15,3,11)` 与裁定 40 ② 的
+     基线**逐项相同**（本批只动散文 ⇒ 不进对账集，**四元组不变不是没干活**）。
+     ⚠ `plancheck` 1 处 P004 属**另一组员在途文件**（`tests/Unit/Linalg/TestPrecond.cpp`）。
+
+**关联章节**：`include/XF/Linalg/Eigen.h`（rev10）· `Ordering.h`（rev4）·
+`Backend.h`（rev4）；`src/Linalg/Ordering/Ordering.cpp:2225`；
+`src/Linalg/Sparse/Csr.cpp:512-518`；`src/Linalg/Backend/Stub.cpp`；
+裁定 40、裁定 41。

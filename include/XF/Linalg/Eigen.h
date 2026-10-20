@@ -103,6 +103,13 @@
  *                        防御分支 `:1779` 与**广义问题**（`mass != NULL`）路径
  *                        `:1787`）与 `XF_STALE_HANDLE`（`:1796`）。
  *                        ⚠ 均为**契约兑现与自洽性修正**，非新增能力。
+ *      2026-10-20  rev10 **散文层补写**（纯文档，接口与 ABI 未动；G14-DOC-LAYER
+ *                        批次）：按本头失败矩阵**逐入口**回填 `@return` 的漏列码
+ *                        ⇒ `XfEigen_BuildShifted` / `XfEigen_AttachFactor` 补
+ *                        `XF_STALE_HANDLE`；`XfEigen_Solve` 补
+ *                        `XF_NOT_IMPLEMENTED` 与 `XF_STALE_HANDLE`。
+ *                        ⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③ 登记的落差）⇒
+ *                        本条把两层拉齐：**矩阵块一字未动**，只改散文。
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -225,7 +232,9 @@ XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen)
  * @param[in]  sigmaRe  σ 实部。
  * @param[in]  sigmaIm  σ 虚部（0 = 实移位）。
  * @param[out] shifted 出参移位矩阵（阶数、模式与原矩阵同构）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 shifted；分配失败返回 XF_OOM。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 shifted；分配失败返回 XF_OOM；
+ *         **矩阵句柄悬空/失效返回 `XF_STALE_HANDLE`**（模式视图助手原样透传，
+ *         不改写成 `XF_BAD_PARAM`——排查路径是「句柄生命周期」而非「参数值」）。
  * @note **这是本层唯一产生分解对象的入口，而它不分解**：产出的是普通稀疏矩阵，
  *       调用方随后经 `XfMat_Factorize` / `XfMat_Solve` 处理。这样做的收益是
  *       移位求逆与直解路径共用同一套符号分解缓存、降级策略与内存上限
@@ -246,7 +255,8 @@ XfStatus XfEigen_BuildShifted(XfArena* arena, XfMat mat,
  * @param[in] eigen   特征求解器句柄。
  * @param[in] shifted 已由 `XfMat_Factorize` 分解的移位矩阵（阶数须匹配）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；移位矩阵阶数不匹配返回
- *         XF_BAD_PARAM；`shiftInvert == 0` 时返回 XF_BAD_PARAM。
+ *         XF_BAD_PARAM；`shiftInvert == 0` 时返回 XF_BAD_PARAM；**移位矩阵句柄
+ *         悬空/失效返回 `XF_STALE_HANDLE`**（模式视图助手原样透传）。
  * @note **契约**：本层的每次移位求逆都经 `XfMat_Solve` 在**调用方给的矩阵**上
  *       进行，并据此累加报告里的 `factorCalls` / `factorReuse`。若实现绕过这条
  *       路径自行分解，分解复用率指标会恒为 0，而调用方以为自己在复用符号分解
@@ -266,7 +276,9 @@ XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted);
  *         `XF_LINALG_NO_CONVERGE`（**这是可诊断的数值结果，不是崩溃**）；实
  *         Schur 无法实化返回 `XF_LINALG_EIGEN_REALITY`；重正交后子空间仍近似
  *         相关返回 `XF_LINALG_EIGEN_BASIS`；移位分解奇异返回
- *         `XF_LINALG_SINGULAR`；非有限值返回 XF_OVERFLOW。
+ *         `XF_LINALG_SINGULAR`；**未落地路径返回 `XF_NOT_IMPLEMENTED`**（MILD；
+ *         逐条路径见文末失败矩阵块）；**矩阵句柄悬空/失效返回
+ *         `XF_STALE_HANDLE`**（模式视图助手原样透传）；非有限值返回 XF_OVERFLOW。
  * @retval XF_LINALG_EIGEN_BASIS 完全重正交后基向量仍近似相关——**调大块宽或
  *         换算法，而不是放宽容差**：这条失败意味着 Krylov 子空间本身已退化，
  *         后续得到的特征对全部不可信。
