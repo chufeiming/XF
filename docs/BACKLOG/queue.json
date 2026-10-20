@@ -3519,7 +3519,7 @@
     {
       "id": "GATE-TYPEDEF-PROSE",
       "title": "回调 typedef 的散文承诺门禁（裁定 79 新立盲区）：承诺码合法性 + 契约冻结（两级判据）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owner": "worker-typedef-prose",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（新盲区 + 4 组对照实测）",
@@ -3593,9 +3593,9 @@
     {
       "id": "GATE-COUPLED-GEOM-CODE",
       "title": "类丙两处（XfOverset_Create 几何搜索失败 · XfCosi_Exchange 外部模型透传）的专属码裁定",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-coupled-geom",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（类丙）+ 裁定 79（末段）",
       "owns": [
         "docs/DEFECTS/evidence/coupled_geom_code.md"

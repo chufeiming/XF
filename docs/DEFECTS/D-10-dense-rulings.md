@@ -2126,3 +2126,25 @@
 
 **关联章节**：`docs/DEFECTS/evidence/eigen_general_design.md`（624 行）· `src/Linalg/Eigen/Eigen.cpp`（`:862-866` 的 CGS2 论证 · `:874-883` 的相对 breakdown 判据 · `:1784-1787` 的显式拒绝）· `include/XF/Linalg/Eigen.h`（冻结头 · 只读）· `include/XF/Linalg/Sparse.h`（`XfSolverKind` 的 `XF_DIRECT_LDLT` · `XfMat_Factorize`）· `include/XF/Core/Status.h`（LINALG 段码表）· `include/XF/Linalg/{Iter,Precond}.h`（只读）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 43⑥。
 裁定 43。
+
+---
+
+## 裁定 83：**回调 typedef 的散文承诺门禁**（`GATE-TYPEDEF-PROSE`）验收通过 —— 裁定 79 登记的盲区**已封住** + 接线由负责人完成（ctest 45 → **47**）+ 盲区机理的**精确刻画**
+
+- **报出来源**：`GATE-TYPEDEF-PROSE` 组员交稿（`tools/typedef_prose.py` + `tests/Unit/Gate/TestTypedefProse.py` + `docs/ABI/XF_0.1.0-typedef-prose.txt` · **零改动既有文件**）。
+- **验收（负责人独立复跑）**：`--check` ⇒ **exit 0**（零假红）；`--strict` ⇒ **exit 0**；`--report` ⇒ **函数指针 typedef 55 个 / 有 `@return`·`@retval` 承诺 39 个 / 对账承诺码 72 个**；自测 ⇒ **asserts=45 failed=0**；基线 **95 行**；`docs/ABI/XF_0.1.0-abi.txt` 与 `-abi-ptr.txt` 的 md5 **未变**（既有快照零改动）⇒ 与 G5 / G5-ptr **互补**，零回归。
+- **⚠ 盲区机理被精确刻画（这是本裁定最有价值的一条 —— 之前只知道「看不见」，现在知道「为什么看不见」）**：G15（`tools/prose_matrix_check.py`）的声明捕获正则 `DECL_RE` 对 `typedef <ret> (*Name)(…)` **能捕获返回类型**（实测 55 个的返回类型分布：`int32_t` 41 / `void` 7 / `int64_t` 5 / `double` 1 / 无 1）⇒ 但 **0/55 命中 `ENTRY_RE`** ⇒ **回调 typedef 根本不是「入口」** ⇒ 其 `@return` 承诺**结构性不进任何对账面**（不是漏写、不是解析失败，是**分类上就被排除**）。
+  ⇒ **同一棵副本树、同一处改动的对拍**（负责人裁定 79 时已做过前 3 组，本裁定补全第 4 组）：改 `Coupled.h` 回调 typedef 的 `@return` 承诺码 ⇒ `prose_matrix_check` **exit 0 且对账 288 入口 / 333 处差异逐项相同**、`abi.py` **exit 0**、`abi_ptr.py` **exit 0** ⇒ **新门禁 exit 1**（TP002 契约级：增 `XF_BAD_PARAM`、删 `XF_MATH_NO_CONVERGE`）⇒ **盲区被封住的直接证据**。
+- **两级档位（范式对齐 `tools/abi_ptr.py` 的挂载点级，登记 ≠ 豁免）**：
+  - **契约级**（基线有 `P` 行、无 `R` 行）：承诺集合变化 ⇒ **判红** + 计入「公共面契约漂移」⇒ **要求**提升 minor + 接口评审；
+  - **默认档**（有 `R` 行）：变化 ⇒ **单列**、**不要求**提升 minor、默认**不判红**、**`--strict` 判红**、**删掉 `R` 行即恢复判红**；
+  - **未登记**（无 `P` 行）⇒ 同默认档；⚠ **零白名单 / 零豁免**：`R` 行**不跳过任何扫描**，每个公共头、每个函数指针 typedef 一律进扫描、进对账。
+- **⚠ 判据口径（值得记入裁定：它避免了一类假红）**：只有 `@return` / `@retval` **算承诺**（`@note` / `@warning` 不算）；且工具**逐个判别「回调到底返不返状态码」** —— 实测有 6 个 typedef 的承诺集是**开放集或根本不是状态码集**，工具逐条给出理由并**不冻结**：例如 `XfQuadIntegrandFn` 回调返**被积值**（`double`，散文里的 `XF_OVERFLOW` 是**积分器**的码）、`XfStreamWriteFn` 回调返**字节数**（散文里的 `XF_IO_WRITE_FAILED` 是**内核**短写时报的码，不是回调返回的码）、`XfCommWaitFn` / `XfThreadFn` 散文明写「XF **不解释具体值，仅透传**」⇒ 码集**开放**（抽出的 `{XF_OK}` 只是下界）⇒ **冻结下界无意义** ⇒ 不冻结但**照常打印**。
+  ⇒ **这是「判据只许变严」的正确落法**：不是把不成立的对象硬判红，而是**逐个说清为什么不成立**（理由进基线 ⇒ 可核、可改、**删行即恢复**）。
+- **自证（9 组变异 · 逐组「红→撤销→绿」实测）**：① 承诺未登记的码 ⇒ TP001 判红；② 删码 ⇒ TP002 判红；③ 改名 ⇒ TP002 判红；④ 新增**无 `@return`** 的回调 typedef ⇒ **不判红**（合法）；⑤ **同名 typedef** ⇒ **exit 2**（门禁不可用 ⇒ 用例红，**绝不静默通过**）；⑥ 删 `P` 行 ⇒ 落默认档（`--check` 0 / `--strict` 1）；⑦ 删 `R` 行 ⇒ **恢复判红**（1）；⑧ 默认档 `--check` 0 / `--strict` 1；⑨ 只改散文 ⇒ `abi` 0 / 本门禁 1。
+- **⚠ 退出码语义**：**0** = 一致；**1** = 有违规；**2** = **门禁自身不可用**（公共头 0 个 / 登记表 0 个 / 回调 typedef 0 个 / 基线缺失 / **同名 typedef** / 短名有歧义 / 有判不了的声明）⇒ 「扫了 0 个却显示通过」是最恶劣的假绿 ⇒ **直接对齐 `tools/abi_ptr.py`**。
+- **接线（负责人亲自做 —— 纪律「接线由负责人统一做」）**：`tests/CMakeLists.txt` 注册 `gate_typedef_prose`（跑 `tools/typedef_prose.py --check`）与 `gate_typedef_prose_selftest`（跑 `tests/Unit/Gate/TestTypedefProse.py`）⇒ 并入 300 秒超时组 ⇒ **ctest 45 → 47 用例**。⚠ `--strict` 档位由**自测**覆盖（默认档 `--check` 0 / `--strict` 1 已在自测里断言）⇒ CI 里不单列 strict 用例（与 `abi_ptr` 的做法一致）。
+- **⚠ 登记（不假装覆盖）**：① **契约级基线只冻结了「承诺码集合」**，**回调 typedef 的返回类型与形参**由 G5（`abi.py`）覆盖（裁定 79 实测：返回值/形参变化均判红）⇒ 两门禁**互补、无重叠盲区**；② **散文里承诺码的**措辞**（同一码集合但换了一种说法）不在冻结面** ⇒ 登记为已知边界；③ 6 个「开放集/非状态码集」的 typedef **不冻结** ⇒ 若将来它们收紧为封闭状态码集，须**重跑本门禁并重新基线化**。
+
+**关联章节**：`tools/typedef_prose.py` · `tests/Unit/Gate/TestTypedefProse.py` · `docs/ABI/XF_0.1.0-typedef-prose.txt`（95 行）· `tools/prose_matrix_check.py`（G15 · `DECL_RE` / `ENTRY_RE`）· `tools/abi.py`（G5）· `tools/abi_ptr.py`（两级档位范式先例）· `include/XF/Core/Status.h`（登记表 **60 码**）· `include/XF/Solver/Coupled.h`（`XfBlockSolveFn`）· `docs/DEFECTS/evidence/callback_fault_outlet.md` · `tests/CMakeLists.txt`。
+裁定 75、裁定 79。
