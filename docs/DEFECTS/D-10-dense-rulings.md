@@ -2024,3 +2024,72 @@
 
 **关联章节**：`docs/DEFECTS/evidence/l8_fam_write_scope.md`（397 行）· `include/XF/Solver/Fault.h` · `include/XF/Solver/LayerCtx.h` · `src/Solver/Analysis/Analysis.cpp`（rev4）· `src/Solver/Fault/Fault.cpp` · `include/XF/Solver/{Fatigue,Fluid,Coupled,Transient,Spectral,Optimization,Nonlinear,Heat,Explicit}.h` · `tools/prose_matrix_check.py` · `tools/failmatrix.py` · `tools/abi_ptr.py`（`MOUNT_SLOTS`）。
 裁定 51、裁定 52、裁定 53、裁定 60、裁定 73、裁定 77。
+
+---
+
+## 裁定 79：`SOLVER-FAULT-CALLBACK` 验收（走**乙：新头 + 新回调 typedef + 新入口**）+ D0–D10 逐条裁定 + **新门禁盲区**（回调 typedef 的散文承诺**无门禁兜底**）+ **订正裁定 75 的已知缺口②**
+
+- **报出来源**：`SOLVER-FAULT-CALLBACK` 组员交稿（`docs/DEFECTS/evidence/callback_fault_outlet.md`，388 行 · 只出方案不代裁）。
+- **采信的事实**（负责人复核成立）：① `include/XF/Solver/Coupled.h` 全文**只有一个**函数指针 typedef `XfBlockSolveFn`（`typedef int32_t (*XfBlockSolveFn)(void* ctx, XfField* fields, XfField* out);`）；② 其唯一消费者 `XfCoupled_Solve` 的实现 `src/Solver/Coupled/Stub.cpp` 是生成桩且写了 `(void)solve;` ⇒ **回调返回值今天无任何消费方**；③ **喂它的人也不存在**（`src/Solver/Analysis/Analysis.cpp` 的 `CallSolveBackend` 对 `XF_STEPKIND_COUPLED` 走「后端未接入」分支，注释明写 COUPLED 需**子问题回调**与**场**）。
+- **⚠ 回调的 `ctx` 不是层内上下文（结构上不可写槽）**：回调的 `ctx` 是**子问题上下文**，与 `include/XF/Solver/LayerCtx.h` 头注「点名排除」的读法一致 ⇒ 把回调的 `ctx` 交给 `XfSolver_ReportVerdict` **结构上不成立**（`src/Solver/Fault/Fault.cpp` 的 `SlotOf` 把入参**直接当作 `XfFaultCtx`** 读，首字段尺寸不符即 `XF_BAD_PARAM`）⇒ 回调**不可能自己写层内 ctx 的槽**。
+- **路径裁定 ⇒ 走乙（新头 + 新回调 typedef + 新入口）**：甲（父层代报）与丁（用预留码 `XF_SOLVER_COUPLE_NOT_CONV`）**否**（甲 = 父层**臆断**故障类别；丁 = 仍**丢结构化诊断**，且与裁定 78 类甲的「删 MATH 段码」口径分叉）；丙（改返回 `XfStatus` + verdict 出参、回调自己写槽）**否**（与「回调期 ctx 点名排除」这条**已定案的公开契约**冲突）⇒ **只有乙同时满足 D0/D2/D5/D6** ⇒ **新公共头由负责人起草**（ADR-0016：新增入口一律新建头，**不改已冻结的 `Coupled.h`**）。
+- **D0–D10 逐条裁定**：
+  - **D0 ⇒ 撤码（读法 A）**，并**消解我方两处裁定间的表面张力**：裁定 73①③ 的「3′ 是**增补诊断通道、不是取消状态码**」针对的是**段语义正确**的码（Spectral 的 `XF_LINALG_NO_CONVERGE` ⇒ LINALG 段「迭代未达容差」，编排层透传已有 `Linalg/Sparse.h` 先例 ⇒ **该码保留**）；而「撤 6 处」承诺的是 **MATH 段的 `XF_MATH_NO_CONVERGE`**（MATH 段 = L1「算不动」类 ⇒ **用错段**）⇒ **撤**（裁定 51①甲 / 51③ / 78 类甲 一致）⇒ **统一口径为「按段语义用码」**（裁定 51③ 的分层限定原话）。
+    ⇒ **推论（写死）**：回调侧最终**既无码也无 verdict 出参位** ⇒ **回调必须新增一个失败表达位**；若不新增而「回调恒返 0」⇒ 即**伪成功**，**严禁**。
+  - **D1 ⇒ 同步**（回调必须在 `XfCoupled_Solve` 的调用栈内完成并返回）⇒ 仓内 41 个 `int32_t` 回调**全部**是同步返回形态 + ctx-confined 是硬约束。
+  - **D2 ⇒ 回调带出**（不写 ctx）⇒ 与点名排除一致；父层只做**转发**。
+  - **D3 ⇒ 就地不回滚 + 强制登记**：回调中途失败 ⇒ `fields` 保持半更新状态 ⇒ **整次 `XfCoupled_Solve` 作废、调用方重试时整族重解** ⇒ 族头散文必须写明「失败后 `fields` 不可信」⇒ 立 **`GATE-COUPLED-PARTIAL-FIELD`**。⚠ 仓内先例：`include/XF/Material/MaterialModel.h` 的 `XfMatlRollbackFn` 的 `@note` 明写「**回滚不完整是『步重启后结果漂移』的头号原因**」⇒ **不引入半吊子回滚**。
+  - **D4 ⇒ 同线程**（回调在调用线程内完成）⇒ ctx-confined 天然满足；跨线程 ⇒ 故障到达顺序不确定 ⇒ **直接威胁「同一输入逐位可复现」** ⇒ 否。
+  - **D5 ⇒ 旧路径冻结为「非规范」**（保留 ABI 兼容，但**不再允许表达 fault**）⇒ 过渡期**唯一规范路径**是新的 ⇒ 否则通道等于没建。
+  - **D6 ⇒ 故障类别由生产方（子问题）给**（与 `include/XF/Solver/Convergence.h` 头注「`action` 是**生产方**在故障现场的自判值」同口径）⇒ **不接受父层臆断**。
+  - **D7 ⇒ 只认白名单码**：未知码 ⇒ 判为**内核失败**路径（返状态码、**不写槽**）⇒ **不猜**。⚠ **根因记下**：`XfStatus` 是**带段的编码值**（`Core/Status.h` 的 `XF_MAKE_STATUS(段, 号)`），`int32_t` **丢掉了段信息** ⇒ 父层只能靠硬编码白名单还原语义 ⇒ 这是「回调必须新增失败表达位」的**第二个独立理由**。
+  - **D8 ⇒ 先建块**（`Coupled.h` 的失败矩阵块现在建）—— 把「无块」这个**最大的门禁盲区**先补上；类丙裁定落地时**只改那 2 行**（改动面被限制在 2 行）⇒ 避免同一头二次改表。
+  - **D9 ⇒ 不走人工对账，立门禁** ⇒ 见下条。
+  - **D10** 子问题标识 ⇒ 采信（回调须能交出「是哪个子问题」）⇒ 归入新回调契约。
+- **⚠ 新门禁盲区（负责人独立复现 · 4 组对照）**：`prose_matrix_check` 把回调 typedef **不算作入口** ⇒ typedef 的 `@return` 散文**不进任何对账面**。
+  - **M1**（回调返回值 `int32_t` → `XfStatus`）⇒ `tools/abi.py --check` **判红**（exit 1）⇒ **签名侧 G5 有牙**；
+  - **M1b**（回调形参也改）⇒ `abi.py` **判红**（exit 1）；
+  - **M2**（回调 typedef 的 `@return` **承诺码**改动 `XF_MATH_NO_CONVERGE` → `XF_BAD_PARAM`）⇒ `abi.py` **绿**（exit 0）+ `prose_matrix_check` **325→325 / 281→281 完全不变** ⇒ **盲区成立**；
+  - **M3 对照组**（`Fatigue.h` 的 `XfFatigue_Life` 的 `@return` 去掉 `XF_BAD_PARAM`）⇒ `prose_matrix_check` 325→**326**（PM004 312→313）⇒ 门禁对**普通函数入口**敏感 ⇒ **盲区特指回调 typedef**。
+  - ⇒ **立 `GATE-TYPEDEF-PROSE`**（**独立新门禁**，与 `prose_matrix_check` **互补**，**不改既有工具** ⇒ 零回归风险；形态先例同 `abi_ptr.py` 对 `abi.py`）：两级判据 —— ① 承诺码**必须**在 `Core/Status.h` 的登记表内（未登记 / 拼错 ⇒ 判红）；② 承诺码集合**冻结**（增/删/改名 ⇒ 判红但**单列**、`--strict` 可升级、**删行即恢复判红**）⇒ **零白名单**。
+- **⚠ 订正裁定 75 的已知缺口②**：裁定 75 登记「回调 typedef 的**签名**未冻结（只冻结槽位与 typedef 名）」—— **该表述过宽，予以订正**：`abi_ptr.py` **确实**只冻结槽位与 typedef 名（签名不在其冻结面）⇒ 那是**该工具的独立口径**；但 **G5（`tools/abi.py`）对回调 typedef 的签名变化是**有牙的**（M1 / M1b 均判红）⇒ 该缺口**不是全仓盲区**，只是 `abi_ptr.py` 的口径边界。
+- **⚠ 类丙两处的处置（裁定 78 挂起项 ⇒ 本裁定给出方向）**：`XfOverset_Create`（几何/插值搜索失败）与 `XfCosi_Exchange`（**外部模型**不收敛、原样透传）**不是 XF 的「步不收敛」** ⇒ 二者**不得**改写成「写 ctx 槽」⇒ 须改为**各自语义的专属码**（几何/搜索失败类、外部模型透传类）⇒ 这是 `Core/Status.h` 的**段内码表 + 族头矩阵**的公共面问题 ⇒ **另立裁定 `GATE-COUPLED-GEOM-CODE`**（不在本裁定内）。
+
+**关联章节**：`docs/DEFECTS/evidence/callback_fault_outlet.md`（388 行）· `include/XF/Solver/Coupled.h` · `include/XF/Solver/LayerCtx.h`（点名排除段）· `src/Solver/Fault/Fault.cpp`（`SlotOf`）· `src/Solver/Coupled/Stub.cpp` · `src/Solver/Analysis/Analysis.cpp`（`CallSolveBackend`）· `include/XF/Core/Status.h`（登记表 60 码）· `tools/prose_matrix_check.py` · `tools/abi.py` · `tools/abi_ptr.py` · `docs/DEFECTS/evidence/l8_fam_write_scope.md`。
+裁定 51、裁定 52、裁定 60、裁定 73、裁定 75、裁定 78。
+
+---
+
+## 裁定 80：**失败矩阵块几何门禁**（`GATE-MATRIX-OUTCOL-GATE`）验收通过 + 接线由负责人完成（ctest 43 → **45**）+ 两处**口径差**的对账（不是不一致）
+
+- **报出来源**：`GATE-MATRIX-OUTCOL-GATE` 组员交稿（`tools/matrix_geom.py` 489 行 · `tests/Unit/Gate/TestMatrixGeom.py` 333 行 · **不改任何既有文件**）。
+- **验收（负责人独立复跑）**：`python3 tools/matrix_geom.py --check --root .` ⇒ **exit 0 / 违规 0**；`python3 tests/Unit/Gate/TestMatrixGeom.py` ⇒ **asserts=42 failed=0**；`lint` 0（188 文件）· `plancheck` 0（169）⇒ 与既有门禁**零回归**。
+- **实测口径**：扫描 **63 个公共头 / 42 个含失败矩阵块**（21 个无块不覆盖）；判定 **338 个码行**（**282 个入口数据行 + 56 个续行**）· **285 个出参单元格** ⇒ 违规 0。
+- **⚠ 两处口径差（对账清楚，**两者都对**，不改任何工具口径）**：① **282 vs 281** —— 政策报告的 281 取自 `prose_matrix_check` 口径（**跳过 1 个无 `@return` 散文者**），本门禁按**矩阵块数据行**计 ⇒ 差 1；② **285 vs 284** —— `include/XF/Solver/Convergence.h` 的 `XfSolver_FaultText` 行**码列为空**（G8 落地后的形态）⇒ 政策脚本漏计 ⇒ 差 1。⇒ **登记口径差**（不是缺陷、不追改）。
+- **采信组员的三条「不判」取舍**：**不判入口列**（全仓 **15 头**的数据行是 3 空格前缀 ⇒ 入口名@3 而分隔线 G1@5 ⇒ 判必假红）· **不判标签行**（CJK 显示宽度分叉）· **不判行宽**（5 块顶满 120 列硬限）⇒ 只判 **G2（码列起点 == 第二组起点）** 与 **G3（出参单元格起点 == 第三组起点）**。
+- **⚠ 自证（最有说服力的一条）**：门禁**复原历史真缺陷** —— 把 `include/XF/Solver/LayerCtx.h` 的出参列复原到 @56（G3 @54）⇒ 门禁报 **MG002 偏差 +2**；撤销后绿 ⇒ **门禁确实能抓到当初那条真错位**（不是只对当前树绿）。
+- **判据纪律**：**零白名单 / 零豁免** ⇒ **不提供 `--strict`**（无可升级项）；退出码 **0/1/2** 对齐 `tools/abi_ptr.py`（2 = 门禁不可用 ⇒ 用例红，**绝不静默通过**）。
+- **接线（负责人亲自做 —— 纪律「接线与桩手术由负责人统一做」）**：`tests/CMakeLists.txt` 注册 `gate_matrix_geom`（跑 `tools/matrix_geom.py --check`）与 `gate_matrix_geom_selftest`（跑 `tests/Unit/Gate/TestMatrixGeom.py`）⇒ 并入 300 秒超时组 ⇒ **ctest 43 → 45 用例**。
+
+**关联章节**：`tools/matrix_geom.py` · `tests/Unit/Gate/TestMatrixGeom.py` · `tools/failmatrix.py`（`parse_matrix` 复用）· `tools/prose_matrix_check.py`（G15 · 与本门禁**正交**）· `docs/DEFECTS/evidence/matrix_outcol_policy.md`（997 行）· `include/XF/Solver/LayerCtx.h`（rev2 · 历史真错位）· `tests/CMakeLists.txt`。
+裁定 76。
+
+---
+
+## 裁定 81：`AMG-COARSE-QUALITY` 验收通过（**粗层算子的病灶与两条独立机制已定位**）+ **⚠ H2 硬前置（D2）判据失声 ⇒ 降级为参照量** + 4 条候选路径**全部阻塞** ⇒ 不选路、先立 `AMG-ISO48-ANCHOR`
+
+- **报出来源**：`AMG-COARSE-QUALITY` 组员交稿（`docs/DEFECTS/evidence/amg_coarse_quality.md`，556 行 · 只出报告不改实现）。
+- **零改动核验（负责人实测）**：`src/Linalg/Precond/Precond.cpp` 的 md5 = `39ffd48fc24466aa13a1c488f72a6e55`（与 `amg_ratio_sweep.md` 记录值**逐字相同**）· `git diff --stat -- src/ include/ tests/` **为空** ⇒ 全部实验在 `build/amg_diag/variants/` 的**副本**上做（6 变体）⇒ **被测实现零改动**成立。
+- **基线复现**：组员探针**逐位复现**负责人基线全部 **14 项**（各向同性 M2 `0.1768/0.1590/0.1458/0.1354/0.1199/0.1087/0.1770` · 各向异性 y 弱 `0.2228/0.4299/0.5814` · x 弱 `0.2235/0.4302/0.5814` · D2 `0.1825`）⇒ 与裁定 77 的验收数字**一致** ⇒ 探针口径可信。
+- **病灶定位（采信）**：**两条独立机制** —— ① **各向异性侧**：L1 起 **936/1152 行退化为分片常数**（插值条目/点 1.19）⇒ 根因是**宽模板上转向检测失效** + `allowRobust=false` 的一维链**硬禁**（连已实现的平滑聚集都不试）；② **各向同性侧**：L1 的箱/轴规则 **574/576 行失效**（iso48 的 L1 聚合有 **90/100** 个非 4 成员箱）。
+- **逐层归因（采信）**：各向异性**每加一层都变差**（y 弱 20² `0.1107→0.2044→0.2228`；32² `0.0919→0.4299`；48² `0.1241→0.5814`），各向同性 iso48 **反向变好**（`0.2245→0.1770`）。
+- **⚠⚠ 本裁定最重要的一条：D2 判据失声 ⇒ 裁定 66 的 H2 硬前置无效**：**6 变体 × 13 算例**实测 ⇒ **D2 的 14 项**全部**逐位不变**，而 M2 已被改到 **0.4598** 与 **3.3647** ⇒ **D2 对本类退化完全失声** ⇒ 机制：D2 量的是「第 0 层的粗空间」，而退化发生在**深层** ⇒ **裁定：H2（粗校正 D2 ≤ 0.1825）由「硬前置」降级为「参照量」**，**主判据仍是 M2**（各向同性 ≤ 0.2 + 各向异性**逐条不劣于**已验收基线）⇒ ⚠ **判据只许变严的方向上**：此处不是放宽 M2，而是**撤掉一个无效的硬前置**（它从未真正约束到风险面）⇒ 登记在案（**不假装它一直有效**）。
+- **⚠ 重跑义务被实测证实为必要（不是形式条款）**：变体 V2 使阈值曲线的**首个回归点从 R=5 前移到 R=2**，且 y 弱 20² 在 R=8 爆出 **8.8983**（基线无此点）⇒ 裁定 77 登记的「粗层算子质量改善后**必须重跑**阈值扫描」**有实测支撑** ⇒ 该义务写进 `AMG-COARSE-QUALITY` 的**验收前置**。
+- **⚠ 4 条候选路径全部阻塞 ⇒ 本裁定不选路**：A（插值按模板宽度分级）· B（聚合策略）· C（粗算子保 M-矩阵）· D（守卫作用域统一）⇒ **无一通过「14 项不得劣化」**，阻塞点**恒为 iso48 的 0.1770** ⇒ ⇒ **裁定：不在 4 条中选一条直接实施**（选一条就是拿未达标方案去动已验收实现）。
+  - **⚠ C 路径已被实测证伪 ⇒ 不再评估**：双线性列重叠 ⇒ Galerkin 粗算子**必然带正非对角元**（iso L0 的非对角元 40→184 个，随 n 线性）⇒「保 M-矩阵」方向实测把 iso48 从 0.1770 改到 **0.4598** ⇒ **记入裁定**。
+- **由此立 `AMG-ISO48-ANCHOR`**：先**判定 iso48 的 0.1770 是什么** —— 是**真实的质量退化**（可改进）还是**判定口径问题**（M2 的固有下限）？⚠ 实测线索：iso48 在 R=2/3 是 **0.0000**（1 层退化、伪满分）、R=4 是 0.1770、R=6 仍是 0.1770（**不随阈值变**）⇒ 3 层形态下它是一个**稳定值** ⇒ **必须先做 iso48 的逐层归因**，才谈得上解锁 A/B/D 三条候选。
+- **⚠ 登记① 不可注销**：各向同性达标**主要由砍层级取得**（40² 只剩 2 层）⇒ 多网格深度这一 AMG 本质仍被削弱 ⇒ 裁定 66 的登记① **维持** ⇒ 且本报告**加强**了它（深度受限是**当前算子质量下的取舍**，不是终态）。
+- **决策点处理**：①插值是否按模板宽度分级 ⇒ **方向采信 A**，但**须先解 iso48 阻塞**；②粗层算子是否以保 M-矩阵为目标 ⇒ **否**（已证伪）；③守卫作用域是否统一 ⇒ **倾向统一**（代价最小），**但**须实测 iso48 与「最粗层 > 512 损 D1b 精确性」两项影响；④登记① 可否注销 ⇒ **不可**；⑤判据是否补逐层维度 ⇒ **要补**（逐层归因显示「每加一层都变差」⇒ 逐层维度是风险面的真实暴露面）；⑥各向异性「既有形态」的边界 ⇒ **登记待裁**（与裁定 59/66 硬前置的边界，**不在本裁定内**）；⑦iso48 的 0.1770 是硬锚还是可交易项 ⇒ **硬锚**（本裁定按硬锚处理，故不解 A/B/D）。
+
+**关联章节**：`docs/DEFECTS/evidence/amg_coarse_quality.md`（556 行）· `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `src/Linalg/Precond/Precond.cpp`（**只读** · md5 `39ffd48f…`）· `include/XF/Linalg/Precond.h` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 66 / 裁定 77。
+裁定 59、裁定 66、裁定 77。

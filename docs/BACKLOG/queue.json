@@ -2931,7 +2931,7 @@
     {
       "id": "SOLVER-FAULT-CALLBACK",
       "title": "耦合族回调边界无 fault 出口（`Coupled.h:124` 回调返回 int32_t）⇒ 出方案对比（**不代裁**）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-cbfault",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 60 缺口⑪",
       "priority": 2,
@@ -3194,7 +3194,7 @@
     {
       "id": "AMG-COARSE-QUALITY",
       "title": "AMG 粗层算子质量改进（当前深层是负收益 ⇒ 深度受限是取舍而非终态）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-amg-coarse",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 66 强制登记 ①",
@@ -3215,7 +3215,7 @@
     {
       "id": "GATE-CODENAME-FAMILY",
       "title": "枚举成员（族名）在散文里的引用口径待裁：全名 / 简称 / 分场景",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-codename-family",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 65",
@@ -3436,7 +3436,7 @@
     {
       "id": "GATE-MATRIX-OUTCOL-GATE",
       "title": "失败矩阵几何门禁（码列起点 == 第二组起点 · 出参单元格起点 == 第三组起点 · 零假红零豁免）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-matrix-geom",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 76",
@@ -3487,7 +3487,7 @@
     {
       "id": "L8-FAM-TRANSIENT-VERDICT",
       "title": "3' 子项② 第一族落地：Transient 族真实写 ctx 故障槽（模板族）+ familyState 私有表内核私有头 + 族头失败矩阵块新建",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 1,
       "owner": "worker-fam-transient",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（D1-D10 裁定 + 族落地顺序 + 类甲/乙/丙拆分）",
@@ -3515,6 +3515,127 @@
       ],
       "acceptCriteria": "Transient 族真实实现：① 族每次返回 XF_OK **必须写一次判定**（收敛写 CONVERGED+故障为空；不收敛写非 CONVERGED+code!=XF_CONV_F_NONE 的故障）⇒ 走公开入口 XfSolver_ReportVerdict；② 族私有状态表走**内核私有头**（src/Solver/SolverInternal.h）+ **分析层**分配（随分析 Arena，销毁随分析释放），族只填自己的槽；③ 族级失败不收敛时**宿主可读回**（XfSolver_AskFault 按 Analysis 句柄转发 ⇒ 判定非空 + fault.code != XF_CONV_F_NONE）；④ **新建 Transient.h 的失败矩阵块**（行的码集合与 @return 散文逐条对齐，否则 PM001/PM002）；⑤ Transient.h 的 @note 补 fault 通道说明（**只提通道，不提私有状态**）；⑥ **不得**改任何公共头的既有 ABI 条目（structSize/字段/枚举成员逐字不动）⇒ 纯散文 + 新头块；⑦ 门禁回归：lint 0 · plancheck 0 · abi 快照一致（新增条目须先报我）· failmatrix 违规 0 · prose_matrix_check PM001 0 · gen_stub --check 桩同步 0；⑧ **桩手术与 CMake 接线由负责人统一做**（组员不提交、不改 CMakeLists）。",
       "notes": "裁定 78 的模板族（族落地顺序 = Transient → Spectral → 真 3' 三族）。⚠ **同文件多写者必须串行**：本项独占 src/Solver/Analysis/Analysis.cpp（自裁定 77 起由负责人持有）⇒ 派工前确认该文件无其他在飞项。"
+    },
+    {
+      "id": "GATE-TYPEDEF-PROSE",
+      "title": "回调 typedef 的散文承诺门禁（裁定 79 新立盲区）：承诺码合法性 + 契约冻结（两级判据）",
+      "status": "in-flight",
+      "priority": 1,
+      "owner": "worker-typedef-prose",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（新盲区 + 4 组对照实测）",
+      "owns": [
+        "tools/typedef_prose.py",
+        "tests/Unit/Gate/TestTypedefProse.py",
+        "docs/ABI/XF_0.1.0-typedef-prose.txt"
+      ],
+      "readScope": [
+        "include/XF/**（只读）",
+        "include/XF/Core/Status.h（登记表 60 码）",
+        "tools/abi.py",
+        "tools/abi_ptr.py",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 75 / 79 段",
+        "docs/DEFECTS/evidence/callback_fault_outlet.md"
+      ],
+      "acceptance": [
+        "python3 tools/typedef_prose.py --check --root .",
+        "python3 tests/Unit/Gate/TestTypedefProse.py"
+      ],
+      "acceptCriteria": "独立新门禁（**不改既有工具**）：① 每个函数指针 typedef 的 @return/@retval 承诺码**必须**在 Core/Status.h 的登记表内（未登记/拼错 ⇒ 判红）；② 承诺码集合**冻结**（增/删/改名 ⇒ 判红但**单列**、--strict 可升级、**删行即恢复判红**）⇒ 零白名单。退出码 0/1/2 对齐 abi_ptr（2 = 不可用 ⇒ 用例红，绝不静默通过）。自证 ≥5 组变异（含同名 typedef ⇒ exit 2）。",
+      "notes": "裁定 79 登记的盲区：prose_matrix_check 把回调 typedef 不算作入口 ⇒ 其 @return 散文不进任何对账面（M2 实测 325→325 / 281→281 不变；而对照组 M3 证明该门禁对普通函数入口敏感）。⚠ 与 prose_matrix_check **互补**（不改既有工具 ⇒ 零回归风险），形态先例同 abi_ptr 对 abi。"
+    },
+    {
+      "id": "AMG-ISO48-ANCHOR",
+      "title": "AMG iso48 的 0.1770 是真实退化还是判定口径下限？（裁定 81 立：解锁 A/B/D 三条候选的前置）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 81（4 条候选全部阻塞于 iso48）",
+      "owns": [
+        "docs/DEFECTS/evidence/amg_iso48_anchor.md"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp（只读）",
+        "docs/DEFECTS/evidence/amg_coarse_quality.md",
+        "docs/DEFECTS/evidence/amg_ratio_sweep.md",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md",
+        "build/amg_sweep/*（脚本与 probe.cpp）",
+        "build/amg_diag/*（若存在）"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针"
+      ],
+      "acceptCriteria": "只出诊断报告（**不改实现**）：① iso48 的 M2 = 0.1770 在 R=4/5/6 恒定、在 R=2/3 是 0.0000（1 层退化）⇒ 判定它是**真实退化**（可改进）还是**M2 的固有下限**（不可改进）⇒ 给出**逐层归因**（L0/L1/L2 各层贡献）与**机制证据**；② 说明它在 A/B/D 三条候选里分别会**变好还是变坏**（各给可验证判据）；③ 给出**解锁 4 条候选所需的判据补强**（含裁定 81 决策点⑤ 的逐层维度）；④ 判据只许变严：**不得**以放宽 M2 换取改善。⚠ 14 项基线不得劣化。",
+      "notes": "裁定 81：4 条候选路径（A 插值分级 / B 聚合策略 / D 守卫作用域统一）**全部**阻塞于 iso48 的 0.1770；C（保 M-矩阵）已被实测证伪。⚠ **不选路**：先判定这个阻塞点是真实退化还是口径下限，否则任何选路都是拿未达标方案动已验收实现。⚠ 粗层算子质量一旦变动 ⇒ **必须重跑** amg_ratio_sweep（裁定 77 的重跑义务，已被 V2 实测证实）。"
+    },
+    {
+      "id": "GATE-COUPLED-PARTIAL-FIELD",
+      "title": "耦合回调中途失败 ⇒ fields 半更新 ⇒ 须整族重解（裁定 79 D3 强制登记）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（D3）",
+      "owns": [
+        "docs/DEFECTS/evidence/coupled_partial_field.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Coupled.h（只读）",
+        "include/XF/Material/MaterialModel.h（回滚先例 · 只读）",
+        "docs/DEFECTS/evidence/callback_fault_outlet.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 79 段"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "只出方案对比（**不代裁**）：回调中途失败 ⇒ 已提交增量与半更新 `fields` 如何记账；是否引入回滚（⚠ 仓内先例 XfMatlRollbackFn 的 @note 明写「回滚不完整是『步重启后结果漂移』的头号原因」）；族头散文该怎么写（失败后 fields 不可信 ⇒ 须整族重解）；**不得**引入半吊子回滚。",
+      "notes": "裁定 79 D3 的强制登记项。⚠ 与 GATE-COUPLED-GEOM-CODE（类丙两处的专属码）**不同项**，不要合并。"
+    },
+    {
+      "id": "GATE-COUPLED-GEOM-CODE",
+      "title": "类丙两处（XfOverset_Create 几何搜索失败 · XfCosi_Exchange 外部模型透传）的专属码裁定",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（类丙）+ 裁定 79（末段）",
+      "owns": [
+        "docs/DEFECTS/evidence/coupled_geom_code.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Coupled.h（只读）",
+        "include/XF/Core/Status.h（段内码表 · 只读）",
+        "docs/DEFECTS/evidence/callback_fault_outlet.md",
+        "docs/DEFECTS/evidence/l8_fam_write_scope.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "只出方案对比（**不代裁**）：这两处**不是 XF 的「步不收敛」** ⇒ 不得改写成「写 ctx 槽」⇒ 给出**各自语义的专属码**方案（几何/搜索失败类 · 外部模型透传类）：候选码、段归属（几何失败归 MATH 还是 SOLVER？外部模型透传是否需要新码还是沿用）、`Core/Status.h` 段内码表的改动面、族头矩阵行与散文的对账清单、以及与「预留码登记项消零」的联动。",
+      "notes": "裁定 78 把这两处挂起为「类丙」；裁定 79 确认**不得**改写成写槽 ⇒ 留待本项。⚠ 涉及 `Core/Status.h` 的**段内码表** ⇒ 属公共面 ⇒ 最终须走**接口评审 + ABI 流程**。"
+    },
+    {
+      "id": "COUPLED-CALLBACK-NEWCTX",
+      "title": "耦合回调新契约落地（新头 + 新回调 typedef + 新入口）—— **须负责人先起草新公共头**",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（走乙 + D0/D2/D5/D6/D7/D10）",
+      "owns": [
+        "include/XF/Solver/CoupledFault.h",
+        "src/Solver/Coupled/CoupledFault.cpp",
+        "tests/Unit/Solver/TestCoupledFault.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Coupled.h（只读）",
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Core/Status.h（只读）",
+        "docs/DEFECTS/evidence/callback_fault_outlet.md"
+      ],
+      "acceptance": [
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 79 走**乙**：新建公共头承载新回调 typedef（回调**带出**故障，父层只转发）+ 新耦合求解入口；旧 `XfBlockSolveFn` 冻结为「非规范」（保留 ABI 兼容但不再允许表达 fault）。⚠ **新公共头由负责人起草**（ADR-0016）⇒ 组员先不动笔，等负责人给出头草案后开工。",
+      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。"
     }
   ]
 }
