@@ -37,6 +37,13 @@
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
  *      2026-10-20  rev2  新建失败矩阵块（`00 篇 §1.3`；G14-B6 批次：消 W002-30
  *                      `XF_MATH_DOMAIN`）—— **纯注释**：接口/结构体/枚举/宏一字未改
+ *      2026-10-20  rev3  **失败矩阵块的表内几何对齐**（D-10 裁定 57 ①「表内自洽」；
+ *                        纯注释、纯空白 ⇒ 接口/字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① **数据行内部不自洽**：4 行的首码列原在第 28 列、2 行在第
+ *                           29 列（入口名最长 23 字符 ⇒ 码列不可能早于第 29 列）⇒ 4 行
+ *                           整体右移 1 列 ⇒ 全部码列落在第 29 列；② **出参列**：表头
+ *                           标签与分隔线第三组同步落到第 88 列（表宽不变）；③ **码集合
+ *                        与码文本一字未改**（本块 `224–231`）。
  *============================================================================*/
 #ifndef XF_SOLVER_FATIGUE_H
 #define XF_SOLVER_FATIGUE_H
@@ -214,15 +221,15 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块 · G14-B6 批次）
  *
- *   入口                     失败状态码                                                      出参
- *   --------------------- ---------------------------------------------------------- --------
- *   XfFatigue_Defaults     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
+ *   入口                      失败状态码                                                      出参
+ *   ----------------------- ---------------------------------------------------------- ------
+ *   XfFatigue_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
  *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_AskCurve     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_Life         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_NO_CONVERGE    保持原值
+ *   XfFatigue_AskCurve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
+ *   XfFatigue_Life          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_NO_CONVERGE    保持原值
  *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_Damage       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN         保持原值
- *   --------------------- ---------------------------------------------------------- --------
+ *   XfFatigue_Damage        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN         保持原值
+ *   ----------------------- ---------------------------------------------------------- ------
  *
  *  共同纪律（对全表成立）：
  *  · **码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码，**并**补

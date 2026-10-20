@@ -68,6 +68,20 @@
  *                           不变（仅名字变全名）；
  *                        ③ 码列变宽 ⇒ 该表的码列与分隔线同步重排（宽度可变，
  *                           表边界仍由全 `-` 的分隔线标识）。
+ *      2026-10-20  rev4  **共同纪律段的码名全名化 + 失败矩阵块的表内几何对齐**
+ *                        （D-10 裁定 61 边界制度 ②③ + 裁定 57 ①「表内自洽」；纯注释、
+ *                        纯空白 ⇒ 接口/字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① **共同纪律段**：8 个裸短码（`MESH_NOT_SEWN` / `MESH_NOT_FOUND`
+ *                           / `MESH_NON_MANIFOLD` / `MESH_NOT_CONFORMING` /
+ *                           `MESH_BAD_ORIENTATION` / `MESH_DEGENERATE` / `OOM` /
+ *                           `STALE_HANDLE`）共 11 处改为**登记表全名**——逐个查
+ *                           `Core/Status.h` 登记表取唯一全名（如 `MESH_NOT_SEWN` ⇒
+ *                           `XF_MESH_NOT_SEWN`、`OOM` ⇒ `XF_OOM`）⇒ **未机械加 `XF_` 前缀**
+ *                           （机械加会造出登记表里不存在的码 ⇒ 门禁 F001 判红）；
+ *                        ② **表内几何对齐**：出参列的表头标签与数据行同在第 91 列，而分隔
+ *                           线第三组起点原在第 90 列 ⇒ 两条分隔线的第三组各右移 1 列
+ *                           （组长与表宽不变）；码列本就齐平（第 31 列）⇒ 未动；
+ *                        ③ **码集合与码文本一字未改**（本块 `296–306`）。
  *============================================================================*/
 #ifndef XF_MESH_SEW_H
 #define XF_MESH_SEW_H
@@ -280,7 +294,7 @@ XfStatus XfMesh_AskBrokenFaces(XfMesh mesh, const XfFaceBreak** breaks,
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块）
  *
  *   入口                        失败状态码                                                       出参
- *   ------------------------- ---------------------------------------------------------- --------
+ *   ------------------------- ----------------------------------------------------------- -------
  *   XfSew_Defaults            XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
  *   XfMesh_Sew                XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NON_MANIFOLD /  保持原值
  *                             XF_MESH_NOT_CONFORMING / XF_MESH_BAD_ORIENTATION /
@@ -290,7 +304,7 @@ XfStatus XfMesh_AskBrokenFaces(XfMesh mesh, const XfFaceBreak** breaks,
  *   XfMesh_AskFreeEdges       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
  *   XfMesh_AskFaceOrientation XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
  *   XfMesh_AskBrokenFaces     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
- *   ------------------------- ---------------------------------------------------------- --------
+ *   ------------------------- ----------------------------------------------------------- -------
  *
  *  共同纪律（对全表成立）：
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：本头
@@ -301,17 +315,17 @@ XfStatus XfMesh_AskBrokenFaces(XfMesh mesh, const XfFaceBreak** breaks,
  *    时按本表逐条对账（门禁 G14 的 W003 规则）。
  *  · **码列口径** = 各入口 `@return` 承诺的失败码，**并**补 `XF_NOT_IMPLEMENTED`
  *    （桩恒返它；不列它 ⇒ 门禁会把桩的返回值判成「实现与矩阵有落差」）。
- *  · `MESH_NOT_SEWN` = 面未缝合即请求派生索引（**实体在、索引未建**）⇒ 与
- *    `MESH_NOT_FOUND`（实体缺失）分开；`MESH_NON_MANIFOLD` = 同一面被 >2 单元
- *    共享（**硬错误**，严重级 SERIOUS）；`MESH_NOT_CONFORMING` = 共面而节点集不
- *    一致（悬挂节点）；`MESH_BAD_ORIENTATION` = 定向传播遇奇环（法向不可全局一
- *    致，静默翻转应力符号）；`MESH_DEGENERATE` = 几何校验失败；`OOM` = 内存上限
+ *  · `XF_MESH_NOT_SEWN` = 面未缝合即请求派生索引（**实体在、索引未建**）⇒ 与
+ *    `XF_MESH_NOT_FOUND`（实体缺失）分开；`XF_MESH_NON_MANIFOLD` = 同一面被 >2 单元
+ *    共享（**硬错误**，严重级 SERIOUS）；`XF_MESH_NOT_CONFORMING` = 共面而节点集不
+ *    一致（悬挂节点）；`XF_MESH_BAD_ORIENTATION` = 定向传播遇奇环（法向不可全局一
+ *    致，静默翻转应力符号）；`XF_MESH_DEGENERATE` = 几何校验失败；`XF_OOM` = 内存上限
  *    或分配失败。
- *  · ⚠ **本表不列 `STALE_HANDLE`**：本头各入口 `@return` **未承诺**该码 ⇒ 视图
+ *  · ⚠ **本表不列 `XF_STALE_HANDLE`**：本头各入口 `@return` **未承诺**该码 ⇒ 视图
  *    失效按**拓扑世代**判定（跨建模期操作后比对 `XfMesh_AskGen`，见文件头『不变
  *    量』）⇒ 失效视图是**静默悬空**，不是状态码。
- *  · 本头文件头就地给出的三个新码（`MESH_NOT_SEWN` / `MESH_NOT_CONFORMING` /
- *    `MESH_BAD_ORIENTATION`）与 `Core/Status.h` 的 MESH 段（序号 7–9）**同码**，
+ *  · 本头文件头就地给出的三个新码（`XF_MESH_NOT_SEWN` / `XF_MESH_NOT_CONFORMING` /
+ *    `XF_MESH_BAD_ORIENTATION`）与 `Core/Status.h` 的 MESH 段（序号 7–9）**同码**，
  *    本头的同名宏带**包含守卫**（上游合流后自动失效）⇒ 不是两个语义。
  * ------------------------------------------------------------------------- */
 

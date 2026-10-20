@@ -63,6 +63,13 @@
  *                        读者不必自己补前缀。
  *                        **只改写法、不改内容**：每行的码集合与先后顺序逐条不变
  *                        （仅名字变全名）；码列变宽 ⇒ 该表的码列与分隔线同步重排。
+ *      2026-10-20  rev5  **失败矩阵块的表内几何对齐**（D-10 裁定 57 ①「表内自洽」；
+ *                        纯注释、纯空白 ⇒ 接口/字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① **出参列**：表头「出参」标签与数据行出参列同在第 100 列，而分
+ *                           隔线第三组起点原在第 99 列 ⇒ 两条分隔线的第三组各右移 1 列
+ *                           （组长与表宽不变）⇒ 三者齐平；② **码列本就齐平**（第 30 列：
+ *                           表头标签 = 第二组起点 = 数据行首码列 = 续行首码列）⇒ 未动；
+ *                        ③ **码集合与码文本一字未改**（本块 `425–443`）。
  *============================================================================*/
 #ifndef XF_FIELD_DOFREORDER_H
 #define XF_FIELD_DOFREORDER_H
@@ -416,7 +423,7 @@ XfStatus XfDofSubset_CheckSync(const XfFieldSpec* spec, const XfDofSubset* sub);
  *  入口失败矩阵（`00 篇 §1.3`；G14-B 批次 B5 新建块）
  *
  *   入口                       失败状态码                                                                 出参
- *   ------------------------ -------------------------------------------------------------------- --------
+ *   ------------------------ --------------------------------------------------------------------- -------
  *   XfDofPerm_Build          XF_BAD_PARAM / XF_NOT_IMPLEMENTED /                                   保持原值
  *                            XF_FIELD_PERM_NOT_BIJECTIVE / XF_OOM
  *   XfDofPerm_Verify         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_VERIFY_FAILED       保持原值
@@ -434,7 +441,7 @@ XfStatus XfDofSubset_CheckSync(const XfFieldSpec* spec, const XfDofSubset* sub);
  *   XfDofSubset_Weights      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_SUBSET_INVALID /         保持原值
  *                            XF_FIELD_WEIGHT_ROW / XF_OOM
  *   XfDofSubset_CheckSync    XF_NOT_IMPLEMENTED / XF_FIELD_DOFMAP_STALE                            保持原值
- *   ------------------------ -------------------------------------------------------------------- --------
+ *   ------------------------ --------------------------------------------------------------------- -------
  *
  *  共同纪律（对全表成立）：
  *  · **码列口径** = 本头各入口 `@return` **明文承诺**的失败码 ∪ `XF_NOT_IMPLEMENTED`

@@ -132,6 +132,13 @@ typedef struct XfAnalysisSpec {
  * @brief 创建分析（**步序列的容器**）。[STABLE]
  * @param[in]  spec  分析规格（structSize 须等于 sizeof(XfAnalysisSpec)）。
  * @param[out] ana   出参分析句柄。
+ *        ⚠ **调用范式（整数句柄族）**：`XfAnalysis` 是**整数句柄**
+ *        （`Core/Handle.h` 的 `typedef uint64_t XfHandle`）⇒ 本出参是
+ *        `XfAnalysis**`（指向整数句柄的指针）⇒ 调用方须声明**指针变量**
+ *        并传其地址：`XfAnalysis* ana = XF_HANDLE_NULL;`
+ *        `XfAnalysis_Create(&spec, &ana);`
+ *        ⚠ **不可**按值参写法 `XfAnalysis ana;` 再传 `&ana`
+ *        （类型不匹配，编译不过）—— 详见 `Core/Handle.h` 的句柄族约定。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM。
  * @note 分析句柄持有网格引用与全部步；任一步发生 fatal 后**整个分析不可信**，
  *       调用方须销毁重建（`Status.h` 的严重级语义）。

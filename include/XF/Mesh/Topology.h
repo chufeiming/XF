@@ -59,6 +59,13 @@
  *                        给本头的 2 个网格段状态码补**条件编译守卫**（与 `Sew.h` 同款，
  *                        宏名与宏值逐字不变）并订正其说明注释（5–6 两码已归档进
  *                        `Core/Status.h`，本头只是兼容副本）——纯注释 + 守卫，ABI 中性
+ *      2026-10-20  rev5  **失败矩阵块的表内几何对齐**（D-10 裁定 57 ①「表内自洽」；
+ *                        纯注释、纯空白 ⇒ 接口/字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① **出参列**：表头「出参」标签与数据行出参列同在第 90 列，而分隔
+ *                           线第三组起点原在第 91 列 ⇒ 两条分隔线的第三组各左移 1 列
+ *                           （组长与表宽不变）⇒ 三者齐平；② **码列本就齐平**（第 30 列：
+ *                           表头标签 = 第二组起点 = 数据行首码列 = 续行首码列）⇒ 未动；
+ *                        ③ **码集合与码文本一字未改**（本块 `297–309`）。
  *============================================================================*/
 #ifndef XF_MESH_TOPOLOGY_H
 #define XF_MESH_TOPOLOGY_H
@@ -288,7 +295,7 @@ XfStatus XfMesh_DofRange(XfMesh mesh, XfDofMap dofMap, int32_t domainId,
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 41 ⑦ · B1 批次新建块）
  *
  *   入口                       失败状态码                                                       出参
- *   ------------------------ ------------------------------------------------------------ --------
+ *   ------------------------ ----------------------------------------------------------- ---------
  *   XfMesh_ElemNodes         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND /     保持原值
  *                            XF_ELEM_TYPE_MISMATCH
  *   XfMesh_ElemType          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
@@ -300,7 +307,7 @@ XfStatus XfMesh_DofRange(XfMesh mesh, XfDofMap dofMap, int32_t domainId,
  *   XfMesh_DomainNums        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
  *   XfMesh_DomainElems       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_PARTITIONED 保持原值
  *   XfMesh_DofRange          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DOF_MISMATCH    保持原值
- *   ------------------------ ------------------------------------------------------------ --------
+ *   ------------------------ ----------------------------------------------------------- ---------
  *
  *  共同纪律（对全表成立）：
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：失败时
