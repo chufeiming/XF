@@ -185,8 +185,8 @@
     {
       "id": "GATE-UNI",
       "title": "L2 一致性门禁：稀疏直解 vs 稠密直解对账",
-      "status": "blocked",
-      "owner": null,
+      "status": "in-flight",
+      "owner": "worker-gate-uni",
       "source": "txt/XF/04 篇 §内存模型；20 篇 R-01",
       "priority": 8,
       "owns": [
@@ -1004,8 +1004,8 @@
     {
       "id": "AMG-QUALITY",
       "title": "AMG 收敛品质：Falgout 双线性延拓 + 结构感知聚合 + W 循环（当前单步 A-范数误差比约 0.85，经典应 0.1-0.2）",
-      "status": "blocked",
-      "owner": "mavis",
+      "status": "in-flight",
+      "owner": "worker-amg-quality",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 2（PRECOND-AMG 验收的诚实边界）",
       "priority": 7,
       "owns": [
@@ -1022,10 +1022,8 @@
         "cmake --preset dev && cmake --build build/dev -j && ctest --preset dev"
       ],
       "acceptCriteria": "① 粗层校正的**正确性**保持（聚合上为常数的误差一步消到 4e-15）② 单步 A-范数误差比**降到 0.2 以内**（基线 0.85 已在 D-08 登记）③ **强各向异性算子**的收敛率有实测（当前 L 形各向异性聚合是根因）④ W 循环可达（当前无选项可达）⑤ 全部数字来自实跑",
-      "notes": "**为什么必须立项**：PRECOND-AMG 验收**接受落地**（预条件真实生效：迭代数 171->51、稠密 oracle 下优于 Jacobi 45 倍），但**收敛品质不达工业级** => 不因「已落地」而掩盖。⚠ 根因已定位：**粗空间弱**（不是粗层校正错）——贪心 MIS 在二维格点上长出 L 形各向异性聚合 + 分片常数只抓住约 20% 误差能量。 ⚠ **串行化（2026-10-20 负责人）**：**必须等 ITER-IMPL 交还 `src/Linalg/Precond/Precond.cpp`**（裸缓冲接缝也在该文件）⇒ 两项都改同一文件 ⇒ 并行会互相覆盖。",
-      "blockedBy": [
-        "ITER-IMPL"
-      ]
+      "notes": "**【已派工 2026-10-20】** 目标：AMG 收敛品质 —— Falgout 双线性延拓 + 结构感知聚合 + W 循环。判据：① 粗层校正正确性保持（聚合上为常数的误差一步消到 4e-15）② **单步 A-范数误差比降到 0.2 以内**（当前基线 **0.85**）③ 强各向异性算子的收敛率实测（当前 L 形各向异性聚合是根因）④ W 循环可达（当前无选项可达）⑤ 全部数字来自实跑。⚠ **只改 `Precond.cpp` 的 AMG 段**，**不动 ILU 段**（ILU 对称门实现项 `ILU-SYM-GATE` 与本项**同文件** ⇒ 已串行化到本项之后）。⚠ **基线必须先复现再改**（没复现 0.85 与 4e-15 就动手 = 无法证明改进是真的）。⚠ **若需新增 `XfPrecondOpts` 字段 = 破坏性变更** ⇒ 只出提案交负责人裁定。",
+      "blockedBy": []
     },
     {
       "id": "FAILMATRIX-01",
@@ -1550,7 +1548,7 @@
     {
       "id": "ROADMAP-1-4",
       "title": "19 篇退出条件 1.4 拆分：1.4a 直解族可用（已达标）/ 1.4b 多 frontal · 100 万 DOF（未开始）",
-      "status": "blocked",
+      "status": "done",
       "owner": "worker-doc-sync2",
       "source": "docs/DEFECTS/adr_draft_d04_d06.md 待裁项 9（负责人 2026-10-20 裁定：拆分）",
       "priority": 3,
@@ -1569,7 +1567,7 @@
       "blockedBy": [
         "DOC-SYNC2"
       ],
-      "notes": "负责人裁定（2026-10-20）：**拆分**。执行随 DOC-SYNC2 一批做（19 篇是 DOC-SYNC2 的 owns）。"
+      "notes": "**【已关闭 2026-10-20，负责人验收】** 19 篇的 1.4 已由 `DOC-SYNC2` **拆成 1.4a / 1.4b** 并写明分界理由三条：① 1.4a **可独立验收**（判据 = 入口可用 + 与稠密朴素解对账一致，相对误差 < 1e-10）② 1.4b **依赖** 04 篇 §6.2 的超节点面板布局③ 两者的**达标判据不同**（1.4b = 100 万 DOF 误差 < 1e-10）。19 篇 §2.1 实况表已如实标注 1.4a **已达标** / 1.4b **未开始**。"
     },
     {
       "id": "ILU-NEGPIVOT",
@@ -1625,14 +1623,17 @@
     {
       "id": "ILU-SYM-GATE",
       "title": "实现裁定 33 的 γ 方案：对称声明 + ILU 族 ⇒ `XfPrecond_Create` 拒绝（同 IC 门）",
-      "status": "ready",
+      "status": "blocked",
       "owner": "worker-ilu-sym-gate",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 33（负责人裁定，组员证据）",
       "priority": 3,
       "owns": [
         "src/Linalg/Precond/Precond.cpp",
         "tests/Unit/Linalg/TestPrecond.cpp",
-        "include/XF/Linalg/Precond.h"
+        "tests/Unit/Linalg/TestIter.cpp",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Iter.h",
+        "docs/DEFECTS/evidence/ilu_sym_gate_impl.md"
       ],
       "readScope": [
         "src/Linalg/Precond/Precond.cpp",
@@ -1647,7 +1648,10 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "**先出提案再动手**：① 写明 γ 方案的**精确触发条件**（谁在什么时刻知道「矩阵是对称的」—— 是 `XfMatDesc` 的对称性声明？`XfPrecondOpts` 的新字段？还是 `Create` 的新参数？）与**期望码**（`XF_LINALG_PRECOND_APPLIC`？`XF_LINALG_SHAPE`？）—— **由负责人裁定**（组员**无权**自行选定码与接口形态）。② **不得**为了「看起来更严谨」而改数值行为：**若结论是不必改实现**，则只登记为「已确认行为」。③ 提案必须给出**代价**与**消零条件**。⚠ **注意**：这会改 `TestPrecond.cpp:419-426` 的**既有断言**（该用例当前正是「对称存储 + ILU0 ⇒ 构造成功」）⇒ **改既有冻结测试的断言必须由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **文件所有权**：`src/Linalg/Precond/Precond.cpp` 与 `tests/Unit/Linalg/TestPrecond.cpp` 与 `ILU-NEGPIVOT`（已关闭）不冲突；但与 `DENSE-IMPL-FACTOR`（已关闭）不冲突 ⇒ 可立即派工。",
-      "notes": "裁定 33 ③ 定的方向：**γ 为主 + β 的注释级文档化**；不采纳 α。⚠ 公开契约三处注释补写（裁定 29）**仍未落** ⇒ 与本项**同批做**（都改 `Precond.h`）⇒ 避免同一头被两个写者分两次改（G13）。"
+      "notes": "**实现裁定 33 ③ 的 γ 方案**（触发信号 / 期望码 / 范围已在 **D-08 裁定 34** 定案）。⚠ **串行化**：`src/Linalg/Precond/Precond.cpp` 与 `AMG-QUALITY` **同文件** ⇒ 必须等 AMG 交稿（两者都只改各族的段，但同文件两写者会互相覆盖）。⚠ **owns 已扩容**（裁定 34 ⑤）：加 `tests/Unit/Linalg/TestIter.cpp` 与 `include/XF/Linalg/Iter.h` —— 否则会留下**红测试**与**未落的契约注释**。⚠ **四处判据要重新注入**（不是翻断言）：`TestPrecond.cpp:425-426`（连带 `:448`、`:471-472`）与 `TestIter.cpp:1045-1046`（连带裁定 27 的对称性探针 `:1047-1056` 与 PCG 侧拒绝 `:1081-1089`）与 `TestIter.cpp:1329`（连带失败矩阵条目 `:1335-1339`）。⚠ **改既有冻结测试的断言必须由负责人裁定并落 `docs/DEFECTS/`** ⇒ 已落在 D-08 裁定 34。⚠ **禁止**改 `Precond.h` 枚举行内 `///<` 注释（**进 ABI 快照**）。⚠ 还要一并做 **裁定 29** 的公开契约三处注释补写（与本项同改 `Precond.h`/`Iter.h`）。",
+      "blockedBy": [
+        "AMG-QUALITY"
+      ]
     },
     {
       "id": "DENSE-ZERO-SEM",
@@ -1680,7 +1684,7 @@
     {
       "id": "ILU-SYM-GATE-PROPOSE",
       "title": "ILU 方案 γ 的**契约提案**（对称声明 + ILU ⇒ Create 拒，同 IC 门）：只出提案，不改实现",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-ilu-gate-propose",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 33 ③（负责人已定方向）",
       "priority": 2,
@@ -1702,7 +1706,78 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "**只出提案，不动任何实现/测试/公共头**（本项 owns 仅一个证据文档）。提案须覆盖：① **触发信号从哪来** —— 「矩阵是对称的」这个信息在 XF 里**已经存在**吗？（`XfMatDesc` 的对称性声明？`XfPrecondOpts` 能否新增字段？`Create` 能否新增参数？）—— 逐个列**候选**与**各自的代价**（**新增公共头字段/参数 = 改公共面 ⇒ 须走 ABI 评审**，不是组员可自定的）。② **期望码**（`XF_LINALG_PRECOND_APPLIC`？`XF_LINALG_SHAPE`？两者语义差别）。③ **与既有 IC 门的一致性**：`Precond.cpp` 里 IC 族现在是怎么拒的？γ 能否**复用**同一条路径（同一处代码、同一组码）？④ **受影响面**：哪些既有测试会红（已知 `TestPrecond.cpp:419-426` 的「对称存储 + ILU0 ⇒ 构造成功」）、哪些**公开契约**要改（裁定 29 的三处注释补写也在这一批做）。⑤ **消零条件**与**落地项的拆分建议**。⚠ **不要自行选定**期望码与接口形态 —— 那是**负责人裁定**的事；你只把**候选与其代价**摆清楚。",
-      "notes": "裁定 33 已定**方向**（γ 为主 + β 的注释级文档化；不采纳 α），本项只把 γ 的**实现细节**（触发信号/期望码/受影响面）调研清楚供裁定。⚠ **不动公共头** ⇒ 与 `NOTIMPL-ZERO`（改 26 个头）**零冲突** ⇒ 可立即派工。⚠ 落地实现项（改 `Precond.cpp` + `TestPrecond.cpp` + `Precond.h`）**另立**，待本提案裁定后派。"
+      "notes": "**【已关闭 2026-10-20，负责人裁定 34】** 组员交稿 `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md`（**520 行**；src/tests/include **零改动**；lint 0 · ABI 2521 一致）。**结论**：γ 的最优触发信号 = **读 `XfMat` 句柄已携带的对称性声明**（`XF_MAT_SYMMETRIC`）—— 对称性声明的传递链**已存在**（`Sparse.h:173` → `Csr.cpp:1436` → `Csr.cpp:532-534` → `Precond.cpp:2164/2166`），且 **IC 门就在用它**（`Precond.cpp:2184-2186`）⇒ γ 只是把那一行**扩到 ILU 族**。⇒ **裁定 34 逐条定案**：① 触发信号 = 读既有对称性声明（**公共面零变化**；不采纳 `XfPrecondOpts` 加字段（被 structSize 严格相等门**当场硬断**旧调用方，且信息重复⇒两份真相）与 `Create` 加参数（改公共签名））② 期望码 = `XF_LINALG_PRECOND_APPLIC`（码义含对称性不符 + IC 门同码 + **已在 Create 失败矩阵内**⇒ 失败矩阵零改动）③ 范围 = `Create` **与** `EstimateMemory` **两处成对**（与 IC 对齐）；`Apply` 不重复拒、`Refactor` 不复核 ④ 落点必须在 `Precond.cpp:2157` **之后** ⑤ **会红 3 处硬失败**（比已知多 2 处：`TestIter.cpp:1045-1046` 与 `:1329`）⇒ **四处判据重新注入**，不是翻断言 ⑥ 契约改动 = `Precond.h` 三处 + `Iter.h` 的 `XfIter_Solve` 的 `@note`；**禁动枚举行内 `///<`**（进 ABI 快照）⚠ **组员更正了任务书的一处错误引用**（我 brief 写的「D-10 裁定 30」不存在，D-10 裁定自 39 起）⚠ 组员声明「会红」是**源码推导、未实测** ⇒ 实现项须实测确认。"
+    },
+    {
+      "id": "G14-LEDGER",
+      "title": "G14 门禁的 51 处告警落成台账 + 可安全消零的契约缺口订正方案",
+      "status": "in-flight",
+      "owner": "worker-g14-ledger",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 16 / 30 + D-10 裁定 41 / 42",
+      "priority": 2,
+      "owns": [
+        "docs/DEFECTS/evidence/g14_warning_ledger.md"
+      ],
+      "readScope": [
+        "tools/failmatrix.py",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Dense.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Math/Tensor.h",
+        "src/Linalg/Solve/Solve.cpp",
+        "src/Linalg/Oper/Oper.cpp",
+        "src/Linalg/Precond/Precond.cpp",
+        "src/Math/Tensor/Tensor.cpp",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/D-09-dense-contract-rulings.md",
+        "docs/DEFECTS/D-10-dense-rulings.md",
+        "tools/deadopts.py"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "把 G14 首次实跑的 **51 处告警**（W002 42 + W003 9）**逐条**落成台账：每条写「文件:行 · 规则码 · 问题是什么 · 分类 · 消零条件 · 责任项」；分类为 **A 可安全消零**（只补注释/失败矩阵文本、**不改**任何既有公共结构体字段或枚举成员 ⇒ ABI 中性）/ **B 需实现侧配合** / **C 有意保留**。⚠ **A 类须给出逐条的精确改法清单**（哪个头、哪一行、改成什么文字）交负责人批量执行 —— **组员不得自行改公共头**。⚠ **有意的码义分叉归 C 类**（D-10 裁定 41 / 42 已登记：稀疏 `ILL_COND` vs 稠密 `SHAPE`；稠密 `tol <= 0` 取默认 2⁻²⁶ 而稀疏仍拒）⇒ **不要当缺陷**。⚠ **禁动枚举的行内 `///<` 注释**（`abi.py` 抓枚举成员整行 ⇒ 改它就是破坏性变更）。每处告警必须能指到「文件:行」；指不到写「未能定位」。**禁止编造**。",
+      "notes": "G14 首次实跑：扫描 61 个公共头 · 状态码登记表 59 码 · **违规 0 处** · 告警 **51 处**（W002 42 / W003 9）· 登记 0 处。⚠ **51 处只打印不落档 = 没人管** ⇒ 每次门禁运行刷屏后被忽略 ⇒ 本项把它变成可跟踪的台账。"
+    },
+    {
+      "id": "DOC-ROUND2",
+      "title": "设计资料交叉一致性校对：04/19/21 篇 + evidence 索引的每个数字与断言对账实现",
+      "status": "ready",
+      "owner": "worker-doc-round2",
+      "source": "docs/BACKLOG/queue.json（DOC-SYNC2 交稿后负责人派出的第二双眼睛）",
+      "priority": 2,
+      "owns": [
+        "docs/DEFECTS/evidence/doc_crosscheck_report.md"
+      ],
+      "readScope": [
+        "txt/XF/00_总纲与架构设计.md",
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "txt/XF/21_架构决策记录.md",
+        "docs/DEFECTS/evidence/README.md",
+        "docs/BACKLOG/queue.json",
+        "include/XF/Linalg/Dense.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Iter.h",
+        "src/Linalg/Dense/Stub.cpp",
+        "src/CMakeLists.txt",
+        "tests/CMakeLists.txt",
+        "docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md",
+        "docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md",
+        "docs/DEFECTS/D-06-sparse-precond-rulings.md",
+        "docs/DEFECTS/D-07-iter-contract-rulings.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/D-09-dense-contract-rulings.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "**只出校对报告，不改被校对方**（owns 仅一个报告文件）。四类校对：① **数字校对**（每个实测数字对权威来源：落地数以 `Dense/Stub.cpp` 剩余入口数 + `Dense.h` 入口总数为准；断言数以裁定与判据文档为准；裁定编号以 D-0* 篇为准；路线图实况以 `queue.json` 为准）；② **自洽校对**（4 个文件之间 + 单文件内部（如 04 篇 §17 与 §1/§3/§11 旧述）是否互相矛盾）；③ **遗漏校对**（文档声称已落地的，代码/测试里是否真的存在？引用的 ctest 项名是否真的注册了？）；④ **未完成标注**（未完成的要如实标未完成；标了未做的是否其实已做）。⚠ **区分「真不一致」与「表述差异」** —— 措辞不同但事实相同**不算不一致**，**不要凑数**；本项的价值在**准确**不在条数。⚠ 每处不一致要指到**文档侧文件:行 + 权威侧文件:行**。⚠ **禁止编造**：只报实际核对过的。",
+      "notes": "DOC-SYNC2 刚交稿（04 篇 1211 行 / 19 篇 212 行 / 21 篇 1193 行 / evidence 索引 77 行）⇒ 初稿需要**第二双眼睛**。⚠ **只读 txt/XF/** 与 `docs/DEFECTS/evidence/README.md`（被校对方），**不得**改 ⇒ 由负责人决定改哪一条。"
     }
   ]
 }

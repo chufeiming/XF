@@ -569,3 +569,47 @@ GATE-DET 组员用**自写 oracle + 黑盒探针**独立复现了前任上报的
 
 **关联章节**：`docs/DEFECTS/evidence/ilu_negpivot.md`；`src/Linalg/Precond/Precond.cpp`
 （ILU 族分解段）；裁定 27、裁定 28。
+
+---
+
+## 裁定 34：ILU 方案 γ 的**触发信号与期望码定案**（依据组员提案 + 负责人复核）
+
+- **报出来源**：`ILU-SYM-GATE-PROPOSE` 批次交稿
+  `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md`（**520 行**；`src/`/`tests/`/`include/`
+  **零改动**；lint 0 · ABI 2521 一致）。组员**未自行选定**语义，把候选与代价摆出来
+  交负责人裁定。⚠ 组员**更正了任务书的一处错误引用**（我 brief 里写的「D-10 裁定 30」
+  **不存在** —— D-10 裁定自 39 起；同款精神实际在 `Sparse.h` 头注 + D-10 裁定 43 ③/④）。
+- **负责人复核的事实**：对称性声明的传递链已存在
+  （`Sparse.h:173` → `Csr.cpp:1436` → `Csr.cpp:532-534` → `Precond.cpp:2164/2166`），
+  且 **IC 门就在用它**（`Precond.cpp:2184-2186`）⇒ γ 只是把那一行**扩到 ILU 族**。
+- ⇒ **裁定**：
+  ① **触发信号 = 读 `XfMat` 句柄已携带的对称性声明**（`XF_MAT_SYMMETRIC`）——
+     **公共面零变化、零新增取数路径**。**不采纳**「`XfPrecondOpts` 加字段」（被
+     `structSize` 严格相等门**当场硬断**旧调用方，且与声明信息**重复**⇒ 两份真相）
+     与「`Create` 加参数」（改公共签名 ⇒ 走 ABI 评审）。
+  ② **期望码 = `XF_LINALG_PRECOND_APPLIC`**：码义本身含「对称性不符」
+     （`Status.h:152`）、**IC 门同码**、**已在 `Create` 的失败矩阵内**
+     ⇒ **失败矩阵零改动**。⚠ `XF_LINALG_SHAPE` 语义偏窄且要改**冻结头**的失败矩阵
+     ⇒ 不采纳。
+  ③ **范围 = 两处成对**（与 IC 对齐）：`Create` **与** `EstimateMemory` 各一道门
+     —— 依据是 **IC 的两道门成对存在**（`Precond.cpp:2184` 与 `:2634`）。
+     ⚠ `Apply` 阶段**不重复拒**（因子已构造，无从得知声明）；`Refactor` **不复核**
+     声明（`Create` 已拒 ⇒ 这种因子**不可能存在**）⇒ 登记为已知边界即可。
+  ④ **落点硬约束**：γ 门必须落在 `Precond.cpp:2157` **之后** ⇒ 否则
+     `TestPrecondAmg.cpp:1034-1036` 会红。
+  ⑤ **受影响面（组员推导，负责人采信其结构）**：**会红 3 处硬失败**（比已知多 2 处）
+     —— `TestPrecond.cpp:425-426`（连带 `:448`、`:471-472` 两条冻结判据）、
+     **`TestIter.cpp:1045-1046`**（连带裁定 27 的对称性探针 `:1047-1056` 与 PCG 侧
+     拒绝 `:1081-1089`）、**`TestIter.cpp:1329`**（连带失败矩阵条目 `:1335-1339`）
+     ⇒ **不是翻断言，而是四处判据重新注入**。
+  ⑥ **契约改动范围**：`Precond.h` 三处（枚举前块注释 / `Create` 的 `@return` /
+     `Apply` 的 `@note`）+ `Iter.h` 的 `XfIter_Solve` 的 `@note`（裁定 29）；
+     **失败矩阵零改动**。⚠ **禁动** `Precond.h` 枚举行内 `///<` 注释（**进 ABI 快照**）。
+  ⑦ **门禁债登记**：`Sparse.h` 的行内注释与头注**自相矛盾**（一处说某码、另一处说
+     另一个）⇒ 另立小项订正，**不在本项范围**。
+  ⑧ ⚠ **组员的一处诚实声明**：文档中的「会红」是**源码推导，未实测**
+     （该组员的 owns 仅一个文档）⇒ 实现项必须**实测**确认，不得据此直接改断言。
+
+**关联章节**：`docs/DEFECTS/evidence/ilu_sym_gate_proposal.md`；
+`src/Linalg/Precond/Precond.cpp`（IC 门 `:2184` / `EstimateMemory` 门 `:2634`）；
+`tests/Unit/Linalg/TestPrecond.cpp` · `tests/Unit/Linalg/TestIter.cpp`；裁定 27、裁定 33。
