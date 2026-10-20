@@ -3284,8 +3284,8 @@
     {
       "id": "GATE-FAULT-TEXT-STATUS",
       "title": "新增并列入口 XfSolver_FaultTextStatus（纯新增 · 给需要真状态码的调用方一条无歧义通道）",
-      "status": "ready",
-      "owner": "worker-faulttext-status",
+      "status": "in-flight",
+      "owner": "worker-faulttext-impl",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 114（公共头已冻结 ⇒ 实现解锁）",
       "owns": [
@@ -4352,9 +4352,9 @@
     {
       "id": "COUPLED-FAULT-HEADER",
       "title": "负责人起草 include/XF/Solver/CoupledFault.h（裁定 79 走乙：新头 + 新回调 typedef + 新入口）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-coupledfault-draft",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（回调 fault 出口走乙 · 新公共头由负责人起草/复核）",
       "owns": [
         "include/XF/Solver/CoupledFault.h"
@@ -4431,9 +4431,9 @@
     {
       "id": "EIGEN-HOWMANY-REFACTOR",
       "title": "howMany 与 Krylov 维数解耦（裁定 116 候选 A：预算与请求解耦 + 收敛驱动停止 + 块路径同批）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 1,
-      "owner": null,
+      "owner": "worker-howmany-refactor",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 116（demo 暴露的真实接口缺陷）",
       "owns": [
         "src/Linalg/Eigen/Eigen.cpp",
@@ -4463,9 +4463,9 @@
     {
       "id": "L8-FAM-FATIGUE-CURVE-PUBLIC",
       "title": "Fatigue 族公共面落地（裁定 115 丙-3）：新建 include/XF/Solver/FatigueCurve.h（分析级曲线登记）+ 新入口 + 分析级表",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-fatigue-curve-draft",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 115（丙-3 · 族侧 F1 批次）",
       "owns": [
         "include/XF/Solver/FatigueCurve.h"
