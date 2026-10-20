@@ -133,7 +133,7 @@ typedef struct XfAnalysisSpec {
  * @param[in]  spec  分析规格（structSize 须等于 sizeof(XfAnalysisSpec)）。
  * @param[out] ana   出参分析句柄。
  *        ⚠ **调用范式（整数句柄族）**：`XfAnalysis` 是**整数句柄**
- *        （`Core/Handle.h` 的 `typedef uint64_t XfHandle`）⇒ 本出参是
+ *        （`Core/Handle.h` 的 `XfHandle`，即 64 位无符号整数）⇒ 本出参是
  *        `XfAnalysis**`（指向整数句柄的指针）⇒ 调用方须声明**指针变量**
  *        并传其地址：`XfAnalysis* ana = XF_HANDLE_NULL;`
  *        `XfAnalysis_Create(&spec, &ana);`

@@ -27,6 +27,13 @@
  *      分支。自由文本只能给人看，枚举能给程序用；文字补充放在定长缓冲里。
  *
  *      **规则表是表驱动而非 if-else 链**：规则表可被测试穷举，if-else 链不能。
+ *      规则表见 `09 篇 §7.4`（rev2 · 共 20 条 · 规则 1–20 · 按序求值命中即
+ *      返回）；本头**只引用不复制**表内容（复制即两份事实源，必然漂移）。
+ *
+ *      **建议动作的权威来源只有一个**：规则表的权威建议是 `XfSolver_NextAction`
+ *      的**返回值**（`XfSolver_FaultText` 打印的建议亦为规则表结果）；
+ *      `XfConvergeFault::action` 是**生产方（层/求解器）在故障现场的自判值**，
+ *      **不承诺**等于规则表结果 ⇒ **调用方以 `XfSolver_NextAction` 为准**。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/diag、field/data
  *  导出:   XfStepOutcome、XfConvergeFaultCode、XfContactFaultMode、
@@ -38,12 +45,46 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排与故障契约）
- *      2026-10-20  rev2  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `196–200`）· 纯注释 · ABI 不变（`abi.py --check`
+ *      2026-10-20  rev2  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `203–207`）· 纯注释 · ABI 不变（`abi.py --check`
  *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `NOT_IMPLEMENTED` / `OVERFLOW`）⇒
  *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev3  **当前契约散文的码名全名化**（D-10 裁定 61 边界制度 ③；
+ *                        纯注释 ⇒ 接口/字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① `XfSolver_AskFault` 的 `@warning`（本头 `166–167` 行）里
+ *                           「本入口返回 `NOT_IMPLEMENTED` 是正常的」一句用的是**裸短码**
+ *                           ⇒ 改为登记表全名 `XF_NOT_IMPLEMENTED`（逐字查
+ *                           `Core/Status.h` 登记表取唯一全名，**未机械加前缀**）；
+ *                        ② 本块**表内几何本就齐平**（码列第 24 列 / 出参列第 72 列）⇒ 未动。
+ *      2026-10-20  rev4  **契约补正（`CONVERGENCE-HDR-CONTRACT` 批次）：G9 口径 α · G11 · G12 ·
+ *                        规则表条数同步到 rev2**（纯注释 ⇒ 接口/字段/枚举成员/宏**一字未动** ⇒
+ *                        ABI 快照零漂移）：
+ *                        ① **G9（口径 α · 裁定 64 已定案）**：`XfConvergeFault::action` 由**生产方
+ *                           （层/求解器）写**，是生产方在故障发生现场的**自判值**，**不承诺**等于规则表
+ *                           结果 ⇒ **规则表的权威建议是 `XfSolver_NextAction` 的返回值**（`XfSolver_FaultText`
+ *                           打印的建议亦为规则表结果）⇒ **调用方以 `XfSolver_NextAction` 为准**；口径落在
+ *                           文件头说明段、`XfConvergeFault` 结构体说明、字段尾注与 `XfSolver_NextAction`
+ *                           的 `@note` 四处。
+ *                        ② **G11（NONE 的出参语义）**：`XfSolver_NextAction` 在 `code == XF_CONV_F_NONE`
+ *                           时返回 `XF_OK` 且**不写** `*action`（出参保持原值 ⇒ 可与「建议 `XF_ACT_NONE`」
+ *                           分辨），只把 `hint` 写成「无故障：本次步进无不收敛诊断」；`XfSolver_FaultText`
+ *                           在同一情形返回**非空**说明文本。
+ *                        ③ **G12（`hint` 的容量口径）**：`hint` 出参**签名不带容量** ⇒ 调用方须自备
+ *                           **≥ `XF_DIAG_TEXT_MAX`（96）字节**的缓冲；实现按 `XF_DIAG_TEXT_MAX` 封顶
+ *                           （至多 95 字符 + NUL 收尾）⇒ **绝不越界写**；`hint` 传 NULL 则不写。
+ *                        ④ **规则表条数同步**：文件头说明段与 `XfSolver_NextAction` 的 `@note` 改为
+ *                           **rev2 · 共 20 条 · 规则 1–20 · 按序求值命中即返回**（措辞与 `09 篇 §7.4`
+ *                           一致 ⇒ 设计事实源唯一，公共头只引用不复制表内容）。
+ *                        ⚠ **G8 已由负责人裁定并落地（D-10 裁定 69 · 路线甲）**：失败矩阵块中
+ *                           `XfSolver_FaultText` 那一行的**码列已清空**（该入口返回 `int32_t`
+ *                           字符数，**表达不了状态码** ⇒ 该行无可达状态码）⇒ 配套在
+ *                           `@return` 与共同纪律段写明「**返回 0 = 未写入**」的唯一失败信号
+ *                           （正常路径恒 ≥1）⇒ 「0 误读成功」的观感风险**已消除**。
+ *                           ⚠ **仍登记未完项**：需真状态码通道的调用方仍无入口 ⇒ 立
+ *                           `GATE-FAULT-TEXT-STATUS`（新增并列入口 `XfSolver_FaultTextStatus`，
+ *                           **纯新增**，走独立批次）。
  *============================================================================*/
 #ifndef XF_SOLVER_CONVERGENCE_H
 #define XF_SOLVER_CONVERGENCE_H
@@ -128,11 +169,17 @@ typedef struct XfDominantDof {
 } XfDominantDof;
 
 /// 结构化不收敛故障（**全字段定长，零分配**）
+///
+/// ③ `action` 的口径（**生产方写 · 非规则表结果**）：该字段**由生产方（层/求解器）
+///    写**，是生产方在故障发生现场的**自判值**，**不承诺**等于规则表
+///    （`09 篇 §7.4`）的结果；**规则表的权威建议是 `XfSolver_NextAction` 的
+///    返回值**（`XfSolver_FaultText` 打印的建议亦为规则表结果）⇒ **调用方应以
+///    `XfSolver_NextAction` 为准**。
 typedef struct XfConvergeFault {
     int32_t             structSize;   ///< **首字段，必须 == sizeof(XfConvergeFault)**
     XfConvergeFaultCode code;         ///< ① 失败准则类别
     XfContactFaultMode  contactMode;  ///< ② 接触失败模式
-    XfConvergeAction    action;       ///< ③ 建议动作（枚举）
+    XfConvergeAction    action;       ///< ③ 建议动作（枚举；**生产方写 · 不承诺等于规则表结果**）
     int64_t             stepId;       ///< 分析步序号（-1 = 与步无关）
     int64_t             incId;        ///< 增量序号（含被切割尝试的累计计数）
     int64_t             tryNums;      ///< 本增量内的尝试次数
@@ -157,7 +204,7 @@ typedef struct XfConvergeFault {
  *         不收敛返回 `XF_NOT_IMPLEMENTED`（MILD，**不是**失败）。
  * @note 视图随分析销毁而失效，调用方须在销毁前拷走需要长期保存的部分。
  * @warning **先判步进结果再取故障**：`XF_STEP_CONVERGED` 时本入口返回
- *          NOT_IMPLEMENTED 是正常的，不代表出错。
+ *          `XF_NOT_IMPLEMENTED` 是正常的，不代表出错。
  * @see XfSolver_NextAction()
  */
 XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);
@@ -166,11 +213,20 @@ XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);
  * @brief 由故障推出建议动作（**确定性规则表**）。[STABLE]
  * @param[in]  fault  故障对象。
  * @param[out] action 出参建议动作。
- * @param[out] hint   出参文字补充（定长缓冲；可空）。
+ * @param[out] hint   出参文字补充（定长缓冲，**容量须 ≥ XF_DIAG_TEXT_MAX**；可空）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参。
- * @note 规则表见 `09 篇 §7.4`（15 条，按序求值命中即返回）。其中规则 11/12
- *       用**主导自由度的空间分布**区分"载荷问题"与"接触问题"——这是商业
- *       软件基本不给的诊断维度，也是本头存在的理由。
+ * @note 规则表见 `09 篇 §7.4`（rev2 · 共 20 条 · 规则 1–20 · 按序求值命中即返回）。
+ *       其中规则 11/12 用**主导自由度的空间分布**区分"载荷问题"与"接触问题"
+ *       ——这是商业软件基本不给的诊断维度，也是本头存在的理由。
+ * @note **本入口的返回值是规则表的权威建议**：`XfConvergeFault::action` 字段是
+ *       **生产方（层/求解器）写**的现场自判值，**不承诺**等于本表结果 ⇒ 调用方
+ *       应以本入口为准（`XfSolver_FaultText` 打印的建议亦为规则表结果）。
+ * @note `fault->code == XF_CONV_F_NONE`（本次步进无不收敛诊断）时：返回 `XF_OK`
+ *       且**不写** `*action`（出参保持原值）⇒ 可与「建议 `XF_ACT_NONE`」分辨；
+ *       此时只把 `hint` 写成「无故障：本次步进无不收敛诊断」。
+ * @note `hint` 的**容量口径**：本出参**签名不带容量参数** ⇒ 调用方须自备**至少
+ *       `XF_DIAG_TEXT_MAX`（96）字节**的缓冲；实现按 `XF_DIAG_TEXT_MAX` 封顶
+ *       （至多 95 字符 + NUL 收尾）⇒ **绝不越界写**；`hint` 传 NULL 则不写。
  * @warning 动作是**建议不是保证**：`XF_ACT_FIX_MODEL` 意味着调参数无效。
  * @see XfConvergeFault
  */
@@ -183,8 +239,14 @@ XfStatus XfSolver_NextAction(const XfConvergeFault* fault,
  * @param[out] buf   目标缓冲。
  * @param[in]  cap   缓冲容量（字节）。
  * @return 写入字符数（不含 NUL）；截断时返回 cap−1。
+ *        ⚠ **本入口不返回状态码**：返回 **0** 表示**未写入**（`fault` / `buf` 为
+ *        NULL、`cap < 1`、或故障结构不符契约）⇒ **正常路径恒返回 ≥1**（无故障
+ *        时也返回非空说明文本）⇒ 调用方以「0 = 未写入」判别，**不得**把 0 当成
+ *        成功；失败矩阵块中本行的**码列为空**（无可达状态码）。
  * @note 输出形如"第 3 步第 17 增量第 4 次尝试第 8/8 次迭代：力残差
  *       8.31e-3/5.00e-3 超标，主导自由度 8 个集中于单元 10442"。
+ * @note `fault->code == XF_CONV_F_NONE`（本次步进无不收敛诊断）时，返回的是
+ *       **非空**说明文本「无故障：本次步进无不收敛诊断」。
  * @warning buf 为 NULL 或 cap < 1 时静默返回 0，不崩溃（诊断路径纪律）。
  * @see XfSolver_NextAction()
  */
@@ -197,7 +259,7 @@ int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap)
  *   ------------------ ----------------------------------------------- --------------------
    XfSolver_AskFault    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW 保持原值
    XfSolver_NextAction  XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW 保持原值
-   XfSolver_FaultText   XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW 保持原值
+   XfSolver_FaultText                                                   保持原值
  *   ------------------ ----------------------------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
@@ -206,6 +268,10 @@ int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap)
  *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
  *   · 数值上"算不出来"（不收敛）**不是状态码**：走 XfStepOutcome +
  *     XfConvergeFault（`09 篇 §7`），本表的码一律表达"内核没把活干完"。
+ *   · `XfSolver_FaultText` 行的**码列为空**：本入口**不返回状态码**（返回的是
+ *     写入字符数）⇒ 该行**无可达状态码**；失败时返回 **0** 且 `buf` **保持原值**
+ *     ⇒ 「0 = 未写入」是**唯一**的失败信号（正常路径恒 ≥1）⇒ 调用方须据此判别，
+ *     **不得**把 0 读成"成功"（本行的出参契约仍为「保持原值」）。
  * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
