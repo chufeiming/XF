@@ -95,6 +95,14 @@
  *                        （⚠ 本变更表原有 rev6/rev7 两条**缺失**（那两轮变更表
  *                        未加条目）⇒ 已按 `git show` 的真实 diff **事后补记**于上，
  *                        补记内容以**头侧当时的实际改动**为准。）
+ *      2026-10-20  rev9  **失败矩阵补写**（纯文档，接口与 ABI 未动）：按实现取数
+ *                        路径的逐条实测，补三个入口的漏列码 ⇒ `XfEigen_BuildShifted`
+ *                        与 `XfEigen_AttachFactor` 补 `XF_STALE_HANDLE`（矩阵句柄
+ *                        悬空，助手原样透传，`Eigen.cpp:1471` / `:1750-1752`）；
+ *                        `XfEigen_Solve` 补 `XF_NOT_IMPLEMENTED`（未实现 kind 的
+ *                        防御分支 `:1779` 与**广义问题**（`mass != NULL`）路径
+ *                        `:1787`）与 `XF_STALE_HANDLE`（`:1796`）。
+ *                        ⚠ 均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -327,11 +335,12 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
  *   入口                      失败状态码                                 出参
  *   ------------------------ ------------------------------------------ --------
  *   XfEigen_Create            BAD_PARAM / OOM / NOT_IMPLEMENTED          保持原值
- *   XfEigen_BuildShifted      BAD_PARAM / OOM                            保持原值
- *   XfEigen_AttachFactor      BAD_PARAM                                  挂接不变
+ *   XfEigen_BuildShifted      BAD_PARAM / OOM / STALE_HANDLE             保持原值
+ *   XfEigen_AttachFactor      BAD_PARAM / STALE_HANDLE                   挂接不变
  *   XfEigen_Solve             BAD_PARAM / LINALG_NO_CONVERGE /           保持原值
  *                             LINALG_EIGEN_REALITY / EIGEN_BASIS /
- *                             LINALG_SINGULAR / OVERFLOW
+ *                             LINALG_SINGULAR / NOT_IMPLEMENTED /
+ *                             STALE_HANDLE / OVERFLOW
  *   XfEigen_AskModes          BAD_PARAM                                  保持原值
  *   XfEigen_AskVectors        BAD_PARAM                                  保持原值
  *   XfEigen_AskReport         BAD_PARAM                                  保持原值
@@ -345,6 +354,16 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
  *     移位求逆族的 `XfEigen_BuildShifted` / `XfEigen_AttachFactor` 亦已实现。
  *     ⇒ **矩阵漏写已存在的状态码 = 契约自相矛盾**（调用方无从知道自己会收到什么），
  *     故在此写明（ADR-0024：未实现的能力**不伪装成功、也不静默改跑别的算法**）。
+ *
+ *  ⚠ **rev9 补写的两个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
+ *  · `XF_STALE_HANDLE` —— **矩阵句柄悬空/失效**。`XfEigen_BuildShifted` /
+ *    `XfEigen_AttachFactor` / `XfEigen_Solve` 都经 `XfCsr_PatternView` 取模式
+ *    视图，该助手对悬空句柄**原样透传** `XF_STALE_HANDLE`（`Eigen.cpp:1471` /
+ *    `:1750-1752` / `:1796`）⇒ 按本表写 `switch` 的调用方必须留这一支（ADR-0028）。
+ *  · `XF_NOT_IMPLEMENTED` —— `XfEigen_Solve` 的**两条**路径：①**未实现 kind** 的
+ *    防御分支（`Eigen.cpp:1779`；`Create` 已在建求解器时拒之，此处是第二道闸，
+ *    与本块上方「未实现的能力恒返 `XF_NOT_IMPLEMENTED`」清单同源）；②**广义问题**
+ *    （`mass != NULL`）—— 本层不分解 B，故不代为求解（`Eigen.cpp:1787`）。
  *
  *  共同纪律：`XF_LINALG_NO_CONVERGE` 是**可诊断的数值结果**（`Sparse.h` 的
  *  @return 已冻结该措辞），不是崩溃——但它仍**不写出参**：已收敛的特征对通过

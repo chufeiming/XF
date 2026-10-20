@@ -656,3 +656,44 @@
 
 **关联章节**：`include/XF/Linalg/Sparse.h`（rev7，新矩阵块）；`src/Linalg/Solve/Solve.cpp`；
 `src/Linalg/Sparse/Csr.cpp`；`include/XF/Linalg/Backend.h:364`（先例）；裁定 30、裁定 37。
+
+## 裁定 40：Linalg 其余四头的矩阵补齐 + 「矩阵层先行、散文层待补」的登记
+
+- **报出来源**：`G14-NOMATRIX-HEAD` 批次逐行对账 4 个头（`Eigen.h` / `Ordering.h` /
+  `Backend.h` / `Oper.h`）的 36 个入口 ⇒ 补写 **14 个矩阵行 / 18 个码**
+  （`Eigen.h` 3 行 · `Ordering.h` 3 行 · `Backend.h` 8 行；**`Oper.h` 0 改动** ——
+  D-08 裁定 30 已把它补全，机器复核 **13/13 行完备**）。
+- ⇒ **裁定**：
+  ① **补写予以确认**（**纯注释、ABI 2521 条零变化**）：`Eigen.h` 的 `BuildShifted`/
+     `AttachFactor`/`Solve`，`Ordering.h` 的 `Create`/`Apply`/`EstimateFill`，
+     `Backend.h` 的 8 行（该头 9 个入口**全是生成桩** ⇒ 按全仓惯例每行列
+     `NOT_IMPLEMENTED` —— 148 行里**只有这 8 行**是桩头惯例的例外）。
+  ② **告警四元组不变**（`(0,15,3,11)` → `(0,15,3,11)`）**不是没干活**，而是**门禁的结构性
+     盲区**，须写明：W002 的定义是「登记表里的码未被**任何**矩阵引用」⇒ 本次补的都是
+     **已被别处引用**的码；W003 只比「实现**字面** `return XF_X;`」×「该头矩阵**并集**」
+     ⇒ **既无行级粒度、也看不到 `return st;` 的助手透传** ⇒ **逐行缺口结构上看不见**
+     （工具自述覆盖缺口 ②）。⚠ 且 W002 在本项路权内**不可能减少**：余 15 条全在
+     ELEM/FIELD/MESH/MATH 域（宿主 `Elem/Eval.h`、`Field/DofReorder.h`、`Mesh/Sew.h`、
+     `Solver/Fatigue.h`）。
+  ③ **「矩阵层先行、散文层待补」登记为已知落差**（本轮**新识别**的形态）：6 个入口的
+     `@return` 尚未同步我补入矩阵的码 ⇒ 矩阵层已领先散文一层。⚠ **风险**：读者只看
+     `@return` 仍会漏这几个码 ⇒ **散文层必须补**（D-08 裁定 30 的「双层补写」体例）
+     ⇒ 另立批次（`G14-DOC-LAYER`）。
+  ④ **组员报出的 3 条只报不改**（本轮不处理，登记待裁）：
+     - **`Eigen.h` `XfEigen_Solve` 的散文与实现矛盾**：`@warning/@note` 说广义问题
+       （B 非空）**在此完成**正交归一/质量归一化，实现却对任何 `mass != NULL` 返
+       `XF_NOT_IMPLEMENTED`（`Eigen.cpp:1784-1787`）⇒ **要么改散文、要么改实现**
+       （属行为变更 ⇒ 须裁定）。
+     - **`Oper.h:73-76` 的注释过期**：称 `XF_LINALG_SHAPE`「尚未归档进 `Status.h`」，
+       实际 `Status.h:149` **已归档**（且该注释在 4 个头里**就地重复定义**了 `Status.h`
+       已有的码 ⇒ 应改为引用）。
+     - **`XF_LINALG_BACKEND_CAP` 未在 `Backend.h` 列**：其语义是「**指定**后端能力不匹配」，
+       宿主是 `Sparse.h` 的 `XfMat_Solve`（已由 `G14-SPARSE-MATRIX` 列入）⇒ 补在
+       `Backend.h` 会**语义错位 + 重复** ⇒ **不在此列**（判定正确）。
+  ⑤ **ctest 34/35 的唯一失败**（`gate_determinism/ilu0_sym`）**源于他人在途的
+     `src/Linalg/Precond/Precond.cpp`**（对称 ILU 改返 `XF_LINALG_PRECOND_APPLIC`），
+     本批 diff 为**纯注释**、与其无关 ⇒ **在飞中间态**，待 `ILU-SYM-GATE` 交稿后复验。
+
+**关联章节**：`include/XF/Linalg/Eigen.h` · `Ordering.h` · `Backend.h`；
+`src/Linalg/Eigen/Eigen.cpp`（`:1784-1787`）；`include/XF/Core/Status.h:149`；
+`include/XF/Linalg/Oper.h:73-76`；裁定 30、裁定 37、裁定 39。

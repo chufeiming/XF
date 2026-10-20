@@ -49,6 +49,15 @@
  *                        G-04-10 置换查询，并定义 G-04-11 的 fillLimit 单位）
  *      2026-10-12  rev2  新增 L2 段状态码 `XF_LINALG_ORDER_REJECT`(5)、
  *                        `XF_LINALG_FILL_EXCEED`(6)
+ *      2026-10-20  rev3  **失败矩阵补写**（纯文档，接口与 ABI 未动）：按实现取数
+ *                        路径的逐条实测，补三个入口的漏列码 ⇒ `XfOrder_Create` 补
+ *                        `XF_STALE_HANDLE`（模式视图助手对悬空句柄原样透传，
+ *                        `Ordering.cpp:1811`）；`XfOrder_Apply` 补 `XF_OOM`（重排缓冲
+ *                        分配失败，`:2016`、`:2053`、`:2059`、`:2071`）与
+ *                        `XF_STALE_HANDLE`（`:1985`、`:1990`、`:2003`）；
+ *                        `XfOrder_EstimateFill` 补 `XF_NOT_IMPLEMENTED`（METIS 未
+ *                        注册，`:2202`）、`XF_OOM`（`:2255`）与 `XF_STALE_HANDLE`
+ *                        （`:2225`）。⚠ 均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_ORDERING_H
 #define XF_LINALG_ORDERING_H
@@ -265,14 +274,29 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
  *   入口                      失败状态码                               出参
  *   ------------------------ --------------------------------------- --------
  *   XfOrder_Create            BAD_PARAM / ORDER_REJECT /              保持原值
- *                             FILL_EXCEED / OOM / NOT_IMPLEMENTED
+ *                             FILL_EXCEED / OOM / NOT_IMPLEMENTED /
+ *                             STALE_HANDLE
  *   XfOrder_AskPerm           BAD_PARAM                                保持原值
  *   XfOrder_MapRow            BAD_PARAM                                保持原值
- *   XfOrder_Apply             BAD_PARAM                                矩阵保持原状
+ *   XfOrder_Apply             BAD_PARAM / OOM / STALE_HANDLE           矩阵保持原状
  *   XfOrder_AskStats          BAD_PARAM                                保持原值
  *   XfOrder_AskFingerprint    BAD_PARAM                                保持原值
- *   XfOrder_EstimateFill      BAD_PARAM / ORDER_REJECT                 保持原值
+ *   XfOrder_EstimateFill      BAD_PARAM / ORDER_REJECT /               保持原值
+ *                             NOT_IMPLEMENTED / OOM / STALE_HANDLE
  *   ------------------------ --------------------------------------- --------
+ *
+ *  ⚠ **rev3 补写的三个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
+ *  · `XF_STALE_HANDLE` —— **矩阵句柄悬空/失效**。`XfOrder_Create` / `XfOrder_Apply`
+ *    / `XfOrder_EstimateFill` 都经 `XfCsr_PatternView` / `PatternWrite` / `ValueWrite`
+ *    取视图，这些助手对悬空句柄**原样透传** `XF_STALE_HANDLE`（`Ordering.cpp:1811`
+ *    / `:1985`、`:1990`、`:2003` / `:2225`）⇒ 按本表写 `switch` 的调用方必须留
+ *    这一支（ADR-0028）。
+ *  · `XF_OOM` —— **分配失败**：`XfOrder_Apply` 的重排缓冲（`:2016`、`:2053`、`:2059`、
+ *    `:2071`）与 `XfOrder_EstimateFill` 的置换数组（`:2255`）⇒ 与本头 `XfOrder_Create`
+ *    的「Arena 不足返回 `XF_OOM`」**同码**（D-06 裁定 4「同层同错同码」）。
+ *  · `XF_NOT_IMPLEMENTED` —— `XF_ORDER_METIS` **本层不内置**：`XfOrder_EstimateFill`
+ *    遇该族直接拒（`:2202`），与 `XfOrder_Create` 的同款处置（`:1838`）⇒ **不静默
+ *    退回自然序**（本头文件头已明写该纪律）。
  *
  *  共同纪律：`XF_LINALG_ORDER_REJECT` 是"此处不该排序"而非"内核坏了"，
  *  调用方用 `XF_ORDER_NATURAL` 继续即可；`XF_LINALG_FILL_EXCEED` 的正确反应

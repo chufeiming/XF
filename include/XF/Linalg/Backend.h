@@ -51,6 +51,12 @@
  *                        并把 `Sparse.h` 的 `fallback` 位从"布尔"扩成"可回查"）
  *      2026-10-12  rev2  新增 L2 段状态码 `XF_LINALG_NO_BACKEND`(8)、
  *                        `XF_LINALG_BACKEND_CAP`(9)
+ *      2026-10-20  rev3  **失败矩阵补写**（纯文档，接口与 ABI 未动）：本头 9 个入口的
+ *                        实现当前**全部是生成桩**（`src/Linalg/Backend/Stub.cpp`，恒返
+ *                        `XF_NOT_IMPLEMENTED`）⇒ 矩阵**逐行补该码**（`XfBackend_Ask`
+ *                        一行原已列，其余 8 行补写）。补写依据 = 桩实现逐入口实测
+ *                        （**非**按惯例推断）⇒ 调用方按矩阵写 `switch` 才不会漏掉这一支
+ *                        （ADR-0028）。⚠ 均为**契约兑现与自洽性修正**，非新增能力。
  *============================================================================*/
 #ifndef XF_LINALG_BACKEND_H
 #define XF_LINALG_BACKEND_H
@@ -358,16 +364,25 @@ XfStatus XfBackend_AskFallbackPolicy(XfFallbackPolicy* policy);
  *
  *   入口                          失败状态码                              出参
  *   --------------------------- --------------------------------------- --------
- *   XfBackend_Register           BAD_PARAM                               注册表不变
+ *   XfBackend_Register           BAD_PARAM / NOT_IMPLEMENTED             注册表不变
  *   XfBackend_Ask                BAD_PARAM / NOT_IMPLEMENTED              保持原值
- *   XfBackend_Catalog            BAD_PARAM / OVERFLOW                    写出条目数
- *   XfBackend_LoadPlugin         BAD_PARAM / INVALID_DATA                全部不登记
- *   XfBackend_Select             BAD_PARAM / NO_BACKEND                  保持原值
- *   XfBackend_NoteFallback       BAD_PARAM                               不登记
- *   XfBackend_AskFallback        BAD_PARAM                               保持原值
- *   XfBackend_SetFallbackPolicy  BAD_PARAM                               策略不变
- *   XfBackend_AskFallbackPolicy  BAD_PARAM                               保持原值
+ *   XfBackend_Catalog            BAD_PARAM / OVERFLOW / NOT_IMPLEMENTED  写出条目数
+ *   XfBackend_LoadPlugin         BAD_PARAM / INVALID_DATA /              全部不登记
+ *                                NOT_IMPLEMENTED
+ *   XfBackend_Select             BAD_PARAM / NO_BACKEND /                保持原值
+ *                                NOT_IMPLEMENTED
+ *   XfBackend_NoteFallback       BAD_PARAM / NOT_IMPLEMENTED             不登记
+ *   XfBackend_AskFallback        BAD_PARAM / NOT_IMPLEMENTED             保持原值
+ *   XfBackend_SetFallbackPolicy  BAD_PARAM / NOT_IMPLEMENTED             策略不变
+ *   XfBackend_AskFallbackPolicy  BAD_PARAM / NOT_IMPLEMENTED             保持原值
  *   --------------------------- --------------------------------------- --------
+ *
+ *  ⚠ **rev3 补写的 `XF_NOT_IMPLEMENTED`**（补写依据 = 桩实现逐入口实测，**非**按
+ *  惯例推断）：本头 9 个入口的实现当前**全部是生成桩**（`src/Linalg/Backend/Stub.cpp`，
+ *  恒返 `XF_NOT_IMPLEMENTED` 且不写出参）⇒ 矩阵**逐行列该码**（`XfBackend_Ask` 一行
+ *  原已列，其余 8 行漏列 ⇒ 调用方按矩阵写 `switch` 会漏掉这一支，ADR-0028）。
+ *  ⚠ 这是**「模块尚未落地」的进度事实**，不是新增的能力承诺：实现落地后该码逐行
+ *  退出（与 `Dense.h` rev1 的同款过渡期哨兵）。
  *
  *  共同纪律：`XfBackend_Catalog` 的 XF_OVERFLOW 是**唯一豁免**——容量不足时
  *  仍必须写出实际条目数（两段式契约，`01 篇 §5`）；其余入口失败一律保持出参
