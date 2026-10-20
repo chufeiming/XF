@@ -1058,8 +1058,8 @@
     {
       "id": "DOC-SYNC2",
       "title": "设计资料同步（第 2 批 B）：04 篇稠密族章节 + 19 篇路线图 + 21 篇分叉登记",
-      "status": "ready",
-      "owner": "mavis",
+      "status": "in-flight",
+      "owner": "worker-docsync2",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 5/16 + docs/DEFECTS/adr_draft_d04_d06.md",
       "priority": 6,
       "owns": [
@@ -1492,7 +1492,7 @@
     {
       "id": "GATE-FAILMATRIX",
       "title": "新门禁 G14：失败矩阵 vs Core/Status.h 段内码的**双向**对账器（tools/failmatrix.py）",
-      "status": "in-flight",
+      "status": "ready",
       "owner": "worker-failmatrix-gate",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 引用 ADR-0028 决策 7（负责人裁定，待裁项 3）",
       "priority": 2,
@@ -1518,7 +1518,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "判红**两个方向**：① 公共头的失败矩阵里出现 `Core/Status.h` **段内没有**的码（假码）；② `Core/Status.h` 段内的码在公共头的失败矩阵里**既没列、也没写明「本入口不产生该码」**（漏写）。**必须有「新增即红」的反例**（造一个假码与一个漏写样例，证明工具会红）——没有阳性对照的断言按恒绿处理。**基线必须为 0 判红**（若既有头真的漏写 ⇒ 工具先判红并在报告里逐条列出，由负责人决定是补头还是登记豁免，**不得**用白名单掩盖）。**不得**改任何公共头（对账器只报告）⇒ 既有头的漏写单独立项修。",
-      "notes": "ADR-0028 的反向风险第 ① 条：**失败矩阵对账成本随入口数线性增长，漏写必然复发**（当前 60 头 / 423 入口）⇒ 这条门禁是 ADR-0028 的落地条件。⚠ 若基线非 0 ⇒ 说明既有头确有漏写 ⇒ 报告给负责人，**组员不改头**。"
+      "notes": "**【工具已由负责人验收 2026-10-20】** 组员**中途死于 TPM 限流**，但**产物已全部落盘**：`tools/failmatrix.py` + `tests/Gate/cases/FAILMATRIX_ok.h.in` / `FAILMATRIX_bad.h.in` + `tests/Gate/TestGateCounterexamples.cpp`（已改）。**负责人实测**：`--selftest` **通过**（每条规则都有能触发它的反例，退出码 0）；真实树：扫描 **61 个公共头**（33 含失败矩阵块 / 28 无块）· 状态码登记表 **59 码** · **违规 0 处** · 告警 51 处（W002 42 / W003 9）· 登记 156 处（**1 项别名规则**）。⚠ **首次实跑的真实发现**：失败矩阵里有 **156 处**用了短名 `NOT_IMPL`，而全仓**不存在** `XF_NOT_IMPL`（同块正文却写 `XF_NOT_IMPLEMENTED`）⇒ 历史缩写遗留。⇒ **已派 `NOTIMPL-ZERO` 消零**（26 个公共头机械替换 + 删掉那条别名登记行）。⚠ **待负责人做**：① 接线（`tests/CMakeLists.txt` 加 G14 的 ctest 项 + 沙箱目录）；② 消零后复跑，目标是**登记 0 处** ⇒ 门禁输出不再被 156 行淹没。⚠ **W002/W003 是告警不是判红**（段内预留码、以及头与实现的落差都只告警）—— 这是刻意的：把它们做成判红就变成「永远红的规则」，是本项目明令禁止的形态。"
     },
     {
       "id": "FAILMATRIX-02",
@@ -1574,7 +1574,7 @@
     {
       "id": "ILU-NEGPIVOT",
       "title": "ILU 路径只查零主元、不查负主元 ⇒ 可构造「对称但不定」的 M⁻¹（负主元的语义需定义）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-ilu-negpivot",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 28（负责人裁定，组员实测报出）",
       "priority": 2,
@@ -1593,7 +1593,7 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "**先定性再动手**：① 写明「负主元」在 XF 的 ILU 语境下**是不是缺陷** —— 对**一般非对称**问题，LU 型分解的负主元**合法**（不要求正定）⇒ 真正的问题只在于「ILU 被当作**对称问题**的预条件器时，其 M⁻¹ 可能不定」。② 给出三选一的**契约提案**（负主元 ⇒ 失败 / 继续但带符号语义 / 明确不支持对称路径）并**逐条给理由与代价**，**由负责人裁定**（组员**无权**自行选定语义）。③ 产出一份**可复现的证据文档**（含构造矩阵与实测）。⚠ **若结论是「负主元合法、不必改」**，则**不要动 `src/`**（登记为「已确认行为」即可）——**不得**为了「看起来更严谨」而改数值行为。",
-      "notes": "裁定 28 已写明：缺陷登记与「是否改」的裁定**分批**；本项只做**定性 + 提案 + 证据**。 ⚠ **【2026-10-20 负责人收窄】** owns 去掉 `src/Linalg/Precond/Precond.cpp` 与 `tests/Unit/Linalg/TestPrecond.cpp` —— 本项**只产出证据文档**，**不动实现、不动测试**（避免与 `Precond.cpp` 的其他在飞改动冲突）。若结论需要改数值行为 ⇒ **另立实现项**并交由负责人裁定后再动。"
+      "notes": "**【已关闭 2026-10-20，负责人裁定 33】** 组员交稿 `docs/DEFECTS/evidence/ilu_negpivot.md`（探针 + **精确有理数 oracle**，连跑 3 次 md5 全等；文档 194 个实测数字 100% 命中原始输出；lint 0）。**结论：负主元在 XF 语境下本身不是缺陷** —— 它是「矩阵是否对称」的**信号**；边界只落在**对称路径**（对称 + 负主元 ⇒ M⁻¹ 不定 ⇒ 不可作对称预条件器），**一般非对称问题下负主元合法**（LU 型分解不要求正定）⇒ XF 现状（只查零主元）**在非对称路径上没错**，真缺口在**对称路径准入**（裁定 27 已在 PCG 侧覆盖）。实测：S1 对称不定 ⇒ XF 实测 LDLᵀ(M⁻¹) min = **−5.000000e-01**；S2 ⇒ min = **−2.727273e-01** = −3/11（且**存储模式依赖**：`low` 无负主元、`full` 有 −11/3）；非对称 N1 ⇒ `A·x−b` 精确 0、XF 偏差 1.665335e-16、GMRES 1 步；N2 ⇒ GMRES 16 步、真残差 4.255428e-13。18 组 M⁻¹ 对拍全 PASS。⇒ **裁定 33**：不采纳 α（误杀合法非对称用法 + 实现上不可判，ILU 分解层不读对称性声明）；**采纳 γ 为主**（对称声明 + ILU ⇒ `Create` 拒，同 IC 门）+ β 的注释级文档化；并**订正 T3 口径**（「LU 主元」与「M⁻¹ 的 LDLᵀ 主元」是两个量，后续引用必须写明是哪一个）。"
     },
     {
       "id": "DENSE-CASES-WB",
@@ -1621,6 +1621,33 @@
       ],
       "acceptCriteria": "把 v1 的**白盒判据** DCW-01~DCW-08 落成可执行测试：经**层内接缝**（`XfDense_LuFactors` / `XfDense_LdltFactors` / `XfDense_QrFactors`）**直接检查因子内部布局** ⇒ 公共面**零变化**（不碰 `include/XF/**`）。⚠ **测试层不引用层内私有头**（lint L001 的「层内私有头」分支只放行 `src/` 下的引用者）⇒ 在测试文件里**自备 `extern \"C\"` 声明**（照 `TestOperHandle.cpp` / `TestDenseFactor.cpp` 的既有做法），签名须与 `LinalgInternal.h` **逐字一致**。⚠ **布局读法已由裁定 63 定死**：LU 合并阵 = 严格下三角（L，单位对角隐含）+ 上三角（含对角）= U；LDLᵀ 合并阵 = 严格下三角（L）+ 对角 = D；QR = 瘦形 Q（m×n）+ 上三角 R（对角非负、**严格下三角显式写 0.0**）。⚠ **秩判据的中间量不得写死**（裁定 61）：`R₁₁` 的**逐位值是实现相关的** （Householder 路径下实测 4.440892098500626e-16）⇒ 白盒只钉**判定**（`min_i |R_ii| ≤ rankTol` ⇒ 秩亏），中间量只钉**量级**。lint 0 处。",
       "notes": "白盒判据 v1 里已写但**尚无测试**（因子布局是契约的一部分，公共面看不到）。⚠ **文件所有权零冲突**：本项只写一个测试文件。⚠ **QR 批次已交稿**（`DenseQr.cpp` 稳定）⇒ 白盒判据的 QR 部分（DCW-05~DCW-08）现在可执行 ⇒ 本项**不再**需要等待。桩手术与 CMake 接线由负责人统一做。"
+    },
+    {
+      "id": "ILU-SYM-GATE",
+      "title": "实现裁定 33 的 γ 方案：对称声明 + ILU 族 ⇒ `XfPrecond_Create` 拒绝（同 IC 门）",
+      "status": "ready",
+      "owner": "worker-ilu-sym-gate",
+      "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 33（负责人裁定，组员证据）",
+      "priority": 3,
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "tests/Unit/Linalg/TestPrecond.cpp",
+        "include/XF/Linalg/Precond.h"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Sparse.h",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/evidence/ilu_negpivot.md",
+        "docs/DEFECTS/evidence/ilu_symmetry.md",
+        "tests/Unit/Linalg/TestPrecond.cpp"
+      ],
+      "acceptance": [
+        "bash tools/verify/run_l2.sh"
+      ],
+      "acceptCriteria": "**先出提案再动手**：① 写明 γ 方案的**精确触发条件**（谁在什么时刻知道「矩阵是对称的」—— 是 `XfMatDesc` 的对称性声明？`XfPrecondOpts` 的新字段？还是 `Create` 的新参数？）与**期望码**（`XF_LINALG_PRECOND_APPLIC`？`XF_LINALG_SHAPE`？）—— **由负责人裁定**（组员**无权**自行选定码与接口形态）。② **不得**为了「看起来更严谨」而改数值行为：**若结论是不必改实现**，则只登记为「已确认行为」。③ 提案必须给出**代价**与**消零条件**。⚠ **注意**：这会改 `TestPrecond.cpp:419-426` 的**既有断言**（该用例当前正是「对称存储 + ILU0 ⇒ 构造成功」）⇒ **改既有冻结测试的断言必须由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **文件所有权**：`src/Linalg/Precond/Precond.cpp` 与 `tests/Unit/Linalg/TestPrecond.cpp` 与 `ILU-NEGPIVOT`（已关闭）不冲突；但与 `DENSE-IMPL-FACTOR`（已关闭）不冲突 ⇒ 可立即派工。",
+      "notes": "裁定 33 ③ 定的方向：**γ 为主 + β 的注释级文档化**；不采纳 α。⚠ 公开契约三处注释补写（裁定 29）**仍未落** ⇒ 与本项**同批做**（都改 `Precond.h`）⇒ 避免同一头被两个写者分两次改（G13）。"
     }
   ]
 }
