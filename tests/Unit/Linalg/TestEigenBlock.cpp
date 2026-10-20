@@ -506,10 +506,14 @@ struct EigenSlot {
 ///   **已收敛的那部分特征对仍可读**（`Eigen.h` 的 @note）⇒ 这里两种返回码都算
 ///   合法，只把「失败」当成断言失败。
 std::vector<double> SolveSpectrum(XfArena* arena, XfMat mat, XfEigenKind kind,
-                                   int32_t howMany, int32_t blockSize)
+                                   int32_t howMany, int32_t blockSize,
+                                   int32_t maxIter = 0)
 {
     XfEigenOpts o = BaseOpts(kind, howMany, XF_EIGEN_WHICH_ALL);
     o.blockSize = blockSize;
+    // ⚠ `maxIter` 现为**子空间维数**的钉子（D-10 裁定 116：`howMany` 不再决定
+    //   Krylov 子空间大小 ⇒ 预算由 `maxIter` 与 `n` 决定 ⇒ 0 = 用默认上限）
+    o.maxIter = maxIter;
     o.reLo = -1.0;
     o.reHi = 100.0;
     EigenSlot slot;
@@ -967,11 +971,14 @@ void CaseBlockStructure(XfArena* arena, const Grid& g)
     XfMat mat = XF_HANDLE_NULL;
     XF_ASSERT_OK(BuildMat(g, arena, &mat));
 
-    // 同一个 **20 维**子空间（howMany = 10 ⇒ m = max(2k, k+8) = 20）
-    const std::vector<double> blk8 = SolveSpectrum(arena, mat, XF_EIGEN_BLOCK_LANCZOS, 10, 8);
-    const std::vector<double> blk3 = SolveSpectrum(arena, mat, XF_EIGEN_BLOCK_LANCZOS, 10, 3);
-    const std::vector<double> blk2 = SolveSpectrum(arena, mat, XF_EIGEN_BLOCK_LANCZOS, 10, 2);
-    const std::vector<double> sym = SolveSpectrum(arena, mat, XF_EIGEN_LANCZOS_SYM, 10, 0);
+    // 同一个 **20 维**子空间（⚠ **钉子换到 `maxIter`**：裁定 116 后 `howMany` 不再
+    // 决定 Krylov 子空间大小 ⇒ 旧写法「howMany = 10 ⇒ m = max(2k, k+8) = 20」失效
+    // ⇒ 必须用 `maxIter = 20` 把子空间**钉在 20 维** ⇒ 探针的前提与断言逐字保住，
+    // **不是**放宽）
+    const std::vector<double> blk8 = SolveSpectrum(arena, mat, XF_EIGEN_BLOCK_LANCZOS, 10, 8, 20);
+    const std::vector<double> blk3 = SolveSpectrum(arena, mat, XF_EIGEN_BLOCK_LANCZOS, 10, 3, 20);
+    const std::vector<double> blk2 = SolveSpectrum(arena, mat, XF_EIGEN_BLOCK_LANCZOS, 10, 2, 20);
+    const std::vector<double> sym = SolveSpectrum(arena, mat, XF_EIGEN_LANCZOS_SYM, 10, 0, 20);
     XF_ASSERT_EQ(blk8.size(), sym.size());
     XF_ASSERT_TRUE(blk8.size() >= 20);
 

@@ -47,6 +47,19 @@
  *                         判据④/⑥ 补**独立**证据（两两正交性 + 稠密残差独立
  *                         复算 + 单重特征值走逐模态夹角）；更正「Sparse 层是桩」
  *                         的过期说法（替身现在只为**独立验收编译**存在）
+ *      2026-10-20  rev3  **新口径判据**（D-10 裁定 116：`howMany` 与 Krylov 维数
+ *                         解耦）——**只许加严，不许放宽**：
+ *                         ① **新增用例 7**：`howMany=6`（真实需要）⇒ 必须返 `XF_OK`、
+ *                            `report.requested == report.converged == 6`、前 6 阶与解析谱
+ *                            （**含重数**）逐阶相对误差 ≤ 1e-8（k=24）/ ≤ 1e-10（k=48）
+ *                            且逐对残差 ≤ tol —— 旧口径下这一组**必然失败**（实测
+ *                            k=24：howMany=6 ⇒ m=14 ⇒ 前 6 阶相对误差 1.707000e+01 且
+ *                            返 `XF_LINALG_NO_CONVERGE`）⇒ 是真回归护栏；
+ *                         ② **判据 ⑥ 的旋钮换掉**：`howMany` 已**不决定** Krylov 维数
+ *                            ⇒ 旧写法「用 `howMany` 扫维数」失效 ⇒ 改扫 `maxIter`
+ *                            （**维数序列逐条不变**：{9,10,11,13,16,24,36}，与旧口径
+ *                            下 `howMany ∈ {1,2,3,5,8,12,20}` 得到的完全相同）
+ *                            ⇒ **既有断言与期望值一字未改**。
  *============================================================================*/
 #include "XF/Linalg/Eigen.h"
 
@@ -936,17 +949,24 @@ void CaseDeterminism(XfArena* arena, const Grid& g)
 
 // ── 用例 6（判据 6）：收敛性（Krylov 维数增大 ⇒ 特征值单调逼近）─────────────
 //
-// ⚠ **用 howMany 扫而不是用 maxIter 扫**：maxIter 是 Krylov 维数的**上限**，而
-//   维数由策略定（m = min(上限, max(2k, k+8))）——用 howMany 扫才能真正让维数
-//   增长（maxIter 只能把它压小）。维数取报告里的 iterations（真实步数）。
+// ⚠ **扫 `maxIter` 而不是扫 `howMany`**（D-10 裁定 116）：`howMany` 已**不决定**
+//   Krylov 维数（旧口径 `m = min(上限, max(2k, k+8))` ⇒ `howMany` 同时是「要几
+//   阶」与「子空间多大」的旋钮）⇒ 旧写法「用 `howMany` 扫维数」**已失效**：新口径
+//   下维数由 `maxIter`（**预算上限**）与**收敛判据**（凑够 `howMany` 个已收敛特征
+//   对即停）共同决定 ⇒ **要扫维数请扫 `maxIter`**。
+//   ⚠ **维数序列逐条不变**：旧口径下 `howMany ∈ {1,2,3,5,8,12,20}` ⇒ 维数
+//   {9,10,11,13,16,24,36}；新口径下**同一串**维数由 `maxIter` 给出（`maxIter` 现在
+//   **就是**维数上限）⇒ **本用例的断言与期望值一字未改**，只把旋钮换掉（**不放宽**）。
+//   维数取报告里的 iterations（真实步数）。
 void CaseConvergence(XfArena* arena, const Grid& g, const Analytic& an)
 {
     XfMat mat = XF_HANDLE_NULL;
     XF_ASSERT_OK(BuildMat(g, arena, &mat));
 
-    const int32_t asks[] = {1, 2, 3, 5, 8, 12, 20};
+    // Krylov 维数的**上限**（= 旧口径下 `howMany ∈ {1,2,3,5,8,12,20}` 得到的同一串维数）
+    const int32_t asks[] = {9, 10, 11, 13, 16, 24, 36};
     std::printf("\n[判据 6] Krylov 维数增大时的收敛性（最小特征值）\n");
-    std::printf("  %4s %6s %20s %14s %14s %14s\n", "请求", "实际m", "最小特征值", "相对误差",
+    std::printf("  %4s %6s %20s %14s %14s %14s\n", "上限m", "实际m", "最小特征值", "相对误差",
                 "自报残差", "稠密残差");
     double prevErr = 0.0;
     double prevDense = 0.0;
@@ -954,7 +974,10 @@ void CaseConvergence(XfArena* arena, const Grid& g, const Analytic& an)
     std::vector<double> av(static_cast<size_t>(g.n));
     std::vector<double> work(static_cast<size_t>(g.n));
     for (size_t s = 0; s < sizeof(asks) / sizeof(asks[0]); ++s) {
-        XfEigenOpts o = BaseOpts(XF_EIGEN_LANCZOS_SYM, asks[s], XF_EIGEN_WHICH_SMALL);
+        // `maxIter` = Krylov 维数的**预算上限**；`howMany` 只决定「要几阶」——本用例
+        // 只对账**最小**特征值 ⇒ 取 1 阶（与旧用例的 `howMany=1` 档同口径）。
+        XfEigenOpts o = BaseOpts(XF_EIGEN_LANCZOS_SYM, 1, XF_EIGEN_WHICH_SMALL);
+        o.maxIter = asks[s];
         EigenSlot slot;
         XF_ASSERT_OK(XfEigen_Create(arena, &o, slot.Slot()));
         XfEigen* e = slot.As();
@@ -1012,6 +1035,74 @@ void CaseConvergence(XfArena* arena, const Grid& g, const Analytic& an)
                 an.eig[0]);
 }
 
+// ── 用例 7（**新口径判据** · D-10 裁定 116）：`howMany` 与 Krylov 维数**解耦** ──
+//
+// ⚠ **为什么要有这一组**：旧口径下 `mCap = min(max(2·howMany, howMany+8), maxIter, n)`
+//   ⇒ `howMany` 同时扮演「要几阶」与「子空间多大」两个角色 ⇒ 宿主「要 6 阶」被迫
+//   写成「要 300 阶」，否则前 6 阶相对误差达 **1.707000e+01**（实测 k=24）且返
+//   `XF_LINALG_NO_CONVERGE`。新口径：预算上限只由 `maxIter` 与 `n` 定，`howMany` 只
+//   决定**何时可以停** ⇒ **「要 6 阶」就该填 6**。
+//
+// ⚠ **判据只许变严**：本组是在既有判据之外**新增**的；既有断言的期望值**一字未改**
+//   （判据 ⑥ 只把「旋钮」从 `howMany` 换成 `maxIter`，**维数序列逐条不变**）。
+// ⚠ **阈值怎么定**：k=24 ⇒ 前 6 阶相对误差 ≤ 1e-8；k=48 ⇒ ≤ 1e-10 —— 两者都是
+//   **实测值之上**的整数档（新口径实测 k=24 得 5.830848e-14、k=48 得 2.126029e-13）
+//   ⇒ **不把阈值放到实测值上**（那等于把判据改成「记录现状」）。
+// ⚠ **本用例自带 Arena**：新口径下 k=48 要用到 ~76 MiB（实测峰值）⇒ 不与其它用例
+//   共用配额（其它用例的 k=6 网格只占几十 KB）。
+void CaseDecoupledHowMany()
+{
+    XfArena* own = nullptr;
+    XF_ASSERT_OK(XfArena_Create(static_cast<size_t>(64) << 20, &own));
+
+    const int32_t ks[2] = {24, 48};
+    const double errTol[2] = {1.0e-8, 1.0e-10};
+    std::printf("\n[判据 7] 新口径：`howMany=6` ⇒ 前 6 阶逐阶达 tol 且返 XF_OK\n");
+    for (int32_t t = 0; t < 2; ++t) {
+        const Grid g = MakeGrid(ks[t]);
+        const Analytic an = MakeAnalytic(g);
+        XfMat mat = XF_HANDLE_NULL;
+        XF_ASSERT_OK(BuildMat(g, own, &mat));
+        // **只填 howMany = 6**（真实需要）⇒ 不再需要「为了撑子空间而多要几百阶」
+        XfEigenOpts o = BaseOpts(XF_EIGEN_LANCZOS_SYM, 6, XF_EIGEN_WHICH_SMALL);
+        EigenSlot slot;
+        XF_ASSERT_OK(XfEigen_Create(own, &o, slot.Slot()));
+        XfEigen* e = slot.As();
+        const XfStatus st = XfEigen_Solve(mat, XF_HANDLE_NULL, e);
+        // 判据 7①：**只填 `howMany=6`** ⇒ 必须返 `XF_OK`（旧口径下这里是
+        //   `XF_LINALG_NO_CONVERGE`：m=14 ⇒ 前 6 阶相对误差 1.707000e+01）
+        XF_ASSERT_ST(st, XF_OK);
+        XfEigenReport rep;
+        std::memset(&rep, 0, sizeof(rep));
+        rep.structSize = static_cast<int32_t>(sizeof(XfEigenReport));
+        XF_ASSERT_OK(XfEigen_AskReport(e, &rep));
+        // 判据 7②：请求数 = 6、**收敛数 = 6**（`report.converged` 的字段语义不变）
+        XF_ASSERT_EQ(rep.requested, 6);
+        XF_ASSERT_EQ(rep.converged, 6);
+        const XfEigenMode* modes = nullptr;
+        int32_t count = 0;
+        XF_ASSERT_OK(XfEigen_AskModes(e, &modes, &count));
+        XF_ASSERT_EQ(count, 6);
+        // 判据 7③：前 6 阶与解析谱（**含重数**）逐阶对拍 + 逐对残差 ≤ tol
+        double worst = 0.0;
+        for (int32_t i = 0; i < 6; ++i) {
+            const double ref = an.eig[static_cast<size_t>(i)];
+            const double rel = std::fabs(modes[i].re - ref) / std::fabs(ref);
+            if (rel > worst) {
+                worst = rel;
+            }
+            XF_ASSERT_LT(rel, errTol[t]);
+            XF_ASSERT_LE(modes[i].residRel, o.tol);
+        }
+        std::printf("  k=%2d n=%4lld：requested=%d converged=%d iterations=%d "
+                    "前 6 阶最大相对误差=%.6e（阈值 %.0e）\n",
+                    ks[t], static_cast<long long>(g.n), rep.requested, rep.converged,
+                    rep.iterations, worst, errTol[t]);
+        XfMat_Destroy(mat);
+    }
+    XfArena_Destroy(own);
+}
+
 }  // namespace
 
 int main()
@@ -1031,6 +1122,7 @@ int main()
     CaseVectorAngle(arena, g, an);
     CaseDeterminism(arena, g);
     CaseConvergence(arena, g, an);
+    CaseDecoupledHowMany();
 
     XfArena_Destroy(arena);
     XfTest::Report("Eigen");

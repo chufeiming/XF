@@ -36,7 +36,7 @@
  *      **初值必须确定**：splitmix64 固定种子（禁 RNG）。
  *
  *      **出参是「指针槽」**（`XfEigen` 是不完整类型 ⇒ 第三参收 8 字节槽）。
- *      **m = min(n, maxIter, max(2·k, k+8))**（两条路径同一口径）。
+ *      **Krylov 维数与 `howMany` 解耦**（裁定 116）：`m ≤ min(n, maxIter)`，按需增长。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/eigen、linalg/sparse、core/mem、core/status、math/value
  *  导出:   XfEigen_Create、XfEigen_BuildShifted、XfEigen_AttachFactor、
@@ -94,6 +94,31 @@
  *                        `XF_NOT_IMPLEMENTED`。
  *                        ⚠ **冻结头 `Eigen.h` rev5 的失败矩阵仍列着本 kind** ⇒ 契约
  *                        侧待负责人改 rev7（**不在本项的改动范围**）。
+ *      2026-10-20  rev8  **`howMany` 与 Krylov 维数解耦 + 收敛驱动停止**（D-10 裁定 116；
+ *                        **行为变更，非 ABI 变更**：公共头零改动 ⇒ `abi.py` 快照零漂移）：
+ *                        ① **预算与请求解耦**：Krylov 子空间的**预算上限**只由 `maxIter`
+ *                           与 `n` 决定（`maxIter > 0` ⇒ `min(maxIter, n)`；`maxIter == 0`
+ *                           ⇒ `min(3000, n)`），**不再**由 `howMany` 的 `2·howMany` /
+ *                           `howMany+8` 决定 ⇒ `howMany` **只决定何时可以停**；
+ *                        ② **按需增长 + 收敛驱动停止**：子空间**按需增长**（阶段规模 2 倍
+ *                           递增，上限 = 预算上限），**凑够 `howMany` 个已收敛特征对**即停
+ *                           ⇒ 宿主要 6 阶就填 6（旧口径下必须填 300：实测 k=24、
+ *                           howMany=6 ⇒ m=14 ⇒ 前 6 阶相对误差 **1.707000e+01** 且返
+ *                           `XF_LINALG_NO_CONVERGE`；新口径 ⇒ **5.830848e-14** / `XF_OK`）；
+ *                        ③ **停止判据是两道**（`TrialSatisfied` + `PicksStable`）：① 选中的
+ *                           特征对**全部**达 `tol`；② 谱序**已稳定**（子空间变大时前几阶
+ *                           取值不再移动）——⚠ **第二道不可省**：重数副本缺失 ⇒ 位置错位，
+ *                           而错位时**逐对残差仍可全绿**（实测 k=24：m=128 时前 6 阶相对
+ *                           误差 6.845554e-01 而 6 个残差**全部** ≤ tol）⇒ 只看残差会
+ *                           交付错 17 倍的特征值；
+ *                        ④ **工作区逐阶段分配**（`AllocStageWorkspace`）：预算上限可能
+ *                           = n ⇒ 按上限一次性分配 `n×mHard` 在大问题上直接 `XF_OOM`
+ *                           ⇒ 增长阶段装不下时**退回上一次成功阶段**（工作区**全部**
+ *                           分配成功才挂到 state ⇒ 不会把半成品当结果交出去）；
+ *                        ⑤ **块路径同批改**（`SolveBlockLanczos` 逐条同口径）⇒ 同一族
+ *                           不会出现两套语义；⑥ `report.converged` 的**字段语义不变**。
+ *                        ⚠ **Ritz 值逐位会变**（提前停 ⇒ 子空间更小）⇒ 依赖旧口径的
+ *                        调用点须复核（见冻结头 `Eigen.h` rev13 的登记）。
  *============================================================================*/
 #include "XF/Linalg/Eigen.h"
 
@@ -131,6 +156,16 @@ constexpr int32_t  kQlMaxIter      = 60;       ///< QL 单块迭代上限
 constexpr double   kTinyDenom      = 1.0e-300; ///< 相对残差分母地板
 constexpr uint64_t kStartSeed      = 0x9E3779B97F4A7C15ull;  ///< 初值种子
 
+// ── 按需增长的常量（裁定 116）───────────────────────────────────────────────
+/// 增长的**初始** Krylov 维数（**与 `howMany` 无关** ⇒ 预算不随请求数变）
+///
+/// ⚠ **为什么是常数而不是 `howMany` 的函数**：旧口径 `max(2·k, k+8)` 让「要几
+///   阶」直接决定「子空间多大」⇒ 宿主要 6 阶被迫请求 300 阶（实测 k=24：
+///   howMany=6 ⇒ m=14 ⇒ 前 6 阶相对误差 1.707000e+01）。新口径的预算只由
+///   `maxIter` 与 `n` 定，`howMany` 只决定何时可以停 ⇒ 初始维数取**与请求无关**
+///   的绝对值（阶段按 2 倍增长 ⇒ 总代价约为末段的 2 倍）。
+constexpr int32_t  kInitialStage   = 64;      ///< 按需增长的初始 Krylov 维数
+
 // ── 块路径常量（rev7）────────────────────────────────────────────────────────
 constexpr int32_t  kAutoBlockMin   = 8;       ///< 自动块宽下限：b = max(8, ceil(k/8))
 constexpr int32_t  kAutoBlockDiv   = 8;       ///< 自动块宽的除数（ceil(howMany / 8)）
@@ -165,6 +200,7 @@ struct XfEigenState {
     double*      z{nullptr};      ///< m×m：QL 累积变换（列主序）
     double*      work{nullptr};   ///< n：SpMV 工作向量
     double*      blk{nullptr};    ///< n×b：块 Krylov 的候选列缓冲（b = 块宽）
+    int32_t*     pick{nullptr};   ///< m：选谱下标（**逐阶段重新分配** ⇒ 随阶段变）
     double*      imag{nullptr};   ///< n×count：实问题的虚部（全 0）
     XfEigenMode* modes{nullptr};  ///< count 个特征对
     double*      vecs{nullptr};   ///< n×count 特征向量（列主序，**列距 = n = rows**）
@@ -627,6 +663,262 @@ int32_t SelectPicks(const XfEigenOpts& o, int32_t mCur, const double* d, int32_t
     return npick;
 }
 
+// ── 收敛驱动的停止判据（裁定 116）──────────────────────────────────────────
+//
+// ⚠ **为什么「残差达标」不能单独当停止判据**（证据见 `docs/DEFECTS/evidence/
+//   eigen_howmany.md` §1.5）：**重数副本缺失 ⇒ 位置错位**，而错位时**逐对残差仍
+//   可全绿**（实测 5 点 Laplacian，k=24、m=128：前 6 阶相对误差 6.845554e-01，
+//   而 6 个 mode 的残差**全部** ≤ tol=1e-10）⇒ 只看残差会在「位置错位」的状态上
+//   提前收工，交付错 17 倍的特征值。
+// ⇒ 故停止判据是**两道**：① 选中的特征对**全部**达 tol（「凑够 `howMany` 个已收敛
+//   特征对」）**且** ② 谱序**已稳定**（子空间变大时前几阶的取值不再移动 ⇒ 位移
+//   过程已结束）。② 由 `PicksStable` 判（比较相邻两个阶段的取值）。
+
+/// 单个 Ritz 对的**特征向量回代 + 归一 + 符号规范化 + 真残差**
+///
+/// @param[in]  self   求解器状态（`basis` 已正交化 · `z` 已回代）
+/// @param[in]  k      Ritz 值下标
+/// @param[in]  lam    Ritz 值（= `self->d[k]`）
+/// @param[in]  mTotal 基的列数
+/// @param[in]  mCap   `z` 的列距
+/// @param[in]  n      阶数
+/// @param[out] v      特征向量（n，调用方提供；**就地**写）
+/// @param[out] work   SpMV 工作向量（n，调用方提供）
+/// @param[out] outMass vᵀv（可为 nullptr）
+/// @return 相对残差 ‖Av − λv‖₂ / (|λ|·‖v‖₂)
+///
+/// @note **试算与最终收尾共用这一份** ⇒ 两处的残差口径逐字相同（否则会出现
+///   「试算说已收敛、最终收尾说不收敛」的自相矛盾）。
+double RitzModeResidual(const XfEigenState* self, int32_t k, double lam, int32_t mTotal,
+                        int32_t mCap, int64_t n, const int64_t* rowPtr, const int32_t* colIdx,
+                        const double* val, double* v, double* work, double* outMass)
+{
+    // 特征向量回代：v = Q·z_k（`basis` 列主序列距 = n · `z` 列主序列距 = mCap）
+    for (int64_t i = 0; i < n; ++i) {
+        double acc = 0.0;
+        for (int32_t j = 0; j < mTotal; ++j) {
+            acc += self->basis[i + static_cast<int64_t>(n) * j] *
+                   self->z[j + static_cast<int64_t>(mCap) * k];
+        }
+        v[i] = acc;
+    }
+    // 归一（标准问题：欧氏 2-范数）
+    const double nv = Norm2(v, n);
+    if (nv > 0.0) {
+        const double inv = 1.0 / nv;
+        for (int64_t i = 0; i < n; ++i) {
+            v[i] *= inv;
+        }
+    }
+    // 符号规范化：首个最大分量为正（⇒ 逐位可复现，且不依赖平台）
+    int64_t imax = 0;
+    double amax = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        const double a = std::fabs(v[i]);
+        if (a > amax) {
+            amax = a;
+            imax = i;
+        }
+    }
+    if (v[imax] < 0.0) {
+        for (int64_t i = 0; i < n; ++i) {
+            v[i] = -v[i];
+        }
+    }
+    // 残差：‖A·v − λ·v‖₂
+    for (int64_t i = 0; i < n; ++i) {
+        work[i] = 0.0;
+    }
+    SpMvSym(rowPtr, colIdx, val, n, v, work);
+    double rn = 0.0;
+    for (int64_t i = 0; i < n; ++i) {
+        const double r = work[i] - lam * v[i];
+        rn += r * r;
+    }
+    rn = std::sqrt(rn);
+    const double denom = std::fabs(lam) * (nv > 0.0 ? nv : 1.0);
+    const double rel = rn / ((denom > kTinyDenom) ? denom : kTinyDenom);
+    if (outMass != nullptr) {
+        double mass = 0.0;
+        for (int64_t i = 0; i < n; ++i) {
+            mass += v[i] * v[i];
+        }
+        *outMass = mass;
+    }
+    return rel;
+}
+
+/// 收敛驱动的**停止判据**（试算：只判「够不够」，不写结果缓冲）
+///
+/// @param[in]  pick   选谱缓冲（长度 ≥ mCap；调用方提供）
+/// @param[out] vals   选中的 Ritz 值（**前 `min(howMany, npick)` 个**；调用方提供，
+///                     容量须 ≥ `min(howMany, 预算上限)`）
+/// @param[out] nVals  写入 `vals` 的个数（= `min(howMany, npick)`）
+/// @return true = 「凑够 `howMany` 个已收敛特征对」
+///
+/// @note 判据与 `FinalizeRitz` 的 `XF_OK` 判据**同口径**（`converged == npick`
+///   且 `npick >= howMany`）⇒ 试算说「够了」⇒ 最终收尾必返 `XF_OK`。
+bool TrialSatisfied(const XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                    const double* val, int64_t n, int32_t mTotal, int32_t mCap, double tol,
+                    int32_t* pick, double* v, double* work, double* vals, int32_t* nVals)
+{
+    const XfEigenOpts& o = self->opts;
+    const int32_t npick = SelectPicks(o, mTotal, self->d, pick);
+    if (npick < 1) {
+        *nVals = 0;
+        return false;
+    }
+    int32_t converged = 0;
+    // ⚠ **只回写前 `min(howMany, npick)` 个取值**（调用方的缓冲容量按此定）⇒
+    //   稳定判据比较的也只是这一段（`which == ALL` 时区间内的个数会变 ⇒ 比较
+    //   共同前缀才有一致含义）。
+    const int32_t keep = (o.howMany < npick) ? o.howMany : npick;
+    for (int32_t t = 0; t < npick; ++t) {
+        const int32_t k = pick[t];
+        const double rel = RitzModeResidual(self, k, self->d[k], mTotal, mCap, n, rowPtr, colIdx,
+                                            val, v, work, nullptr);
+        if (t < keep) {
+            vals[t] = self->d[k];
+        }
+        if (rel <= tol) {
+            ++converged;
+        }
+    }
+    *nVals = keep;
+    return (converged == npick) && (npick >= o.howMany);
+}
+
+/// 相邻两个阶段的**谱序是否稳定**（取值不再移动）
+///
+/// @param[in] prev      上一阶段的取值
+/// @param[in] prevCount 上一阶段取值的个数
+/// @param[in] cur       本阶段的取值
+/// @param[in] curCount  本阶段取值的个数
+/// @param[in] tol       稳定判据的容差（相对谱的尺度）
+/// @return true = 共同前缀的取值逐个一致
+///
+/// @note **比较的是「共同前缀」**：`which == ALL` 时区间内的个数会随子空间变大
+///   而变 ⇒ 只比较两阶段都有的那一段。
+/// @note **尺度相对**：判据用「谱的尺度」归一（`tol · max|取值|`）⇒ 谱里含零
+///   特征值时也不会退化成「要求逐位相等」。
+bool PicksStable(const double* prev, int32_t prevCount, const double* cur, int32_t curCount,
+                 double tol)
+{
+    const int32_t n = (prevCount < curCount) ? prevCount : curCount;
+    if (n < 1) {
+        return false;
+    }
+    double scale = 0.0;
+    for (int32_t i = 0; i < n; ++i) {
+        const double a = std::fabs(prev[i]);
+        const double b = std::fabs(cur[i]);
+        if (a > scale) {
+            scale = a;
+        }
+        if (b > scale) {
+            scale = b;
+        }
+    }
+    const double limit = tol * scale;
+    for (int32_t i = 0; i < n; ++i) {
+        if (std::fabs(prev[i] - cur[i]) > limit) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// 一个**增长阶段**的 Krylov 工作区（**规模随阶段变** ⇒ 逐阶段重新分配）
+///
+/// ⚠ **分配全部成功才挂到 `state`**：增长阶段中途失败时 `state` 仍指着**上一次
+///   成功阶段**的缓冲 ⇒ 可退回交付上一次的结果（而不是把半成品当结果交出去）。
+struct StageWorkspace {
+    double* basis{nullptr};   ///< n×m：Krylov 基（列主序，列距 = n）
+    double* alpha{nullptr};   ///< m：Lanczos 递推的对角元
+    double* beta{nullptr};    ///< m：Lanczos 递推的次对角元
+    double* d{nullptr};       ///< m：QL 工作（对角）+ Ritz 值
+    double* e{nullptr};       ///< m：QL 工作（次对角）
+    double* z{nullptr};       ///< m×m：QL 累积变换（列主序，列距 = m）
+    double* proj{nullptr};    ///< m×m：稠密投影 H = Q̃ᵀAQ̃（列主序，列距 = m）
+    double* tau{nullptr};     ///< m：Householder 反射系数
+    double* blk{nullptr};     ///< n×b：块 Krylov 的候选列缓冲（仅块路径）
+    int32_t* pick{nullptr};   ///< m：选谱下标
+};
+
+/// 分配一个增长阶段的工作区（**失败时不写 `out` 的任何字段** ⇒ 调用方可整体退回）
+///
+/// @param[in]  arena     作用域 Arena
+/// @param[in]  n         矩阵阶数
+/// @param[in]  m         阶段维数
+/// @param[in]  b         块宽（> 0 ⇒ 额外分配块候选列缓冲；单向量路径传 0）
+/// @param[out] out       工作区
+/// @return XF_OK；Arena 不足返回 XF_OOM
+XfStatus AllocStageWorkspace(XfArena* arena, int64_t n, int32_t m, int32_t b, StageWorkspace* out)
+{
+    StageWorkspace ws;
+    XfStatus st = AllocDoubles(arena, n * static_cast<int64_t>(m), &ws.basis);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, m, &ws.alpha);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, m, &ws.beta);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, m, &ws.d);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, m, &ws.e);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, static_cast<int64_t>(m) * static_cast<int64_t>(m), &ws.z);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, static_cast<int64_t>(m) * static_cast<int64_t>(m), &ws.proj);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(arena, m, &ws.tau);
+    if (st != XF_OK) {
+        return st;
+    }
+    if (b > 0) {
+        st = AllocDoubles(arena, n * static_cast<int64_t>(b), &ws.blk);
+        if (st != XF_OK) {
+            return st;
+        }
+    }
+    st = AllocInt32(arena, m, &ws.pick);
+    if (st != XF_OK) {
+        return st;
+    }
+    *out = ws;
+    return XF_OK;
+}
+
+/// 把工作区挂到求解器状态（**唯一写 `state` 工作区字段的地方** ⇒ 可整体退回）
+void CommitStageWorkspace(XfEigenState* self, const StageWorkspace& ws, int64_t n, int32_t m)
+{
+    self->basis = ws.basis;
+    self->alpha = ws.alpha;
+    self->beta = ws.beta;
+    self->d = ws.d;
+    self->e = ws.e;
+    self->z = ws.z;
+    self->proj = ws.proj;
+    self->tau = ws.tau;
+    self->blk = ws.blk;
+    self->pick = ws.pick;
+    self->n = n;
+    self->m = m;
+}
+
 /// 稠密 Rayleigh–Ritz：基正交化 → 显式投影 → Householder 三对角化 → 隐式位移 QL
 ///
 /// @param[in] mCur   当前子空间维数（= Krylov 基的列数）
@@ -694,78 +986,26 @@ XfStatus FinalizeRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
                        const double* val, int64_t n, int32_t mTotal, int32_t mCap,
                        int32_t* pick, int32_t reorthCount);
 
-XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
-                      const double* val, int64_t n)
+/// 单向量 Lanczos 的**去正交重启**基生成（**每一块都跑到 Krylov 空间饱和**）
+///
+/// @param[in]  self   求解器状态（`basis` 已按阶段规模分配 · `work` 为 SpMV 工作区）
+/// @param[in]  mCap   本阶段的子空间上限
+/// @param[in]  mode   重正交档位
+/// @param[out] mTotalOut      生成的基列数
+/// @param[out] reorthCountOut 触发重正交的次数
+/// @return XF_OK
+///
+/// @note **去正交重启**是**取到重数**的唯一机制：单向量 Lanczos 的 Krylov 空间在
+///   每个特征子空间里只有**一维切片**（由初值在该子空间的投影决定）⇒ 它**结构
+///   上**只能给出每个**不同**特征值一次，拿不到重数。例：k×k 网格 Laplacian 有
+///   19 个不同特征值、36 个特征值（含重数），"前 20 阶"必须带重数交付 ⇒ 必须在
+///   Krylov 空间饱和后**换一个与已有基正交的初值重启**，把剩余方向（重根的第二
+///   个方向）补上。重启后 T 呈**块对角三对角**（块末的次对角元为 0），同一套隐式
+///   位移 QL 直接可解（零次对角元处自然分裂成块）。
+XfStatus BuildLanczosBasis(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                           const double* val, int64_t n, int32_t mCap, ReorthMode mode,
+                           int32_t* mTotalOut, int32_t* reorthCountOut)
 {
-    const XfEigenOpts& o = self->opts;
-
-    // ── Krylov 维数上限 ──
-    int64_t mTarget = 2 * static_cast<int64_t>(o.howMany);
-    const int64_t mFloor = static_cast<int64_t>(o.howMany) + 8;
-    if (mTarget < mFloor) {
-        mTarget = mFloor;
-    }
-    int64_t mCap64 = (o.maxIter > 0) ? static_cast<int64_t>(o.maxIter) : kDefaultMaxIter;
-    if (mCap64 > n) {
-        mCap64 = n;
-    }
-    if (mTarget > mCap64) {
-        mTarget = mCap64;
-    }
-    if (mTarget < 1) {
-        return XF_BAD_PARAM;
-    }
-    const int32_t mCap = static_cast<int32_t>(mTarget);
-
-    // ── 工作区（Arena）──
-    XfStatus st = AllocDoubles(self->arena, n * static_cast<int64_t>(mCap), &self->basis);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->alpha);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->beta);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->d);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->e);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
-                      &self->z);
-    if (st != XF_OK) {
-        return st;
-    }
-    // 显式投影 H = Q̃ᵀAQ̃ 的 m×m 缓冲（列主序，列距 = mCap）+ Householder 反射系数
-    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
-                      &self->proj);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->tau);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, n, &self->work);
-    if (st != XF_OK) {
-        return st;
-    }
-    int32_t* pick = nullptr;
-    st = AllocInt32(self->arena, mCap, &pick);
-    if (st != XF_OK) {
-        return st;
-    }
-    self->n = n;
-    self->m = mCap;
-
-    const ReorthMode mode = ResolveReorth(o.reorth, mCap);
     int32_t reorthCount = 0;
     int32_t mTotal = 0;      // 已生成的 Lanczos 向量数
     int32_t blockStart = 0;  // 当前重启块的起点
@@ -905,29 +1145,179 @@ XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
         // ⚠ **谱必须跑到上限再选取**：重根簇（如 5 点 Laplacian 的 λ=4.0 是 6 重）在
         //   一个 Krylov 块里只出现**一份**，要等下一块补齐其余方向。若在重根簇补齐
         //   前就收工，"最大的 20 阶"会**少算几份 4.0**（实测把 4.0 的 6 份只给到 3 份
-        //   ⇒ 第 20 大的值错成 3.198）。⇒ 本层只生成基，**不**在中途用 Ritz 值
-        //   决定是否收工；收敛判定统一放在最终一次 Rayleigh–Ritz 之后，用**真残差**
+        //   ⇒ 第 20 大的值错成 3.198）。⇒ **阶段内**只生成基，**不**用 Ritz 值
+        //   决定是否收工；收敛判定统一放在阶段之间的试算里，用**真残差**
         //   ‖Av−λv‖ 逐对计算（比中途的廉价判据更可信，且不多花代价：基已生成）。
         if (mTotal >= mCap) {
             break;
         }
     }
-    if (mTotal < 1) {
-        return XF_LINALG_NO_CONVERGE;
+    *mTotalOut = mTotal;
+    *reorthCountOut = reorthCount;
+    return XF_OK;
+}
+
+XfStatus SolveLanczos(XfEigenState* self, const int64_t* rowPtr, const int32_t* colIdx,
+                      const double* val, int64_t n)
+{
+    const XfEigenOpts& o = self->opts;
+    const double tol = (o.tol > 0.0) ? o.tol : kDefaultTol;
+
+    // ── Krylov 维数**预算上限**（裁定 116：与 `howMany` 解耦）──
+    //
+    // ⚠ **旧口径**（本段被替换掉的写法）：`mCap = min(max(2·howMany, howMany+8),
+    //   maxIter, n)` ⇒ `howMany` 同时扮演「要几阶」与「子空间多大」两个角色 ⇒
+    //   宿主要 6 阶被迫请求 300 阶（实测 k=24：howMany=6 ⇒ mCap=14 ⇒ 前 6 阶
+    //   相对误差 1.707000e+01 且 `XF_LINALG_NO_CONVERGE`）。
+    // **新口径**：预算上限**只**由 `maxIter` 与 `n` 定（二者仍是**硬上限**，不变），
+    //   `howMany` **只决定何时可以停**（收敛驱动停止 ⇒ 见下面的阶段循环）。
+    int64_t mHard = (o.maxIter > 0) ? static_cast<int64_t>(o.maxIter) : kDefaultMaxIter;
+    if (mHard > n) {
+        mHard = n;
+    }
+    if (mHard < 1) {
+        return XF_BAD_PARAM;
     }
 
-    // ── Rayleigh–Ritz（最终一次）：基正交化 → 显式投影 → Householder 三对角化 ──
+    // ── 与阶段规模**无关**的缓冲（只分配一次）──
     //
-    // ⚠ **为什么放在最后**：`RayleighRitz` 会**就地**正交化 `self->basis`，而基在
-    //   生成过程中是 Lanczos 递推的输入（递推假设 q_j 互不相关且是原始 Krylov 向
-    //   量）⇒ 中途正交化会污染后续递推。故基生成与 Ritz 投影**必须分两段**。
-    st = RayleighRitz(self, rowPtr, colIdx, val, n, mTotal, mCap);
+    // ⚠ **为什么工作区要逐阶段分配**：预算上限 `mHard` 可能很大（= n）⇒ 按上限
+    //   一次性分配 `n×mHard` 的基在大问题上直接 `XF_OOM`（实测 k=48、mHard=2304
+    //   ⇒ 名义 127.5 MB ⇒ 默认 Arena hint 下失败）⇒ **按需增长**必须连**分配**
+    //   也按阶段走（阶段规模只到「够用为止」）。
+    double* work = nullptr;
+    double* scratch = nullptr;
+    double* trialPrev = nullptr;
+    double* trialCur = nullptr;
+    // 试算取值的容量：至多 `howMany` 个，且不超过预算上限（≤ n）
+    const int64_t trialCap = (static_cast<int64_t>(o.howMany) < mHard)
+                                 ? static_cast<int64_t>(o.howMany) : mHard;
+    XfStatus st = AllocDoubles(self->arena, n, &work);
     if (st != XF_OK) {
         return st;
     }
+    st = AllocDoubles(self->arena, n, &scratch);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, trialCap, &trialPrev);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, trialCap, &trialCur);
+    if (st != XF_OK) {
+        return st;
+    }
+    self->work = work;
+
+
+    // ── 按需增长 + 收敛驱动停止（**阶段循环**）──
+    //
+    // ⚠ **每一阶段都是一次「干净」的完整求解**（基生成 → Rayleigh–Ritz → 试算）：
+    //   `RayleighRitz` 会**就地**正交化 `basis`，而基是 Lanczos 递推的输入 ⇒ 中途
+    //   在已生成的基上就地做 Ritz 会污染递推 ⇒ 阶段之间用「**重新生成**」而不是
+    //   「接着长」。
+    // ⚠ **阶段失败可退回**：工作区**全部**分配成功才挂到 `state` ⇒ 某阶段装不下
+    //   （Arena 不足）时 `state` 仍指着上一次成功阶段 ⇒ 交付上一次的结果（**不是**
+    //   半成品）；连第一阶段都装不下才如实报 `XF_OOM`。
+    int64_t mStage = (mHard < kInitialStage) ? mHard : kInitialStage;
+    bool haveStage = false;    // 是否已有一次成功的阶段
+    int32_t prevCount = 0;     // 上一阶段选中的个数（稳定判据用）
+    StageWorkspace committed;  // 最后一次成功阶段的工作区
+    int32_t okTotal = 0;       // 最后一次成功阶段的基列数
+    int32_t okCap = 0;         // 最后一次成功阶段的子空间上限
+    int32_t okReorth = 0;      // 最后一次成功阶段的重正交次数
+    int32_t mTotal = 0;        // 本阶段生成的 Lanczos 向量数
+    int32_t reorthCount = 0;   // 本阶段的重正交次数
+
+    for (;;) {
+        const int32_t mCap = static_cast<int32_t>(mStage);
+        // ── 阶段工作区（**全部成功才挂到 state**）──
+        StageWorkspace ws;
+        st = AllocStageWorkspace(self->arena, n, mCap, 0, &ws);
+        if (st != XF_OK) {
+            if (!haveStage) {
+                return st;  // 连第一阶段都装不下 ⇒ 如实报（XF_OOM）
+            }
+            break;          // 增长阶段装不下 ⇒ 交付上一次成功阶段的结果
+        }
+        CommitStageWorkspace(self, ws, n, mCap);
+
+        // ── 本阶段的 Krylov 基（**去正交重启**）──
+        const ReorthMode mode = ResolveReorth(o.reorth, mCap);
+        st = BuildLanczosBasis(self, rowPtr, colIdx, val, n, mCap, mode, &mTotal, &reorthCount);
+        if (st != XF_OK) {
+            if (!haveStage) {
+                return st;
+            }
+            CommitStageWorkspace(self, committed, n, okCap);
+            break;
+        }
+        if (mTotal < 1) {
+            if (!haveStage) {
+                return XF_LINALG_NO_CONVERGE;
+            }
+            CommitStageWorkspace(self, committed, n, okCap);
+            break;  // 本阶段没生成出基 ⇒ 交付上一次成功阶段的结果
+        }
+
+        // ── Rayleigh–Ritz（本阶段的唯一一次）──
+        //
+        // ⚠ **为什么放在基生成之后**：`RayleighRitz` 会**就地**正交化 `self->basis`，
+        //   而基在生成过程中是 Lanczos 递推的输入（递推假设 q_j 互不相关且是原始
+        //   Krylov 向量）⇒ 中途正交化会污染后续递推。故基生成与 Ritz 投影**必须
+        //   分两段**。
+        st = RayleighRitz(self, rowPtr, colIdx, val, n, mTotal, mCap);
+        if (st != XF_OK) {
+            if (!haveStage) {
+                return st;
+            }
+            CommitStageWorkspace(self, committed, n, okCap);
+            break;
+        }
+
+        // ── 试算：停止判据（**只判「够不够」，不写结果缓冲**）──
+        int32_t nVals = 0;
+        const bool satisfied = TrialSatisfied(self, rowPtr, colIdx, val, n, mTotal, mCap, tol,
+                                              self->pick, scratch, work, trialCur, &nVals);
+        // ⚠ **谱序稳定**是停止判据的**第二道**（缺了它就会在「重数副本缺失 ⇒
+        //   位置错位」的状态上收工：实测 k=24、m=128 时前 6 阶相对误差 6.845554e-01，
+        //   而 6 个残差**全部** ≤ tol ⇒ 只看残差会交付错 17 倍的特征值）。
+        const bool stable = haveStage && PicksStable(trialPrev, prevCount, trialCur, nVals, tol);
+
+        // ── 判停 ──
+        if (mStage >= mHard) {
+            // 预算用尽 ⇒ 交付本阶段（够不够由最终收尾判）
+            committed = ws;
+            okTotal = mTotal;
+            okCap = mCap;
+            okReorth = reorthCount;
+            break;
+        }
+        if (satisfied && stable) {
+            // 收敛驱动停止：**凑够 `howMany` 个已收敛特征对**且谱序已稳定
+            committed = ws;
+            okTotal = mTotal;
+            okCap = mCap;
+            okReorth = reorthCount;
+            break;
+        }
+
+        // ── 增长：把本阶段的取值留作下一阶段的「稳定判据」基线 ──
+        for (int32_t i2 = 0; i2 < nVals; ++i2) {
+            trialPrev[i2] = trialCur[i2];
+        }
+        prevCount = nVals;
+        committed = ws;
+        okTotal = mTotal;
+        okCap = mCap;
+        okReorth = reorthCount;
+        haveStage = true;
+        mStage = (2 * mStage < mHard) ? (2 * mStage) : mHard;
+    }
 
     // ── 收尾（**两条特征路径共用**：选谱 + 回代 + 残差 + 报告）──
-    return FinalizeRitz(self, rowPtr, colIdx, val, n, mTotal, mCap, pick, reorthCount);
+    return FinalizeRitz(self, rowPtr, colIdx, val, n, okTotal, okCap, self->pick, okReorth);
 }
 
 /// 收尾（**两条特征路径共用**）：选谱 → 特征向量回代 → 归一 → 残差 → 报告
@@ -972,6 +1362,9 @@ XfStatus FinalizeRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
     }
 
     // ── 特征向量回代 + 残差 ──
+    //
+    // ⚠ **回代 / 归一 / 残差走 `RitzModeResidual`（与阶段之间的试算**同一份**）**
+    //   ⇒ 试算与收尾的残差口径逐字相同（否则会出现「试算说已收敛、收尾说不收敛」）。
     double worst = 0.0;
     int32_t converged = 0;
     for (int32_t t = 0; t < npick; ++t) {
@@ -985,60 +1378,14 @@ XfStatus FinalizeRitz(XfEigenState* self, const int64_t* rowPtr, const int32_t* 
         //   rows * count（与 @note 的长度一致）。故本层按 rows 取列距，并把
         //   该处不一致登记为冻结头的待修项（改头需走 ABI 流程）。
         double* v = self->vecs + static_cast<int64_t>(n) * t;
-        for (int64_t i = 0; i < n; ++i) {
-            double acc = 0.0;
-            for (int32_t j = 0; j < mTotal; ++j) {
-                acc += self->basis[i + static_cast<int64_t>(n) * j] *
-                       self->z[j + static_cast<int64_t>(mCap) * k];
-            }
-            v[i] = acc;
-        }
-        // 归一（标准问题：欧氏 2-范数）
-        const double nv = Norm2(v, n);
-        if (nv > 0.0) {
-            const double inv = 1.0 / nv;
-            for (int64_t i = 0; i < n; ++i) {
-                v[i] *= inv;
-            }
-        }
-        // 符号规范化：首个最大分量为正（⇒ 逐位可复现，且不依赖平台）
-        int64_t imax = 0;
-        double amax = 0.0;
-        for (int64_t i = 0; i < n; ++i) {
-            const double a = std::fabs(v[i]);
-            if (a > amax) {
-                amax = a;
-                imax = i;
-            }
-        }
-        if (v[imax] < 0.0) {
-            for (int64_t i = 0; i < n; ++i) {
-                v[i] = -v[i];
-            }
-        }
-        // 残差：‖A·v − λ·v‖₂
-        for (int64_t i = 0; i < n; ++i) {
-            self->work[i] = 0.0;
-        }
-        SpMvSym(rowPtr, colIdx, val, n, v, self->work);
-        double rn = 0.0;
-        for (int64_t i = 0; i < n; ++i) {
-            const double r = self->work[i] - lam * v[i];
-            rn += r * r;
-        }
-        rn = std::sqrt(rn);
-        const double denom = std::fabs(lam) * (nv > 0.0 ? nv : 1.0);
-        const double rel = rn / ((denom > kTinyDenom) ? denom : kTinyDenom);
+        double mass = 0.0;
+        const double rel = RitzModeResidual(self, k, lam, mTotal, mCap, n, rowPtr, colIdx, val,
+                                            v, self->work, &mass);
         if (rel > worst) {
             worst = rel;
         }
         if (rel <= tol) {
             converged += 1;
-        }
-        // 质量范数：标准问题下即 vᵀv
-        double mass = 0.0;
-        for (int64_t i = 0; i < n; ++i) {
-            mass += v[i] * v[i];
         }
         self->modes[t].index = t;
         self->modes[t].isComplex = 0;
@@ -1210,97 +1557,152 @@ XfStatus SolveBlockLanczos(XfEigenState* self, const int64_t* rowPtr, const int3
 {
     const XfEigenOpts& o = self->opts;
 
-    // ── Krylov 维数上限（与单向量路径同一口径）──
-    int64_t mTarget = 2 * static_cast<int64_t>(o.howMany);
-    const int64_t mFloor = static_cast<int64_t>(o.howMany) + 8;
-    if (mTarget < mFloor) {
-        mTarget = mFloor;
+    const double tol = (o.tol > 0.0) ? o.tol : kDefaultTol;
+
+    // ── Krylov 维数**预算上限**（裁定 116：与单向量路径**同一口径**）──
+    //
+    // ⚠ **旧口径**（本段被替换掉的写法）：`mCap = min(max(2·howMany, howMany+8),
+    //   maxIter, n)` ⇒ `howMany` 同时扮演「要几阶」与「子空间多大」两个角色 ⇒
+    //   块路径与向量路径**各自**把宿主的真实需要放大 50 倍（实测 k=24、howMany=6
+    //   ⇒ mCap=14 ⇒ 前 6 阶相对误差 5.322535e+01）。
+    // **新口径**：预算上限**只**由 `maxIter` 与 `n` 定（二者仍是**硬上限**，不变），
+    //   `howMany` **只决定何时可以停**（收敛驱动停止 ⇒ 见下面的阶段循环）。
+    int64_t mHard = (o.maxIter > 0) ? static_cast<int64_t>(o.maxIter) : kDefaultMaxIter;
+    if (mHard > n) {
+        mHard = n;
     }
-    int64_t mCap64 = (o.maxIter > 0) ? static_cast<int64_t>(o.maxIter) : kDefaultMaxIter;
-    if (mCap64 > n) {
-        mCap64 = n;
-    }
-    if (mTarget > mCap64) {
-        mTarget = mCap64;
-    }
-    if (mTarget < 1) {
+    if (mHard < 1) {
         return XF_BAD_PARAM;
     }
-    const int32_t mCap = static_cast<int32_t>(mTarget);
 
-    // ── 块宽（显式值优先，否则自动 b = max(8, ceil(howMany/8))）──
-    const int32_t b = ResolveBlockSize(o, n, mCap);
+    // ── 与阶段规模**无关**的缓冲（只分配一次）──
+    double* work = nullptr;
+    double* scratch = nullptr;
+    double* trialPrev = nullptr;
+    double* trialCur = nullptr;
+    const int64_t trialCap = (static_cast<int64_t>(o.howMany) < mHard)
+                                 ? static_cast<int64_t>(o.howMany) : mHard;
+    XfStatus st = AllocDoubles(self->arena, n, &work);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, n, &scratch);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, trialCap, &trialPrev);
+    if (st != XF_OK) {
+        return st;
+    }
+    st = AllocDoubles(self->arena, trialCap, &trialCur);
+    if (st != XF_OK) {
+        return st;
+    }
+    self->work = work;
 
-    // ── 工作区（Arena）──
-    XfStatus st = AllocDoubles(self->arena, n * static_cast<int64_t>(mCap), &self->basis);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->d);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->e);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
-                      &self->z);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, static_cast<int64_t>(mCap) * static_cast<int64_t>(mCap),
-                      &self->proj);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, mCap, &self->tau);
-    if (st != XF_OK) {
-        return st;
-    }
-    st = AllocDoubles(self->arena, n, &self->work);
-    if (st != XF_OK) {
-        return st;
-    }
-    // 块候选列缓冲（n×b）：A·（当前块）的落地处
-    st = AllocDoubles(self->arena, n * static_cast<int64_t>(b), &self->blk);
-    if (st != XF_OK) {
-        return st;
-    }
-    int32_t* pick = nullptr;
-    st = AllocInt32(self->arena, mCap, &pick);
-    if (st != XF_OK) {
-        return st;
-    }
-    self->n = n;
-    self->m = mCap;
-
-    // ── 正交化遍数：NONE 档 1 遍；FULL/PART 档 2 遍（CGS2）──
+    // ── 按需增长 + 收敛驱动停止（**与单向量路径同一口径**）──
     //
-    // ⚠ **PART（选择性重正交）在块路径上不适用**：块 Krylov 递推要求新块与
-    //   **全部**已有块正交（否则投影矩阵不再是块三对角）⇒ PART 按 FULL 处理。
-    const ReorthMode mode = ResolveReorth(o.reorth, mCap);
-    const int32_t passes = (mode == kReorthNone) ? 1 : 2;
+    // ⚠ **两条路径必须同批改**（裁定 116）：否则同一族出现两套语义（最坏的公共面
+    //   形态）⇒ 预算口径、增长方式、停止判据、试算口径**逐条相同**。
+    int64_t mStage = (mHard < kInitialStage) ? mHard : kInitialStage;
+    bool haveStage = false;    // 是否已有一次成功的阶段
+    int32_t prevCount = 0;     // 上一阶段选中的个数（稳定判据用）
+    StageWorkspace committed;  // 最后一次成功阶段的工作区
+    int32_t okTotal = 0;       // 最后一次成功阶段的基列数
+    int32_t okCap = 0;         // 最后一次成功阶段的子空间上限
+    int32_t okReorth = 0;      // 最后一次成功阶段的重正交次数
+    int32_t mTotal = 0;        // 本阶段生成的块 Krylov 基列数
+    int32_t reorthCount = 0;   // 本阶段的重正交次数
 
-    // ── 块 Krylov 基 ──
-    int32_t mTotal = 0;
-    int32_t reorthCount = 0;
-    st = BuildBlockBasis(self, rowPtr, colIdx, val, n, b, mCap, passes, &mTotal, &reorthCount);
-    if (st != XF_OK) {
-        return st;
-    }
-    if (mTotal < 1) {
-        return XF_LINALG_NO_CONVERGE;
-    }
+    for (;;) {
+        const int32_t mCap = static_cast<int32_t>(mStage);
+        // ── 块宽（显式值优先，否则自动 b = max(8, ceil(howMany/8))）──
+        // ⚠ **块宽随阶段变**：`ResolveBlockSize` 会把块宽夹到 `mCap` ⇒ 每阶段重算。
+        const int32_t b = ResolveBlockSize(o, n, mCap);
 
-    // ── Rayleigh–Ritz（**与单向量路径同一套**）──
-    st = RayleighRitz(self, rowPtr, colIdx, val, n, mTotal, mCap);
-    if (st != XF_OK) {
-        return st;
+        // ── 阶段工作区（**全部成功才挂到 state**）──
+        StageWorkspace ws;
+        st = AllocStageWorkspace(self->arena, n, mCap, b, &ws);
+        if (st != XF_OK) {
+            if (!haveStage) {
+                return st;  // 连第一阶段都装不下 ⇒ 如实报（XF_OOM）
+            }
+            break;          // 增长阶段装不下 ⇒ 交付上一次成功阶段的结果
+        }
+        CommitStageWorkspace(self, ws, n, mCap);
+
+        // ── 正交化遍数：NONE 档 1 遍；FULL/PART 档 2 遍（CGS2）──
+        //
+        // ⚠ **PART（选择性重正交）在块路径上不适用**：块 Krylov 递推要求新块与
+        //   **全部**已有块正交（否则投影矩阵不再是块三对角）⇒ PART 按 FULL 处理。
+        const ReorthMode mode = ResolveReorth(o.reorth, mCap);
+        const int32_t passes = (mode == kReorthNone) ? 1 : 2;
+
+        // ── 本阶段的块 Krylov 基 ──
+        st = BuildBlockBasis(self, rowPtr, colIdx, val, n, b, mCap, passes, &mTotal,
+                              &reorthCount);
+        if (st != XF_OK) {
+            if (!haveStage) {
+                return st;
+            }
+            CommitStageWorkspace(self, committed, n, okCap);
+            break;
+        }
+        if (mTotal < 1) {
+            if (!haveStage) {
+                return XF_LINALG_NO_CONVERGE;
+            }
+            CommitStageWorkspace(self, committed, n, okCap);
+            break;  // 本阶段没生成出基 ⇒ 交付上一次成功阶段的结果
+        }
+
+        // ── Rayleigh–Ritz（**与单向量路径同一套**）──
+        st = RayleighRitz(self, rowPtr, colIdx, val, n, mTotal, mCap);
+        if (st != XF_OK) {
+            if (!haveStage) {
+                return st;
+            }
+            CommitStageWorkspace(self, committed, n, okCap);
+            break;
+        }
+
+        // ── 试算：停止判据（**只判「够不够」，不写结果缓冲**）──
+        int32_t nVals = 0;
+        const bool satisfied = TrialSatisfied(self, rowPtr, colIdx, val, n, mTotal, mCap, tol,
+                                              self->pick, scratch, work, trialCur, &nVals);
+        const bool stable = haveStage && PicksStable(trialPrev, prevCount, trialCur, nVals, tol);
+
+        // ── 判停 ──
+        if (mStage >= mHard) {
+            committed = ws;
+            okTotal = mTotal;
+            okCap = mCap;
+            okReorth = reorthCount;
+            break;
+        }
+        if (satisfied && stable) {
+            committed = ws;
+            okTotal = mTotal;
+            okCap = mCap;
+            okReorth = reorthCount;
+            break;
+        }
+
+        // ── 增长：把本阶段的取值留作下一阶段的「稳定判据」基线 ──
+        for (int32_t i2 = 0; i2 < nVals; ++i2) {
+            trialPrev[i2] = trialCur[i2];
+        }
+        prevCount = nVals;
+        committed = ws;
+        okTotal = mTotal;
+        okCap = mCap;
+        okReorth = reorthCount;
+        haveStage = true;
+        mStage = (2 * mStage < mHard) ? (2 * mStage) : mHard;
     }
 
     // ── 收尾（**与单向量路径同一套**）──
-    return FinalizeRitz(self, rowPtr, colIdx, val, n, mTotal, mCap, pick, reorthCount);
+    return FinalizeRitz(self, rowPtr, colIdx, val, n, okTotal, okCap, self->pick, okReorth);
 }
 
 // ── 移位矩阵构造（A − σI）─────────────────────────────────────────────────
