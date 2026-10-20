@@ -99,6 +99,12 @@
  *                           **内维为 0 在公共面不可达**（`QrFactor(0,n)` 欠定 ⇒
  *                           `XF_LINALG_SHAPE`、因子为 `NULL`）。
  *                        ⚠ **实测与裁定 34 ② 一致**（`QrApply` 内维 0 ⇒ `y ← 0`）。
+ *      2026-10-20  rev6  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `548–569`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `BAD_PARAM` / `OOM` / `OVERFLOW` …）⇒
+ *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44① 整表归一为**全名**（`XF_BAD_PARAM` /
+ *                        `XF_OOM` / `XF_OVERFLOW` … …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_LINALG_DENSE_H
 #define XF_LINALG_DENSE_H
@@ -539,28 +545,28 @@ XfStatus XfDense_CheckSymmetry(int64_t n, const XfScalar* a, int64_t lda, XfScal
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 39~5x）
  *
- *   入口                 失败状态码                              出参
- *   ------------------- --------------------------------------- ----------------
- *   XfDense_Axpy         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Scal         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Dot          BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Nrm2         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Gemv         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Symv         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Trsv         BAD_PARAM / SINGULAR / OVERFLOW          保持原值
- *   XfDense_Gemm         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Syrk         BAD_PARAM / OVERFLOW                     保持原值
- *   XfDense_Trsm         BAD_PARAM / SINGULAR / OVERFLOW          保持原值
- *   XfDense_LuFactor     BAD_PARAM / SINGULAR / OOM / OVERFLOW   不产生因子
- *   XfDense_LuSolve      BAD_PARAM / SHAPE / OVERFLOW             x 保持原值
- *   XfDense_LdltFactor   BAD_PARAM / SINGULAR / OOM / OVERFLOW   不产生因子
- *   XfDense_LdltSolve    BAD_PARAM / SHAPE / OVERFLOW             x 保持原值
- *   XfDense_QrFactor     BAD_PARAM / SHAPE / SINGULAR / OOM /     不产生因子
- *                        OVERFLOW
- *   XfDense_QrSolve      BAD_PARAM / SHAPE / OVERFLOW             x 保持原值
- *   XfDense_QrApply      BAD_PARAM / SHAPE / OVERFLOW             保持原值
- *   XfDense_QrApplyT     BAD_PARAM / SHAPE / OVERFLOW             保持原值
- *   XfDense_CheckSymmetry BAD_PARAM / SHAPE / OVERFLOW            本入口不出参
+ *   入口                    失败状态码                                                          出参
+ *   --------------------- -------------------------------------------------------------- ----------------
+ *   XfDense_Axpy          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Scal          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Dot           XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Nrm2          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Gemv          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Symv          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Trsv          XF_BAD_PARAM / XF_LINALG_SINGULAR / XF_OVERFLOW                保持原值
+ *   XfDense_Gemm          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Syrk          XF_BAD_PARAM / XF_OVERFLOW                                     保持原值
+ *   XfDense_Trsm          XF_BAD_PARAM / XF_LINALG_SINGULAR / XF_OVERFLOW                保持原值
+ *   XfDense_LuFactor      XF_BAD_PARAM / XF_LINALG_SINGULAR / XF_OOM / XF_OVERFLOW       不产生因子
+ *   XfDense_LuSolve       XF_BAD_PARAM / XF_LINALG_SHAPE / XF_OVERFLOW                   x 保持原值
+ *   XfDense_LdltFactor    XF_BAD_PARAM / XF_LINALG_SINGULAR / XF_OOM / XF_OVERFLOW       不产生因子
+ *   XfDense_LdltSolve     XF_BAD_PARAM / XF_LINALG_SHAPE / XF_OVERFLOW                   x 保持原值
+ *   XfDense_QrFactor      XF_BAD_PARAM / XF_LINALG_SHAPE / XF_LINALG_SINGULAR / XF_OOM / 不产生因子
+ *                         XF_OVERFLOW
+ *   XfDense_QrSolve       XF_BAD_PARAM / XF_LINALG_SHAPE / XF_OVERFLOW                   x 保持原值
+ *   XfDense_QrApply       XF_BAD_PARAM / XF_LINALG_SHAPE / XF_OVERFLOW                   保持原值
+ *   XfDense_QrApplyT      XF_BAD_PARAM / XF_LINALG_SHAPE / XF_OVERFLOW                   保持原值
+ *   XfDense_CheckSymmetry XF_BAD_PARAM / XF_LINALG_SHAPE / XF_OVERFLOW                   本入口不出参
  *
  *  共同纪律：除 `XF_OVERFLOW` 外，**一切失败不写出参**（"求解失败绝不清零解向量"
  *  是 XF 硬纪律）；本族**无报告出参**，故不存在"报告回填 status"的例外。

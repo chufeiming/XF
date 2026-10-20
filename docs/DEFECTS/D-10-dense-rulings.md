@@ -1596,3 +1596,27 @@
 
 **关联章节**：`docs/DEFECTS/evidence/l8_ctx_source_design.md`（545 行）· `include/XF/Core/Entity.h:110-114`（防混用注记）· `include/XF/Solver/Fault.h`（首字段约定的承载物）· `include/XF/Solver/{Analysis,Convergence}.h` · `include/XF/Solver/Coupled.h:124/128/174/240` · `include/XF/Material/MaterialModel.h:142/353` · `txt/XF/09_非线性与线性求解设计.md:318/1234/1240/1404-1418`。
 裁定 51、裁定 52、裁定 55、裁定 59、登记 A。
+
+---
+
+## 裁定 61：G14 的**失败矩阵码列整表归一**验收（41 头 · 32 改 9 免）· 码名全名化的**边界**与**残留**处置
+
+- **报出来源**：`GATE-CODENAME-TABLE` 组员交稿（**32 个公共头**改写 · 纯注释 · 未 commit）。
+- **改了什么**：41 个含失败矩阵块的头里，**32 个**的码列有裸短码名 ⇒ 归一为全名，共 **212 个码列行 / 484 个短码 token**；**9 个**（`Elem/{ElemKernel,Eval}` · `Field/DofReorder` · `Linalg/{Precond,Sparse}` · `Mesh/{Sew,Topology}` · `Solver/{Fatigue,Fault}`）码列本已是全名 ⇒ 未动。
+- ⚠ **关键实现判断（负责人采信并复核）**：短名→全名**不是机械加 `XF_` 前缀**，而是用门禁自带 `resolve_code` 解析登记表里的**唯一全名**（`SHAPE`→`XF_LINALG_SHAPE`、`SINGULAR`→`XF_LINALG_SINGULAR`、`NO_BACKEND`→`XF_LINALG_NO_BACKEND`、`NO_CONVERGE`→`XF_LINALG_NO_CONVERGE`）⇒ 机械加前缀会造出 `XF_SHAPE` 等**登记表不存在的码** ⇒ `F001` 判红。**这是本项最容易被做错的一步，做对了。**
+- **负责人独立复现**（用门禁自带解析器 `parse_matrix` / `parse_local_codes` / `resolve_code`，HEAD 版落临时目录逐头对拍）：
+  ① **归一后的码序列与 HEAD 逐条相同（含顺序）** ⇒ 归一**只改拼写、不改码集合**；② 码列内 **0 个裸短码名**；③ 矩阵**行数 / 入口名序列 / 孤儿行数**三项全不变。
+  ④ **剥掉 C 注释后，32 个头的代码与 HEAD 逐字节相同** ⇒ 改动**纯在注释内**且未碰预处理指令。
+  ⑤ 门禁：lint **0**（182 文件）· plancheck 0 · **ABI 快照一致（0.1.0，2536 条）** · failmatrix 违规 **0** / W003 **1**（`Csr.cpp:1061`，既有）· prose_matrix **PM001 0 / PM002 14 / PM003 1 / PM004 314**（与基线**逐项相同**）· enccheck 0。
+- **裁定 —— 码名全名化的边界**（本项目唯一一次把「哪些地方要全名化」写成制度）：
+  1. **矩阵块的码列** ⇒ 全名化（**已落地**）。
+  2. **矩阵块的「共同纪律」段** ⇒ 全名化（**由 `GATE-CODENAME-PROSE` 收口**）。
+  3. **当前契约散文**（`@warning` / `@note` 里对调用方的承诺）⇒ 全名化（例：`Solver/Convergence.h:154`「`NOT_IMPLEMENTED` 是正常的」）。
+  4. **变更记录里对**历史事实**的复述** ⇒ **不改**（改它等于改史；例：`Linalg/Iter.h:48` · `Linalg/Precond.h:88`）。
+  5. **组员超出 brief 括注的一处散文改动 —— 采信**：`Linalg/Ordering.h` 共同纪律段 2 处裸 `OOM`→`XF_OOM`。理由：① 方向与裁定 44① 一致；② `Ordering.h` **不在** `GATE-CODENAME-PROSE` 的 owns 内 ⇒ 不改则成**孤儿欠账**（谁都不管）。
+- **裁定 —— 表内几何（裁定 57①「表内自洽」的落实）**：**负责人普查 41 个头，发现 7 个头的表头标签与分隔线不齐平**（差 1~7 列）⇒ 违反裁定 57① ⇒ **全部并入 `GATE-CODENAME-PROSE` 一并对齐**（表头「失败状态码」标签 = 分隔线第二组起点 = 数据行首码列 = 续行首码列；表头「出参」标签 = 分隔线第三组起点 = 数据行出参列）：`Linalg/Precond.h:466`（差 2 / 差 7）· `Solver/Fault.h:126`（差 −1 / 差 −6）· `Solver/Fatigue.h:217`（差 1 / 差 1）· `Linalg/Sparse.h:456`（出参差 1）· `Mesh/Sew.h:282`（差 1）· `Mesh/Topology.h:290`（差 −1）· `Field/DofReorder.h:418`（差 1）。
+- **裁定 —— 存量 PM002 的归口**：`Runtime/Session.h` 的 `XfSession_AskCheckpoint` 散文只列了数据相关分支、**漏写参数检查分支**（矩阵列了 `XF_BAD_PARAM`）⇒ 缺口在**散文侧**、矩阵比散文**宽** ⇒ 按裁定 56⑦ **不判红、登记**；但**散文欠账须另立项**修（**不属**码名归一范围）⇒ 立 `PROSE-GAP-SESSION-ASKCHECKPOINT`。
+- **验收结论**：**采信并合入**（32 头改动 + 裁定 61 的边界制度 + 残留清单归口）。
+
+**关联章节**：`docs/BACKLOG/queue.json`（`GATE-CODENAME-TABLE` · `GATE-CODENAME-PROSE`）· `include/XF/Linalg/Ordering.h`（散文改动采信）· `include/XF/Linalg/{Precond,Sparse}.h` · `include/XF/Solver/{Fault,Fatigue,Convergence}.h` · `include/XF/Mesh/{Sew,Topology}.h` · `include/XF/Field/DofReorder.h` · `include/XF/Runtime/Session.h`；`tools/failmatrix.py`（`parse_matrix` / `resolve_code`）。
+裁定 44、裁定 56、裁定 57、裁定 60。

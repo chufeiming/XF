@@ -68,6 +68,13 @@
  *                        的同款措辞以保持头内逐入口一致。
  *                        ⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③ 登记的落差）⇒
  *                        本条把两层拉齐：**矩阵块一字未动**，只改散文。
+ *      2026-10-20  rev5  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `401–413`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `BAD_PARAM` / `INVALID_DATA` /
+ *                        `NOT_IMPLEMENTED` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_BAD_PARAM` / `XF_INVALID_DATA` / `XF_NOT_IMPLEMENTED` …
+ *                        …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_LINALG_BACKEND_H
 #define XF_LINALG_BACKEND_H
@@ -391,20 +398,20 @@ XfStatus XfBackend_AskFallbackPolicy(XfFallbackPolicy* policy);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
  *
- *   入口                          失败状态码                              出参
- *   --------------------------- --------------------------------------- --------
- *   XfBackend_Register           BAD_PARAM / NOT_IMPLEMENTED             注册表不变
- *   XfBackend_Ask                BAD_PARAM / NOT_IMPLEMENTED              保持原值
- *   XfBackend_Catalog            BAD_PARAM / OVERFLOW / NOT_IMPLEMENTED  写出条目数
- *   XfBackend_LoadPlugin         BAD_PARAM / INVALID_DATA /              全部不登记
- *                                NOT_IMPLEMENTED
- *   XfBackend_Select             BAD_PARAM / NO_BACKEND /                保持原值
- *                                NOT_IMPLEMENTED
- *   XfBackend_NoteFallback       BAD_PARAM / NOT_IMPLEMENTED             不登记
- *   XfBackend_AskFallback        BAD_PARAM / NOT_IMPLEMENTED             保持原值
- *   XfBackend_SetFallbackPolicy  BAD_PARAM / NOT_IMPLEMENTED             策略不变
- *   XfBackend_AskFallbackPolicy  BAD_PARAM / NOT_IMPLEMENTED             保持原值
- *   --------------------------- --------------------------------------- --------
+ *   入口                           失败状态码                                           出参
+ *   ---------------------------- ----------------------------------------------- --------
+ *   XfBackend_Register           XF_BAD_PARAM / XF_NOT_IMPLEMENTED               注册表不变
+ *   XfBackend_Ask                XF_BAD_PARAM / XF_NOT_IMPLEMENTED               保持原值
+ *   XfBackend_Catalog            XF_BAD_PARAM / XF_OVERFLOW / XF_NOT_IMPLEMENTED 写出条目数
+ *   XfBackend_LoadPlugin         XF_BAD_PARAM / XF_INVALID_DATA /                全部不登记
+ *                                XF_NOT_IMPLEMENTED
+ *   XfBackend_Select             XF_BAD_PARAM / XF_LINALG_NO_BACKEND /           保持原值
+ *                                XF_NOT_IMPLEMENTED
+ *   XfBackend_NoteFallback       XF_BAD_PARAM / XF_NOT_IMPLEMENTED               不登记
+ *   XfBackend_AskFallback        XF_BAD_PARAM / XF_NOT_IMPLEMENTED               保持原值
+ *   XfBackend_SetFallbackPolicy  XF_BAD_PARAM / XF_NOT_IMPLEMENTED               策略不变
+ *   XfBackend_AskFallbackPolicy  XF_BAD_PARAM / XF_NOT_IMPLEMENTED               保持原值
+ *   ---------------------------- ----------------------------------------------- --------
  *
  *  ⚠ **rev3 补写的 `XF_NOT_IMPLEMENTED`**（补写依据 = 桩实现逐入口实测，**非**按
  *  惯例推断）：本头 9 个入口的实现当前**全部是生成桩**（`src/Linalg/Backend/Stub.cpp`，

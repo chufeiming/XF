@@ -66,6 +66,13 @@
  *                        `XfOrder_EstimateFill` 补 `XF_NOT_IMPLEMENTED` / `XF_OOM` /
  *                        `XF_STALE_HANDLE`。⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③
  *                        登记的落差）⇒ 本条把两层拉齐：**矩阵块一字未动**，只改散文。
+ *      2026-10-20  rev5  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `295–306`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `BAD_PARAM` / `FILL_EXCEED` /
+ *                        `NOT_IMPLEMENTED` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_BAD_PARAM` / `XF_FILL_EXCEED` / `XF_NOT_IMPLEMENTED` …
+ *                        …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_LINALG_ORDERING_H
 #define XF_LINALG_ORDERING_H
@@ -285,19 +292,19 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
  *
- *   入口                      失败状态码                               出参
- *   ------------------------ --------------------------------------- --------
- *   XfOrder_Create            BAD_PARAM / ORDER_REJECT /              保持原值
- *                             FILL_EXCEED / OOM / NOT_IMPLEMENTED /
- *                             STALE_HANDLE
- *   XfOrder_AskPerm           BAD_PARAM                                保持原值
- *   XfOrder_MapRow            BAD_PARAM                                保持原值
- *   XfOrder_Apply             BAD_PARAM / OOM / STALE_HANDLE           矩阵保持原状
- *   XfOrder_AskStats          BAD_PARAM                                保持原值
- *   XfOrder_AskFingerprint    BAD_PARAM                                保持原值
- *   XfOrder_EstimateFill      BAD_PARAM / ORDER_REJECT /               保持原值
- *                             NOT_IMPLEMENTED / OOM / STALE_HANDLE
- *   ------------------------ --------------------------------------- --------
+ *   入口                        失败状态码                                                 出参
+ *   ------------------------- ----------------------------------------------------- --------
+ *   XfOrder_Create            XF_BAD_PARAM / XF_LINALG_ORDER_REJECT /               保持原值
+ *                             XF_LINALG_FILL_EXCEED / XF_OOM / XF_NOT_IMPLEMENTED /
+ *                             XF_STALE_HANDLE
+ *   XfOrder_AskPerm           XF_BAD_PARAM                                          保持原值
+ *   XfOrder_MapRow            XF_BAD_PARAM                                          保持原值
+ *   XfOrder_Apply             XF_BAD_PARAM / XF_OOM / XF_STALE_HANDLE               矩阵保持原状
+ *   XfOrder_AskStats          XF_BAD_PARAM                                          保持原值
+ *   XfOrder_AskFingerprint    XF_BAD_PARAM                                          保持原值
+ *   XfOrder_EstimateFill      XF_BAD_PARAM / XF_LINALG_ORDER_REJECT /               保持原值
+ *                             XF_NOT_IMPLEMENTED / XF_OOM / XF_STALE_HANDLE
+ *   ------------------------- ----------------------------------------------------- --------
  *
  *  ⚠ **rev3 补写的三个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
  *  · `XF_STALE_HANDLE` —— **矩阵句柄悬空/失效**。`XfOrder_Create` / `XfOrder_Apply`
@@ -314,8 +321,8 @@ XfStatus XfOrder_EstimateFill(XfMat mat, XfOrderingKind kind,
  *
  *  共同纪律：`XF_LINALG_ORDER_REJECT` 是"此处不该排序"而非"内核坏了"，
  *  调用方用 `XF_ORDER_NATURAL` 继续即可；`XF_LINALG_FILL_EXCEED` 的正确反应
- *  是改用迭代法（§6.6 第 3 级），**不是**放宽上限硬解——放宽的后果是 OOM，
- *  而 OOM 的处置（丢弃 Analysis 重建）比迭代法慢一个数量级。
+ *  是改用迭代法（§6.6 第 3 级），**不是**放宽上限硬解——放宽的后果是 XF_OOM，
+ *  而 XF_OOM 的处置（丢弃 Analysis 重建）比迭代法慢一个数量级。
  * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus

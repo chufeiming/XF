@@ -39,6 +39,12 @@
  *                          `XfSession_Restart` 补 `XF_INVALID_DATA`）· 撤
  *                          `XfSession_SaveCheckpoint` 散文中「磁盘满 ⇒
  *                          `XF_OOM`」的错误承诺（磁盘满归 `XF_IO_WRITE_FAILED`）
+ *      2026-10-20  rev3  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `198–207`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `NOT_IMPLEMENTED` / `OVERFLOW`）⇒
+ *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_RUNTIME_SESSION_H
 #define XF_RUNTIME_SESSION_H
@@ -189,17 +195,17 @@ void XfCheckpoint_Destroy(XfCheckpoint* chk);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                     失败状态码                                                      出参
- *   ------------------------ --------------------------------------------------------------- --------
- *   XfSession_Create         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_OOM              保持原值
- *   XfSession_RegisterJob    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_WRONG_DOMAIN     保持原值
- *   XfSession_RunJob         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                       保持原值
- *   XfSession_SaveCheckpoint XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_WRITE_FAILED  保持原值
- *   XfSession_AskCheckpoint  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                       保持原值
+ *   入口                       失败状态码                                                                出参
+ *   ------------------------ -------------------------------------------------------------------- --------
+ *   XfSession_Create         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_OOM             保持原值
+ *   XfSession_RegisterJob    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_WRONG_DOMAIN    保持原值
+ *   XfSession_RunJob         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                      保持原值
+ *   XfSession_SaveCheckpoint XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_IO_WRITE_FAILED 保持原值
+ *   XfSession_AskCheckpoint  XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                      保持原值
  *                            XF_IO_MALFORMED / XF_IO_OPEN_FAILED
- *   XfSession_Restart        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW /                     保持原值
+ *   XfSession_Restart        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW /                    保持原值
  *                            XF_INVALID_DATA / XF_IO_MALFORMED
- *   ------------------------ --------------------------------------------------------------- --------
+ *   ------------------------ -------------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；

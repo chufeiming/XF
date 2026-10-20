@@ -125,6 +125,13 @@
  *                           ⇒ 「B 须可逆且正定」的前提**当前无从检查**，也**无从**在
  *                           `massNorm` 上反映。
  *                        ⚠ **纯文档、ABI 中性**：接口、字段、枚举成员、矩阵块均未动。
+ *      2026-10-20  rev12 **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `375–386`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `BAD_PARAM` / `EIGEN_BASIS` /
+ *                        `LINALG_EIGEN_REALITY` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_BAD_PARAM` / `XF_EIGEN_BASIS` / `XF_LINALG_EIGEN_REALITY`
+ *                        … …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -365,19 +372,19 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
  *
- *   入口                      失败状态码                                 出参
- *   ------------------------ ------------------------------------------ --------
- *   XfEigen_Create            BAD_PARAM / OOM / NOT_IMPLEMENTED          保持原值
- *   XfEigen_BuildShifted      BAD_PARAM / OOM / STALE_HANDLE             保持原值
- *   XfEigen_AttachFactor      BAD_PARAM / STALE_HANDLE                   挂接不变
- *   XfEigen_Solve             BAD_PARAM / LINALG_NO_CONVERGE /           保持原值
- *                             LINALG_EIGEN_REALITY / EIGEN_BASIS /
- *                             LINALG_SINGULAR / NOT_IMPLEMENTED /
- *                             STALE_HANDLE / OVERFLOW
- *   XfEigen_AskModes          BAD_PARAM                                  保持原值
- *   XfEigen_AskVectors        BAD_PARAM                                  保持原值
- *   XfEigen_AskReport         BAD_PARAM                                  保持原值
- *   ------------------------ ------------------------------------------ --------
+ *   入口                        失败状态码                                             出参
+ *   ------------------------- ------------------------------------------------- --------
+ *   XfEigen_Create            XF_BAD_PARAM / XF_OOM / XF_NOT_IMPLEMENTED        保持原值
+ *   XfEigen_BuildShifted      XF_BAD_PARAM / XF_OOM / XF_STALE_HANDLE           保持原值
+ *   XfEigen_AttachFactor      XF_BAD_PARAM / XF_STALE_HANDLE                    挂接不变
+ *   XfEigen_Solve             XF_BAD_PARAM / XF_LINALG_NO_CONVERGE /            保持原值
+ *                             XF_LINALG_EIGEN_REALITY / XF_LINALG_EIGEN_BASIS /
+ *                             XF_LINALG_SINGULAR / XF_NOT_IMPLEMENTED /
+ *                             XF_STALE_HANDLE / XF_OVERFLOW
+ *   XfEigen_AskModes          XF_BAD_PARAM                                      保持原值
+ *   XfEigen_AskVectors        XF_BAD_PARAM                                      保持原值
+ *   XfEigen_AskReport         XF_BAD_PARAM                                      保持原值
+ *   ------------------------- ------------------------------------------------- --------
  *
  *   ⚠ **未实现的能力恒返 `XF_NOT_IMPLEMENTED`**（rev5 补写，与 `Sparse.h` rev4 同理；
  *     **rev7 更新**：已实现者移出本清单，并补上 rev5 **漏列**的 `XF_EIGEN_INVERSE_ITER`）：

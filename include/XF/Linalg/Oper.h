@@ -55,6 +55,13 @@
  *                        `AcquireVecViewMut` / `CheckBlock` 与 `Csr.cpp` 的
  *                        `XfCsr_DomainNums` / `RowOwnerOf` / `DomainRange`），
  *                        **不是**按惯例推断。
+ *      2026-10-20  rev4  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `369–392`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `BAD_PARAM` / `LINALG_ILL_COND` /
+ *                        `LINALG_SHAPE` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_BAD_PARAM` / `XF_LINALG_ILL_COND` / `XF_LINALG_SHAPE` …
+ *                        …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_LINALG_OPER_H
 #define XF_LINALG_OPER_H
@@ -359,31 +366,31 @@ XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`：除 XF_OVERFLOW 外，一切失败**不写出参**）
  *
- *   入口                    失败状态码（逐条 = 实现事实，rev3 补齐）        出参
- *   ---------------------- --------------------------------------- --------
- *   XfMat_SpMV              BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfMat_MulVec            BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfMat_MulVecBlock       BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfMat_SpMVBlock         BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfMat_SpMVTranspose     BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfVec_Axpy              BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfVec_Scal              BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           OVERFLOW
- *   XfVec_Dot               BAD_PARAM / STALE_HANDLE / NOT_IMPLEMENTED /  保持原值
- *                           LINALG_SHAPE / OVERFLOW
- *   XfMat_ProbeSymmetry     BAD_PARAM / STALE_HANDLE / OVERFLOW          保持原值
- *   XfMat_CheckSymmetry     BAD_PARAM / STALE_HANDLE / LINALG_ILL_COND /  无出参
- *                           OVERFLOW
- *   XfMat_SetRowOwner       BAD_PARAM / STALE_HANDLE                      归属保持原值
- *   XfMat_RowOwner          BAD_PARAM / STALE_HANDLE                      保持原值
- *   XfMat_AskDomainRange    BAD_PARAM / STALE_HANDLE / LINALG_SHAPE       保持原值
- *   ---------------------- --------------------------------------- --------
+ *   入口                      失败状态码                                                 出参
+ *   ----------------------- ----------------------------------------------------- --------
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfMat_ProbeSymmetry     XF_BAD_PARAM / XF_STALE_HANDLE / XF_OVERFLOW          保持原值
+ *   XfMat_CheckSymmetry     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_ILL_COND / 无出参
+ *                           XF_OVERFLOW
+ *   XfMat_SetRowOwner       XF_BAD_PARAM / XF_STALE_HANDLE                        归属保持原值
+ *   XfMat_RowOwner          XF_BAD_PARAM / XF_STALE_HANDLE                        保持原值
+ *   XfMat_AskDomainRange    XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE      保持原值
+ *   ----------------------- ----------------------------------------------------- --------
  *
  *  ⚠ **rev3 补写的两个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
  *  · `XF_STALE_HANDLE` —— **句柄失效 / 场未绑定数据段**。这不是「参数值非法」：

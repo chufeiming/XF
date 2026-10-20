@@ -44,6 +44,12 @@
  *                        无从知道会收到该码）· `XfAssembly_Apply` 行补
  *                        `XF_INVALID_DATA`（散文 `:161` 已承诺「域尚未 Begin
  *                        返回 XF_INVALID_DATA」）⇒ 纯注释，ABI 快照不变。
+ *      2026-10-20  rev3  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `198–207`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `NOT_IMPLEMENTED` / `OVERFLOW`）⇒
+ *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_FORM_ASSEMBLY_H
 #define XF_FORM_ASSEMBLY_H
@@ -189,17 +195,17 @@ void XfAssembly_Destroy(XfAssembly* asmb);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                       失败状态码                                                          出参
- *   ------------------------ -------------------------------------------------------------- --------
- *   XfAssembly_Create        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_OOM             保持原值
- *   XfAssembly_Attach        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
- *   XfAssembly_RowOwner      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
- *   XfAssembly_ElemNodes     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND  保持原值
- *   XfAssembly_DomainElems   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
- *   XfAssembly_BeginDomain   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
- *   XfAssembly_Apply         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_INVALID_DATA    保持原值
- *   XfAssembly_EndDomain     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
- *   ------------------------ -------------------------------------------------------------- --------
+ *   入口                       失败状态码                                                               出参
+ *   ------------------------ ------------------------------------------------------------------- --------
+ *   XfAssembly_Create        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_OOM            保持原值
+ *   XfAssembly_Attach        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
+ *   XfAssembly_RowOwner      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
+ *   XfAssembly_ElemNodes     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_MESH_NOT_FOUND 保持原值
+ *   XfAssembly_DomainElems   XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
+ *   XfAssembly_BeginDomain   XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
+ *   XfAssembly_Apply         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_INVALID_DATA   保持原值
+ *   XfAssembly_EndDomain     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
+ *   ------------------------ ------------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；

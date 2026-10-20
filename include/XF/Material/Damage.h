@@ -34,6 +34,12 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B5：本构契约）
+ *      2026-10-20  rev2  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `196–202`）· 纯注释 · ABI 不变（`abi.py --check`
+ *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `NOT_IMPLEMENTED` / `OVERFLOW`）⇒
+ *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
+ *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
 #ifndef XF_MATERIAL_DAMAGE_H
 #define XF_MATERIAL_DAMAGE_H
@@ -187,14 +193,14 @@ XfStatus XfDamage_Ask(XfDamageKind kind, XfDamageDriveFn* drive,
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfDamage_Defaults    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDamage_Drive       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDamage_Evolve      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATL_STATE_INVALID 保持原值
-   XfDamage_Register    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDamage_Ask         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                 失败状态码                                                                   出参
+ *   ------------------ ----------------------------------------------------------------------- --------------------
+   XfDamage_Defaults    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                         保持原值
+   XfDamage_Drive       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                         保持原值
+   XfDamage_Evolve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_MATL_STATE_INVALID 保持原值
+   XfDamage_Register    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                         保持原值
+   XfDamage_Ask         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                         保持原值
+ *   ------------------ ----------------------------------------------------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
