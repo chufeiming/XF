@@ -134,6 +134,25 @@
  *                           为负）——两类错误的调用方补救动作不同，故分码；
  *                        ④ **既有测试断言同步**（`TestSolve.cpp` 的负路径用例：
  *                           长度错配两条）⇒ 属**判据变更**，不是放宽。
+ *      2026-10-20  rev7  **新建失败矩阵块**（D-10 裁定 37 ⑤ S-4；纯注释，接口/
+ *                        字段/枚举成员均未动 ⇒ ABI 快照零变化）：
+ *                        ① **块体**：逐入口列出本头各入口**实际可能返回**的失败码
+ *                           （`XfMat_CreatePattern` / `XfMat_Data` /
+ *                           `XfMat_Assemble` / `XfMat_Zero` / `XfMat_Nnz` /
+ *                           `XfMat_Solve` / `XfMat_Factorize`；`XfMat_Destroy`
+ *                           **无失败码**（返回 `void`）⇒ 不列）；
+ *                        ② **码列口径** = 各入口 `@return` 承诺的失败码，**并**补
+ *                           实现**实际返回**而散文漏写的 `XF_INVALID_DATA`
+ *                           （`Solve.cpp:920`/`:928`）⇒ 门禁 G14 的 W003「归属头
+ *                           失真」（该码被记到 `Ordering.h` 名下）消零；
+ *                        ③ **标注三码本层当前不可达**（`NO_BACKEND` /
+ *                           `BACKEND_CAP` / `NO_CONVERGE`）⇒ 与 rev4/rev5 的
+ *                           `@return` 措辞同款（保留，不删）；
+ *                        ④ **句柄失效归一为 `XF_STALE_HANDLE`**（D-08 裁定 31）
+ *                           ⇒ 本块按**实现事实**登记。
+ *                        ⚠ **只新增、不改既有内容**：本 rev **未改**任何既有
+ *                           `@return` 正文（矩阵与 `@return` 在「句柄失效用哪个码」
+ *                           上的措辞差异属既有散文，**不在本 rev 的路权内**）。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
 #define XF_LINALG_SPARSE_H
@@ -355,6 +374,50 @@ XfStatus XfMat_Factorize(XfMat mat, const XfSolverOpts* opts,
  * @param[in] mat 矩阵句柄；空句柄为无操作。
  */
 void XfMat_Destroy(XfMat mat);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块）
+ *
+ *   入口                       失败状态码                                              出参
+ *   ------------------------ -------------------------------------------------- --------
+ *   XfMat_CreatePattern      BAD_PARAM / OOM                                    保持原值
+ *   XfMat_Data               BAD_PARAM / STALE_HANDLE                           保持原值
+ *   XfMat_Assemble           BAD_PARAM / STALE_HANDLE                           保持原值
+ *   XfMat_Zero               STALE_HANDLE                                       保持原值
+ *   XfMat_Nnz                BAD_PARAM / STALE_HANDLE                           保持原值
+ *   XfMat_Solve              BAD_PARAM / STALE_HANDLE / LINALG_SHAPE /          x 保持原值
+ *                            LINALG_ILL_COND / LINALG_SINGULAR /                report 回填
+ *                            LINALG_FILL_EXCEED / INVALID_DATA / OOM /          status
+ *                            LINALG_NO_CONVERGE / LINALG_NO_BACKEND /
+ *                            LINALG_BACKEND_CAP / NOT_IMPLEMENTED
+ *   XfMat_Factorize          BAD_PARAM / STALE_HANDLE / LINALG_ILL_COND /       report 回填
+ *                            LINALG_SINGULAR / LINALG_FILL_EXCEED /             status
+ *                            INVALID_DATA / OOM / LINALG_NO_BACKEND /
+ *                            LINALG_BACKEND_CAP / NOT_IMPLEMENTED
+ *   ------------------------ -------------------------------------------------- --------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；
+ *    唯一的例外是 `XfSolveReport`：`XfMat_Solve` / `XfMat_Factorize` 失败时
+ *    **回填 `status`**，而迭代数/残差等指标保持入口清零态（**不写"半结果"**）。
+ *  · **句柄失效一律 `XF_STALE_HANDLE`**（D-08 裁定 31 的同层归一）：传失效矩阵
+ *    句柄时返 `XF_STALE_HANDLE`；`XF_BAD_PARAM` 只留给**参数本身非法**（NULL
+ *    出参、域号越界、模式不合法、`structSize` 不符、未知 `kind`）。
+ *  · **码列口径** = 本头各入口 `@return` 承诺的失败码，**并**补实现**实际返回**
+ *    而散文漏写的 `XF_INVALID_DATA`（`Solve.cpp:920`/`:928`：装配发现"结构与
+ *    模式不符"⇒ 内部一致性失败）⇒ 该码是公共 Core 段码，且 `Backend.h` 的矩阵
+ *    已列过它 ⇒ 公共面承认这类码对外可见。
+ *  · ⚠ **本层当前不可达的三码**（实现**从不返回**；保留以备后端/迭代族接入后
+ *    的语义，删属改契约 ⇒ 须走 minor 提升 + 接口评审）：
+ *    `XF_LINALG_NO_BACKEND` / `XF_LINALG_BACKEND_CAP`（本层**无后端注册表**）、
+ *    `XF_LINALG_NO_CONVERGE`（迭代族归 `Linalg/Iter.h`；本入口对该族返
+ *    `XF_NOT_IMPLEMENTED`，**不伪装成功**）⇒ `XfMat_Factorize` 不列
+ *    `NO_CONVERGE`（**不迭代**）。
+ *  · `XF_LINALG_ILL_COND` = 算法族与**存储对称性**矛盾（LDLT 要对称、LU 要
+ *    全存储）；`XF_LINALG_SINGULAR` = 零/近零主元；`XF_LINALG_FILL_EXCEED` =
+ *    因子非零元数超 `fillLimit`（**不静默截断**）；`XF_OOM` = 内存上限或分配失败。
+ *  · `XfMat_Destroy` **无失败码**（该入口返回 `void`，空句柄为无操作）⇒ 不列。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

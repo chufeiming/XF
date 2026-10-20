@@ -625,3 +625,34 @@
 
 **关联章节**：`tools/failmatrix.py`（`RESERVED` 表 + 5 条新反例）；
 `docs/DEFECTS/evidence/g14_warning_ledger.md`；裁定 37。
+
+## 裁定 39：`Sparse.h` 新建失败矩阵块 + `XF_INVALID_DATA` 的公共面可见性裁定
+
+- **报出来源**：`G14-SPARSE-MATRIX` 批次在 `include/XF/Linalg/Sparse.h` **新建**失败矩阵块
+  （`:378-420`，**63 行纯新增**，`git diff --numstat` = 63/0；CRLF 行尾保持不变）。
+- ⇒ **裁定**：
+  ① **新建块予以确认**：`Sparse.h` 此前**至今没有失败矩阵块**（它一直是 W003「归属头失真」的
+     真相宿主）⇒ 现补上**逐入口 7 行**（`CreatePattern`/`Data`/`Assemble`/`Zero`/`Nnz`/
+     `Solve`/`Factorize`；`XfMat_Destroy` 是 void 入口，**不列**）。
+     码列 = 各入口 `@return` **承诺**的码 **+** 实现实返而散文漏写的 `XF_INVALID_DATA`。
+  ② **`XF_INVALID_DATA` 的公共面可见性（台账 S-1）**：**采纳"可见"** —— 依据
+     `include/XF/Linalg/Backend.h:364` 的**既有先例**（同族已有先列该码的入口），
+     且「**不改实现**」是本项的硬约束（改实现要动既有行为 ⇒ 属判据变更 ⇒ 须另立裁定）。
+     ⚠ 若将来裁定"不可见"，则须**改实现**（返 `BAD_PARAM`/`SHAPE`）**并**回退本矩阵该码。
+  ③ **效果实测**：四元组 `(违规, W002, W003, 登记)` 由 `(0, 16, 7, 11)` 变为
+     `(0, 15, 3, 11)` ⇒ **W003 消 5**（`SINGULAR`×2 / `INVALID_DATA`×2 /
+     `STALE_HANDLE`×1 —— 全部是 `Solve.cpp` 的归属头失真）；W002 少 1 条
+     （`XF_LINALG_BACKEND_CAP` 被本矩阵引用后消零）。
+  ④ **新增 1 条 W003 残留 = 工具的"头级粒度"伪影**（已知覆盖缺口 ②）：
+     `Csr.cpp:1061 XF_OVERFLOW` 来自层内裸核 `XfVec_DotRaw`，而它的公共宿主
+     （`Oper.h` 的 `XfVec_Dot` 行、`Dense.h`）**都已列 `OVERFLOW`** ⇒
+     `Sparse.h` **不列** `OVERFLOW`（**无任何 `Sparse.h` 入口会返它** ⇒ 列了即**假契约**）。
+     ⇒ **登记为工具侧已知缺口**（不是头或实现的缺陷）。
+  ⑤ **三码本层当前不可达**（`NO_BACKEND`/`BACKEND_CAP`/`NO_CONVERGE`）按 rev4/rev5 的
+     `@return` 措辞**保留**并在块内散文标注；`Factorize` **不列** `NO_CONVERGE`（它不迭代）。
+  ⑥ **既有散文差异另立**（不在本项路权）：`XfMat_Data`/`Zero`/`Nnz` 的 `@return` 仍写
+     「mat 非法返回 `XF_BAD_PARAM`」，而实现**实返 `XF_STALE_HANDLE`**（矩阵按**实现事实**
+     登记）⇒ 这是与 D-08 裁定 30 同款的「**双层补写**」⇒ 另立批次。
+
+**关联章节**：`include/XF/Linalg/Sparse.h`（rev7，新矩阵块）；`src/Linalg/Solve/Solve.cpp`；
+`src/Linalg/Sparse/Csr.cpp`；`include/XF/Linalg/Backend.h:364`（先例）；裁定 30、裁定 37。

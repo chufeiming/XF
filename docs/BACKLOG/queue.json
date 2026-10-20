@@ -1887,7 +1887,7 @@
     {
       "id": "G14-SPARSE-MATRIX",
       "title": "新建 Sparse.h 的失败矩阵块（W003 三处归属头失真的真相宿主）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-g14-sparse",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
       "priority": 2,
@@ -1903,7 +1903,7 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "给 `include/XF/Linalg/Sparse.h` **新建**失败矩阵块（**新块 + 纯注释 + ABI 中性**）：它是 W003 三处「归属头失真」的**真相宿主**（实现返回的码挂在别的头上）⇒ 本头**至今无矩阵块**。逐入口列出实际失败码。",
-      "notes": "⚠ **新建块**而非改既有块（该头没有块）⇒ 不动任何既有内容。⚠ 该头是**冻结头** ⇒ 须先落裁定（按 D-08 裁定 30 体例）。"
+      "notes": "⚠ **新建块**而非改既有块（该头没有块）⇒ 不动任何既有内容。⚠ 该头是**冻结头** ⇒ 须先落裁定（按 D-08 裁定 30 体例）。 **【已关闭 2026-10-20，负责人裁定 39】** Sparse.h **新建**失败矩阵块（:378-420，63 行纯新增，CRLF 行尾保持；7 个入口行，void 入口 Destroy 不列）。**四元组 (0,16,7,11) → (0,15,3,11)** ⇒ **W003 消 5**（SINGULAR×2 / INVALID_DATA×2 / STALE_HANDLE×1，全是 Solve.cpp 的归属头失真）；W002 少 1（XF_LINALG_BACKEND_CAP 被引用后消零）。**ABI 零变化**（2521 条一致）；lint 0 / plancheck 0；**ctest 35/35**。⇒ 裁定 39 ② 采纳 **XF_INVALID_DATA 公共面可见**（Backend.h:364 有先例，且「不改实现」是硬约束）；③ 新增 1 条 W003 残留是**工具的头级粒度伪影**（Csr.cpp:1061 的层内裸核 OVERFLOW，其公共宿主已列）⇒ Sparse.h **不列** OVERFLOW（列了即假契约）⇒ 登记为工具侧已知缺口。"
     },
     {
       "id": "G14-NOMATRIX-HEAD",
@@ -1996,6 +1996,34 @@
       ],
       "acceptCriteria": "按 `docs/DEFECTS/evidence/doc_crosscheck_report.md` 的 **17 组清单**逐条回写（**只改**校对报告点名的行，不做无关润色）。**两条 ⛔ 级优先**：**A-01**「14/19 + 5 个桩」⇒ 改「**19/19 全落地、`Dense/Stub.cpp` 已整文件删除**」（04 篇 7 处 + 19 篇 2 处 + evidence 索引 3 处）；**A-07** 引用**已被自己人推翻**的 `1.467e-02`（D-08 裁定 26 明写「不采信」）⇒ 改用证据件自带数（ILU **2.5e-01**、IC **7.699913e-17**、SA_AMG **2.404490e-16**）并注明口径；且 `5.737e-17`/`2.188e-16` **全目录无出处** ⇒ 不得继续引用。其余 15 组：Dense.h rev3→**rev5** · 裁定范围 39~64→**34~64** · ctest 32→**35** · GATE-UNI 已独立成门禁（181 断言）· AMG「三族未实现」→**仅 ILUB/HM_AMG 未落地**（4 处）· Eigen 入口 12→**7** 且 `BLOCK_LANCZOS` 已实现 · G10 登记 15→**10** · ADR-0032 分叉登记 rev4 **已补** · `Iter.h` 待建→**已冻结 rev2 且 PCG 已落地** · precond 断言 404→**405**。⚠ **evidence 索引由另一批改**（避免与 `AMG-QUALITY` 的索引登记冲突）⇒ 你只改 3 个 txt 文档。",
       "notes": "⚠ **如实优先**：**未完成的事不得写成已完成**；**数字必须来自权威来源**（queue.json / 裁定文档 / 提交记录），**不得**用记忆里的旧值。⚠ **不得**改 `docs/DEFECTS/evidence/**`（含索引）与 `include/XF/**`。"
+    },
+    {
+      "id": "G14-SPARSE-DOC",
+      "title": "Sparse.h 散文与失败矩阵的「双层补写」（逐入口 @return 订正）",
+      "status": "in-flight",
+      "owner": "worker-sparse-doc",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 39 ⑥",
+      "priority": 2,
+      "owns": [
+        "include/XF/Linalg/Sparse.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "src/Linalg/Sparse/Csr.cpp",
+        "src/Linalg/Solve/Solve.cpp",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Dense.h",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/D-10-dense-rulings.md",
+        "tools/failmatrix.py"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "逐入口核对 Sparse.h 的**逐入口 Doxygen 散文**与实现/新矩阵块是否一致 ⇒ 订正散文（**纯注释、ABI 中性**，2521 条须一致）。已知落差：XfMat_Data/Zero/Nnz 的 @return 仍写「mat 非法返回 XF_BAD_PARAM」而实现**实返 XF_STALE_HANDLE** ⇒ 按 D-08 裁定 30 的「双层补写」体例订正。**只改散文**，不改矩阵块/字段/枚举/签名/实现。⚠ **CRLF 行尾必须保持**。⚠ 若发现无法判定哪边对的冲突 ⇒ **只报不改**。",
+      "notes": "⚠ 与 G14-SPARSE-MATRIX **同文件**（后者已交稿、成果在树里未提交 ⇒ 本项基于它继续改，我会在其交稿后一次性提交）。⚠ **CRLF**。"
     }
   ]
 }
