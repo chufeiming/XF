@@ -2388,3 +2388,21 @@
 
 **关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev7 · `IsNumericFailureCode`）· `tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Analysis.h`（冻结的编排级承诺）· `include/XF/Solver/Spectral.h`（族级承诺）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `include/XF/Core/Status.h`（段内码表）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 52⑤ / 裁定 73① / 裁定 78 / 裁定 89 / 裁定 94。
 裁定 52、裁定 73、裁定 78、裁定 89、裁定 94。
+
+---
+
+## 裁定 96：**Heat 族必须纳入 3′ 范围**（裁定 73「Heat 不纳入不改」的**前提在契约层已失效** ⇒ 负责人第 7 次自我订正）+ 「不收敛 ⇒ `XF_BAD_PARAM`」的**段语义不符** + `09 篇 §7.6` 与 `Core/Status.h` 的 **SOLVER 段序号冲突**
+
+- **报出来源**：`GATE-HEAT-NOCONVERGE` 组员交稿（`docs/DEFECTS/evidence/heat_noconverge_class.md`，544 行 · 只出报告不代裁 · 三门禁复跑全绿）。
+- **⚠ 负责人第 7 次自我订正（订正裁定 73① 的九族分类）**：裁定 73① 把 **Heat 族判为「线性 ⇒ 不纳入不改」**（理由：线性问题的**线性性前提成立** ⇒ 不存在「非线性迭代不收敛」这回事）⇒ ⇒ **组员实测发现该前提在契约层就已失效**：`include/XF/Solver/Heat.h` **自陈**「辐射项使问题**非线性**…2–3 次」（`Heat.h:131–132`）⇒ ⇒ **裁定 73① 关于 Heat 的那条前提是错的** ⇒ ⇒ **裁定：Heat 族必须纳入 3′ 范围**（与 Transient / Spectral 同属「族侧写 ctx 故障槽」的对象）⇒ ** Heat 族落地时必须走 fault 通道**。
+  - ⇒ **好消息（组员查实）**：`XfConvergeAction` **已有 `XF_ACT_FIX_MODEL = 12`** ⇒ 「模型病态 ⇒ 改模型」这个信号**走 fault 通道不丢** ⇒ ⇒ Heat 族纳入 3′ **不需要新增动作枚举**。
+  - ⇒ **前提失效的可机械检查条件（采信，写入验收判据）**：`include/XF/Solver/Heat.h` 出现**迭代语义 / `XF_CONV_F_*` / 族级 `XfStepOutcome` 承诺**，**或** `src/Solver/Heat/` **非桩**，**或** `src/Solver/SolverInternal.h` 出现 `XF_FAMILY_HEAT` ⇒ ⇒ **结论必改**（检查方法：6 条 grep，报告 §3.3.2）。⇒ ⇒ **判定与落地绑定** ⇒ 不会有「族已迭代但契约还写线性」的窗口期。
+- **⚠ Heat 族「不收敛」的现状定性（采信）**：该头**5 个入口**（首参为 ctx 的 **4** 个，与裁定 73 的登记一致）⇒ **可被读成「不收敛」的 10 条分支**逐条定性：**参数非法 → `XF_BAD_PARAM`** · **时间步降到下限仍不收敛 → `XF_BAD_PARAM`（唯一明文承诺，段语义不符）** · 矩阵奇异 → **无码** · 条件数超阈 → **无码** · 「模型病态」→ **无专属码** · 辐射 Picard 迭代超限 → **无码** · 相变振荡 → **无码** · 无解 → 不适用 · 溢出 → `XF_OVERFLOW` · 私有面未就绪 → `XF_NOT_IMPLEMENTED`（**唯一真返**，实现仅桩）。
+  - ⇒ **⚠ 真实缺陷（须在 Heat 族落地时修）**：「**时间步降到下限仍不收敛 ⇒ `XF_BAD_PARAM`**」是**段语义不符**（`XF_BAD_PARAM` = 参数本身非法；**不收敛不是参数非法**）⇒ ⇒ 裁定：该分支必须改为「**返 `XF_OK` + 写判定与故障**」（Heat 族**没有**段语义正确的数值失败码可返 ⇒ 走 Transient 那条形态）⇒ **列入 Heat 族落地批次的强制验收项**。
+- **⚠ 横向对照（采信 · 防止照抄）**：**Heat = 模型病态**（`XF_ACT_FIX_MODEL`）· **Transient = 执行性步长可行性** · **Spectral = 数值迭代未达容差（双通道）** ⇒ ⇒ **三者互不同类** ⇒ **Heat 族不得照抄 Spectral 的双通道形态**（它没有段语义正确的数值失败码）⇒ 也**不得**照抄 Transient 的「步长可行性」判据（Heat 的判据是**物理/数值病态**）。
+- **⚠ 文档与实现的冲突（登记，须订正）**：`txt/XF/09_非线性与线性求解设计.md` 的 **§7.6 的 SOLVER 段码表**与 `include/XF/Core/Status.h` 的 **SOLVER 段码表**在**序号**上冲突（例：`XF_SOLVER_SNAPBACK` 在 09 篇写 3、在 `Status.h` 写 6）⇒ ⇒ 登记为**文档订正项**（立 `DOC-SOLVER-SEG-TABLE`，与 `DOC-CONTRACT-5-WORDING`、`DOC-AMG-DENSE-CAP` **不同项**）。
+- **待裁 6 条（组员列出，本裁定只裁方向）**：D1 Heat 族**是否要** fault 通道 ⇒ **要**（本裁定已定，理由见上）· D2 判定落点（**族级 ctx 槽** + 编排层翻译，裁定 95 的层级口径）· D3「模型病态」**是否给专属码** ⇒ **暂不给**（用 `XF_ACT_FIX_MODEL` 表达「改模型」；**新增段内码 = 公共面变更** ⇒ 须另立裁定）· D4 与 `XF_SOLVER_ENERGY_DIVERGE` 的关系（该码**归属 Nonlinear 族**，非 Heat ⇒ **不归 Heat**）· D5 头内自相矛盾修不修 ⇒ **修**（本裁定第 2 条的段语义不符）· D6 是否现在扩成双来源 ⇒ **否**（Heat 族**尚未落地** ⇒ 不扩）。
+- **⚠ 3′ 进度账（更新）**：子项② 已落 **2 族**（`Transient` · `Spectral`）⇒ **本裁定把 Heat 族加入队列** ⇒ 剩余：`Heat`（新增）· 真 3′ 三族（`Fluid` / `Fatigue` / `Coupled`）⇒ ⇒ **族落地顺序修订为**：`Transient` → `Spectral` → **`Heat`** → 真 3′ 三族（Heat 排在真 3′ 之前，因为它**没有「诚实来源」缺口** —— 它的判据全是物理的，且动作枚举已备）。
+
+**关联章节**：`docs/DEFECTS/evidence/heat_noconverge_class.md`（544 行）· `include/XF/Solver/Heat.h`（自陈非线性 · 「不收敛 ⇒ XF_BAD_PARAM」分支）· `include/XF/Solver/Convergence.h`（`XfConvergeAction` 的 `XF_ACT_FIX_MODEL`）· `include/XF/Core/Status.h`（段内码表）· `txt/XF/09_非线性与线性求解设计.md`（§7.6 的 SOLVER 段码表）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 73① / 裁定 94 / 裁定 95。
+裁定 73、裁定 94、裁定 95。

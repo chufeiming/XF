@@ -3415,7 +3415,7 @@
     {
       "id": "GATE-HEAT-NOCONVERGE",
       "title": "Heat 族不收敛定性待复核（现判 XF_BAD_PARAM + 模型病态；若日后引入非线性则线性性前提失效）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-heat-nc",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73 裁定 ①",
@@ -3854,6 +3854,61 @@
       ],
       "acceptCriteria": "按裁定 91 的**丙**路径：① 整数句柄族（22 个 typedef XfHandle）的 **8 处**创建型出参 `T**` → `T*`（`XfAssembly_Create` / `XfConstraint_Create` / `XfContact_Create` / `XfLoad_Create` / `XfMatl_Create` / `XfAnalysis_Create` / `XfAnalysis_AddStep` / `XfAnalysis_AskStep`）⇒ **同头多入口同批**（Analysis.h 的 3 处尤其）；② **真指针族不动**（XfArena/XfPool/XfThread/XfDenseLu/XfDenseLdlt/XfDenseQr）+ **槽位地址惯例不动**（XfEigen_Create/XfOrder_Create/XfPrecond_Create）+ **入参口径不动**（63 处已单列登记）；③ 公共头散文同步写清新调用范式（`T*` = 指向整数句柄的指针 ⇒ 调用方声明指针变量再传其地址）；④ 全部调用点改完且 **ctest 全绿**（**不得改断言的期望值** ⇒ 若断言失效那是调用范式变了，按新范式改调用）；⑤ **版本号与 ABI 重基线由负责人做**（`include/XF/XF.h` 与 `docs/ABI/*` **不许改**）⇒ 交付后 `gate_abi` **判红是预期中间态**（条目总数仍 2541，1 删 1 增）。",
       "notes": "裁定 91 的实施批次。⚠ **本项是破坏性变更**（改已发布冻结头的形参类型）⇒ 裁定 91 已**明写例外口径**（「Analysis.h 已被真实实现兑现 ⇒ 属已有调用方的破坏性变更」）⇒ 仍须**提升 minor + 接口评审**（负责人做版本提升与 abi.py --accept）。⚠ 调用点数 46 是**移动靶快照**（并行开发会漂移）⇒ 实施前重测。⚠ D 类（Eigen/Ordering/Precond）真实调用点数**未实测** ⇒ 不得引用。⚠ 迁移后 `GATE-HANDLE-OUTDEPTH` 才能派（次序不得颠倒）。"
+    },
+    {
+      "id": "L8-FAM-HEAT-VERDICT",
+      "title": "3' 子项② 第 3 族：Heat 族真实写 ctx 故障槽（裁定 96：Heat **必须**纳入 3′）+ 修「不收敛 ⇒ XF_BAD_PARAM」的段语义不符",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 96（Heat 纳入 3′ + 前提失效的可机械检查条件 + 段语义不符必修）",
+      "owns": [
+        "src/Solver/Heat/Heat.cpp",
+        "include/XF/Solver/Heat.h",
+        "tests/Unit/Solver/TestHeat.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/Heat.h（**本项获授权改**：散文 + 失败矩阵块 + 不收敛分支的码）",
+        "src/Solver/Transient/Transient.cpp（只读 · 模板族）",
+        "src/Solver/Spectral/Spectral.cpp（只读 · 双通道族，注意 **Heat 不得照抄双通道**）",
+        "src/Solver/SolverInternal.h（**可追加** XF_FAMILY_HEAT 槽，不得改既有成员）",
+        "src/Solver/Analysis/Analysis.cpp（只读）",
+        "docs/DEFECTS/evidence/heat_noconverge_class.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 73 / 94 / 95 / 96 段"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 96：① Heat 族**必须**走 fault 通道（族每次返 XF_OK 都写判定；不收敛 ⇒ 写非 CONVERGED 判定 + code=XF_CONV_F_ITER_LIMIT 或对应类别 + **action=XF_ACT_FIX_MODEL**（该枚举**已存在**，不需要新增））；② **修「时间步降到下限仍不收敛 ⇒ XF_BAD_PARAM」的段语义不符** ⇒ 改为「返 XF_OK + 写判定与故障」（Heat **没有**段语义正确的数值失败码可返 ⇒ **不得**照抄 Spectral 的双通道形态）；③ **不新增段内状态码**（「模型病态」用 XF_ACT_FIX_MODEL 表达 ⇒ 新增码 = 公共面变更 ⇒ 另立裁定）；④ 与 XF_SOLVER_ENERGY_DIVERGE **无关**（该码归属 Nonlinear 族）；⑤ 私有状态：走 src/Solver/SolverInternal.h 的 **XF_FAMILY_HEAT 槽**（**可追加**，不得改既有成员；由**分析层**分配，族只填不分配）；⑥ 失败矩阵块与散文**逐条对齐**（PM001 0）且**几何对齐**（matrix_geom 0 违规）；⑦ **单测须配隔离变异**（≥3 组）并报实测数字；⑧ 前提失效的可机械检查条件（裁定 96）**必须**写进族头散文（迭代语义 / XF_CONV_F_* / 族级 XfStepOutcome 承诺出现 ⇒ 结论必改）；⑨ **桩手术与 CMake 接线由负责人统一做**。",
+      "notes": "裁定 96 新立。⚠ 族落地顺序修订为：Transient → Spectral → **Heat** → 真 3' 三族。⚠ Heat 的判据是**物理/数值病态**（XF_ACT_FIX_MODEL）⇒ **不得**照抄 Transient 的「步长可行性」判据、**不得**照抄 Spectral 的双通道形态。⚠ 本族当前实现**仅桩**（唯一真返 XF_NOT_IMPLEMENTED）⇒ 落地即从零实现。"
+    },
+    {
+      "id": "DOC-SOLVER-SEG-TABLE",
+      "title": "设计资料订正：09 篇 §7.6 的 SOLVER 段码表与 Core/Status.h 的序号冲突",
+      "status": "blocked",
+      "priority": 3,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 96（组员实测的文档↔实现冲突）",
+      "owns": [
+        "txt/XF/09_非线性与线性求解设计.md"
+      ],
+      "readScope": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "include/XF/Core/Status.h（只读 · 段内码表的**权威**）",
+        "docs/DEFECTS/evidence/heat_noconverge_class.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 96 段"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "把 `txt/XF/09_非线性与线性求解设计.md` §7.6 的 **SOLVER 段码表**与 `include/XF/Core/Status.h` 的 **SOLVER 段码表**逐条对账（**以 `Core/Status.h` 为权威**）⇒ 订正**序号**冲突（实测例：`XF_SOLVER_SNAPBACK` 在 09 篇写 3、在 `Status.h` 写 6）⇒ ⚠ **只对账 SOLVER 段**（其他段不在本项范围）⇒ ⚠ 不得改 `Core/Status.h`（**权威源**）⇒ ⚠ 只改 09 篇的表，**不得**做无关润色；⚠ 保持原文件行尾与编码；⚠ 若对账发现**语义**（不只是序号）不一致 ⇒ **如实报出**并登记，**不要自行改语义**。",
+      "notes": "裁定 96 登记的文档订正项。⚠ 与 DOC-CONTRACT-5-WORDING（09 篇同文件但不同主题）**不要合并**。",
+      "blockedBy": [
+        "DOC-CONTRACT-5-WORDING"
+      ]
     }
   ]
 }
