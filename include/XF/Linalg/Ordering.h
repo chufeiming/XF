@@ -73,6 +73,20 @@
  *                        …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-21  rev6  **`XfOrderStats` 的「预估」表述订正**（D-10 裁定 124 · **纯注释 ·
+ *                        接口/字段/枚举/宏一字未动 ⇒ ABI 条目逐字不动**）：原表述称
+ *                        `nnzFactorEst` 是「**预估**因子非零元数 nnz(L)（符号分解前的标量模型）」、
+ *                        且整个结构体是「**估计值，非实测**」⇒ **与实现不符**：`nnzFactorEst`
+ *                        来自 `XfOrder_AskStats`（**排序之后**）、由 `XfCsr_SymbolicAnalyze`
+ *                        （消元树 + 列计数）算出**符号分解后的精确 nnz(L)**（实现盒式头
+ *                        `Ordering.cpp:26–27` 本就写「精确值」）⇒ ⇒ 本条改为「**实测值**」
+ *                        并在字段注里点明 **它与 `XfOrder_EstimateFill` 的 `estFactorNums`
+ *                        （排序**前**的标量估计）不是同一个量** ⇒ 两个同名字段的语义不再
+ *                        被混读。⚠ **订正依据**：`ORDER-NNZ-INDEPENDENT` 的**独立复算**
+ *                        （自写符号分解，不调用实现的统计路径）在 17 图 × 9 档 = **151/151 项
+ *                        与实现逐字相同**（差恒为 0）⇒ 独立证实「精确」而非「预估」。
+ *                        ⚠ `XF_LINALG_FILL_EXCEED` 与 `XfOrder_EstimateFill` 那几处的
+ *                        「预估」**是对的**（走排序前的标量模型）⇒ **一字未动**。
  *============================================================================*/
 #ifndef XF_LINALG_ORDERING_H
 #define XF_LINALG_ORDERING_H
@@ -128,12 +142,12 @@ typedef struct XfOrderingOpts {
     int32_t        _pad2;           ///< 显式填充至 8 字节对齐
 } XfOrderingOpts;
 
-/// 排序统计（填充与带宽归因；**估计值，非实测**）[STABLE]
+/// 排序统计（填充与带宽归因；**实测值，非估计**）[STABLE]
 typedef struct XfOrderStats {
     int32_t structSize;      ///< **首字段，必须 == sizeof(XfOrderStats)**（属 ABI）
     int32_t identity;        ///< 1 = 置换为恒等（自然序或模式本已排好）
     int64_t nnzInput;        ///< 输入非零元数（对称按存储的一半计）
-    int64_t nnzFactorEst;    ///< **预估**因子非零元数 nnz(L)（符号分解前的标量模型）
+    int64_t nnzFactorEst;    ///< 因子非零元数 nnz(L)（**符号分解的精确值**；≠ `XfOrder_EstimateFill` 的估计）
     int64_t bandwidth;       ///< 排序后矩阵带宽 max|p(i,j)|（p 为非零位置）
     int64_t bandwidthNat;    ///< 排序前（自然序）带宽：相对改善的分母
     uint64_t fingerprint;    ///< 置换的位级指纹（与 `XfOrder_AskFingerprint` 同值）
