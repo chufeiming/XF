@@ -169,7 +169,7 @@ XfStatus XfDomain_Exchange(const XfDomainLayout* layout, XfField field,
  * @brief 确定性归约（**按域号升序串行**）。[STABLE]
  * @param[in]  partials 分域部分和数组（长度 ≥ `domainNums`）。
  * @param[in]  domainNums 域数（≥1）。
- * @param[out] total    出参总��。
+ * @param[out] total    出参总数。
  * @return XF_OK；参数非法或含非有限值返回 XF_BAD_PARAM/XF_OVERFLOW 且不写 total。
  * @note **禁用并行归约树**：归约树随线程数改变加法次序，结果就不确定了。
  *       代价是本函数串行化，故调用点应在热路径之外（收敛判据、能量账）。

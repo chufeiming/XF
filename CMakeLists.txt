@@ -36,7 +36,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-# ── 版本三��组与 ABI 标签：与 include/XF/XF.h 的宏严格一致（由 tests 断言对账）──
+# ── 版本三元组与 ABI 标签：与 include/XF/XF.h 的宏严格一致（由 tests 断言对账）──
 set(XF_VERSION_MAJOR 0)
 set(XF_VERSION_MINOR 1)
 set(XF_VERSION_PATCH 0)

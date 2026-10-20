@@ -113,7 +113,7 @@ typedef struct XfStreamVtable {
  * @param[in] vt  流能力表（structSize 须等于 sizeof(XfStreamVtable)）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；未注册返回 `XF_IO_NO_STREAM`。
  * @note 未注册流回调时**所有 IO 入口返回 `XF_IO_NO_STREAM`**，而不是自行开
- *       文件或静默跳��——宿主集成问题必须显式暴露。
+ *       文件或静默跳过——宿主集成问题必须显式暴露。
  * @warning 必须在任何 IO 发生前调用；表与 ctx 的生命周期须覆盖全部 IO。
  * @see XfStream_Open()
  */

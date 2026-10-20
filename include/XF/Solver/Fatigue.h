@@ -134,7 +134,7 @@ XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
  * @brief 注册材料疲劳曲线（进程级，一次性）。[STABLE]
  * @param[in] name 曲线名（稳定 ASCII 串，恒非 NULL，不释放；进结果元数据）。
  * @param[in] curve 曲线数据（structSize 须等于 sizeof(XfFatigueCurve)；
- *                  **内部拷��**，不持有指针）。
+ *                  **内部拷贝**，不持有指针）。
  * @return XF_OK；参数非法或数据点非升序返回 XF_BAD_PARAM；同名重复注册返回
  *         XF_BAD_PARAM。
  * @note **必须内部拷贝**：曲线数据来自宿主（可能是模型文件解析出的临时缓冲），

@@ -62,7 +62,7 @@
 ///   `typedef struct XfDenseQr XfDenseQr;` 前向声明 ⇒ 本定义必须是**同一个**
 ///   类型，否则 `XfDenseQr**` 出参与本定义不兼容（静默的 ABI 灾难）。
 struct XfDenseQr {
-    uint32_t magic;   ///< kQrMagic（层内自检：防��把别的对象当因子用）
+    uint32_t magic;   ///< kQrMagic（层内自检：防止把别的对象当因子用）
     int64_t  m;       ///< 行数（Q 的行数；R 的行数上限）
     int64_t  n;       ///< 列数（Q 的列数 = R 的阶数）
     XfScalar* q;      ///< m×n 瘦形 Q（行主序；步距 n；对角非负口径的 Q）

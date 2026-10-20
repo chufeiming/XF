@@ -168,7 +168,7 @@ XfStatus XfCoupled_Defaults(XfCoupledConfig* cfg);
  *         插值搜索失败返回 XF_MATH_NO_CONVERGE。
  * @note 权重**允许为负**（非匹配插值的固有性质），见文件头第三段。
  * @warning 搜索距离超限说明前景网格已脱离背景域，此时**必须报错而不是放宽**：
- *          放���会得到"有插值但位置错误"的结果。
+ *          放错了会得到"有插值但位置错误"的结果。
  * @see XfOverset_Defaults()
  */
 XfStatus XfOverset_Create(XfArena* arena, XfMesh bgMesh, XfMesh fgMesh,

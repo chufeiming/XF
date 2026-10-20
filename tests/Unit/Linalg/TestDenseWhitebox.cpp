@@ -227,7 +227,7 @@ int64_t ExactDetTridiag(const std::vector<int64_t>& b, int64_t n)
     int64_t dCur = b[0];                     // D_1（第 0 个对角元）
     for (int64_t k = 2; k <= n; ++k) {
         // ⚠ D_k = 前 k×k 块 ⇒ 第 k 个对角元是 **b[(k−1)·n + (k−1)]**（不是 b[k·n+k]，
-        //   那会越界 ⇒ 读到的���垃圾值）
+        //   那会越界 ⇒ 读到的是垃圾值）
         const int64_t diag = b[static_cast<size_t>((k - 1) * n + (k - 1))];
         const int64_t off = b[static_cast<size_t>((k - 1) * n + (k - 2))];
         const int64_t dk = diag * dCur - off * off * dPrev;

@@ -111,7 +111,7 @@ XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad** load);
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不登记；节点越界返回
  *         `XF_MESH_NOT_FOUND`。
  * @note **默认摊平而不是只加一个节点**：单点力会产生与网格无关的应力尖峰，
- *       表现为"同样��载荷不同网格结果差一个量级"。显式给 0 才允许尖峰，
+ *       表现为"同样大小载荷不同网格结果差一个量级"。显式给 0 才允许尖峰，
  *       且该选择会进结果元数据。
  * @see XfLoad_AddDistributed()
  */
