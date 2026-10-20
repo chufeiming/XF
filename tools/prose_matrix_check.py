@@ -7,7 +7,9 @@
 #  职责:   对每个含「入口失败矩阵」块的公共头，逐个公共入口对账两层契约：
 #            ① 散文层：该入口的 `@return`（及 `@retval`）散文承诺了哪些状态码；
 #            ② 矩阵层：该入口在失败矩阵块那一行列了哪些状态码。
-#          报告两类差异：散文有·矩阵无（矩阵少承诺）/ 矩阵有·散文无（散文漏写）。
+#          报告**四类**差异：PM001 散文有·矩阵无（真实契约缺口）/ PM002 矩阵有·
+#          散文无 / PM003 矩阵有行·无散文可对账 / PM004 矩阵**前瞻性列码**·
+#          散文未提（**已知约定**，非独立缺陷）。**只有 PM001 判红**（裁定 50 ⑤）。
 #  版权:   Copyright (c) 2026 XF Project, Apache-2.0
 #------------------------------------------------------------------------------
 #  说明:
@@ -51,7 +53,9 @@
 #      「散文明确说不返」⇒ 两层直接矛盾（真缺陷，不是假红）。
 #
 #      **默认「只报不判红」**（照 `failmatrix.py` 的 `RESERVED`「消音不消迹」
-#      体例）：默认逐条打印发现项、**退出码 0**；`--strict` 才判红。
+#      体例）：默认逐条打印发现项、**退出码 0**；`--strict` 才判红
+#      （⚠ **只有 PM001 判红** ⇒ 散文承诺了而矩阵未列 = 真实契约缺口；
+#      PM002/PM003/PM004 只报不判红 —— 裁定 50 ⑤）。
 #      ⚠ 理由：散文层与矩阵层的存量差异可能较多，首版先把缺口**暴露出来**
 #      而不是让门禁长期红（长期红的门禁会被整体忽略 ⇒ 假绿）。
 #      ⇒ 发现项**必须逐条列出**（文件:行 · 入口 · 差异类型），不能只给计数。
@@ -70,9 +74,12 @@
 #        ⑥ **散文层与矩阵层的存量差异里有一类是「系统性的」**：裁定 44 ⑥ 规定
 #           「本项目的矩阵块一律**每行列 `XF_NOT_IMPLEMENTED`**」⇒ 该码在散文
 #           里普遍不出现 ⇒ 逐入口命中 PM002 属**预期的系统性差异**，不是逐条
-#           缺陷。⇒ 输出附**逐码分布行**（不折叠、不消音），让负责人一眼分得
-#           清「系统性」与「零散的」；是否把它登记为「有意保留」（照
-#           `failmatrix.py` 的 `RESERVED` 体例）**列为待裁项**交负责人裁定。
+#           缺陷。⇒ **单列一类 PM004**（裁定 50 ⑤）：PM004 **照常逐条打印**
+#           （消音不消迹）、**不判红**；PM002 的**剩余**部分**仍逐条打印**。
+#           ⚠ **PM004 的判定必须逐头**（每个头用它自己矩阵块的「共同纪律」
+#           声明）⇒ **不得**用一个全局硬编码的码集合（那会把「哪些头声明了
+#           什么」抹平 ⇒ 掩盖真实缺口）；「共同纪律」段里**顺带提到**某个码
+#           ⇒ **不算**声明 ⇒ 保守地留在 PM002 里被报出来。
 #------------------------------------------------------------------------------
 #  依赖:   Python 3.9+ 标准库（argparse/pathlib/re/sys/shutil）+ 本仓
 #          `tools/failmatrix.py`（**只读复用**其解析器）
@@ -100,6 +107,31 @@
 #                          （消音不消迹）；措辞表在本文件内可查可改。
 #                          ⚠ **判据口径未动**：仍只以 `@return`/`@retval` 为承诺源，
 #                            矩阵侧仍走 `failmatrix.parse_matrix`/`resolve_code`。
+#      2026-10-20  rev3  **新增 PM004「前瞻性列码」类**（裁定 50 ⑤）：
+#                          ① PM002 的**系统性来源**是**两条已知约定**，不是 328
+#                             个独立缺陷：裁定 44 ⑥（矩阵块**每行**前瞻性列
+#                             `XF_NOT_IMPLEMENTED`）＋ 各头矩阵块「共同纪律」段
+#                             **显式声明**的码（如「本表**无 `XF_OVERFLOW`**」
+#                             「除 `XF_OVERFLOW` 外」「本层**恒返** `X`」）。
+#                          ② 新写**「共同纪律」段解析器**（`_common_discipline`
+#                             + `_declared_codes`）⇒ **逐头**判定（每个头用它
+#                             自己的纪律声明 ⇒ **不用全局硬编码码集合**）；
+#                             **保守**（顺带提到 / 纯语义定义的码**不算**声明
+#                             ⇒ 留在 PM002 里被报出来）。
+#                          ③ PM004 **照常逐条打印**（消音不消迹）、**不判红**；
+#                             汇总行分别给出 PM001/PM002/PM003/PM004 的条数
+#                             ＋**逐类逐码分布**（证明「没有放宽判据、只是把
+#                             已知约定分出来」）。
+#                          ④ **判红口径**：**只有 PM001 判红**（裁定 50 ⑤；
+#                             与 `docs/BACKLOG/queue.json` 的 G15 条目、
+#                             `tests/CMakeLists.txt` 的 `gate_prose_matrix`
+#                             说明一致）⇒ PM002/PM003/PM004 只报不判红。
+#                          ⑤ `--selftest` 新增**反例③**：同一份头**只差一个
+#                             「共同纪律」段** ⇒ 改前判 PM002（0 报 PM004）、
+#                             改后判 PM004（**仍打印**、**不判红**）。
+#                          ⚠ **判据口径未动**：PM001 的判定逻辑与判红口径、
+#                            散文承诺源（`@return`/`@retval`）、矩阵侧解析器
+#                            （`failmatrix.parse_matrix`/`resolve_code`）一律原样。
 #==============================================================================
 from __future__ import annotations
 
@@ -121,6 +153,16 @@ import failmatrix as fm            # ← 矩阵解析器的**唯一**来源（�
 RULE_PROSE_ONLY = "PM001"     # 散文有、矩阵无：矩阵少承诺 ⇒ 调用方无从知道
 RULE_MATRIX_ONLY = "PM002"    # 矩阵有、散文无：散文漏写 ⇒ 只读 @return 会漏码
 RULE_NO_PROSE = "PM003"       # 矩阵列了该入口，但头里找不到 @return 散文 ⇒ 无法对账
+RULE_PROSPECTIVE = "PM004"    # 矩阵**前瞻性列码**、散文未提（已知约定 ⇒ 非独立缺陷）
+
+# ── 「前瞻性列码」判定（裁定 50 ⑤ / 裁定 44 ⑥）─────────────────────────────
+# **裁定 44 ⑥（规则级）**：失败矩阵块**每行**都要前瞻性列 `XF_NOT_IMPLEMENTED`
+#   （桩期恒返它；桩换真实现后若不再返回它，也仍会返回「未实现」这一档）⇒ 各头
+#   散文**普遍不提**它 ⇒ 逐入口命中「矩阵有·散文无」属**已知约定**，不是逐条缺陷。
+# ⚠ **只此一条**是规则级常量：其余「前瞻性列码」**必须逐头**从**该头自己**的
+#   「共同纪律」段**解析**出来（见 `_declared_codes`）⇒ **不用全局硬编码码集合**
+#   （一个全局集合会把「哪些头声明了什么」抹平 ⇒ 掩盖真实缺口）。
+PROSPECTIVE_BY_RULE = {"XF_NOT_IMPLEMENTED": "裁定 44 ⑥"}
 
 # ── 形态常量 ───────────────────────────────────────────────────────────────
 DOC_BLOCK_OPEN = "/**"
@@ -216,6 +258,122 @@ def _after_window(text: str, end: int, span: int = 40) -> str:
 def _codes_in(msg: str) -> list:
     """从发现项消息里取回码名（用于逐码分布统计；只取全名形态）。"""
     return re.findall(r"`(XF_[A-Z0-9_]+)`", msg)
+
+
+# =============================================================================
+# 「共同纪律」段解析（裁定 50 ⑤：**逐头**、**解析**、**保守**）
+# -----------------------------------------------------------------------------
+# **为什么要有这一段**：矩阵块里的「共同纪律」段是**全表前提**的声明处
+#   （「本表**无 `XF_OVERFLOW`**」「除 `XF_OVERFLOW` 外」「本层**恒返**
+#   `XF_NOT_IMPLEMENTED`」……）⇒ 矩阵里**前瞻性列出**、而入口散文**不提**的码，
+#   **不是** 328 个独立缺陷，而是**两条已知约定**（裁定 50 ⑤）⇒ 单列 PM004。
+#
+# ⚠ **逐头判定**（裁定 50 ⑤ 的硬要求）：每个头**用它自己**矩阵块的「共同纪律」
+#   声明 ⇒ 解析**本头**的「共同纪律」段 ⇒ **不得**用全局硬编码的码集合。
+# ⚠ **保守**（同一裁定的硬要求）：「共同纪律」段里**顺带提到**某个码（例如
+#   举例说明别的语义）⇒ **不**算「前瞻性列码」⇒ 该码若落到「矩阵有·散文无」
+#   上，**仍留在 PM002 里被报出来**（⇒ 不得掩盖真实缺口）。
+#   ⇒ 故本段只收「**明确声明该码与本表的关系**」的措辞（`DECL_PATTERNS`），
+#     **纯语义定义**（「`X` = 含义」）**不收**。
+# ⚠ **短名/全名都认**：段里的码名经 `fm.resolve_code` 归一到登记表全名后再比较
+#   （矩阵行按裁定 44 ① 一律全名，散文与纪律段则可能写短名）。
+# =============================================================================
+COMMON_DISCIPLINE_MARK = "共同纪律"
+
+# 码记号（**全名或短名**都认 ⇒ 经 `fm.resolve_code` 归一）。
+# ⚠ **必须带词边界** `\b`：否则「`XfBackend_Catalog` 的 `XF_OVERFLOW` 是唯一豁免」
+#   里的大写首字母 `C` 会被当成码记号（实测踩到 ⇒ Backend.h 漏解析）。
+DECL_CODE = r"\b([A-Z][A-Z0-9_]*)\b"
+
+# 「**明确声明为该表前提**」的措辞表：每条 = (正则, 理由)；
+# 正则的**捕获组 1** = 被声明的码记号（全名或短名皆可）。
+# ⚠ 措辞表是**启发式**（头注「已知覆盖缺口 ③」）：**漏收** ⇒ 该码留在 PM002
+#   （多报一条，不漏报）；**误收** ⇒ 掩盖真实缺口 ⇒ 故收得紧、只收「声明该码
+#   与本表的关系」的措辞。
+DECL_PATTERNS = (
+    # 「本表**无 `X`**」⇒ 本层**不出**该码（它是「本表前提」的一种）
+    (re.compile(r"本表[^。；\n]{0,12}?无[ \t]*" + DECL_CODE),
+     "本表无该码"),
+    # 「除 `X` 外」⇒ 本层**出**该码（且是「失败保持出参原值」通则的唯一例外）
+    (re.compile(r"除[ \t]*" + DECL_CODE + r"[ \t]*外"),
+     "「除该码外」的全表通则"),
+    # 「**恒返** `X`」⇒ 本层**恒返**该码（裁定 44 ⑥ 的逐头复述）
+    (re.compile(r"恒返[^。；\n]{0,16}?" + DECL_CODE),
+     "本层恒返该码"),
+    # 「`X` 是**失败码**」⇒ 该码是本表的失败码之一
+    (re.compile(DECL_CODE + r"[ \t]*是失败码"),
+     "声明该码是失败码"),
+    # 「`X`（…）是**唯一被豁免的码**」⇒ 该码是本表**出**的码（出参规则的例外）
+    (re.compile(DECL_CODE + r"[^。；\n]{0,24}?是唯一(?:被)?豁免"),
+     "该码是唯一豁免的码"),
+    # 「**并**补…而**散文漏写**的 `X`」⇒ 该码是**故意**只列在矩阵里的
+    (re.compile(r"(?:并补|补)[^。；\n]{0,48}?散文漏写的[ \t]*" + DECL_CODE),
+     "纪律段声明该码是散文漏写、矩阵故意列的"),
+)
+# 「⚠ **本层当前不可达**：`A` / `B`」⇒ 这几个码**保留**在表里以备落地
+# （明确的前瞻性声明）⇒ 整串枚举都算声明
+DECL_UNREACHABLE_RE = re.compile(
+    r"本层当前不可达[ \t]*[：:]?[ \t]*"
+    r"((?:" + DECL_CODE + r"[ \t]*/[ \t]*)*" + DECL_CODE + r")")
+DECL_UNREACHABLE_WHY = "本层当前不可达（保留以备落地）"
+
+
+def _common_discipline(lines: list[str], after_line: int) -> tuple[str, int] | None:
+    """找矩阵块**之后**的「共同纪律」段 ⇒ (段文本, 段首行号)；找不到 ⇒ None。
+
+    ⚠ **逐头定位**：用的是**该头自己**矩阵块之后的「共同纪律」段 ⇒ 不用全局
+      硬编码的「哪些码是前瞻性」集合（裁定 50 ⑤）。
+    ⚠ 形态：XF 的「共同纪律」段既可能与矩阵表**同块**（`Form/Assembly.h` 等），
+      也可能在其后的**另一块**（`Linalg/Eigen.h` 等）⇒ 两种都认。
+    ⚠ 段末：以该注释块的闭合为界（`/* … */` ⇒ 下一个 `*/`；`///` ⇒ 该行组末）
+      ⇒ **不会**把块外的散文吃进来（那会把无关的码读成「声明」）。
+    """
+    n = len(lines)
+    i = max(0, after_line - 1)          # 从锚点行起找
+    while i < n and COMMON_DISCIPLINE_MARK not in lines[i]:
+        i += 1
+    if i >= n:
+        return None
+    start = i
+    if lines[start].strip().startswith(SLASH_DOC):
+        end = start
+        while end + 1 < n and \
+                lines[end + 1].strip().startswith(SLASH_DOC) and \
+                not lines[end + 1].strip().startswith(SLASH_DOC + "<"):
+            end += 1
+    else:
+        end = start
+        while end < n and "*/" not in lines[end]:
+            if end > start and lines[end].strip().startswith("/*"):
+                break                   # 另一个块开始 ⇒ 段止于此
+            end += 1
+    seg = "\n".join(_strip_markup(lines[k]) for k in range(start, end + 1))
+    return seg, start + 1
+
+
+def _declared_codes(seg: str, ctx: set, known: set, archived: set) -> dict:
+    """从「共同纪律」段抽出「**明确声明为该表前提**」的码 ⇒ {全名: 理由}。
+
+    ⚠ **保守**：只收 `DECL_PATTERNS` / `DECL_UNREACHABLE_RE` 命中的措辞 ⇒
+      「顺带提到」「纯语义定义」的码**不算**声明 ⇒ 它们若落到「矩阵有·散文无」
+      上，**仍留在 PM002**（⇒ 不得掩盖真实缺口）。
+    ⚠ 码名一律经 `fm.resolve_code` 归一（短名/全名都认）⇒ 悬空/歧义码丢弃
+      （那是 `failmatrix.py` 的 F001/F002 判红范围，本门禁不重复报）。
+    """
+    out: dict = {}
+    for rx, why in DECL_PATTERNS:
+        for m in rx.finditer(seg):
+            code, info, _c = fm.resolve_code(m.group(1), ctx, known, archived)
+            if not code or info == "ambiguous" or code == "XF_OK":
+                continue
+            out.setdefault(code, why)
+    for m in DECL_UNREACHABLE_RE.finditer(seg):
+        for tok in re.findall(r"\b[A-Z][A-Z0-9_]*\b", m.group(1)):
+            code, info, _c = fm.resolve_code(tok, ctx, known, archived)
+            if not code or info == "ambiguous" or code == "XF_OK":
+                continue
+            out.setdefault(code, DECL_UNREACHABLE_WHY)
+    return out
 
 
 # =============================================================================
@@ -381,6 +539,7 @@ def _collect_prose_findings(root: pathlib.Path, headers: list,
     matrix_heads = 0
     compared = 0
     ignored = {"negated": 0, "quoted": 0}
+    decl_heads = 0
     for h in headers:
         rel = _rel(root, h)
         lines = _read_lines(h)
@@ -389,6 +548,15 @@ def _collect_prose_findings(root: pathlib.Path, headers: list,
             continue                     # 无失败矩阵块的头本门禁不覆盖
         matrix_heads += 1
         ctx = set(fm.XF_NAME_RE.findall("\n".join(lines)))
+        # ── 「前瞻性列码」集合（**逐头**：裁定 44 ⑥ ∪ **该头自己**的「共同纪律」
+        #    段声明）⇒ 不用全局硬编码的码集合（裁定 50 ⑤）。
+        prospective: dict = dict(PROSPECTIVE_BY_RULE)
+        seg = _common_discipline(lines, block_line)
+        if seg:
+            declared = _declared_codes(seg[0], ctx, known, archived)
+            if declared:
+                decl_heads += 1
+            prospective.update(declared)
         # ── 矩阵侧：逐入口的码集合（解析不出的码不参与对账 ⇒ 不产生假 PM002）
         matrix_map: dict = {}
         for row in rows:
@@ -440,14 +608,26 @@ def _collect_prose_findings(root: pathlib.Path, headers: list,
                     continue
                 _tok, ln = mcodes[code]
                 if code in negated:
+                    # 散文**明确说不返**该码 ⇒ 两层直接矛盾（真缺陷）
+                    # ⇒ **优先于** PM004（矛盾不是「已知约定」）
                     msg = (f"失败矩阵该行列了 `{code}`，而散文的 `@return`/"
                            f"`@retval` **明确说不返该码** ⇒ 两层直接矛盾")
+                elif code in prospective:
+                    # ── PM004：矩阵**前瞻性列码**、散文未提（已知约定 ⇒ 非缺陷）
+                    why = prospective[code]
+                    msg = (f"失败矩阵该行列了 `{code}`，但该头矩阵块的"
+                           f"「共同纪律」段（{why}）**已声明**该码 ⇒ 属"
+                           f"**前瞻性列码**的已知约定，散文不提它**不是**独立"
+                           f"缺陷（PM004：照常打印、**不判红**）")
+                    findings.append(fm.Finding(rel, ln, RULE_PROSPECTIVE,
+                                               msg, "warn"))
+                    continue
                 else:
                     msg = (f"失败矩阵该行列了 `{code}`，但散文的 `@return`/"
                            f"`@retval` **没有提到**该码 ⇒ 只读 `@return` 的"
                            f"调用方会漏掉它")
                 findings.append(fm.Finding(rel, ln, RULE_MATRIX_ONLY, msg, "warn"))
-    return findings, matrix_heads, compared, ignored
+    return findings, matrix_heads, compared, ignored, decl_heads
 
 
 def analyze(root: pathlib.Path) -> dict:
@@ -466,11 +646,12 @@ def analyze(root: pathlib.Path) -> dict:
     for h in headers:
         local.update(fm.parse_local_codes(h, reg))
     known = set(reg.codes) | set(local)
-    findings, matrix_heads, compared, ignored = _collect_prose_findings(
+    findings, matrix_heads, compared, ignored, decl_heads = _collect_prose_findings(
         root, headers, known, set(reg.codes))
     return {"findings": findings, "headers": len(headers),
             "matrix_heads": matrix_heads, "compared": compared,
-            "registry": len(reg.codes), "ignored": ignored}
+            "registry": len(reg.codes), "ignored": ignored,
+            "decl_heads": decl_heads}
 
 
 def run(root: pathlib.Path, strict: bool = False) -> tuple:
@@ -482,7 +663,11 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
     n: dict = {}
     for fd in findings:
         n[fd.rule] = n.get(fd.rule, 0) + 1
-    tally = "、".join(f"{r} {n[r]}" for r in sorted(n)) or "0"
+    # 汇总：**四类分别给条数**（PM001 / PM002 / PM003 / PM004）⇒ 分类口径
+    # 一眼可见（裁定 50 ⑤）。⚠ **消音不消迹**：PM004 照常逐条打印。
+    tally = "、".join(f"{r} {n.get(r, 0)}" for r in
+                      (RULE_PROSE_ONLY, RULE_MATRIX_ONLY, RULE_NO_PROSE,
+                       RULE_PROSPECTIVE))
     # 逐码分布（**不消音、不折叠** ⇒ 逐条发现项仍全部打印）：存量差异里有
     # **系统性**的一类（裁定 44 ⑥「矩阵块一律每行列 `XF_NOT_IMPLEMENTED`」
     # ⇒ 散文不提它 ⇒ 逐入口命中）⇒ 分布行让负责人一眼分得清「系统性」
@@ -497,15 +682,38 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
           f"（{res['matrix_heads']} 个含失败矩阵块 / "
           f"{res['headers'] - res['matrix_heads']} 个无块，本门禁不覆盖）"
           f" / 对账 {res['compared']} 个入口 / 状态码登记表 {res['registry']} 码")
-    ignored = res["ignored"]
     print(f"prose_matrix_check: 发现 {len(findings)} 处差异（{tally}）")
     print(f"prose_matrix_check: 逐码分布 {dist}")
+    # 逐类逐码分布（PM002 / PM004 的分界是本次分类口径的**核心证据**：
+    # 「哪些码从 PM002 移到了 PM004」一眼可见 ⇒ 证明**没有放宽判据**、
+    # 只是把**已知约定**单列出来）。
+    for rule in (RULE_PROSE_ONLY, RULE_MATRIX_ONLY, RULE_NO_PROSE,
+                 RULE_PROSPECTIVE):
+        sub: dict = {}
+        for fd in findings:
+            if fd.rule != rule:
+                continue
+            for code in _codes_in(fd.msg):
+                sub[code] = sub.get(code, 0) + 1
+        if not sub:
+            continue
+        print(f"prose_matrix_check: {rule} 逐码分布 "
+              + "、".join(f"`{c}` {sub[c]}" for c in
+                          sorted(sub, key=lambda c: (-sub[c], c))))
+    print(f"prose_matrix_check: 「共同纪律」段解析到声明的头 {res['decl_heads']} 个"
+          f"（**逐头**判定 ⇒ 不用全局硬编码码集合；裁定 44 ⑥ 的 "
+          f"`XF_NOT_IMPLEMENTED` 另计）")
+    ignored = res["ignored"]
     print(f"prose_matrix_check: 散文里的**非承诺提及** {ignored['negated'] + ignored['quoted']}"
           f" 处（否定式 {ignored['negated']} / 历史引述·对比性 {ignored['quoted']}）"
           f" ⇒ 未计入承诺集（消音不消迹：计数在此，措辞表在文件内可查可改）")
-    if strict and findings:
-        print(f"  ⚠ `--strict`：{len(findings)} 处差异一并判红")
-    code = 1 if (strict and findings) else 0
+    # ⚠ **判红口径（裁定 50 ⑤）**：**只有 PM001 判红**（散文承诺了而矩阵未列
+    #   ⇒ 真实契约缺口）；PM002 / PM003 / PM004 **只报不判红**。
+    red = [fd for fd in findings if fd.rule == RULE_PROSE_ONLY]
+    if strict and red:
+        print(f"  ⚠ `--strict`：**{len(red)} 处 {RULE_PROSE_ONLY}**"
+              f"（散文承诺了而矩阵未列 ⇒ 真实契约缺口）判红")
+    code = 1 if (strict and red) else 0
     return code, res
 
 
@@ -513,9 +721,10 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
 # 自测：反例样本（`--selftest`）
 # -----------------------------------------------------------------------------
 # 夹具**只落 `build/`**（已 gitignore），**绝不写进 `include/`**；跑完即删。
-# 反例覆盖**双向**：① 散文有·矩阵无；② 矩阵有·散文无；外加一个**一致**的
-# 对照头（必须**不被**报出来，且散文用**短名**、矩阵用**全名**⇒ 顺带验证
-# 「短名/全名归一」这条要求）。
+# 反例覆盖**双向**：① 散文有·矩阵无；② 矩阵有·散文无；③ **前瞻性列码**
+# （矩阵块「共同纪律」段声明了某码、该码在矩阵行里、散文不提 ⇒ PM004：
+# 照常打印、**不判红**）；外加一个**一致**的对照头（必须**不被**报出来，
+# 且散文用**短名**、矩阵用**全名**⇒ 顺带验证「短名/全名归一」这条要求）。
 # =============================================================================
 SELFTEST_STATUS = """/*==== 自测样本：状态码登记表 ====*/
 #ifndef XF_CORE_STATUS_H
@@ -533,9 +742,24 @@ PROSE_CONSISTENT = "XF_OK；参数非法返回 XF_BAD_PARAM。"
 # 反例①的散文：多承诺一个 `XF_OVERFLOW`（矩阵里没有 ⇒ 散文有·矩阵无）
 PROSE_EXTRA = "XF_OK；参数非法返回 XF_BAD_PARAM；分配失败返回 XF_OVERFLOW。"
 
+# 反例③（**前瞻性列码**）用的散文：**不提** `XF_OVERFLOW`（矩阵行里列了它）
+PROSE_OMITS_OVERFLOW = "XF_OK；参数非法返回 XF_BAD_PARAM。"
+# 反例③用的「共同纪律」段：**明确声明** `XF_OVERFLOW` 是本表的码
+# （「除该码外，一切失败保持出参原值」⇒ 该码是本表**出**的码）
+# ⇒ 该码在矩阵里、散文不提时属**已知约定** ⇒ 应判 PM004（**不判红**）。
+DISCIPLINE_DECLARES_OVERFLOW = """
+ *
+ *  共同纪律（对全表成立）：
+ *  · 除 `XF_OVERFLOW` 外，一切失败**保持出参原值**（`00 篇 §1.3`）。"""
 
-def _fixture_header(entry: str, matrix_codes: str, prose: str) -> str:
-    """造一份含失败矩阵块的夹具头（矩阵块形态照 XF 公共头的写法）。"""
+
+def _fixture_header(entry: str, matrix_codes: str, prose: str,
+                    discipline: str = "") -> str:
+    """造一份含失败矩阵块的夹具头（矩阵块形态照 XF 公共头的写法）。
+
+    ⚠ `discipline`：可选的「共同纪律」段（**表后、同块内**）⇒ 用来造
+      「前瞻性列码」的反例（该段声明的码 ⇒ PM004）。
+    """
     return f"""/*==== 自测样本：散文 ↔ 失败矩阵 ====*/
 #ifndef XF_LINALG_SELFTEST_H
 #define XF_LINALG_SELFTEST_H
@@ -546,7 +770,7 @@ def _fixture_header(entry: str, matrix_codes: str, prose: str) -> str:
  *   入口              失败状态码            出参
  *   ---------------- ---------------------- --------
  *   {entry:<17} {matrix_codes:<23} 保持原值
- *   ---------------- ---------------------- --------
+ *   ---------------- ---------------------- --------{discipline}
  * ------------------------------------------------------------------------- */
 /**
  * @brief 自测入口。
@@ -604,10 +828,25 @@ def selftest(root: pathlib.Path) -> int:
             "Control.h": _fixture_header("XfControl_Run", "XF_BAD_PARAM",
                                          "XF_OK；参数非法返回 BAD_PARAM。"),
         })
+        # ── 反例③（**前瞻性列码**）：同一份头，**只差一个「共同纪律」段**
+        #   ⇒ 改前（无声明）判 PM002（0 报 PM004）/ 改后（有声明）判 PM004
+        #   （**仍打印**、**不判红**）⇒ 直接证明「分类口径」而不是「放宽判据」。
+        pm002 = _write_tree(base / "pm002", SELFTEST_STATUS, {
+            "Prospective.h": _fixture_header(
+                "XfProspective_Run", "XF_BAD_PARAM / XF_OVERFLOW",
+                PROSE_OMITS_OVERFLOW),
+        })
+        pm004 = _write_tree(base / "pm004", SELFTEST_STATUS, {
+            "Prospective.h": _fixture_header(
+                "XfProspective_Run", "XF_BAD_PARAM / XF_OVERFLOW",
+                PROSE_OMITS_OVERFLOW, DISCIPLINE_DECLARES_OVERFLOW),
+        })
 
         print("prose_matrix_check --selftest: 夹具树（build/ 下，跑完即删）")
         code_bad, res_bad = run(bad)
         code_good, res_good = run(good)
+        code_pm002, res_pm002 = run(pm002)
+        code_pm004, res_pm004 = run(pm004)
 
         n1_before = _count(res_good, "ProseOnly.h")
         n1_after = _count(res_bad, "ProseOnly.h")
@@ -621,6 +860,18 @@ def selftest(root: pathlib.Path) -> int:
               f"改前 {n2_before} 报 / 改后 {n2_after} 报")
         print(f"prose_matrix_check --selftest: 对照头（散文↔矩阵一致）"
               f"改前 {n3_before} 报 / 改后 {n3_after} 报")
+        # 反例③的逐类计数
+        r3_before = [fd for fd in res_pm002["findings"] if "Prospective.h" in fd.path]
+        r3_after = [fd for fd in res_pm004["findings"] if "Prospective.h" in fd.path]
+        b3_002 = sum(1 for fd in r3_before if fd.rule == RULE_MATRIX_ONLY)
+        b3_004 = sum(1 for fd in r3_before if fd.rule == RULE_PROSPECTIVE)
+        a3_002 = sum(1 for fd in r3_after if fd.rule == RULE_MATRIX_ONLY)
+        a3_004 = sum(1 for fd in r3_after if fd.rule == RULE_PROSPECTIVE)
+        print(f"prose_matrix_check --selftest: 反例③（前瞻性列码：共同纪律段"
+              f"声明了 `XF_OVERFLOW`、该码在矩阵行里、散文不提）"
+              f"改前（无声明）{RULE_MATRIX_ONLY} {b3_002} 报 / "
+              f"{RULE_PROSPECTIVE} {b3_004} 报 ⇒ 改后（有声明）"
+              f"{RULE_MATRIX_ONLY} {a3_002} 报 / {RULE_PROSPECTIVE} {a3_004} 报")
 
         rules1 = {fd.rule for fd in res_bad["findings"] if "ProseOnly.h" in fd.path}
         rules2 = {fd.rule for fd in res_bad["findings"] if "MatrixOnly.h" in fd.path}
@@ -646,6 +897,43 @@ def selftest(root: pathlib.Path) -> int:
               f"{code_strict}（应非 0：发现项不得被吞掉）")
         if code_strict == 0:
             print("  ✘ `--strict` 未让发现项判红 ⇒ 发现项被吞掉了", file=sys.stderr)
+            ok = False
+        # ── 反例③的判据（裁定 50 ⑤）：
+        #   ① **无声明** ⇒ 判 PM002（**不得**被算成前瞻性 ⇒ 保守口径）
+        #   ② **有声明** ⇒ 判 PM004（**不得**留在 PM002）
+        #   ③ PM004 **仍被打印**（消音不消迹）
+        #   ④ PM004 **不判红**（`--strict` 退出码仍为 0）
+        if b3_002 != 1 or b3_004 != 0:
+            print(f"  ✘ 反例③改前口径错：期望 {RULE_MATRIX_ONLY} 1 报 / "
+                  f"{RULE_PROSPECTIVE} 0 报，实得 {RULE_MATRIX_ONLY} {b3_002} 报 / "
+                  f"{RULE_PROSPECTIVE} {b3_004} 报", file=sys.stderr)
+            ok = False
+        if a3_004 != 1 or a3_002 != 0:
+            print(f"  ✘ 反例③改后口径错：期望 {RULE_PROSPECTIVE} 1 报 / "
+                  f"{RULE_MATRIX_ONLY} 0 报，实得 {RULE_PROSPECTIVE} {a3_004} 报 / "
+                  f"{RULE_MATRIX_ONLY} {a3_002} 报", file=sys.stderr)
+            ok = False
+        if RULE_PROSPECTIVE not in _capture(pm004):
+            print(f"  ✘ {RULE_PROSPECTIVE} 未被打印（消音不消迹破了）",
+                  file=sys.stderr)
+            ok = False
+        code_pm004_strict, _ = run(pm004, strict=True)
+        print(f"prose_matrix_check --selftest: 反例③（有声明）加 `--strict` "
+              f"退出码 {code_pm004_strict}（应 0：{RULE_PROSPECTIVE} 不判红）")
+        if code_pm004_strict != 0:
+            print(f"  ✘ {RULE_PROSPECTIVE} 判红了（裁定 50 ⑤：只有 "
+                  f"{RULE_PROSE_ONLY} 判红）", file=sys.stderr)
+            ok = False
+        code_pm002_strict, _ = run(pm002, strict=True)
+        print(f"prose_matrix_check --selftest: 反例③（无声明·仅 "
+              f"{RULE_MATRIX_ONLY}）加 `--strict` 退出码 {code_pm002_strict}"
+              f"（应 0：只有 {RULE_PROSE_ONLY} 判红）")
+        if code_pm002_strict != 0:
+            print(f"  ✘ {RULE_MATRIX_ONLY} 判红了（裁定 50 ⑤：只有 "
+                  f"{RULE_PROSE_ONLY} 判红）", file=sys.stderr)
+            ok = False
+        if code_pm002 != 0 or code_pm004 != 0:
+            print("  ✘ 反例③树默认判红（应当「只报不判红」）", file=sys.stderr)
             ok = False
 
         # 幂等：同一棵树跑两次，输出必须逐字节相同
@@ -680,7 +968,8 @@ def main() -> int:
         description="XF G14-DOC-LAYER：散文 ↔ 失败矩阵 逐入口对账门禁")
     ap.add_argument("--root", default=".", help="仓库根目录")
     ap.add_argument("--strict", action="store_true",
-                    help="把发现项按判红处理（默认只报不判红）")
+                    help="把 PM001（散文承诺了而矩阵未列）按判红处理"
+                         "（默认只报不判红；PM002/PM003/PM004 不判红）")
     ap.add_argument("--selftest", action="store_true",
                     help="跑反例自测：两个方向的缺口必须被抓到（夹具只落 build/）")
     args = ap.parse_args()
