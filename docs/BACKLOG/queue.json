@@ -2892,7 +2892,7 @@
     {
       "id": "L8-CTX-IMPL",
       "title": "L8 层内上下文公共面落地（裁定 60 第 5.5 步）：新建 Solver/LayerCtx.h + XfSolverCtx + Analysis 借用入口",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-ctximpl",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 60",
       "priority": 1,
