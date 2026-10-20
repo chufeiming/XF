@@ -2,15 +2,19 @@
  *  XF — L8 求解编排段端到端 demo（**只读验证**：不改任何被测实现）
  *------------------------------------------------------------------------------
  *  文件:   tools/verify/demo/demo_solver.cpp
+ *  模块:   tools/verify（验证工具区） / demo（端到端 demo）
  *  职责:   端到端跑一遍 L8 编排段：建分析 → 加步 → 跑步 → 读回判定与故障 →
  *          双视图同址性核对 → 规则表联动 → 规则表扫描 → 确定性自检
- *  边界:   ⚠ 本 demo **不验证物理求解的正确性**：L8 各族公共面**无场输入**
- *          ⇒ 族**不解方程** ⇒ 这里的「收敛」是**执行性**判定（Transient =
- *          步长可行性；Heat = 模型良态）⇒ 本 demo 验证的是
- *          **「族写槽 → 分析层读回 → 宿主按 Analysis 句柄转发」这条诊断通道
- *          真的贯通**，以及 **09 篇 §7.4 的 20 条规则表真的在跑**。
- *  构建:   见 tools/verify/demo/run_demo_solver.sh（旗串照抄 build/dev）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status、core/handle、core/thread、solver/analysis、
+ *          solver/convergence、solver/fault、solver/layerctx、solver/transient、
+ *          solver/heat、solver/spectral
+ *  导出:   （无对外导出；仅 main 入口）
+ *  不变量: 不改任何被测实现；同一输入两次运行 stdout 逐字节相同
+ *  线程:   单线程（只读验证）
+ *------------------------------------------------------------------------------
+ *  构建:   见 tools/verify/demo/run_demo_solver.sh（旗串照抄 build/dev）
  *============================================================================*/
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -23,9 +27,19 @@
 #include "XF/Solver/Heat.h"
 #include "XF/Solver/Spectral.h"
 
-#include <cinttypes>
 #include <cstdio>
 #include <cstring>
+
+/* ── 诚实边界（详细版；盒式头受 46 行窗口限制 ⇒ 细节移到这里）──────────────────
+ *
+ *   ⚠ 本 demo **不验证物理求解的正确性**：L8 各族公共面**无场输入** ⇒ 族**不解方程**
+ *   ⇒ 这里的「收敛」是**执行性**判定（Transient = 步长可行性；Heat = 模型良态）
+ *   ⇒ 本 demo 验证的是
+ *   **「族写槽 → 分析层读回 → 宿主按 Analysis 句柄转发」这条诊断通道真的贯通**，
+ *   以及 **09 篇 §7.4 的 20 条规则表真的在跑**。
+ *   ⚠ 规则表 sweep 用的是**合成故障对象**（只喂纯函数）⇒ 用来证明表在跑，
+ *   **不代表族能产生那些类别**（族通道实测只命中规则 17 与 14 ⇒ 其余 18 条不可达）。
+ *----------------------------------------------------------------------------*/
 
 /* ── 名称表（诊断用；枚举标识符取自公共头的冻结契约）──────────────────────── */
 
@@ -117,11 +131,11 @@ static const char* ActionName(XfConvergeAction a)
 
 static void PrintHandle(const char* tag, XfHandle h)
 {
-    printf("%s handle=0x%016" PRIx64 " domain=%u slot=%" PRIu64 " gen=%u text=%s\n",
+    printf("%s handle=0x%016llx domain=%u slot=%llu gen=%u text=%s\n",
            tag,
-           static_cast<uint64_t>(h),
+           static_cast<unsigned long long>(h),
            XF_HANDLE_DOMAIN(h),
-           XF_HANDLE_SLOT(h),
+           static_cast<unsigned long long>(XF_HANDLE_SLOT(h)),
            XF_HANDLE_GEN(h),
            XfHandle_Text(h));
 }
@@ -138,14 +152,15 @@ static void PrintFault(const char* tag, const XfConvergeFault* f)
     printf("%s fault.contactMode=%d(%s)\n", tag, static_cast<int>(f->contactMode),
            ModeName(f->contactMode));
     printf("%s fault.action=%d(%s)\n", tag, static_cast<int>(f->action), ActionName(f->action));
-    printf("%s fault.stepId=%" PRId64 " incId=%" PRId64 " tryNums=%" PRId64 "\n",
-           tag, f->stepId, f->incId, f->tryNums);
+    printf("%s fault.stepId=%lld incId=%lld tryNums=%lld\n",
+           tag, static_cast<long long>(f->stepId), static_cast<long long>(f->incId),
+           static_cast<long long>(f->tryNums));
     printf("%s fault.iterNums=%d maxIterNums=%d\n", tag, f->iterNums, f->maxIterNums);
     printf("%s fault.cutbackCount=%.17g incSize=%.17g\n", tag, f->cutbackCount, f->incSize);
     printf("%s fault.residRatio=%.17g residTolerance=%.17g\n", tag, f->residRatio,
            f->residTolerance);
-    printf("%s fault.dominantDofNums=%d elementMinJac=%.17g contactPairNums=%" PRId64 "\n",
-           tag, f->dominantDofNums, f->elementMinJac, f->contactPairNums);
+    printf("%s fault.dominantDofNums=%d elementMinJac=%.17g contactPairNums=%lld\n",
+           tag, f->dominantDofNums, f->elementMinJac, static_cast<long long>(f->contactPairNums));
     printf("%s fault.actionHint=%s\n", tag, f->actionHint);
 }
 
@@ -314,8 +329,8 @@ int main(void)
         printf("%s RunStep rc=%d(%s)\n", tag, static_cast<int>(rs), StatusName(rs));
         printf("%s result.outcome=%d(%s)\n", tag, res.outcome, OutcomeName(res.outcome));
         printf("%s result.stepId=%d\n", tag, res.stepId);
-        printf("%s result.incCount=%" PRId64 "\n", tag, res.incCount);
-        printf("%s result.cutbackTotal=%" PRId64 "\n", tag, res.cutbackTotal);
+        printf("%s result.incCount=%lld\n", tag, static_cast<long long>(res.incCount));
+        printf("%s result.cutbackTotal=%lld\n", tag, static_cast<long long>(res.cutbackTotal));
         printf("%s result.tau=%.17g\n", tag, res.tau);
         printf("%s result.time=%.17g\n", tag, res.time);
         printf("%s result.converged=%d\n", tag, res.converged);
