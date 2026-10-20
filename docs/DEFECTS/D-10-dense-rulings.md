@@ -3097,3 +3097,44 @@
 
 **关联章节**：`tools/plancheck.py`（`FUNC_DECL` 负向前瞻 · 附误报成因注释）· `build/planctl_positive_control.sh` + `build/planctl_pc.log`（正控）· `build/_planctl_delta.py` + `.log`（覆盖等价性核验）· `docs/DEFECTS/D-02-linalg-sparse-three-defects.md`（**两处口径注**）· `docs/DEFECTS/README.md`（经验 6 指针）· `docs/DEFECTS/evidence/order_bw_independent.md`（568 行 · 组员交稿）· `build/bw_independent/`（探针 · 负责人复跑）。
 裁定 121、裁定 124。
+
+---
+
+## 裁定 126：层内三角解接缝**实现验收通过**（裁定 120 采信① 的落地批次）—— **公共面零变化**（ABI 仍 2543 条）· 新增 ctest `unit_linalg_seam`（**已确认进测试清单**：56 → **57** 项）· 失败码**逐条**落在裁定 120 裁定② 的表上 · 组员自报的 5 处「与裁定的出入」**全部采信**（附理由）
+
+- **报出来源**：`EIGEN-GENERAL-SEAM-IMPL` 组员交稿（`src/Linalg/LinalgInternal.h` · `src/Linalg/Solve/Solve.cpp` · `tests/Unit/Linalg/TestLinalgSeam.cpp`（1092 行）· 自建脚本落 `build/eigseam_worker/`；**未** git add/commit/push）。
+- **✅ 负责人独立验收（先重建、后比对）**：
+  - **接线（负责人职责）**：把新单测注册进 `tests/CMakeLists.txt`（目标 `xf_tests_linalg_seam` / 测试 `unit_linalg_seam`）⇒ **接线前该测试不在 ctest 里**（组员按纪律**没有**动 CMakeLists ✓）；
+  - **重建**：`cmake --preset dev` + `cmake --build build/dev -j` ⇒ rc 0 ⇒ `xf_tests_linalg_seam` **链接成功**；
+  - **门禁在清单里**（**「门禁不见了」比「门禁红了」更危险** ⇒ 必须查清单而不是只看全绿）：`ctest -N` ⇒ **Total Tests: 57**（原 56）⇒ `Test #14: unit_linalg_seam` **在清单里** ✓；
+  - **全量 ctest**：**100% tests passed, 0 tests failed out of 57**（168.03 s）；
+  - **门禁整套 14 道**：全绿 · `abi` **仍 2543 条 / exit 0**（公共面零变化）· `gen_stub` 的「真实实现」**228 → 230**（两个新符号已从桩转正）· `lint` 0(205) · `plancheck` 0(180) · `dispatch` 176 项通过 · `enccheck` 0(346) · `matrix_geom` 0 · `failmatrix` 0 违规 · `prose` PM001 0 · `deadopts` 0 · `depscan` 0 · `handle_outdepth` 0 · `typedef_prose` 0 · `family_name` 0；
+  - **数学自证（我手算复核，不靠组员自述）**：`op1∘op0` = `Pᵀ·L⁻ᵀ·D⁻¹·L⁻¹·P`，而 `B⁻¹ = Pᵀ·Lc⁻ᵀ·Lc⁻¹·P = Pᵀ·L⁻ᵀ·D⁻¹·L⁻¹·P` ⇒ **置换透明 + 折入 `D^{1/2}` 的次序逐位相符** ✓；实现里 op=0 = 前代后除 `√d`、op=1 = 先除 `√d` 再回代 ⇒ 与 `Lc⁻¹ = D^{-1/2}L⁻¹` / `Lc⁻ᵀ = L⁻ᵀD^{-1/2}` 逐字相符 ✓。
+- **✅ 反向验证（负责人自己做，不采信组员自报）**：
+
+| 突变 | 期望 | 实测 |
+|---|---|---|
+| 基线（未改坏） | 绿 | `asserts=148 failed=0` · 退出码 **0** |
+| **A：op=0 的置换入改为恒等（漏置换）** | 变红 | `asserts=148 failed=7` · 退出码 **7** |
+| **B：op=0 漏折 `D^{1/2}`** | 变红 | `asserts=148 failed=7` · 退出码 **7** |
+| 还原后复跑 | 回基线 | `asserts=148 failed=0` · 退出码 **0** ✓（文件已逐字还原） |
+
+⇒ ⇒ 「**漏置换**」与「**漏 `D`**」恰是裁定 120 的**两条结构性防护目标** ⇒ 断言**逐条咬住**它们 ⇒ **是真护栏，不是恒绿**。
+⚠ 与组员自报的差异（如实记）：组员报「failed=6 / 退出码 6」，我实测「**failed=7 / 退出码 7**」⇒ **不是同一个测量**（突变注入点不同 ⇒ 咬住的断言条数不同；基线 `148/0` 两边一致）⇒ 以**我的实测**为准。
+
+- **✅ 组员自报的 5 处「与裁定的出入」—— 全部采信**（裁定 120 裁定② 的表未覆盖这些情形）：
+
+| # | 出入 | 裁定 |
+|---|---|---|
+| ① | 句柄**悬空**（非空但世代号不匹配）⇒ `XF_STALE_HANDLE`（表未覆盖「非空但失效」） | ✅ **采信**：`XF_STALE_HANDLE` = 「句柄悬空（世代号不匹配）」（`Core/Status.h` 原文）⇒ 与本层其它入口一致；**空句柄**仍按表 ⇒ `XF_BAD_PARAM` |
+| ② | 因子块**魔数不符** ⇒ 按「尚未分解」返 `XF_LINALG_SHAPE` | ✅ **采信**：与 `Decompose` 的既有消费路径（`Solve.cpp:963-964`）同款 ⇒ 不引入第二套语义 |
+| ③ | 主元 NaN/Inf ⇒ `XF_OVERFLOW` **优先于**「非正主元」判定 | ✅ **采信**：NaN 无符号可比 ⇒ 先判有限性是唯一自洽序 |
+| ④ | `CheckPositive` 失败**不出参** | ✅ **采信**：与裁定 120 裁定② 的「失败不出参」同款 |
+| ⑤ | `P004` 只扫盒式头**前 46 行** ⇒ 头内订正必须**不增行数**（导出清单重排为 9 行） | ✅ **采信**（工具约束，非判据变更）：本仓既有头均满足该窗口 |
+
+- **⚠ 登记（三条）**：① **别名未做运行时检查**：`work` 不得与 `x`/`y` 别名是**契约**（写在头注里），实现**不检查** ⇒ 若调用方违约，`y[perm[k]] = work[k]` 的置换出在 `work == y` 时会**自覆盖** ⇒ **与 `XfPrec_ApplyRaw` 同款**（同族既有形态）⇒ 不改，但**登记**；② `CheckPositive` 在 **n == 0**（不可达）时返 `allPositive=1` / `minPivot=0`（空真）⇒ 登记；③ 组员**未**自建 asan/ubsan 构型、**未**跑全量 ctest（**由负责人补齐**，见上）。
+- **⚠ 未做（如实登记）**：① 「同谱」oracle 用两条等价基线（稠密广义归约谱 + `Pᵀ·chol(PBPᵀ)⁻¹·P`），**非**裁定指定形式；② 置换透明**未**用「改节点序再对拍」的独立路径验证（只做了「与不处理置换的参考算子」的差）；③ `EigenGeneral.h` 的**归约实现**尚未落地 ⇒ 本接缝目前**尚无生产调用方**（它的第一个调用方是 `EIGEN-GENERAL-IMPL`）。
+- **⇒ 解锁**：`EIGEN-GENERAL-IMPL`（广义特征值实现批次）的**层内依赖已闭合**（接缝就位 + 判据口径见裁定 120 裁定③）⇒ 它仍 blocked 于 `EIGEN-GENERAL-HEADER`（公共头冻结 = 负责人职责）。
+
+**关联章节**：`src/Linalg/LinalgInternal.h`（rev4 · 新增一节 + 计数 23→30 + 「定义于」订正）· `src/Linalg/Solve/Solve.cpp`（rev2 · `ResolveLdltFactor` + 两个接缝定义）· `tests/Unit/Linalg/TestLinalgSeam.cpp`（1092 行 · 独立 oracle）· `tests/CMakeLists.txt`（接线：`xf_tests_linalg_seam` / `unit_linalg_seam`）。
+裁定 117、裁定 120。

@@ -219,6 +219,24 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_solve CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_solve COMMAND xf_tests_linalg_solve)
 set_tests_properties(unit_linalg_solve PROPERTIES TIMEOUT 900)
 
+# ── L2 层内三角施加接缝单测（D-10 裁定 120 采信①：置换透明 + 折入 D^{1/2}）────
+# ✅ 2026-10-21 接线（负责人集成验证）：层内接缝 `XfCsr_LdltApplyRaw` /
+#   `XfCsr_LdltCheckPositive`（定义于 `src/Linalg/Solve/Solve.cpp`）⇒ 公共面零变化
+#   （ABI 快照仍 2543 条）。⚠ 本套件**直接声明**这两个层内符号（与 TestSparse /
+#   TestSolve 同款）⇒ 测试层**不得** include 层内私有头（lint L001 路径感知）。
+#   判据核心：两个算子与**独立稠密参考算子**逐元素相等（置换透明 + 折入 D^{1/2}）
+#   · `C = Op⁻¹·A·Op⁻ᵀ` 的谱与独立稠密广义归约一致 · **逐对**验 `A·x = λ·B·x`
+#   · 失败码逐条（裁定 120 裁定②的表）· 失败不出参 · 两次调用逐位相同。
+add_executable(xf_tests_linalg_seam Unit/Linalg/TestLinalgSeam.cpp)
+target_link_libraries(xf_tests_linalg_seam PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_seam PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_seam CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_seam COMMAND xf_tests_linalg_seam)
+set_tests_properties(unit_linalg_seam PROPERTIES TIMEOUT 900)
+
 # ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
 # ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
 #   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/

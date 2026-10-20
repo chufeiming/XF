@@ -3,8 +3,8 @@
  *------------------------------------------------------------------------------
  *  文件:   LinalgInternal.h
  *  模块:   linalg（L2） / internal（L2 层内接缝的唯一事实源）
- *  职责:   L2 **层内接缝**（`XfCsr_*` / `XfVec_*` / `XfOper_*` 共 23 个符号）的
- *          声明**唯一事实源**：本层各 .cpp 之间的跨 TU 接口只在此声明一次
+ *  职责:   L2 **层内接缝**（`XfCsr_*` / `XfVec_*` / `XfOper_*` / `XfPrec_*` /
+ *          `XfDense_*` 共 30 个符号）的声明**唯一事实源**（跨 TU 接口只此一处）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -23,7 +23,7 @@
  *
  *      **接缝的边界纪律**：本头只收「跨 TU 的层内接口」。① 符号一律取 C ABI
  *      链接形式（否则同名重载在 C++ 侧无法跨 TU 稳定解析）；② 本头**只声明
- *      不定义**（定义在 `Sparse/Csr.cpp` 与 `Oper/Oper.cpp`）；③ 公共面
+ *      不定义**（定义位置逐节标注：见各节「定义于」注）；③ 公共面
  *      （`include/XF/`）绝不引用本头——公共面依赖私有头会把层内细节泄漏成
  *      冻结契约。**使用者与写法**：本头与使用者**同层放置**（`src/Linalg/`），
  *      各使用者以**裸文件名** include（`LinalgInternal.h`），由 `xf_linalg`
@@ -34,13 +34,13 @@
  *  依赖:   linalg/sparse（XfMat / XfArena / XfStatus 的类型与句柄语义）、
  *          linalg/precond（XfPrecond 句柄类型）、math/value（XfScalar）
  *  导出:   XfCsr_PatternView、XfCsr_PatternWrite、XfCsr_ValueView、
- *          XfCsr_ValueWrite、XfCsr_Arena、XfCsr_AttachFactor、
- *          XfCsr_FactorBlock、XfCsr_StoreRowOwner、XfCsr_DomainNums、
- *          XfCsr_RowOwnerOf、XfCsr_DomainRange、XfCsr_ProbeSymmetry、
- *          XfCsr_SpMVRaw、XfCsr_SpMVTransposeRaw、XfCsr_SpMVRawSym、
- *          XfCsr_SpMVTransposeRawSym、XfCsr_SymbolicAnalyze、XfCsr_BandwidthOf、
- *          XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、XfOper_SpMV、
- *          XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe、
+ *          XfCsr_ValueWrite、XfCsr_Arena、XfCsr_AttachFactor、XfCsr_FactorBlock、
+ *          XfCsr_StoreRowOwner、XfCsr_DomainNums、XfCsr_RowOwnerOf、
+ *          XfCsr_DomainRange、XfCsr_ProbeSymmetry、XfCsr_SpMVRaw、
+ *          XfCsr_SpMVTransposeRaw、XfCsr_SpMVRawSym、XfCsr_SpMVTransposeRawSym、
+ *          XfCsr_SymbolicAnalyze、XfCsr_BandwidthOf、XfCsr_LdltApplyRaw、
+ *          XfCsr_LdltCheckPositive、XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、
+ *          XfOper_SpMV、XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe、
  *          XfDense_LuFactors、XfDense_LdltFactors、XfDense_QrFactors
  *  不变量: 本头**只声明不定义**；每条声明与定义处签名**逐字一致**
  *  线程:   immutable（纯声明，无共享可变状态）
@@ -60,6 +60,18 @@
  *                        只能经层内私有头取数（D-10 裁定 44 / 55 的定名与布局
  *                        约定）。⇒ **公共面零变化、ABI 快照零变化**；符号定义在
  *                        `Dense/DenseFactor.cpp` 与 `Dense/DenseQr.cpp`。
+ *      2026-10-21  rev4  增补**稀疏 LDLᵀ 因子的三角施加接缝**（`XfCsr_LdltApplyRaw` /
+ *                        `XfCsr_LdltCheckPositive`，定义于 Solve/Solve.cpp）：
+ *                        置换透明 + 折入 `D^{1/2}` 的两个三角算子 + 正主元检查
+ *                        ⇒ **公共面零变化、ABI 快照零变化**（D-10 裁定 120 采信①）。
+ *                        **同批订正（纯注释）**：职责行的符号计数 23 → **30**、
+ *                        「导出」清单补本节 2 个符号、②「只声明不定义」的
+ *                        「定义于」说明订正为**实际定义位置**（rev2/rev3 已加入
+ *                        `Precond.cpp` / `DenseFactor.cpp` / `DenseQr.cpp`，
+ *                        rev4 再加入 `Solve.cpp`）——实际位置逐节标注在各节的
+ *                        「定义于」注里：`Sparse/Csr.cpp`、`Oper/Oper.cpp`、
+ *                        `Precond/Precond.cpp`、`Dense/DenseFactor.cpp`、
+ *                        `Dense/DenseQr.cpp`、`Solve/Solve.cpp`。
  *============================================================================*/
 #ifndef XF_LINALG_LINALGINTERNAL_H
 #define XF_LINALG_LINALGINTERNAL_H
@@ -233,6 +245,69 @@ XfStatus XfDense_LdltFactors(const void* ldlt, int64_t* n,
 /// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
 XfStatus XfDense_QrFactors (const void* qr,   int64_t* m, int64_t* n,
                             const XfScalar** q, const XfScalar** r);
+
+// ── 稀疏 LDLᵀ 因子的三角施加接缝（定义于 Solve/Solve.cpp）────────────────────
+//
+//  ⚠ **为什么走层内私有头（公共面零变化）**：广义特征值走 **R1 归约**（分解 B 后
+//    化为标准问题）⇒ 必须能**对已分解的 B 施加三角算子**；而公共面的因子句柄是
+//    **不透明**的（`Sparse.h` 的导出清单无因子访问器），`XfMat_Solve` 做的是
+//    **完整解** ⇒ 公共面给不了三角解 ⇒ 接缝落**层内私有头** ⇒ 不进
+//    `include/XF/` ⇒ **公共面零变化、ABI 快照零变化**。
+//
+//  ⚠ **两个设计决定（决定这条接缝为什么长这样；D-10 裁定 120 采信①）**：
+//    ① **置换透明**：算子在**原序**上作用（内部完成 `P` / `Pᵀ` 置换）⇒ 调用方
+//       **不需要知道因子里的置换**（置换是因子的私有状态：「`perm[new] = old`」）
+//       ⇒ 调用方不必重建 `Ã = P·A·Pᵀ` ⇒ 少一处可写错的地方。
+//    ② **折入 `D^{1/2}`**：算子是 `Lc⁻¹` / `Lc⁻ᵀ`（`Lc = L·D^{1/2}`）⇒ **调用方
+//       拿不到裸 `L`** ⇒ **「LDLᵀ 的 `L` 直接当 Cholesky 用」这个陷阱**（裁定 117：
+//       漏 `D` ⇒ 对应对束 (A,B²) ⇒ 谱错）在结构上无法发生**。
+//
+//  ⚠ **约定（契约的一部分）**：对称族的因子满足 **`P·A·Pᵀ = L·D·Lᵀ`**（`L` 单位
+//    下三角、按列存；`D` 为对角、置换序）⇒ `B = Pᵀ·Lc·Lcᵀ·P`。
+/// 三角施加：对**已分解**的 `XfMat` 施加缓存的 LDLᵀ 因子（**已折入 `D^{1/2}`**）。
+///
+/// @param[in]  mat  矩阵句柄（**已用 `XF_DIRECT_LDLT` 分解**；因子挂在矩阵上，
+///                  经 `XfMat_Factorize` 产出）。因子是**上次分解时**的快照 ⇒
+///                  数值改动后须**重新分解**，否则本入口作用的是**旧因子**。
+/// @param[in]  op   运算对象（**原序**）：
+///                  - `0` = `Lc⁻¹`（`Lc = L·D^{1/2}`，`B = Lc·Lcᵀ`）；
+///                  - `1` = `Lc⁻ᵀ`。
+/// @param[in]  x    输入向量（长度 `n`；只读；**原序**）。
+/// @param[out] y    输出向量（长度 `n`；就地写；**原序**）。
+/// @param[out] work 调用方提供的暂存缓冲（长度 `n`；失败时其内容不确定）。
+///                  **不得**与 `x` / `y` 别名。
+/// @param[in]  n    向量长度（须 == 矩阵阶数）。
+/// @return XF_OK；**参数本身非法**（`mat` 为空句柄 / `x` / `y` / `work` 为 NULL /
+///         `n < 0` / `op` 不是 0 或 1）返回 XF_BAD_PARAM；**调用方前提不满足**
+///         （`n` ≠ 矩阵阶数 / 矩阵尚未分解 / 因子族不是 LDLᵀ）返回
+///         XF_LINALG_SHAPE；**存在非正主元**（⇒ B 非 SPD）返回
+///         `XF_LINALG_ILL_COND`；输入或结果含非有限值返回 XF_OVERFLOW。
+/// @note **失败时 `y` 保持调用方原值**（不清零；与 `Dense.h` 的失败纪律同款）。
+/// @note **确定性**：前代按 `k` 升序、回代按 `k` 降序**串行**（与 `Solve.cpp` 的
+///       `TriSolve` 逐位同序）⇒ 同一输入两次调用**逐位相同**；无 RNG、无并行归约。
+/// @note **零内部分配**：全部暂存走调用方提供的 `work` ⇒ 本入口不分配任何内存。
+/// @see XfCsr_LdltCheckPositive()
+XfStatus XfCsr_LdltApplyRaw(XfMat mat, int32_t op, const double* x, double* y,
+                            double* work, int64_t n);
+
+/// 正主元检查（**SPD 判定**）：已分解的 LDLᵀ 因子的全部主元是否**严格为正**。
+///
+/// @param[in]  mat         矩阵句柄（已用 `XF_DIRECT_LDLT` 分解）。
+/// @param[out] allPositive 1 = 全部主元 > 0（⇒ 被分解的**存储下半部**是 SPD）；
+///                         0 = 存在非正主元（⇒ B 非 SPD）（**可空**）。
+/// @param[out] minPivot    最小主元（**带符号**）（**可空**）。
+/// @return XF_OK；**参数本身非法**（`mat` 为空句柄）返回 XF_BAD_PARAM；**调用方
+///         前提不满足**（尚未分解 / 族不是 LDLᵀ）返回 XF_LINALG_SHAPE；主元含
+///         非有限值返回 XF_OVERFLOW。
+/// @note **与 `XfCsr_LdltApplyRaw` 的关系**：`ApplyRaw` **本身也会拒绝非正主元**
+///       （要取 `D^{1/2}` 就必须 `d > 0`）⇒ 本入口是**快速失败 + 诊断**通道，
+///       **不是**安全网的唯一来源（不能只查不设防）。
+/// @note ⚠ **「主元全正」只判**被分解的那一半**：XF 的对称存储只存**下三角**
+///       ⇒ 本入口判的是**下三角所定义的对称矩阵**是否 SPD；**矩阵本身是否真
+///       对称**由调用方另行校验（公共面 `XfMat_CheckSymmetry`）⇒ **不需要新接缝**。
+/// @note **失败时不写出参**（`allPositive` / `minPivot` 保持调用方原值）。
+/// @see XfCsr_LdltApplyRaw()
+XfStatus XfCsr_LdltCheckPositive(XfMat mat, int32_t* allPositive, double* minPivot);
 
 }  // extern "C"
 

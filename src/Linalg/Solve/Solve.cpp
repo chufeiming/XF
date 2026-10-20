@@ -39,12 +39,19 @@
  *        `report->fallback` 恒为 0（后端接入后该位才有 1 的来源）。
  *----------------------------------------------------------------------------
  *  依赖:   linalg/sparse、linalg/ordering、core/field、core/mem
- *  导出:   XfMat_Factorize、XfMat_Solve
+ *  导出:   XfMat_Factorize、XfMat_Solve、XfCsr_LdltApplyRaw、
+ *          XfCsr_LdltCheckPositive
  *  不变量: 失败时 x 保持调用方原值；报告每次调用后覆盖（不累加）；因子逐位可复现
  *  线程:   矩阵 ctx-confined（与 `Sparse.h` 的线程条一致）
  *----------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（L2-SOLVE-IMPL：直解族落地，替换 Stub 桩）
+ *      2026-10-21  rev2  增补**层内三角施加接缝**（`XfCsr_LdltApplyRaw` /
+ *                        `XfCsr_LdltCheckPositive`，定义在本 TU）：置换透明 +
+ *                        折入 `D^{1/2}` 的两个三角算子 + 正主元检查 ⇒
+ *                        **公共面零变化、ABI 快照零变化**（D-10 裁定 120 采信①）。
+ *                        ⚠ **必须与因子结构体同 TU**：因子是该 TU 的
+ *                        私有类型 ⇒ 换 TU 物理上拿不到因子。
  *============================================================================*/
 #include "XF/Linalg/Sparse.h"
 #include "XF/Linalg/Ordering.h"
@@ -1223,6 +1230,36 @@ XfStatus TriSolve(const Factor* f, const double* b, double* x)
     return XF_OK;
 }
 
+/// 取已挂接的 LDLᵀ 因子（层内私有；本 TU 的两个三角接缝共用）。
+///
+/// ⚠ **因子识别用魔数、禁 RTTI**（与 `Decompose` 的既有消费路径同款：
+///   `cached->magic == kFactorMagic`）⇒ 不引入 `typeid` / `dynamic_cast`。
+/// ⚠ **只读因子**：本函数与它的调用者**不写因子任何字段** ⇒ 同一矩阵的因子
+///   可被并发施加（与 `XfDense_LdltSolve` 把暂存挂在因子上的做法相反）。
+/// @param[in]  mat   矩阵句柄。
+/// @param[out] f     因子（只读）。
+/// @param[out] order 矩阵阶数。
+/// @return XF_OK；矩阵句柄失效返回 XF_STALE_HANDLE；尚未分解（无因子块）或
+///         因子块不是本实现挂的（魔数不符）返回 XF_LINALG_SHAPE；因子族不是
+///         LDLᵀ 返回 XF_LINALG_SHAPE。
+XfStatus ResolveLdltFactor(XfMat mat, const Factor** f, int64_t* order)
+{
+    *f = nullptr;
+    *order = 0;
+    MatView v;
+    XF_PROPAGATE(MatViewOf(mat, &v));   // 句柄失效 ⇒ XF_STALE_HANDLE
+    *order = v.n;
+    Factor* block = static_cast<Factor*>(XfCsr_FactorBlock(mat));
+    if (block == nullptr || block->magic != kFactorMagic) {
+        return XF_LINALG_SHAPE;   // 尚未分解（或挂的不是本实现的因子块）
+    }
+    if (block->kind != XF_DIRECT_LDLT || block->symOp == 0) {
+        return XF_LINALG_SHAPE;   // 因子族不是 LDLᵀ
+    }
+    *f = block;
+    return XF_OK;
+}
+
 /// 分解 + 求解的公共实现。
 ///
 /// @param[in]  mat   矩阵句柄
@@ -1413,6 +1450,134 @@ XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts
                      XfSolveReport* report)
 {
     return SolveImpl(mat, rhs, x, opts, report, true);
+}
+
+/// 三角施加（层内接缝）：对已分解的 LDLᵀ 因子施加 `Lc⁻¹` / `Lc⁻ᵀ`（`Lc = L·D^{1/2}`）。
+///
+/// ⚠ **置换透明**：算子作用在**原序**上（内部完成 `P` / `Pᵀ` 置换）⇒ 调用方
+///   **不需要重建 `Ã = P·A·Pᵀ`**（置换是因子的私有状态：「`perm[new] = old`」）。
+/// ⚠ **折入 `D^{1/2}`**：`op=0` 走 `Lc⁻¹ = D^{-1/2}·L⁻¹`（**先前代、再除 `√d`**），
+///   `op=1` 走 `Lc⁻ᵀ = L⁻ᵀ·D^{-1/2}`（**先除 `√d`、再回代**）⇒ 调用方拿不到
+///   裸 `L` ⇒「LDLᵀ 的 `L` 直接当 Cholesky 用」的陷阱在结构上写不出来。
+/// ⚠ **零内部分配**：全部暂存走调用方提供的 `work` ⇒ 本入口**不分配任何内存**。
+/// ⚠ **确定性**：前代按 `k` 升序、回代按 `k` 降序**串行** ⇒ 与 `TriSolve`
+///   的遍历序**逐位同序** ⇒ 同一输入两次调用逐位相同。
+XfStatus XfCsr_LdltApplyRaw(XfMat mat, int32_t op, const double* x, double* y,
+                            double* work, int64_t n)
+{
+    // ── 参数本身非法 ⇒ XF_BAD_PARAM（判据边界见 `SolveImpl` 的明文判据：
+    //    「NULL 指针、越界枚举、维数为负」留在 XF_BAD_PARAM）──────────────
+    if (mat == XF_HANDLE_NULL || x == nullptr || y == nullptr || work == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (n < 0) {
+        return XF_BAD_PARAM;
+    }
+    if (op != 0 && op != 1) {
+        return XF_BAD_PARAM;   // 越界枚举
+    }
+    // ── 调用方前提不满足 ⇒ XF_LINALG_SHAPE ──────────────────────────────
+    const Factor* f = nullptr;
+    int64_t order = 0;
+    XF_PROPAGATE(ResolveLdltFactor(mat, &f, &order));
+    if (n != order || f->n != order) {
+        return XF_LINALG_SHAPE;   // 长度 ≠ 阶数
+    }
+    // ── 主元：非有限 ⇒ XF_OVERFLOW；非正 ⇒ XF_LINALG_ILL_COND ────────────
+    //    ⚠ 裁定 117：此处**不得**用 XF_LINALG_SINGULAR（那是线性求解的主元语义，
+    //    用在此处会误导处置）。
+    for (int64_t k = 0; k < n; ++k) {
+        if (!std::isfinite(f->dVal[k])) {
+            return XF_OVERFLOW;
+        }
+        if (!(f->dVal[k] > 0.0)) {
+            return XF_LINALG_ILL_COND;
+        }
+    }
+    // ── 输入非有限 ⇒ XF_OVERFLOW ───────────────────────────────────────
+    for (int64_t k = 0; k < n; ++k) {
+        if (!std::isfinite(x[k])) {
+            return XF_OVERFLOW;
+        }
+    }
+    // ── 置换入：ỹ[k] = x[perm[k]] ──────────────────────────────────────
+    for (int64_t k = 0; k < n; ++k) {
+        work[k] = x[f->perm[k]];
+    }
+    if (op == 0) {
+        // op=0：Lc⁻¹ = D^{-1/2}·L⁻¹ ⇒ 前代解 L z = ỹ（L 单位下三角，按列存）
+        for (int64_t k = 0; k < n; ++k) {
+            const double zk = work[k];
+            for (int64_t t = f->lColPtr[k]; t < f->lColPtr[k + 1]; ++t) {
+                work[f->lRowIdx[t]] -= f->lVal[t] * zk;
+            }
+        }
+        // 折入 D^{1/2}：z[k] ← z[k] / √d[k]
+        for (int64_t k = 0; k < n; ++k) {
+            work[k] /= std::sqrt(f->dVal[k]);
+        }
+    } else {
+        // op=1：Lc⁻ᵀ = L⁻ᵀ·D^{-1/2} ⇒ 先折入 D^{1/2}
+        for (int64_t k = 0; k < n; ++k) {
+            work[k] /= std::sqrt(f->dVal[k]);
+        }
+        // 回代：Lᵀ ỹ = z（(Lᵀ)[k][i] = L[i][k]，i > k；k 降序）
+        for (int64_t k = n - 1; k >= 0; --k) {
+            double s = work[k];
+            for (int64_t t = f->lColPtr[k]; t < f->lColPtr[k + 1]; ++t) {
+                s -= f->lVal[t] * work[f->lRowIdx[t]];
+            }
+            work[k] = s;
+        }
+    }
+    // ── 结果非有限 ⇒ XF_OVERFLOW（此时**仍不写出参**）──────────────────
+    for (int64_t k = 0; k < n; ++k) {
+        if (!std::isfinite(work[k])) {
+            return XF_OVERFLOW;
+        }
+    }
+    // ── 置换出：y[perm[k]] = z[k]（回到原序）────────────────────────────
+    for (int64_t k = 0; k < n; ++k) {
+        y[f->perm[k]] = work[k];
+    }
+    return XF_OK;
+}
+
+/// 正主元检查（层内接缝）：已分解的 LDLᵀ 因子的全部主元是否**严格为正**。
+///
+/// ⚠ **只判被分解的那一半**：XF 的对称存储只存**下三角** ⇒ 本入口判的是
+///   **下三角所定义的对称矩阵**是否 SPD；矩阵本身是否真对称由调用方另行校验
+///   （公共面 `XfMat_CheckSymmetry`）⇒ **不需要新接缝**。
+/// ⚠ **失败时不写出参**（`allPositive` / `minPivot` 保持调用方原值）。
+XfStatus XfCsr_LdltCheckPositive(XfMat mat, int32_t* allPositive, double* minPivot)
+{
+    if (mat == XF_HANDLE_NULL) {
+        return XF_BAD_PARAM;
+    }
+    const Factor* f = nullptr;
+    int64_t order = 0;
+    XF_PROPAGATE(ResolveLdltFactor(mat, &f, &order));
+    if (f->n != order) {
+        return XF_LINALG_SHAPE;
+    }
+    double mn = 0.0;
+    bool first = true;
+    for (int64_t k = 0; k < f->n; ++k) {
+        if (!std::isfinite(f->dVal[k])) {
+            return XF_OVERFLOW;
+        }
+        if (first || f->dVal[k] < mn) {
+            mn = f->dVal[k];
+            first = false;
+        }
+    }
+    if (allPositive != nullptr) {
+        *allPositive = (first || mn > 0.0) ? 1 : 0;
+    }
+    if (minPivot != nullptr) {
+        *minPivot = mn;
+    }
+    return XF_OK;
 }
 
 }  // extern "C"
