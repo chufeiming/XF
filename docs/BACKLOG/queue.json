@@ -2323,7 +2323,7 @@
     {
       "id": "EIGEN-GENERAL",
       "title": "广义特征值求解能力立项（`mass != NULL` 路径：需 B 的分解 + 广义 Lanczos）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-eigen-general",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 43 ⑥（Eigen.h rev11 已按实现事实订正）",
@@ -3547,9 +3547,9 @@
     {
       "id": "AMG-ISO48-ANCHOR",
       "title": "AMG iso48 的 0.1770 是真实退化还是判定口径下限？（裁定 81 立：解锁 A/B/D 三条候选的前置）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 1,
-      "owner": null,
+      "owner": "worker-amg-iso48",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 81（4 条候选全部阻塞于 iso48）",
       "owns": [
         "docs/DEFECTS/evidence/amg_iso48_anchor.md"
@@ -3636,6 +3636,34 @@
       ],
       "acceptCriteria": "按裁定 79 走**乙**：新建公共头承载新回调 typedef（回调**带出**故障，父层只转发）+ 新耦合求解入口；旧 `XfBlockSolveFn` 冻结为「非规范」（保留 ABI 兼容但不再允许表达 fault）。⚠ **新公共头由负责人起草**（ADR-0016）⇒ 组员先不动笔，等负责人给出头草案后开工。",
       "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。"
+    },
+    {
+      "id": "EIGEN-GENERAL-IMPL",
+      "title": "广义特征值实现批次（R1 归约 + XF_DIRECT_LDLT 分解 B）—— **须先核 cond(B) 阈值来源与 LDLT 可用性，再由负责人起草 EigenGeneral.h**",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 82（D1 只支持 SPD · D2 复用 XF_LINALG_ILL_COND · D5 走 R1+LDLT）",
+      "owns": [
+        "include/XF/Linalg/EigenGeneral.h",
+        "src/Linalg/Eigen/EigenGeneral.cpp",
+        "tests/Unit/Linalg/TestEigenGeneral.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Eigen.h（冻结头 · 只读）",
+        "include/XF/Linalg/Sparse.h（只读）",
+        "include/XF/Core/Status.h（只读）",
+        "include/XF/Solver/Fault.h（只读）",
+        "src/Linalg/Eigen/Eigen.cpp（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 82 段",
+        "docs/DEFECTS/evidence/eigen_general_design.md"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 82 落地：① 公共头 include/XF/Linalg/EigenGeneral.h **由负责人起草**（ADR-0016）⇒ 组员在头草案给出前**不得开工**；② 广义路径 = 分解 B（XF_DIRECT_LDLT）后归约为标准问题；③ **B 非 SPD 或病态 ⇒ XF_LINALG_ILL_COND（FATAL）**，**不得**退化、**不得**静默当标准问题（退化代价实测 = 100.0% 误差）；④ **只支持 SPD**（半正定/不定明确不支持）；⑤ 失败矩阵块在 EigenGeneral.h **自带**；Eigen.h 的 XfEigen_Solve 行**保持不变**；⑥ **cond(B) 拒绝阈值必须带来源**（组员实测取 1e8 但未给来源 ⇒ 落地前必须写清依据）；⑦ **B 的 LDLT 对用户提供的 B 的可用性**须在实现批次里实测核实；⑧ **不得**新增段内状态码（复用 XF_LINALG_ILL_COND）。",
+      "notes": "裁定 82 的实施批次。⚠ 前置未闭合两项：cond(B) 阈值来源 · LDLT 可用性 ⇒ **负责人起草头之前不得开工**。⚠ 非对称广义（D9）不在本批。"
     }
   ]
 }

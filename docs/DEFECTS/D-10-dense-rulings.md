@@ -2093,3 +2093,36 @@
 
 **关联章节**：`docs/DEFECTS/evidence/amg_coarse_quality.md`（556 行）· `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `src/Linalg/Precond/Precond.cpp`（**只读** · md5 `39ffd48f…`）· `include/XF/Linalg/Precond.h` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 66 / 裁定 77。
 裁定 59、裁定 66、裁定 77。
+
+---
+
+## 裁定 82：`EIGEN-GENERAL` 立项设计验收（广义特征值 · `mass != NULL` 路径）+ **D1/D2/D5 阻塞项裁定**（**只支持 SPD** · 复用 `XF_LINALG_ILL_COND` · **走 `XF_DIRECT_LDLT` 归约**）+ **现有「显式拒绝」行为正确、不得改**
+
+- **报出来源**：`EIGEN-GENERAL` 组员交稿（`docs/DEFECTS/evidence/eigen_general_design.md`，624 行 · 只出报告不代裁 · 探针链接真实库 `libxf_linalg.a` 实测）。
+- **⚠ 现状复核（负责人逐字核对，报告事实成立）**：`src/Linalg/Eigen/Eigen.cpp` 的 `XfEigen_Solve` 在 `mass != XF_HANDLE_NULL` 时**显式拒绝** ⇒ `return XF_NOT_IMPLEMENTED;`，且其上方的注释原文写着「广义问题需要 B 的分解（`XfMat_Factorize`），Sparse 层未落地前无法正确求解；**不得**退化成标准问题（那会给出错误的特征值）」⇒ **既不静默当普通问题、也不半实现** ⇒ **现有行为正确，不该改**（裁定 D8 维持）。
+- **⚠ 静默退化的代价已被量化（采信）**：若把广义问题静默当成标准问题求解 ⇒ **每个广义特征值被放大 2 倍**（实测相对误差**恰为 100.0%**，用收敛的标准解做对照）⇒ 这把「不得退化」从口头纪律变成**可量化护栏**（后续任何「简化实现」的提案都应先过这条数）。
+- **⚠ 方法论收获（正面对 XF 现有实现的独立印证）**：组员在自建探针中先后踩到 4 个真错误（三角求解方向 · Ritz 投影的**指标角色互换** · **一遍重正交** · `std::unique` 无法去重 ~1 ulp 的重根）⇒ 其中**一遍重正交**把正交性劣化到 **0.775**，**恰好印证** `src/Linalg/Eigen/Eigen.cpp` 已有的两处设计：`:862-866` 的「一遍 CGS 的残余正交误差是 O(eps·κ)」⇒ **XF 做两遍 CGS2**；`:874-883` 的**相对 breakdown 判据**（绝对阈值会让**鬼向量**进入基 ⇒ 实测正交性误差 0.78）⇒ **XF 的相对判据是对的**。⇒ **XF 现有实现的两个关键数值设计被独立复现印证有效**（记入裁定，作为「不轻易改这两处」的依据）。
+- **4 条路线的实测对照（采信）**：
+  | 路线 | 残差（良态 B） | 代价 / 失败语义 |
+  |---|---|---|
+  | **R1 归约法**（分解 B 后化为标准问题） | **8.1e-15** | B 须 SPD；**病态 B 时残差 17.9**（不可信） |
+  | **R2 广义 Lanczos**（不分解 B） | 1.3e-14 | B-作用 **O(m²)**，实测 **5862~8264** 次；**B 不定时「不干净地失败」**（残差 0.917） |
+  | **R3 B-内积投影法** | 8.7e-13 | 必须移位求逆 ⇒ 要分解 `A−σI` ⇒ **跨 `Precond.h` 耦合** |
+  | **R4 B 对角快速路径** | — | 对角 B 使 R2 代价塌到 O(m·n) |
+  ⇒ **良态 B 下三路线精度等价**（8.1e-15 / 1.3e-14 / 8.7e-13 同量级）⇒ **选型取决于 B 的结构与失败语义，不取决于精度**；⚠ **`cond(B) ≳ 1e8` 时三条全不可用** ⇒ **病态 B 必须显式拒绝**。
+- **D1–D10 逐条裁定**：
+  - **D1 B 的支持范围 ⇒ 只支持 SPD（对称正定）**。半正定与不定**明确不支持**。理由：① 仓内已有的对称直接法 `XF_DIRECT_LDLT`（`include/XF/Linalg/Sparse.h` 的 `XfSolverKind` 第 1 号，头注明写「**对称 LDL^T（无 pivot，SPD 专用**）」）⇒ **SPD 是既有公共面已经承认的唯一范围**；② 半正定需伪逆/正则化 ⇒ **引入额外的不可判定参数**（正则化强度、阈值从哪来）⇒ **宽而带隐式正则化的支持范围，不如窄而明确的范围**。
+  - **D2 B 非 SPD / 病态 B 的状态码 ⇒ 复用 `XF_LINALG_ILL_COND`，不新增段内码**。依据：`include/XF/Core/Status.h` 的 LINALG 段第 3 号 `XF_LINALG_ILL_COND` 注释为「病态：条件数超阈值，解已不可信（**FATAL**）」⇒ 语义与「B 非 SPD 或 B 病态」**逐字对得上**；⚠ 它是 **FATAL** 级（调用方须丢弃重建，**不得**同一对象重试）⇒ 语义上正好拦住「病态 B 反复重试」。⇒ **不新增段内码** ⇒ 少一次 `Core/Status.h` 的公共面变更 + 少一次 ABI/接口评审。
+  - **D5 路线选择 ⇒ R1 归约法，且 B 的分解走既有 `XF_DIRECT_LDLT`**（**不新增 Cholesky**）。理由：① 残差最优（8.1e-15）；② 路线最短（不引入 R2 的 O(m²) B-作用与 R3 的跨层耦合）；③ **失败语义最干净** —— LDLT 失败 ⇒ 显式「B 非 SPD」⇒ **直接映射 D2 的 `XF_LINALG_ILL_COND`**，而 R2 在 B 不定时是**残差 0.917 的「不干净失败」**（无法映射成任何有意义的码）⇒ 与 XF「不伪装成功」的总纲一致。
+  - **D3 新头命名 ⇒ `include/XF/Linalg/EigenGeneral.h`**（ADR-0016 新建头 · 命名用全名 · 符号一律 `XF_` 前缀）。
+  - **D4 归一口径 ⇒ 用 `normalize`**，与 `Eigen.h` 现有措辞一致 ⇒ **不新增 `XfMassNorm`**。
+  - **D6 B 对角快速路径 ⇒ 不做独立路径**：对角 B 的 LDLT 是 O(n) ⇒ **R1 天然覆盖** ⇒ 单设路径是重复。
+  - **D7 广义 `massNorm` 口径 ⇒ 继承 `Eigen.h` 现有定义**，本轮**不改**。
+  - **D8 是否保留 `Eigen.h` 的显式拒绝 ⇒ 保留，且**不得改**：那是防「静默退化」的**护栏**（实测退化代价 = 100.0% 误差）⇒ 改为「支持」必须**同时**在新头落地并把旧入口切过去，**不得**先软化旧入口。
+  - **D9 非对称是否纳入 ⇒ 不纳入**（本轮只做对称广义）⇒ 登记待裁。
+  - **D10 失败矩阵双层补写归属 ⇒ 两层都要写**：新头 `EigenGeneral.h` **自带**失败矩阵块；`Eigen.h` 的 `XfEigen_Solve` 行**保持不变**（它今天已列 `XF_NOT_IMPLEMENTED` 且**不得**删）⇒ 新旧两头的承诺**各自独立**，互不覆盖。
+- **⚠ 登记（容差必带来源 · 本项未闭合）**：① **`cond(B)` 的拒绝阈值（组员实测取 `1e8`）尚未给出来源** ⇒ 登记为**待补来源**项，落地前必须写清该阈值的依据（理论界 / 数值实验 / 保守裕度），**不得**直接照抄 `1e8`；② **B 的 LDLT 分解在 `Sparse.h` 侧对**「用户提供的 B」**的可用性待核**（`XfMat_Factorize` 的既有路径与 `XF_DIRECT_LDLT` 的实际行为须在实现批次里实测确认）⇒ 登记为实现批次的**前置核实项**；③ 非对称广义（D9）登记待裁。
+- **落地顺序（裁定）**：**先核 ①②（阈值来源 + LDLT 可用性）→ 再由负责人起草 `EigenGeneral.h` 公共头（ADR-0016）→ 才允许实现** ⇒ 立队列项 `EIGEN-GENERAL-IMPL`（**负责人起草头之前不得开工**）。
+
+**关联章节**：`docs/DEFECTS/evidence/eigen_general_design.md`（624 行）· `src/Linalg/Eigen/Eigen.cpp`（`:862-866` 的 CGS2 论证 · `:874-883` 的相对 breakdown 判据 · `:1784-1787` 的显式拒绝）· `include/XF/Linalg/Eigen.h`（冻结头 · 只读）· `include/XF/Linalg/Sparse.h`（`XfSolverKind` 的 `XF_DIRECT_LDLT` · `XfMat_Factorize`）· `include/XF/Core/Status.h`（LINALG 段码表）· `include/XF/Linalg/{Iter,Precond}.h`（只读）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 43⑥。
+裁定 43。
