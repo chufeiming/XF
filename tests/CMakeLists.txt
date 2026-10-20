@@ -540,6 +540,15 @@ if(Python3_FOUND)
     add_test(NAME gate_ghostapi
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ghostapi.py
                      --root ${CMAKE_SOURCE_DIR})
+    # G15 散文层对账门禁：逐入口比对该头的 `@return`/`@retval` 散文与入口失败矩阵块
+    # （`tools/prose_matrix_check.py`）。⚠ 默认**只报不判红**（PM001 = 散文承诺了而矩阵
+    # 未列 ⇒ 真实契约缺口；PM002 = 矩阵列了而散文未提，多为裁定 44⑥ 的**前瞻性列码**
+    # ⇒ 不判红；PM003 = 矩阵有行但找不到散文 ⇒ 先单列）。`--strict` 可令 PM001 判红。
+    #   矩阵侧一律 import 复用 `tools/failmatrix.py` 的解析器（不另写定位逻辑）。
+    #   自证见 `tools/prose_matrix_check.py --selftest`（反例改前 0 报 / 改后 1 报）。
+    add_test(NAME gate_prose_matrix
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/prose_matrix_check.py
+                     --root ${CMAKE_SOURCE_DIR})
     # G8 确定性门禁：1/2/4/8 线程 / 重复 100 次 / 跨进程 / 1/2/4/8 域下**逐位相同**
     # （`tools/determinism.py`）。自证见 `docs/DEFECTS/evidence/determinism_selftest.md`。
     # ⚠ 首次运行要**编译 XF 的 L2 实现**（工具自建探针）⇒ 耗时以分钟计 ⇒ TIMEOUT 给足。
@@ -549,7 +558,7 @@ if(Python3_FOUND)
                      --root ${CMAKE_SOURCE_DIR})
     set_tests_properties(gate_determinism PROPERTIES TIMEOUT 1800)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
-                         gate_deadopts gate_ghostapi
+                         gate_deadopts gate_ghostapi gate_prose_matrix
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING

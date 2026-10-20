@@ -1114,3 +1114,83 @@
 **关联章节**：`include/XF/Elem/Eval.h`（rev4 · 矩阵块 + rev3 守卫副本）·
 `include/XF/Elem/ElemKernel.h`（rev2）；`include/XF/Core/Status.h`（ELEM 段 4）；
 `src/Linalg/Sparse/Csr.cpp:1061`；裁定 41、裁定 45、裁定 46。
+
+## 裁定 50：G15「散文 ↔ 矩阵」对账门禁验收 · 承诺口径与判红口径的裁定 · 16 条 PM001 入台账
+
+- **报出来源**：`GATE-PROSE-MATRIX` 批次交稿（新建 `tools/prose_matrix_check.py`，677 行）。
+- ⇒ **裁定**：
+  ① **验收通过**：新门禁逐入口对账「`@return`/`@retval` 散文 ↔ 入口失败矩阵块」；
+     矩阵侧**一律 import 复用** `tools/failmatrix.py` 的 `parse_matrix` /
+     `resolve_code` / `parse_registry`（**不另写矩阵定位逻辑** ⇒ 不会重蹈「第二个
+     解析器重犯同一个坑」）；散文抽取器在本文件自写（与矩阵解析无关，不冲突）。
+     默认**只报不判红**、`--strict` 可令 PM001 判红、`--selftest` 自证齐全。
+  ② **负责人独立复验**（不只读报告）：默认模式 **exit 0**、发现 **345** 处
+     （PM001 16 / PM002 328 / PM003 1）；`--strict` **exit 1**；`--selftest`
+     **exit 0** 且输出「反例① 改前 0 报 / 改后 1 报」「反例② 改前 0 报 / 改后 1 报」
+     「对照头 改前 0 报 / 改后 0 报」⇒ **判据有牙齿**。⚠ **抽查一条真实命中为真阳性**
+     （`Solver/Spectral.h:124` 的 `@return` 承诺 `XF_LINALG_SINGULAR` /
+     `XF_LINALG_NO_CONVERGE`，而矩阵行 `:178` 只有 `BAD_PARAM` / `NOT_IMPLEMENTED` /
+     `OVERFLOW`）⇒ **真实契约缺口**，非工具误报。
+  ③ **承诺口径裁定（并订正裁定 43⑨ 的措辞）**：**承诺 = `@return` + `@retval`**
+     （`@retval` 是逐码的返回值说明，与 `@return` 同族）；**`@note` / `@warning`
+     不算承诺**。⇒ 裁定 43⑨ 原文「只有 `@return` 散文算承诺」**据此精确化**（原意是
+     排除 `@note`/`@warning`，不是排除 `@retval`）。⚠ 组员为核实发现项读了
+     4 个 readScope 外的头并**主动披露** ⇒ 合规（读路权外的头只为核实**发现项**、
+     且**必须披露**，此例照此办理）。
+  ④ **判红口径裁定**：**只让 PM001 判红**（散文承诺了而矩阵未列 ⇒ 调用方会从散文
+     看到、矩阵却不承诺 ⇒ 真实契约缺口）；**PM002 不判红**（矩阵比散文**宽** ⇒
+     方向安全）；**PM003 不判红**（矩阵有行但找不到散文 ⇒ 可能是文档块形态未被解析
+     ⇒ 先单列、待积累样本后再定）。
+  ⑤ **PM002 的系统性来源已识别**：328 条中 `XF_NOT_IMPLEMENTED` 占 **174**、
+     `XF_OVERFLOW` 占 **140** ⇒ 这是**裁定 44⑥「矩阵块每行前瞻性列 `NOT_IMPLEMENTED`」**
+     与**各头散文普遍不提这两个码**的**系统性差异**，**不是 328 个独立缺陷**。
+     ⇒ **裁定：不静默排除、不登记进 `RESERVED`**（那会把「前瞻性列码」伪装成
+     「有意保留」），而是**单列一类计数**（PM004「矩阵前瞻性列码、散文未提」），
+     **仍照常打印**（消音不消迹）⇒ 另立 `G15-PM002-CLASS` 项做这一类的口径化。
+  ⑥ **16 条 PM001 入台账**（立 `G15-PM001-LEDGER`）：**告警必须配台账** ——
+     只打印不落档 = 没人管。台账须逐条给「契约应补 / 契约应撤 / 实现应改 / 有意保留」
+     的判定与理由；⚠ **改既有头 ⇒ 须先落裁定**（公共头改动属负责人裁定）。
+  ⑦ **门禁接线由负责人做**（已做）：`tests/CMakeLists.txt` 注册 `gate_prose_matrix`
+     （默认只报不判红 ⇒ 计入 ctest 不致红），并入 300s 超时组。
+  ⑧ **三个真实样本当前均不报**：`Eigen.h`（rev10/11 已按实现事实订正，且 `@note`/
+     `@warning` 不算承诺）· `Oper.h`（说明在宏定义处注释，非 `@return`）·
+     `Sparse.h`（rev8 已人工订正）⇒ **三处人工修的缺口不再复发**（这正是建门禁的目的）。
+
+**关联章节**：`tools/prose_matrix_check.py`（新门禁）；`tests/CMakeLists.txt`
+（`gate_prose_matrix`）；`include/XF/Solver/Spectral.h:124`、`:178`（真阳性样本）；
+裁定 39、裁定 43、裁定 44、裁定 49。
+
+## 裁定 51：`XF_MATH_NO_CONVERGE` 的**分层口径**（L1 可留 / L8 撤承诺）+ 承载方式单独立项
+
+- **报出来源**：`MATH-NOCONVERGE-SCOPE` 核查报告
+  （`docs/DEFECTS/evidence/math_noconverge_scope.md`，195 行）。
+- ⇒ **裁定**：
+  ① **采纳「乙 + 甲」方向，但分两步走**（组员建议，理由成立）：
+     **乙（先做）** —— 在 `00 篇 §1.1` 与 `Core/Status.h` 头注**补分层限定**：
+     **L1 MATH 段的三码 =「算不动」类数值失败（可作状态码）；L8 求解步的不收敛 =
+     outcome + fault，不入状态码**。⚠ 这是**对齐 `03 篇:41` 既有口径**，不是新造制度。
+     **甲（后做）** —— 把 L8 的 **6 处 `@return` 承诺**（`Solver/Fatigue.h:165` ·
+     `Solver/Fluid.h:187` · `Solver/Coupled.h:124/168/198/213`）**撤到 fault 通道**。
+  ② ⚠ **甲的前置条件（硬）**：L8 各层**当前没有现成的 fault 出口** ——
+     `Solver/Convergence.h:157` 的 `XfConvergeFault` 绑的是 **Analysis 句柄**
+     ⇒ **先立 `SOLVER-FAULT-OUTLET` 设计项**（定 L8 层的收敛故障如何承载），
+     **再**执行撤承诺。⚠ 否则撤承诺会落进「没有出口 ⇒ 退化成返 `XF_OK` 伪成功」的空洞。
+  ③ **矩阵层暂不动**：裁定 48⑥ 的「矩阵照散文列」在本口径落地前**继续有效**
+     ⇒ 撤承诺时**矩阵与散文同批改**（避免再现「矩阵领先散文」）。
+  ④ **同步义务**：`09 篇:1376`（ADR-2「否决不收敛用错误码」）须补「**L1 除外**」，
+     否则总纲内部仍留两处相向表述。⚠ 另：`Solver/Fluid.h` **同文件内自相矛盾**
+     （`:226-227` 与 `:186-187`/`:218`）⇒ 撤承诺时**一并消解**。
+  ⑤ **既有实现侧事实（采信组员核查）**：真会返 `XF_MATH_NO_CONVERGE` 的只有 **2 个
+     L1 入口**（`XfEigen_Symmetric3` ← `src/Math/Tensor/Tensor.cpp:225/594`；
+     `XfQuad_SimpsonAdaptive` ← `src/Math/Quadrature/Quadrature.cpp:432`）
+     ⇒ **L1 的承诺是实的**；而 **L8 那 6 处「承诺了但实现不返」**（`src/Solver/**`
+     全域 0 命中，实现是恒返 `XF_NOT_IMPLEMENTED` 的桩）⇒ 散文超前于实现。
+     ⚠ 同层**正面**先例是 `Solver/Transient.h:117-118`（「数值失败不走状态码」）与
+     `Solver/Nonlinear.h`（全程不承诺该码、`:172` 指向 `XfConvergeFaultCode`）
+     ⇒ `Fluid.h:218` 只是**矩阵行写法**的先例，**不是语义合规**的先例。
+  ⑥ **不得**借口径裁定之名「让门禁安静」；门禁只是口径落地后的**校验手段**。
+
+**关联章节**：`docs/DEFECTS/evidence/math_noconverge_scope.md`；`include/XF/Core/Status.h:120`；
+`include/XF/Solver/{Fatigue,Fluid,Coupled,Transient,Nonlinear,Convergence}.h`；
+`src/Math/{Tensor,Quadrature}`；`txt/XF/00_*` §1.1 · `03_*` §41 · `09_*` ADR-2；
+裁定 48、裁定 50。

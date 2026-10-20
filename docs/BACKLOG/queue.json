@@ -2205,7 +2205,7 @@
     {
       "id": "GATE-PROSE-MATRIX",
       "title": "门禁 G15：散文层 ↔ 失败矩阵块的机械对账器（tools/prose_matrix_check.py）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 41 ⑧（散文层失真无机器判据）",
@@ -2225,7 +2225,7 @@
         "python3 tools/prose_matrix_check.py --selftest"
       ],
       "acceptCriteria": "把**人工**逐条对账变成**机器**对账：逐入口比对该头的 `@return` 散文所列码与该头失败矩阵块所列码，报告**散文有而矩阵无**（漏写）与**矩阵有而散文无**（多写）两类。⚠ **不改变既有判据**，只新增门禁。⚠ 必须有 `--selftest` 自测（**证明判据有牙齿**：塞入反例必须变红）。⚠ 先在 Sparse.h / Eigen.h / Precond.h / Oper.h 上跑通，**不得**因存量差异导致门禁长期红 ⇒ 存量差异按「只报不判红」登记。",
-      "notes": "⚠ 本项的目标是把「散文层失真」这一类**当前结构上看不见**的缺口变成可见。⚠ 参照物：`G14-SPARSE-DOC` 组员写的机械对账脚本（`build/_g14_sparse_prose_check.py`，在 build/ 下、gitignored ⇒ 需重写为可入库版本）。"
+      "notes": "⚠ 本项的目标是把「散文层失真」这一类**当前结构上看不见**的缺口变成可见。⚠ 参照物：`G14-SPARSE-DOC` 组员写的机械对账脚本（`build/_g14_sparse_prose_check.py`，在 build/ 下、gitignored ⇒ 需重写为可入库版本）。 ✅ 2026-10-20 负责人验收（含独立复验）：新门禁 `tools/prose_matrix_check.py` 逐入口对账「散文 ↔ 矩阵」；矩阵侧**import 复用** failmatrix 的解析器（不另写定位逻辑）。实测：默认 exit 0、发现 **345**（PM001 16 / PM002 328 / PM003 1）；`--strict` exit 1；`--selftest` exit 0 且「反例①②改前 0 报/改后 1 报、对照头 0 报」⇒ 判据有牙齿。⚠ **真阳性抽查**：`Solver/Spectral.h:124` 承诺 SINGULAR/NO_CONVERGE 而矩阵行 `:178` 只列 BAD_PARAM/NOT_IMPLEMENTED/OVERFLOW ⇒ 真实契约缺口。⚠ 承诺口径裁定（并订正裁定 43⑨）：**承诺 = `@return` + `@retval`**；`@note`/`@warning` 不算。⚠ 判红口径：**只 PM001 判红**；PM002/PM003 只报不判红。⚠ PM002 的系统性来源 = 裁定 44⑥ 的前瞻性列码（NOT_IMPLEMENTED 174 / OVERFLOW 140）⇒ 不静默排除、不登记 RESERVED ⇒ 单列 PM004 计数（另立 `G15-PM002-CLASS`）。⚠ **16 条 PM001 入台账**（`G15-PM001-LEDGER`）—— 告警必须配台账。⚠ 接线由负责人做：`tests/CMakeLists.txt` 注册 `gate_prose_matrix`（只报不判红）并入 300s 超时组。⚠ 三个真实样本（Eigen/Oper/Sparse）当前均不报 ⇒ 人工修的缺口不再复发。⇒ 落 D-10 裁定 50。"
     },
     {
       "id": "G14-EIGEN-MASS-NOTE",
@@ -2275,7 +2275,7 @@
     {
       "id": "DOC-SYNC4",
       "title": "设计资料残留漂移回写（19:92 的 AMG 状态 · 21:1313-1314 的历史 rev 引用 · 04:1233 的描述列）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/evidence/doc_crosscheck_report.md + D-10 裁定 41 ⑦⑨",
@@ -2295,7 +2295,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① `19:92`（1.5 行的 AMG 状态）仍写「延拓是分片常数插值、误差比约 0.85、AMG-QUALITY blocked」⇒ **已过时**（AMG-QUALITY 已 done，裁定 35：角感知 2×2 箱聚合 + 代数双线性插值，目标②由 0.85 降到 0.35~0.71，**≤0.2 仅分区达成**）⇒ 须**如实**改写，**不得**写成已达标；② `21:1313-1314`（ADR-0028 关联章节）引用的 `Sparse.h` rev4 / `Eigen.h` rev5 / `Dense.h` rev1 与「`Precond.h` @return 未对账、待补」全部过期（现 rev8 / rev10 / rev5；`Precond.h` 已对账）⇒ 按**实况**改；③ `04:1233`（G-04-8 行的描述列）按实况校。⚠ **数字必须来自权威来源**（裁定文档 / 提交记录 / 头文件 rev 行），**不得**用记忆里的旧值；⚠ **不得**改 `docs/DEFECTS/evidence/**` 与 `include/XF/**`。",
-      "notes": "⚠ DOC-SYNC3（17 组）已完成 ⇒ 本项只处理**残留的 3 处**。"
+      "notes": "⚠ DOC-SYNC3（17 组）已完成 ⇒ 本项只处理**残留的 3 处**。 ✅ 2026-10-20 负责人验收：3 处残留漂移已回写 —— `19:92`（AMG 状态：0.85 → 0.35~0.71，**如实写「部分达成」**、默认深层层级「未达成」、列全遗留断点与出处）、`21:1312-1319`（ADR-0028 关联章节的 rev 全过期：Sparse rev10 / Eigen rev11 / Precond rev7 / Dense rev5，且「`Precond.h` @return 未对账待补」**作废**，并补注 SINGULAR 归属行订正）、`04:1233`（G-04-8 状态列按实况：7 个入口 / 已实现 2 kind / 未实现 4 kind / **广义问题未落地**）。⚠ **每个数字都有出处**（裁定 / 头文件 `变更:` 段 / 实现行号 / 提交号），未写「已达经典 0.1–0.2」，未写「已完全解决」。⚠ 遗留 2 处小漂移（`04:1240-1248` 表下注的 rev 列表语义两解、`19:93` 的「Eigen.h rev8」）⇒ 另立 `DOC-SYNC5`。⇒ 落 D-10 裁定 48⑥ 的配套回写。"
     },
     {
       "id": "GATE-FAILMATRIX-ANCHOR",
@@ -2405,7 +2405,7 @@
     {
       "id": "MATH-NOCONVERGE-SCOPE",
       "title": "XF_MATH_NO_CONVERGE 的口径归属核查（与「数值不收敛不入状态码」总纲的张力）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 48 ⑥",
@@ -2429,7 +2429,119 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "**只出核查报告，不改任何代码或散文**（改契约须负责人裁定）。核查 `XF_MATH_NO_CONVERGE` 的使用面：① **哪些公共入口的 `@return` 承诺了它**（逐条列 文件:行）；② **哪些实现真的会返它**（逐条列 文件:行 + 触发条件）；③ 它与 `XfConvergeFault` 收敛报告通道（`00 篇 §1.1` / `09 篇 §7`）**分工是否冲突**（同一处数值不收敛，会不会两条通道都报）；④ 先例 `Solver/Fluid.h:218` 的口径；⑤ 给出**两三个可选口径**（撤承诺 / 划 MATH 段为例外 / 其它）**各自的代价与波及面**，供负责人裁定。⚠ **不得**以「让门禁安静」为理由建议任何改法。",
-      "notes": "⚠ 本项是**张力登记**，不是缺陷单：`Fatigue.h` 的 `@return` 承诺 `XF_MATH_NO_CONVERGE`（MATH 段已登记），而 `Core/Status.h` 的 SOLVER 段自述「数值不收敛不入状态码」⇒ 两条口径并存。⚠ 裁定 48⑥ 已定：**矩阵照散文列**（不擅自改散文）⇒ 本项只查、不改。"
+      "notes": "⚠ 本项是**张力登记**，不是缺陷单：`Fatigue.h` 的 `@return` 承诺 `XF_MATH_NO_CONVERGE`（MATH 段已登记），而 `Core/Status.h` 的 SOLVER 段自述「数值不收敛不入状态码」⇒ 两条口径并存。⚠ 裁定 48⑥ 已定：**矩阵照散文列**（不擅自改散文）⇒ 本项只查、不改。 ✅ 2026-10-20 负责人验收：核查报告 `docs/DEFECTS/evidence/math_noconverge_scope.md`（195 行）已交。结论：**6 处 L8 `@return` 承诺**（Fatigue:165 / Fluid:187 / Coupled:124/168/198/213）而**实现全为桩**（散文超前于实现）；真会返该码的只有 **2 个 L1 入口**（`XfEigen_Symmetric3` / `XfQuad_SimpsonAdaptive`）⇒ **L1 的承诺是实的**。⇒ **裁定 51**：采纳「乙+甲」方向（先补 `00 篇 §1.1` 与 `Status.h` 头注的**分层限定**（对齐 `03 篇:41` 既有口径）⇒ 再撤 L8 的 6 处承诺到 fault 通道）；⚠ **甲的前置**：L8 当前无 fault 出口（`Convergence.h:157` 绑 Analysis 句柄）⇒ **先立 `SOLVER-FAULT-OUTLET`**，否则撤承诺会落进「退化成返 XF_OK 伪成功」的空洞；⚠ 须同步 `09 篇:1376`（ADR-2 补「L1 除外」）与 `Fluid.h` 同文件内的自相矛盾。⇒ 落 D-10 裁定 51。"
+    },
+    {
+      "id": "G15-PM001-LEDGER",
+      "title": "G15 的 16 条 PM001 入台账并逐条处置（散文承诺了而矩阵未列）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 50 ⑥ + tools/prose_matrix_check.py 实测",
+      "owns": [
+        "docs/DEFECTS/evidence/g15_pm001_ledger.md"
+      ],
+      "readScope": [
+        "tools/prose_matrix_check.py",
+        "include/XF/Core/Status.h",
+        "include/XF/Solver/Spectral.h",
+        "include/XF/Form/Assembly.h",
+        "include/XF/IO/ModelIO.h",
+        "include/XF/Runtime/Session.h",
+        "include/XF/Runtime/Domain.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Explicit.h",
+        "include/XF/Comp/Registry.h",
+        "include/XF/Field/Boundary.h",
+        "include/XF/Form/Constraint.h",
+        "include/XF/Form/Contact.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/prose_matrix_check.py --selftest"
+      ],
+      "acceptCriteria": "**只出台账与逐条判定，不改任何头**（公共头改动属负责人裁定）。16 条 PM001 逐条给：**入口 · 文件:行 · 散文承诺的码 · 矩阵行现列的码 · 判定（契约应补 / 契约应撤 / 实现应改 / 有意保留）· 理由 · 波及面**。⚠ 判定必须**依据实现**（查该入口的实现实际返什么）与**散文**，**不得**以「让门禁安静」为理由建议改法。⚠ 特别关注 `Solver/Spectral.h` 的 `XF_LINALG_NO_CONVERGE` —— 它与裁定 51 的分层口径直接相关 ⇒ 该条须标注「受裁定 51 管辖」。⚠ 台账须给**可执行的处置顺序**（哪几条能同批做、哪几条须先裁定）。",
+      "notes": "⚠ **告警必须配台账**：只打印不落档 = 没人管（裁定 50⑥）。⚠ 16 条 PM001 的分布：XF_OOM 7 / XF_INVALID_DATA 6 / XF_LINALG_SINGULAR 2 / XF_LINALG_NO_CONVERGE 1 ⇒ 多为 L7/L8 层的桩期契约缺口。"
+    },
+    {
+      "id": "G15-PM002-CLASS",
+      "title": "PM002 的口径化：矩阵前瞻性列码（NOT_IMPLEMENTED 174 / OVERFLOW 140）单列一类",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 50 ⑤",
+      "owns": [
+        "tools/prose_matrix_check.py"
+      ],
+      "readScope": [
+        "tools/prose_matrix_check.py",
+        "tools/failmatrix.py",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Precond.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/prose_matrix_check.py --selftest"
+      ],
+      "acceptCriteria": "把「矩阵列了、散文未提、且该码属**矩阵前瞻性列码**」的情形**单列一类**（PM004）而不是混进 PM002：前瞻性列码的集合 = **裁定 44⑥ 规定的 `XF_NOT_IMPLEMENTED`** + **各头矩阵块「共同纪律」段显式声明为「本层恒返/本层不出」而散文不提的码**（如 `XF_OVERFLOW`）。⚠ **消音不消迹**：PM004 仍**照常打印计数**，PM002 的**剩余**部分仍逐条打印。⚠ **不得**静默排除任何一类。⚶ 判据口径变化 ⇒ 必须**重新给出改前/改后的计数对照**并说明哪些数从哪一类移到哪一类。⚠ `--selftest` 必须新增一条「前瞻性列码」反例。",
+      "notes": "⚠ **不是放宽判据**：是把「已知约定的系统性差异」从「疑似缺陷」里**分出来**，让 PM002 剩下的部分真正是缺陷。⚠ 裁定 50④：**只 PM001 判红**。"
+    },
+    {
+      "id": "SOLVER-FAULT-OUTLET",
+      "title": "L8 求解层的收敛故障承载设计（fault 出口）——裁定 51② 的前置",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 51 ②",
+      "owns": [
+        "docs/DEFECTS/evidence/solver_fault_outlet.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Fatigue.h",
+        "include/XF/Solver/Fluid.h",
+        "include/XF/Solver/Coupled.h",
+        "include/XF/Solver/Transient.h",
+        "include/XF/Solver/Nonlinear.h",
+        "include/XF/Core/Status.h",
+        "docs/DEFECTS/evidence/math_noconverge_scope.md",
+        "txt/XF/09_"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "**只出设计报告，不改实现与公共头**（属契约设计 ⇒ 须负责人裁定）。须回答：① `Solver/Convergence.h` 的 `XfConvergeFault` 当前绑的是**Analysis 句柄**（`:157`）⇒ L8 的 `Fatigue` / `Fluid` / `Coupled` **没有**可用的 fault 出口 ⇒ 各自的 `ctx` 是什么类型、能否承载；② 三个方案（把 fault 出口下沉到 ctx 无关的**通用**通道 / 为 L8 各层各配一个 Analysis 句柄 / 其它）各自的**波及面**与**改动量**；③ 若选「通用通道」，对 `XfConvergeFault` 这个**已冻结**的公共结构体意味着什么（**只增不改**？还是需要新头？）；④ 明确**不得**出现「没有出口 ⇒ 退化成返 `XF_OK` 伪成功」的路径。⚠ 报告须给**落地顺序**（先做什么、后做什么）。",
+      "notes": "⚠ 这是裁定 51② 的**硬前置**：不先定承载方式就撤 L8 的 6 处承诺，会落进「没有出口 ⇒ 伪成功」的空洞。⚠ 相关：`XfConvergeFault` 是**已冻结**的公共结构体 ⇒ 改它要走 ABI 流程。"
+    },
+    {
+      "id": "DOC-SYNC5",
+      "title": "设计资料 2 处小漂移（04 篇表下注的 rev 列表语义两解 · 19:93 的 Eigen.h rev）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 3,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 51 配套 + DOC-SYNC4 组员回报",
+      "owns": [
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md"
+      ],
+      "readScope": [
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Sparse.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① `04` 篇 `G-04` 表**下方那段 rev 列表**（`Oper.h` rev1 / `Precond.h` rev2 / `Ordering.h` rev1 / `Eigen.h` rev8 / `Sparse.h` rev4）语义**两解并存**（「各缺口闭合时的 rev」vs「当前 rev」）⇒ **加一句口径说明**消除歧义（并按实况校正明显错的一项）；② `19:93`（1.6 行）仍写「`Eigen.h` rev8 写明」⇒ 现为 **rev11** ⇒ 改。⚠ 只改这两处；**不得**做无关润色。⚠ 数字必须来自各头 `变更:` 段的**实况**。",
+      "notes": "⚠ 优先级低。⚠ 顺带登记一条口径（裁定 48⑥ 的配套）：**19 篇的表格行已很长**（最長 1889 字符）⇒ 后续新增内容**优先写进表下注**，不要继续把长段塞进单元格。"
     }
   ]
 }
