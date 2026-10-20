@@ -72,6 +72,20 @@
  *                        XF_OK）」，裁定 52⑤）⇒ 上报失败即返回 XF_BAD_PARAM
  *                        且**不写 result**（失败即「没有这个结果」）。
  *                        ⚠ **公共面零变化**（纯实现内）· ABI 快照零漂移。
+ *      2026-10-20  rev5  **族私有状态表的惰性创建**（D-10 裁定 78 的
+ *                        D1/D2/D4/D6/D7）：① 新增**内核私有头**的引用
+ *                        （`SolverInternal.h` ⇒ 族私有状态表的**布局唯一事实
+ *                        源**；裸文件名 include ⇒ 需 `xf_solver` 目标把
+ *                        `src/Solver` 加进包含路径）；② 新增 `EnsureFamilyState`：
+ *                        首次分派某族**之前**惰性创建该族的状态槽（表与族状态
+ *                        块**全部**从**分析自己的 Arena** 分配 ⇒ 随分析销毁
+ *                        整体释放 ⇒ **无泄漏、无跨分析串台**；**族只填自己的
+ *                        槽，不分配、不释放**）；③ 挂载点 `familyState` 在
+ *                        族被启用前**保持为空**（`Solver/LayerCtx.h` 的公开
+ *                        承诺：「空壳上下文」）；④ 族私有状态是**分析级**的
+ *                        ⇒ **跨步累积、不随步清**（故障槽仍是**步级**、每步
+ *                        复位）。
+ *                        ⚠ **公共面零变化**（纯实现内）· ABI 快照零漂移。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 
@@ -83,6 +97,10 @@
 #include "XF/Solver/Optimization.h"
 #include "XF/Solver/Spectral.h"
 #include "XF/Solver/Transient.h"
+
+// 族私有状态表的**布局**（内核私有头；裸文件名 include ⇒ 由 `xf_solver` 目标
+//   把 `src/Solver` 加进包含路径。先例：`xf_linalg` 的 `src/Linalg`）。
+#include "SolverInternal.h"
 
 #include <atomic>
 #include <cmath>
@@ -142,6 +160,7 @@ struct AnalysisImpl {
     XfArena*         arena;       ///< 所属 Arena（步记录、步槽位数组、ramp 表副本在此）
     XfMesh           mesh;        ///< 关联网格（句柄值拷贝；活性判定属网格层）
     XfParallelConfig parallel;    ///< 并行配置（值拷贝）
+    XfFamilyTable*   familyTable; ///< 族私有状态表（**惰性创建**；见 `EnsureFamilyState`）
     int32_t          domainNums;  ///< 并行域数（≥1）
     int32_t          stepCount;   ///< 已登记步数
     int32_t          stepCap;     ///< 步槽位数组容量
@@ -411,6 +430,59 @@ XfConvergeFault MergeStepFault(const XfConvergeFault& fam, int64_t stepId, int64
     return f;
 }
 
+// ── 族私有状态表（裁定 78 的 D1/D2/D4/D6）────────────────────────────────
+//
+//   **单表**（表内按族分槽）随**分析**存活：表与族状态块**全部**从分析自己
+//   的 Arena 分配 ⇒ 随分析销毁整体释放（**无泄漏、无跨分析串台**）。
+//   **族只填自己的槽，不分配、不释放**（D2）⇒ 分配的唯一入口在本文件。
+//
+//   ⚠ **惰性创建**（D4）：首次分派某族**之前**才创建该族的状态槽 ⇒
+//     未启用任何族时挂载点保持为空（`Solver/LayerCtx.h` 的公开承诺：
+//     「空壳上下文：只有故障槽是就绪的」）。
+//   ⚠ 族私有状态是**分析级**的（D5②）⇒ **跨步累积、不随步清**（能量账
+//     是累计量 ⇒ 随步清会把它清零 ⇒ 物理错误）。
+
+/// 惰性创建某族的私有状态槽（**首次分派该族之前**调用）
+/// @param impl 分析对象（提供 Arena 与 ctx）。
+/// @param fam  族标识。
+/// @return XF_OK；分配失败返回 XF_OOM（**失败即「没有这个结果」**）。
+XfStatus EnsureFamilyState(AnalysisImpl* impl, XfFamilyId fam)
+{
+    if (impl == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (impl->familyTable == nullptr) {
+        void* raw = nullptr;
+        const XfStatus st = XfArena_Calloc(impl->arena, sizeof(XfFamilyTable), &raw);
+        if (st != XF_OK) {
+            return st;                 // XF_OOM（**失败不写出参**）
+        }
+        XfFamilyTable* table = static_cast<XfFamilyTable*>(raw);
+        table->structSize = static_cast<int32_t>(sizeof(XfFamilyTable));
+        table->createdMask = 0;
+        impl->familyTable = table;
+        impl->ctx.familyState = table; // 挂载点（**宿主不得解引用**）
+    }
+    XfFamilyTable* table = impl->familyTable;
+    const int32_t bit = static_cast<int32_t>(1u << static_cast<uint32_t>(fam));
+    if ((table->createdMask & bit) != 0) {
+        return XF_OK;                  // 该族槽已创建
+    }
+    const size_t size = XfFamilyStateSize(fam);
+    if (size == 0u) {
+        return XF_OK;                  // 该族无私有状态
+    }
+    void* sraw = nullptr;
+    const XfStatus st = XfArena_Calloc(impl->arena, size, &sraw);
+    if (st != XF_OK) {
+        return st;                     // XF_OOM
+    }
+    table->slots[static_cast<size_t>(fam)].state = sraw;
+    table->slots[static_cast<size_t>(fam)].created = 1;
+    table->createdMask |= bit;
+    return XF_OK;
+}
+
 // ── 求解后端接入（**接线**：把本分析的内嵌 ctx 交给族入口）────────────────
 //
 //   九族入口的**首参一律是 `void* ctx`**（层内上下文）⇒ 族把判定写进的就是
@@ -429,14 +501,21 @@ XfConvergeFault MergeStepFault(const XfConvergeFault& fam, int64_t stepId, int64
 
 /// 求解后端接入点：**把层内上下文交给族入口**（族入口的首参即 `void* ctx`）
 ///
-/// @param ctx   **本分析的内嵌 ctx**（故障槽在偏移 0 ⇒ 族写的就是本分析的槽）
-/// @param sp    步规格（只读）
+/// @param impl 本分析对象（提供 ctx 与 Arena；**族私有状态由本层惰性创建**）
+/// @param sp   步规格（只读）
 /// @param time  本次增量尝试的绝对时间（SI s）
 /// @return 族入口的状态码；`XF_NOT_IMPLEMENTED` = **后端未接入**
-XfStatus CallSolveBackend(void* ctx, const XfStepSpec* sp, double time)
+XfStatus CallSolveBackend(AnalysisImpl* impl, const XfStepSpec* sp, double time)
 {
+    void* ctx = &impl->ctx;
     switch (sp->kind) {
     case XF_STEPKIND_TRANSIENT: {
+        // ★ 首次分派本族**之前**：惰性创建本族的私有状态槽（裁定 78 的 D4）
+        //   ⇒ 分配失败（XF_OOM）在本层**明确失败**，不写出参。
+        const XfStatus es = EnsureFamilyState(impl, XF_FAMILY_TRANSIENT);
+        if (es != XF_OK) {
+            return es;
+        }
         XfNewmarkConfig cfg{};
         std::memset(&cfg, 0, sizeof(cfg));
         const XfStatus ds = XfTransient_Defaults(&cfg);
@@ -539,6 +618,7 @@ XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana)
     impl->arena = arena;
     impl->mesh = spec->mesh;
     impl->parallel = spec->parallel;
+    impl->familyTable = nullptr;        // 族私有状态表：**惰性创建**（裁定 78 的 D4）
     impl->domainNums = spec->domainNums;
     impl->stepCount = 0;
     impl->stepCap = 0;
@@ -770,7 +850,7 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
         const double time = sp.stepTime + (tau * sp.tauEnd);
 
         // ★ **求解后端接入点**：族入口的**首参 = 本分析的内嵌 ctx**
-        const XfStatus bst = CallSolveBackend(ctx, &sp, time);
+        const XfStatus bst = CallSolveBackend(impl, &sp, time);
         if (bst == XF_NOT_IMPLEMENTED) {
             // ★「后端未接入」：**明确的失败路径**（MILD；**不是**不收敛）
             //   · **不写出参**（失败即「没有这个结果」）

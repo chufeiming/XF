@@ -460,6 +460,24 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_analysis CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_analysis COMMAND xf_tests_solver_analysis)
 set_tests_properties(unit_solver_analysis PROPERTIES TIMEOUT 120)
 
+# ── L8 Transient 族单元测试（D-10 裁定 78 · 3′ 子项② 的**模板族**）────────────
+# ⚠ 覆盖：族**每次返回 XF_OK 都写一次判定**（D9 契约）—— 收敛写 XF_STEP_CONVERGED
+#   且故障为空 · 子步长低于 dtMin 写 XF_STEP_TERM_MININC + 故障 code=XF_CONV_F_ITER_LIMIT ·
+#   宿主侧经 XfSolver_AskFault（按 Analysis 句柄的只读转发）读到**同一份**判定与故障 ·
+#   **跨步不串台**（步首复位故障槽）· **跨分析隔离**（一分析一 ctx）·
+#   族私有状态表（内核私有头 src/Solver/SolverInternal.h）随分析 Arena 分配与释放。
+# ⚠ 桩手术与接线由负责人统一做：Solver/Transient/Stub.cpp 在**同批**删除
+#   （否则链接期重复定义 —— gen_stub 只认**在构建里**的实现）。
+add_executable(xf_tests_solver_transient Unit/Solver/TestTransient.cpp)
+target_link_libraries(xf_tests_solver_transient PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_transient PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_transient CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_transient COMMAND xf_tests_solver_transient)
+set_tests_properties(unit_solver_transient PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露

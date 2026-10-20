@@ -1,0 +1,118 @@
+/*==============================================================================
+ *  XF — 工业级 CAE 求解内核与引擎套件
+ *------------------------------------------------------------------------------
+ *  文件:   SolverInternal.h
+ *  模块:   solver（L8 编排） / internal（L8 层内核内接缝的唯一事实源）
+ *  职责:   族私有状态表（`XfFamilyTable`）的**布局唯一事实源**：表结构、
+ *          族槽、瞬态族私有状态；**内核私有**，不进公共面
+ *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+ *------------------------------------------------------------------------------
+ *  说明:
+ *      **本头是私有头（层内核内接缝），刻意不进公共面**：头落在 `src/Solver/`
+ *      下，不入 `include/XF/`，故不参与 ABI 快照（`tools/abi.py` 只扫
+ *      `include/XF/`），也不构成对 L3+ 的任何承诺（形态先例：
+ *      `src/Linalg/LinalgInternal.h`）。
+ *
+ *      **它承载的是「族私有状态表」的布局**（D-10 裁定 78 的 D1/D3）：
+ *      `XfSolverCtx::familyState` 是**内核私有族状态表的挂载点**（类型恒为
+ *      `void*` ⇒ D7 公共面零变化），表的**具体类型只在本头出现**。
+ *
+ *      **表的归属（单表 · 表内按族分槽）**：一张表随**分析**存活（D2/D6：
+ *      每分析一份 ⇒ 跨分析天然隔离）；表与族状态块都由**分析层**从**分析
+ *      自己的 Arena** 分配 ⇒ 随分析销毁整体释放（**无泄漏、无跨分析
+ *      串台**）；**族只填自己的槽，不分配、不释放**。
+ *
+ *      **槽是惰性创建的**（D4）：首次分派某族**之前**才创建该族的状态槽 ⇒
+ *      未启用任何族时挂载点保持为空（`Solver/LayerCtx.h` 的公开承诺：
+ *      「空壳上下文：只有故障槽是就绪的」）。
+ * *      **复位口径（D5：两件事，别混）**：① **故障槽 = 步级** ⇒ 每步开始前
+ *      由分析层复位；② **族私有状态 = 分析级** ⇒ **跨步累积、不随步清**
+ *      （`XfEnergyBalance` 是**累计量** ⇒ 随步清会把能量账清零 ⇒ 物理错误）。
+ *
+ *      **诊断不进私有表**（D8）：`XfFaultCtx` 是**唯一的诊断事实源**；本表
+ *      只放族内部工作面（能量账累计、迭代统计…）⇒ **不出现第二份诊断事实源**。
+ *
+ *      **写法**：使用者与本头**同层放置**（`src/Solver/`），以**裸文件名**
+ *      include ⇒ 由 `xf_solver` 目标把 `src/Solver` 加进包含路径（先例：
+ *      `xf_linalg` 的 `src/Linalg`）；lint L001 的「层内私有头」分支放行该
+ *      形态（判据：引用者在 `src/` 下，且该 basename 在 `src/` 下确实存在）。
+ *------------------------------------------------------------------------------
+ *  依赖:   core/status（XfStatus）、solver/layerctx（XfSolverCtx · 挂载点）、
+ *          solver/transient（XfEnergyBalance · 能量账的公共类型）
+ *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、
+ *          XfFamilyStateSize
+ *  不变量: 表的 structSize == sizeof(XfFamilyTable)；未创建的族槽 state 为空；
+ *          族只写自己的槽；诊断不入本表；表随分析存活
+ *  线程:   ctx-confined（表随分析存活；同一分析内不并发写）
+ *------------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-20  rev1  初版（D-10 裁定 78：族私有状态表的内核私有头机制；
+ *                        D1 单表 / D2 分析层分配 / D3 私有头 / D4 惰性创建 /
+ *                        D5 复位口径 / D6 随分析 / D7 void* 挂载 / D8 诊断入
+ *                        公共槽）
+ *============================================================================*/
+#ifndef XF_SOLVER_SOLVERINTERNAL_H
+#define XF_SOLVER_SOLVERINTERNAL_H
+
+#include "XF/Core/Status.h"
+#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/Transient.h"
+
+#include <cstdint>
+
+/// 族标识（**表内按族分槽**；新增族在此追加 ⇒ 槽数随之增长）
+typedef enum XfFamilyId {
+    XF_FAMILY_TRANSIENT = 0,  ///< 瞬态族（`Solver/Transient.h`）
+    XF_FAMILY_COUNT      = 1   ///< 族总数（= 表内槽数）
+} XfFamilyId;
+
+/// 族私有状态槽（**未创建的族：`state` 为空** ⇒ 未启用）
+typedef struct XfFamilySlot {
+    void*   state;    ///< 该族的私有状态块（内核私有；**宿主不得解引用**）
+    int32_t created;  ///< 1 = 该槽已创建
+    int32_t _pad0;    ///< 显式填充至 8 字节对齐
+} XfFamilySlot;
+
+/// 瞬态族的私有状态（**分析级**：跨步累积，**不随步清** —— 裁定 78 的 D5②）
+///
+/// ⚠ **能量项的诚实边界**：本族当前**无场输入** ⇒ 外功 / 应变能 / 动能 /
+///   阻尼功**没有诚实来源** ⇒ 恒 0（**不编造能量**）；账的**累计性**落在
+///   `steps`（已完成增量数）与本结构的计数上 ⇒ 「累计量」这一性质可查。
+typedef struct XfTransientState {
+    double   time;        ///< 当前绝对时间（SI s）
+    double   lastDt;      ///< 末次增量的子步长（SI s）
+    double   lastMargin;  ///< 末次判据余量（相对量；无量纲；**负 = 低于步长下限**）
+    int64_t  incTotal;    ///< 已完成增量数（累计）
+    int64_t  subTotal;    ///< 累计子步数（时间轴细分后的子步总数）
+    int64_t  tryTotal;    ///< 累计尝试次数（含失败）
+    int64_t  failTotal;   ///< 累计失败次数
+    int32_t  lastOutcome; ///< 末次判定（`XfStepOutcome` 取值）
+    int32_t  _pad0;       ///< 显式填充至 8 字节对齐
+    XfEnergyBalance energy; ///< 能量账（**累计量**：跨步累加）
+} XfTransientState;
+
+/// 族私有状态表（**单表**；表内按族分槽 —— 裁定 78 的 D1）
+///
+/// ⚠ **挂载点是 `void*`**（裁定 78 的 D7：改成具体类型 = 改已冻结头 ⇒
+///   ADR-0016 + ABI 批次 ⇒ 不做）⇒ 宿主只承诺「为空或非空」，**不得解引用**。
+typedef struct XfFamilyTable {
+    int32_t      structSize;             ///< == sizeof(XfFamilyTable)
+    int32_t      createdMask;            ///< bit i = 1 ⇒ 第 i 族已创建
+    int32_t      _pad0;                  ///< 显式填充至 8 字节对齐
+    XfFamilySlot slots[XF_FAMILY_COUNT]; ///< 族槽（未启用者为空）
+} XfFamilyTable;
+
+/// 某族私有状态块的字节数（**表布局的一部分** ⇒ 与本头同源）
+/// @param fam 族标识。
+/// @return 该族状态块的字节数；0 = 该族**无私有状态**（不需要槽）。
+inline size_t XfFamilyStateSize(XfFamilyId fam)
+{
+    switch (fam) {
+    case XF_FAMILY_TRANSIENT:
+        return sizeof(XfTransientState);
+    default:
+        return 0u;
+    }
+}
+
+#endif  // XF_SOLVER_SOLVERINTERNAL_H

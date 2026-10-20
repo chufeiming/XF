@@ -222,7 +222,7 @@ xf_add_library(xf_solver SOURCES
     Solver/Nonlinear/Stub.cpp
     Solver/Optimization/Stub.cpp
     Solver/Spectral/Stub.cpp
-    Solver/Transient/Stub.cpp
+    Solver/Transient/Transient.cpp
 )
 target_link_libraries(xf_solver PUBLIC xf_linalg xf_mesh xf_field xf_core)
 target_compile_definitions(xf_solver PRIVATE XF_LAYER=8)
