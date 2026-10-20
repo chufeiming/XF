@@ -1,0 +1,110 @@
+# XF 整数句柄族出参深度门禁基线（GATE-HANDLE-OUTDEPTH）· 版本 0.2.0
+# 由 `python3 tools/handle_outdepth.py --accept` 生成；**请勿手工编辑**。
+# 记录内容：两族（整数句柄族 / 真指针族）的**出参形参**台账。
+#   · `P` 行 = 一个出参形参的「族 / 指针深度 / 类型」；
+#   · `R` 行 = **登记**（真指针族的「槽位地址」惯例）——理由 + 消零条件。
+# 判据（照裁定 91 的口径，**零白名单**）：
+#   · HO001（契约级）：整数句柄族形参的指针深度 ≥ 2（`T**`）⇒ 判红。
+#     整数句柄是**标量**（`typedef uint64_t`）⇒ 载句柄只允许 `T*`。
+#   · HO002（契约级）：整数句柄族出参的深度/基类型相对本台账漂移 ⇒ 判红
+#     （公开契约变更 ⇒ 须走「提升 minor + 接口评审」）。**新增**出参不判红
+#     （本 minor 起「只增不改」）⇒ 但仍受 HO001 约束。
+#   · HO003（契约级）：真指针族出参呈「槽位地址」形态（`T*`）且**无 `R` 行**
+#     ⇒ 判红 ⇒ **删掉 `R` 行即恢复判红**。
+#   · HO004（登记档）：已登记项相对本台账漂移 ⇒ **单列**、默认不判红、
+#     `--strict` 判红（登记 ≠ 豁免）。
+# 两级档位（范式对齐 `tools/typedef_prose.py` / `tools/abi_ptr.py`）：
+#   · **契约级**：HO001 / HO002 / HO003 ⇒ 判红。
+#   · **登记档**：HO004 ⇒ 单列、默认不判红、`--strict` 判红。
+# ⚠ **真指针族不动**（裁定 91 丙路径）：真指针族（不透明结构体）的 `T**` 是
+#   **既有正确惯例**（标准 C）⇒ 本门禁**不判红**（HO005 单列计数）⇒
+#   「把真指针族出参改成 `T**`」在本门禁下**不判红**（口径隔离）。
+# ⚠ **零白名单 / 零豁免**：**没有**「跳过某些头 / 某些族」的名单——每个
+#   公共头的每个出参形参一律进扫描、进台账；分族是**类型语义**分域。
+# include/XF/Core/Mem.h
+P include/XF/Core/Mem.h XfArena_Create arena trueptr 2 XfArena**
+# include/XF/Core/Thread.h
+P include/XF/Core/Thread.h XfPool_Create pool trueptr 2 XfPool**
+P include/XF/Core/Thread.h XfThread_Spawn out trueptr 2 XfThread**
+# include/XF/Field/Boundary.h
+P include/XF/Field/Boundary.h XfBoundary_Create bset handle 1 XfBoundarySet*
+# include/XF/Field/DofReorder.h
+P include/XF/Field/DofReorder.h XfDofPerm_Remap out handle 1 XfDofMap*
+P include/XF/Field/DofReorder.h XfDofSubset_ExtractField dst handle 1 XfField*
+P include/XF/Field/DofReorder.h XfDofSubset_MergeField dst handle 1 XfField*
+P include/XF/Field/DofReorder.h XfDofSubset_Remap out handle 1 XfDofMap*
+# include/XF/Field/Field.h
+P include/XF/Field/Field.h XfField_Clone dst handle 1 XfField*
+P include/XF/Field/Field.h XfField_Create field handle 1 XfField*
+# include/XF/Form/Assembly.h
+P include/XF/Form/Assembly.h XfAssembly_Create asmb handle 1 XfAssembly*
+# include/XF/Form/Constraint.h
+P include/XF/Form/Constraint.h XfConstraint_Create con handle 1 XfConstraint*
+# include/XF/Form/Contact.h
+P include/XF/Form/Contact.h XfContact_Create con handle 1 XfContact*
+# include/XF/Form/Load.h
+P include/XF/Form/Load.h XfLoad_Create load handle 1 XfLoad*
+# include/XF/IO/MeshIO.h
+P include/XF/IO/MeshIO.h XfMeshIO_Read mesh handle 1 XfMesh*
+# include/XF/IO/ModelIO.h
+P include/XF/IO/ModelIO.h XfModelIO_Read ana handle 1 XfAnalysis*
+# include/XF/IO/ResultIO.h
+P include/XF/IO/ResultIO.h XfResultIO_Open writer handle 1 XfHandle*
+# include/XF/IO/Stream.h
+P include/XF/IO/Stream.h XfStream_Open stream handle 1 XfStreamHandle*
+# include/XF/Linalg/Dense.h
+P include/XF/Linalg/Dense.h XfDense_LdltFactor out trueptr 2 XfDenseLdlt**
+P include/XF/Linalg/Dense.h XfDense_LuFactor out trueptr 2 XfDenseLu**
+P include/XF/Linalg/Dense.h XfDense_QrFactor out trueptr 2 XfDenseQr**
+# include/XF/Linalg/Eigen.h
+P include/XF/Linalg/Eigen.h XfEigen_BuildShifted shifted handle 1 XfMat*
+P include/XF/Linalg/Eigen.h XfEigen_Create eigen trueptr 1 XfEigen*
+R include/XF/Linalg/Eigen.h XfEigen_Create eigen 槽位地址惯例：真指针族的第三种惯例（不透明结构体却按 T* 传槽位地址）；src/Linalg/Eigen/Eigen.cpp 侧按 void** 槽位读写；src/Linalg/Solve/Solve.cpp 注释记有『实测崩』记录（裁定 91：登记、不动） ;; 该出参改为真指针族的标准 C 惯例（T**），且调用方不再按槽位地址解包 ⇒ 登记消零（须负责人裁定）
+# include/XF/Linalg/Iter.h
+P include/XF/Linalg/Iter.h XfIter_Solve x handle 0 XfField
+# include/XF/Linalg/Oper.h
+P include/XF/Linalg/Oper.h XfMat_MulVec y handle 0 XfField
+P include/XF/Linalg/Oper.h XfMat_MulVecBlock yBlock handle 1 XfField*
+P include/XF/Linalg/Oper.h XfMat_SpMV y handle 0 XfField
+P include/XF/Linalg/Oper.h XfMat_SpMVBlock yBlock handle 1 XfField*
+P include/XF/Linalg/Oper.h XfMat_SpMVTranspose y handle 0 XfField
+# include/XF/Linalg/Ordering.h
+P include/XF/Linalg/Ordering.h XfOrder_Create order trueptr 1 XfOrdering*
+R include/XF/Linalg/Ordering.h XfOrder_Create order 槽位地址惯例：真指针族的第三种惯例；src/Linalg/Ordering/Ordering.cpp 的 ResolveOrd 按槽位解包；src/Linalg/Solve/Solve.cpp 注释记有『实测崩』记录（裁定 91：登记、不动） ;; 该出参改为真指针族的标准 C 惯例（T**），且调用方不再按槽位地址解包 ⇒ 登记消零（须负责人裁定）
+# include/XF/Linalg/Precond.h
+P include/XF/Linalg/Precond.h XfPrecond_Apply out handle 0 XfField
+P include/XF/Linalg/Precond.h XfPrecond_Create pre trueptr 1 XfPrecond*
+R include/XF/Linalg/Precond.h XfPrecond_Create pre 槽位地址惯例：真指针族的第三种惯例；src/Linalg/Precond/Precond.cpp 的 ResolvePrecond 按槽位读写；src/Linalg/Solve/Solve.cpp 注释记有『实测崩』记录（裁定 91：登记、不动） ;; 该出参改为真指针族的标准 C 惯例（T**），且调用方不再按槽位地址解包 ⇒ 登记消零（须负责人裁定）
+# include/XF/Linalg/Sparse.h
+P include/XF/Linalg/Sparse.h XfMat_CreatePattern mat handle 1 XfMat*
+P include/XF/Linalg/Sparse.h XfMat_Solve x handle 0 XfField
+# include/XF/Material/MaterialModel.h
+P include/XF/Material/MaterialModel.h XfMatl_Create mat handle 1 XfMatl*
+# include/XF/Mesh/Mesh.h
+P include/XF/Mesh/Mesh.h XfMesh_Create mesh handle 1 XfMesh*
+P include/XF/Mesh/Mesh.h XfMesh_DofMap dofMap handle 1 XfDofMap*
+# include/XF/Mesh/Renumber.h
+P include/XF/Mesh/Renumber.h XfMesh_Renumber out handle 1 XfMesh*
+P include/XF/Mesh/Renumber.h XfMesh_RenumberDof out handle 1 XfDofMap*
+# include/XF/Mesh/Repair.h
+P include/XF/Mesh/Repair.h XfMesh_Repair repaired handle 1 XfMesh*
+# include/XF/Post/Result.h
+P include/XF/Post/Result.h XfResult_Create res handle 1 XfResult*
+# include/XF/Runtime/Session.h
+P include/XF/Runtime/Session.h XfSession_Create sess handle 1 XfSession*
+P include/XF/Runtime/Session.h XfSession_RegisterJob job handle 1 XfJob*
+# include/XF/Solver/Analysis.h
+P include/XF/Solver/Analysis.h XfAnalysis_AddStep step handle 1 XfStep*
+P include/XF/Solver/Analysis.h XfAnalysis_AskStep step handle 1 XfStep*
+P include/XF/Solver/Analysis.h XfAnalysis_Create ana handle 1 XfAnalysis*
+# include/XF/Solver/Coupled.h
+P include/XF/Solver/Coupled.h XfCosi_Create link handle 1 XfCosiLink*
+P include/XF/Solver/Coupled.h XfCosi_Exchange xfIn handle 0 XfField
+P include/XF/Solver/Coupled.h XfOverset_Create ov handle 1 XfOverset*
+# include/XF/Solver/Heat.h
+P include/XF/Solver/Heat.h XfHeat_AskEnthalpy h handle 0 XfField
+P include/XF/Solver/Heat.h XfHeat_AskTemperature temp handle 1 XfField*
+# include/XF/Solver/Nonlinear.h
+P include/XF/Solver/Nonlinear.h XfNewton_Solve x handle 0 XfField
+# include/XF/Solver/Transient.h
+P include/XF/Solver/Transient.h XfTransient_ApplyDamping damp handle 1 XfMat*
