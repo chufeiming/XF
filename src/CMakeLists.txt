@@ -226,6 +226,13 @@ xf_add_library(xf_solver SOURCES
 )
 target_link_libraries(xf_solver PUBLIC xf_linalg xf_mesh xf_field xf_core)
 target_compile_definitions(xf_solver PRIVATE XF_LAYER=8)
+# ⚠ **层内私有头的包含路径**（**与 L2 同构的既有范式**，见裁定 3 / G9-SEAM）：
+#   `src/Solver/SolverInternal.h` 收容 L8 的族私有状态表（内核私有，**不入 include/**、
+#   **不进 ABI 快照**、内部符号保持内部）⇒ 使用者以**裸文件名** include
+#   （`#include "SolverInternal.h"`）⇒ 包含路径加 `src/Solver`。
+#   ⚠ lint L001 的「层内私有头」分支专门放行这一形态（判据：引用者在 src/ 下
+#   **且**该 basename 在 src/ 下确实存在）⇒ 拼错文件名仍判红。
+target_include_directories(xf_solver PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Solver)
 
 # ── L9 Post：结果模型 / 场量派生 / 提取 ─────────────────────────────────
 xf_add_library(xf_post SOURCES
