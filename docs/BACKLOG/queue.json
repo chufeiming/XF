@@ -3940,9 +3940,9 @@
     {
       "id": "DOC-CONTRACT-5-RESIDUAL",
       "title": "契约 5 措辞的**残留互斥表述**补正（09 篇 3 处 + 00 篇 1 处限定语）—— 裁定 98 立",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
-      "owner": null,
+      "owner": "worker-contract5-residual",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 98（组员如实报出的 3 处字面互斥）",
       "owns": [
         "txt/XF/09_非线性与线性求解设计.md",
@@ -4033,9 +4033,9 @@
     {
       "id": "GATE-SOLVER-CODE-PROMOTION",
       "title": "SOLVER 段的 8 个「拟增码」最终去向：登记进 Status.h 还是作废（先出方案对比，不代裁）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-solver-promotion",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 104（8 个拟增码的最终去向属公共面变更 ⇒ 登记待裁）",
       "owns": [
         "docs/DEFECTS/evidence/solver_code_promotion.md"
@@ -4056,6 +4056,123 @@
       ],
       "acceptCriteria": "为 09 篇 §7.6 的 **8 个「拟增码」**（`XF_SOLVER_NO_STEP` / `SPEC_MISMATCH` / `TANGENT_SINGULAR` / `CUTBACK_EXHAUSTED` / `ARCLEN_FAILED` / `DAMPING_INVALID` / `ARCLEN_DISABLED` / `LINALG_FALLBACK`）给出**方案对比**（**不代裁**）：① **逐码**给：语义、严重级、**它与既有的 5 个已登记码是否重复/可合并**、**哪些族头（Solver 族）今天真的需要它**（用 grep 取证）、**若登记 ⇒ 序号怎么排**（`Status.h` 的 SOLVER 段现 5 个 ⇒ 新增从 6 起）与**联动面**（`Core/Status.h` 段表 + `tools/failmatrix.py` 预留码台账 + 各族头失败矩阵行 + `09 篇` 拟增表 + `12/13 篇` 的引用）；② **两条路径**（全部登记 / 全部作废 / **按需登记**）各自的代价与**误用风险**（如 `TANGENT_SINGULAR` 与 `XfConvergeFault` 报告重复 ⇒ 两个通道表达同一件事 ⇒ 诊断分叉）；③ **必须先裁的决策点清单**（逐条：问题 / 读法 / 后果 / 倾向）；④ **12/13 篇的悬空引用**逐处列出（引用了哪个不存在的码）+ 处置建议；⑤ ⚠ **不得**代裁、**不得**改任何文件（**只出报告**）。⚠ 引用码名**逐字核实存在**（MATH/LINALG/SOLVER 段的码数与名字都先 grep 确认）。",
       "notes": "裁定 104 登记。⚠ 8 个拟增码的最终去向 = **公共面变更**（Status.h 段表 + 预留码台账 + 族头矩阵联动）⇒ 须走接口评审。⚠ 12/13 篇的悬空引用**随本项一并处置**（勿另开项）。⚠ 与 `DOC-CONTRACT-5-RESIDUAL`（改 09 篇散文）**不冲突**（本项只读 09 篇）⇒ 可并行。"
+    },
+    {
+      "id": "L8-FAM-FLUID-VERDICT",
+      "title": "3' 子项② 第 4 族：Fluid 族真实写 ctx 故障槽（**先解「外迭代步数 + 出参缓冲归属」的诚实来源**）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（族落地顺序）+ 裁定 106（族层翻译义务）",
+      "owns": [
+        "src/Solver/Fluid/Fluid.cpp",
+        "include/XF/Solver/Fluid.h",
+        "tests/Unit/Solver/TestFluid.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/Fluid.h（**本项获授权改**）",
+        "src/Solver/Transient/Transient.cpp（只读 · 模板族）",
+        "src/Solver/SolverInternal.h（**可追加** XF_FAMILY_FLUID，不得改既有成员）",
+        "src/Solver/Analysis/Analysis.cpp（只读 · 分派路径）",
+        "docs/DEFECTS/evidence/l8_fam_write_scope.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 88 / 94 / 96 / 106 段"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 78/96/106 的族范式：① 族**每次返回 XF_OK 都写一次判定**（收敛 CONVERGED + 故障空；不收敛 非 CONVERGED + code!=NONE 的故障）② **诚实来源先解**：`XfFluid_Solve` 的 `steps`（外迭代步数）在编排层**每次只推进一个增量** ⇒ 须先定它的口径；`XfFluid_BuildCells` 的**出参缓冲归属**也须先定 ⇒ **未解清不得开工**；③ 私有状态走 XF_FAMILY_FLUID 槽（分析层分配，族只填不分配）④ 宿主侧可读回判定与故障（成对）⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐（matrix_geom 0 违规）⑥ 单测须配**隔离变异**（≥3 组）并报实测数字 ⑦ **桩手术与 CMake 接线由负责人统一做**。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
+      "notes": "3' 子项② 的第 4 族。⚠ 与 `L8-FAM-FATIGUE-VERDICT` / `L8-FAM-COUPLED-VERDICT` **串行**（都要动 Analysis.cpp 的分派路径）。⚠ **诚实来源未解清不得开工**。"
+    },
+    {
+      "id": "L8-FAM-FATIGUE-VERDICT",
+      "title": "3' 子项② 第 5 族：Fatigue 族真实写 ctx 故障槽（**先解「曲线名属宿主语义」的来源**）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 + 裁定 106（族层翻译义务）",
+      "owns": [
+        "src/Solver/Fatigue/Fatigue.cpp",
+        "include/XF/Solver/Fatigue.h",
+        "tests/Unit/Solver/TestFatigue.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/Fatigue.h（**本项获授权改**：散文 + 矩阵块）",
+        "src/Solver/Transient/Transient.cpp（只读 · 模板族）",
+        "src/Solver/SolverInternal.h（**可追加** XF_FAMILY_FATIGUE）",
+        "src/Solver/Analysis/Analysis.cpp（只读）",
+        "docs/DEFECTS/evidence/l8_fam_write_scope.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 88 / 96 / 106 段"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 78/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfFatigue_Life` 需要的**曲线名**由**宿主语义**给定（`XfFatigue_RegisterCurve` 是**进程级**注册表 ⇒ 曲线名不是内核能自造的）⇒ 须先定它怎么进来（宿主传名？句柄？）⇒ **未解清不得开工**；③ 私有状态走 XF_FAMILY_FATIGUE 槽 ④ 宿主侧可读回成对判定与故障 ⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐 ⑥ 单测须配隔离变异（≥3 组）⑦ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
+      "notes": "3' 子项② 的第 5 族。⚠ 与其他两族**串行**。⚠ **曲线名属宿主语义** ⇒ 是真 3' 三族里「诚实来源」最硬的一个。⚠ **Fatigue 族今天的 `XF_MATH_NO_CONVERGE` 承诺是「撤 6 处」的第 1 处** ⇒ 撤它必须**同批**完成（裁定 90：三者同批）。"
+    },
+    {
+      "id": "L8-FAM-COUPLED-VERDICT",
+      "title": "3' 子项② 第 6 族：Coupled 族真实写 ctx 故障槽（**先解「子问题回调 + 场数组」的来源；且回调边界另立新契约**）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 + 裁定 79（走乙 · 新回调契约）+ 裁定 106",
+      "owns": [
+        "src/Solver/Coupled/Coupled.cpp",
+        "include/XF/Solver/Coupled.h",
+        "tests/Unit/Solver/TestCoupled.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/Coupled.h（**本项获授权改**：散文 + **新建失败矩阵块**）",
+        "include/XF/Solver/CoupledFault.h（**若已由负责人起草** · 裁定 79 走乙的新回调契约）",
+        "src/Solver/Transient/Transient.cpp（只读 · 模板族）",
+        "src/Solver/SolverInternal.h（**可追加** XF_FAMILY_COUPLED）",
+        "src/Solver/Analysis/Analysis.cpp（只读）",
+        "docs/DEFECTS/evidence/{l8_fam_write_scope,callback_fault_outlet,coupled_partial_field}.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 79 / 90 / 96 / 106 段"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 78/79/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfCoupled_Solve` 需**子问题回调**与**场数组** ⇒ 回调侧的新契约由**负责人**起草的 `include/XF/Solver/CoupledFault.h` 承载（裁定 79 走乙）⇒ **该头未落地前不得开工**；③ 私有状态走 XF_FAMILY_COUPLED 槽 ④ 宿主侧可读回成对判定与故障 ⑤ **Coupled.h 新建失败矩阵块**（8 行 + 续行 · 码集合与各入口 @return 逐条对齐 ⇒ PM001 0）且几何对齐（matrix_geom 0 违规）⑥ **裁定 90 的「块 + 码 + 散文三者同批」**不得拆 ⑦ **撤 6 处承诺里的第 3/4/5/6 处**（`XfBlockSolveFn` / `XfOverset_Create` / `XfCosi_Exchange` / `XfCoupled_Solve`）**必须同批** ⑧ 单测须配隔离变异 ⑨ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
+      "notes": "3' 子项② 的第 6 族（真 3' 里最复杂的一个）。⚠ 与其他两族**串行**。⚠ **被 `include/XF/Solver/CoupledFault.h`（负责人起草）阻塞** ⇒ 起草前不得开工。⚠ 撤承诺与块/码/散文**三者同批**（裁定 90）。"
+    },
+    {
+      "id": "DEMO-VERIFY",
+      "title": "端到端 demo：L2 稀疏/特征值/预条件 + L8 编排与 fault 通道（**与独立 oracle 对照**）",
+      "status": "in-flight",
+      "priority": 0,
+      "owner": "worker-demo-linalg + worker-demo-solver",
+      "source": "用户要求（2026-10-20）：『快速跑出一个 demo，验证实现的可行性和正确性』",
+      "owns": [
+        "tools/verify/demo/demo_linalg.cpp",
+        "tools/verify/demo/run_demo_linalg.sh",
+        "tools/verify/demo/demo_solver.cpp",
+        "tools/verify/demo/run_demo_solver.sh",
+        "tools/verify/demo/README.md"
+      ],
+      "readScope": [
+        "include/XF/Linalg/{Sparse,Eigen,Precond,Ordering}.h（只读）",
+        "include/XF/Solver/{Analysis,Transient,Heat,Spectral,Fault,LayerCtx,Convergence}.h（只读）",
+        "include/XF/{Core,Field}/*.h（只读）",
+        "tools/verify/run_l2.sh（只读 · 编译/链接行范本）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 77~106 段"
+      ],
+      "acceptance": [
+        "bash tools/verify/demo/run_demo_linalg.sh",
+        "bash tools/verify/demo/run_demo_solver.sh",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "demo 必须**逐段与独立 oracle 对照**（不许自证）：① 5 点 Laplacian 的**直解**（XF_DIRECT_LDLT）与**迭代解**（XF_ITER_PCG）对照**解析解** u(i,j)=sin(πi/(k+1))·sin(πj/(k+1)) ⇒ 报最大绝对误差与相对残差；② **特征值**（Lanczos）对照**解析闭式** λ_pq = 4 − 2cos(pπ/(k+1)) − 2cos(qπ/(k+1)) ⇒ 报逐阶相对误差；③ **AMG 预条件** PCG 的迭代数与收敛因子 vs 无预条件 ⇒ 对照；④ **L8 编排端到端**：建分析 → 加步（Transient / Heat）→ 跑步 → `XfSolver_AskVerdict` 读回判定与故障 → `XfSolver_AskFault` 取**同一份**故障（比对两个视图的 code 是否逐字相同）→ 喂给 `XfSolver_NextAction` 取建议动作 + `XfSolver_FaultText` 的报告行 ⇒ **证明 3′ 通道贯通**。⚠ **容差必带来源**（先实测再确认；**不得**为达标而放宽）· ⚠ **确定性**：连跑两次 stdout 逐字节相同 · ⚠ **诚实边界必须写明**：L8 的族**无场输入** ⇒ 本 demo 验证的是**判定与诊断通道的真实贯通**，**不是**物理求解正确性；Mesh 层是桩 ⇒ 算例在**矩阵层**自建 · ⚠ **不得**改任何被测实现 / 任何 CMakeLists ⇒ demo 走 `tools/verify/demo/` 的独立构建脚本（编译产物落 `build/demo/`，gitignored）· ⚠ 某段不可用 ⇒ **如实报「不可用」并跳过**，**不得**用假数据填充。",
+      "notes": "2026-10-20 用户明确要求。⚠ 落位 `tools/verify/demo/`（**不新建顶层目录** —— 目录树由负责人负总责）。⚠ **不进主构建**（是验证工具，不是库）⇒ 不动 CMakeLists ⇒ 不与他人抢文件。⚠ README 记录**每个数字的判据与来源**（供负责人独立复跑与复核）。⚠ 若 demo 暴露实现缺陷 ⇒ **如实报出 + 证据**，**不自行改实现**。"
     }
   ]
 }
