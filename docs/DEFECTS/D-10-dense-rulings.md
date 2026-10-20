@@ -1962,3 +1962,29 @@
 
 **关联章节**：`docs/DEFECTS/evidence/matrix_outcol_policy.md`（997 行）· `include/XF/Solver/LayerCtx.h`（`rev2` · 失败矩阵块）· `include/XF/Linalg/{Sparse,Dense,Iter}.h`（多子项形态）· `tools/failmatrix.py`（`parse_matrix` · 块定位口径）· `tools/prose_matrix_check.py`（281 入口口径）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 57 / 61 / 65 及其订正段。
 裁定 57、裁定 61、裁定 63、裁定 65。
+
+---
+
+## 裁定 77：三份交稿验收通过（`L8-CTX-WIRING` 接线 · `PROSE-GAP-SESSION-ASKCHECKPOINT` 散文 · `AMG-RATIO-SWEEP` 标定）+ **负责人硬化订正**（上报失败不再吞码）+ **AMG 强制登记② 的改写**
+
+- **报出来源**：`L8-CTX-WIRING`（3′ 子项① 接线）、`PROSE-GAP-SESSION-ASKCHECKPOINT`（散文补正）、`AMG-RATIO-SWEEP`（粗化比阈值标定）三份组员交稿。
+- **验收 ① `L8-CTX-WIRING`（3′ 子项①）—— 通过**：
+  - **写侧**：`XfAnalysis_RunStep` 步驱动前**复位本分析自己的**故障槽（`XfFaultCtx_Init` ⇒ `hasVerdict=0` ⇒ **上一步判定不串台**，别的分析的槽不受影响）；把**本分析的内嵌 ctx** 交给族入口（`CallSolveBackend(ctx, …)` ⇒ 族写的正是本分析的槽）；步末做**二次合并**（族给的诊断 + 步级记账：`stepId`/`incId`/`tryNums`/`cutbackCount`/`incSize`）⇒ **故障里不再是写死的占位值**。
+  - **读侧**：`XfSolver_AskVerdict` 读回判定 ⇒ **判定与故障成对解读**（裁定 52⑤：非「已收敛」而无故障 ⇒ `XF_BAD_PARAM`；「已收敛」却带故障 ⇒ `XF_BAD_PARAM`）。
+  - **未接入路径不伪装**：族侧全为桩 ⇒ `XF_NOT_IMPLEMENTED`（MILD）⇒ **不写出参、不写故障槽** ⇒ 与「接入但不收敛」**不混同**。
+  - **`XfSolver_AskFault` 换桩为真**：只读转发（分析 → 内嵌 ctx → ctx 故障槽）⇒ 与 ctx 级通道是**同一份数据**的两种取法 ⇒ **零公共面变化**（入口早已在 ABI 基线）⇒ **不需要 ABI 重基线**。桩 `src/Solver/Convergence/Stub.cpp` 随之删除（它只承担这一个入口）⇒ **接线与摘桩由负责人统一做**。
+  - **⚠ 入参形态已核实（非缺陷）**：公共头的 `void* analysis` 表达不了「整数句柄」，实现按 **与 `XfSolver_AskCtx` 同形**的约定承载 ⇒ 调用方传 `&ana`（`ana` 为 `XfAnalysis` 整数句柄变量）⇒ 与 `XfAnalysis_RunStep` / `XfSolver_AskCtx` 的调用范式**完全一致**（实测 `tests/Unit/Solver/TestAnalysis.cpp` 的 `CreateAnalysis` 辅助函数即此形态）。
+  - **⚠ 负责人硬化订正（本裁定新增，实现侧 4 行）**：步末补写判定时**不再 `(void)` 丢弃** `XfSolver_ReportVerdict` 的返回码（原实现把上报失败静默吞掉 ⇒ 会让「判定与故障不成对」的状态到达宿主）⇒ **上报失败即返回 `XF_BAD_PARAM` 且不写 `result`**（失败即「没有这个结果」）⇒ 与 `Solver/Fault.h` 的不变量「写不出故障的上报路径恒返 XF_BAD_PARAM（不降级 XF_OK）」**逐字对齐**（裁定 52⑤）。⚠ 纯实现内改动 ⇒ **公共面零变化、ABI 快照零漂移**。
+- **验收 ② `PROSE-GAP-SESSION-ASKCHECKPOINT` —— 通过**：`include/XF/Runtime/Session.h` 的 `XfSession_AskCheckpoint` 散文补齐**参数检查分支**（`@return` 补 `XF_BAD_PARAM`；另加 `@note` 点明本行另列的 `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` 由**共同纪律段**统一声明）。
+  - **独立复核（负责人）**：矩阵块第 217 行确实列 `XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW`；共同纪律段（224–228 行）确实统一声明了 `XF_OVERFLOW` 与 `XF_NOT_IMPLEMENTED` 的语义 ⇒ **散文与矩阵现已对齐**。
+  - **⚠ 门禁锚点未受扰**：本头的「入口失败矩阵」锚点仍在矩阵块本体（第 209 行），新写的 `rev4` 变更记录里用的是「**失败矩阵块**」记号 ⇒ **未在锚点之前引入新记号** ⇒ 不会造成整块漏解析的假绿。
+  - **实测效果**：`prose_matrix_check` 差异 **326 → 325**，**PM002 13 → 12**（该头的那条 PM002 消零）⇒ 判据只许变严的方向上**前进**了一格。
+- **验收 ③ `AMG-RATIO-SWEEP` —— 通过**：`docs/DEFECTS/evidence/amg_ratio_sweep.md`（阈值—质量曲线，R ∈ {2,3,4,5,6,7,8,10,12,16}）。
+  - **⚠ 独立复现（负责人，逐条对拍）**：报告的 **R=4 行逐位复现**我独立实测的基线全部 **14 项** —— 各向同性 M2 `0.1768 / 0.1590 / 0.1458 / 0.1354 / 0.1199 / 0.1087 / 0.1770`（7 项）· 各向异性 y 弱 `0.2228 / 0.4299 / 0.5814`（3 项）· x 弱 `0.2235 / 0.4302 / 0.5814`（3 项）· 粗校正 D2 `0.1825`（1 项）⇒ **14/14 逐条相同** ⇒ 报告的实测值可信。
+  - **关键结论（采信）**：**硬前置 H1 把上限钉死在 R ≤ 4**（R=5 即不合格：各向异性 48² 由 0.5814 退到 0.5922）⇒ **4 是当前粗层算子质量下的正确取值**；且 **R ≤ 3 会让各向同性 12²/16²/20² 退化为 1 层**（实测残差 5.05e-16 ⇒ M2 的 0.0000 是**机器精度的直解**，**不是有效质量数据点**）⇒ **4 是「硬前置全过」区间内唯一不产生 1 层退化的取值**。
+  - **⚠ 强制登记② 的改写（裁定 66 的登记项**不注销**，改写措辞**）**：「粗化比上限 4 没有标定依据」这一条**已由本扫描消解**（合格区间 R ∈ [2,4]、工程安全带 [3,4]、首个回归点 R=5）⇒ 该登记项**转为已消解**；但 `AMG-COARSE-QUALITY`（层级变浅是取舍而非终态）**仍然有效、不得注销** ⇒ 本扫描反而**加强**了它：报告实测「阈值**不改变第 0 层的粗空间**，只改变实际施加的层数」⇒ **深度只能靠粗层算子质量换，不能靠阈值换** ⇒ 粗层算子质量改善后**必须重跑本扫描**（该重跑义务登记为 `AMG-COARSE-QUALITY` 的**验收前置**）。
+- **门禁基线（2026-10-20 15:50 实测，本批次改动后）**：`lint 0`（186 文件）· `plancheck 0`（169）· `abi` 快照**一致**（版本 0.1.0 · **2541 条**）· `abi_ptr` **140 槽位一致**（`--strict` 亦 0）· `enccheck 0`（294）· `failmatrix` **违规 0**（W003 1 · 登记 11）· `prose_matrix_check` **325 差异**（PM001 0 · **PM002 12** · PM003 1 · PM004 312）· `deadopts` 违规 0（已登记 10）· `depscan` 违规 0（软阈告警 1）· `gen_stub --check` **桩同步 0**（真实实现 204 · 桩 259）· `dispatch --check` 128 项通过 · **`ctest 43/43 全绿`（85.70 s）**。
+- **⚠ 已知缺口（登记，不假装覆盖）**：`Solver/LayerCtx.h` 的失败矩阵把 `XfSolver_AskCtx` 的码列写成 `XF_BAD_PARAM / XF_OOM`，而实现**从不返回 `XF_OOM`**（ctx 是分析对象的内嵌成员 ⇒ 借用零分配、无惰性创建）⇒ **契约多声明了一个不可达码** ⇒ 登记为待订正项（**不阻塞**：不可达码比漏码安全，且订正涉及公共头散文 ⇒ 走契约补正批次）。
+
+**关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev4）· `src/Solver/Convergence/Convergence.cpp`（rev3）· `src/Solver/Convergence/Stub.cpp`（**已删**）· `src/CMakeLists.txt` · `include/XF/Runtime/Session.h`（rev4）· `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `tests/Unit/Solver/TestAnalysis.cpp` · `include/XF/Solver/{Fault,LayerCtx,Convergence}.h`。
+裁定 52、裁定 60、裁定 63、裁定 66、裁定 69、裁定 72、裁定 73、裁定 74。

@@ -2323,8 +2323,8 @@
     {
       "id": "EIGEN-GENERAL",
       "title": "广义特征值求解能力立项（`mass != NULL` 路径：需 B 的分解 + 广义 Lanczos）",
-      "status": "ready",
-      "owner": "负责人",
+      "status": "in-flight",
+      "owner": "worker-eigen-general",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 43 ⑥（Eigen.h rev11 已按实现事实订正）",
       "owns": [
@@ -2955,7 +2955,7 @@
     {
       "id": "PROSE-GAP-SESSION-ASKCHECKPOINT",
       "title": "Runtime/Session.h 的 XfSession_AskCheckpoint 散文漏写参数检查分支（矩阵比散文宽 · 裁定 56⑦ 登记）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-prosegap",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 61",
       "priority": 2,
@@ -3171,7 +3171,7 @@
     {
       "id": "AMG-RATIO-SWEEP",
       "title": "AMG 粗化比上限标定（当前值 4 是标定值非定理 ⇒ 给出阈值—质量曲线）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-amg-sweep",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 66 强制登记 ②",
@@ -3194,7 +3194,7 @@
     {
       "id": "AMG-COARSE-QUALITY",
       "title": "AMG 粗层算子质量改进（当前深层是负收益 ⇒ 深度受限是取舍而非终态）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-amg-coarse",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 66 强制登记 ①",
@@ -3381,7 +3381,7 @@
     {
       "id": "L8-CTX-WIRING",
       "title": "3′ 子项①：ctx 接线（RunStep 把内嵌 ctx 传给族入口）+ XfSolver_AskFault 换桩为真",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-wiring",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73（裁定 ④）",
@@ -3436,8 +3436,8 @@
     {
       "id": "GATE-MATRIX-OUTCOL-GATE",
       "title": "失败矩阵几何门禁（码列起点 == 第二组起点 · 出参单元格起点 == 第三组起点 · 零假红零豁免）",
-      "status": "ready",
-      "owner": "worker-outcol-gate",
+      "status": "in-flight",
+      "owner": "worker-matrix-geom",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 76",
       "owns": [
@@ -3457,6 +3457,32 @@
       ],
       "acceptCriteria": "判据：每个数据行/续行的**码文本起点** == 分隔线第二组起点；每个**出参单元格起点**（出参区第一个非空白字符）== 分隔线第三组起点；表头两标签分别对齐对应组起点；**允许多子项**（按单元格起点判，不按值文本起点）；**零豁免、零白名单**；变异对照：错位块 ⇒ 判红（用 Solver/LayerCtx.h 的**改前**版本作阳性对照）；**余量为 1 不得判红**（全仓最小余量实测为 1）",
       "notes": "裁定 76 的落地项。⚠ 锚点取**单元格起点**（非值文本起点）——否则 Dense.h/Iter.h 因 ASCII 标记词（x 保持原值）产生**假偏差**。⚠ 复用 tools/failmatrix.py 的 parse_matrix 做块定位，**不另写第二份解析器**。⚠ 判据只许变严。⚠ 登记≠豁免。⚠ tests/CMakeLists.txt 的注册由负责人统一做（组员不得改 CMake）。⚠ 零第三方依赖、纯文本、不编译。"
+    },
+    {
+      "id": "L8-CTX-FAM-WRITE-SCOPE",
+      "title": "3' 子项② 族侧写 fault 槽：九族落地范围与方案对比（**不代裁** · 只出报告）",
+      "status": "in-flight",
+      "priority": 1,
+      "owns": [
+        "docs/DEFECTS/evidence/l8_fam_write_scope.md"
+      ],
+      "note": "裁定 73 子项①（接线）已验收通过（裁定 77）⇒ 剩下的子项② = 九族侧真实写 fault 槽。本项只出范围与方案对比报告：① 哪一族先落地（候选与取舍）；② 族私有状态如何挂在 familyState 挂载点（宿主不得解引用）；③ 需要哪些公共面（新增入口一律新建头，ADR-0016）；④ 与 '撤 6 处承诺'（裁定 52⑥）的先后顺序；⑤ 每族的失败矩阵行与散文补正清单。**不得改任何源文件**（只写报告）· 不得代裁。",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73（3' 范围）+ 裁定 77（子项①验收通过、子项②待做）",
+      "owner": "worker-l8-fam-scope",
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/{Transient,Heat,Spectral,Optimization,Nonlinear,Fluid,Coupled,Fatigue}.h（只读）",
+        "src/Solver/Analysis/Analysis.cpp（只读）",
+        "src/Solver/*/Stub.cpp（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 73 / 裁定 77 段",
+        "docs/DEFECTS/evidence/l8_fault_writeback_scope.md",
+        "tools/prose_matrix_check.py · tools/failmatrix.py（只读，用于口径对账）"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写脚本（清单/对账脚本）"
+      ],
+      "acceptCriteria": "产出 docs/DEFECTS/evidence/l8_fam_write_scope.md：① 九族现状普查（承诺了什么 / 实现形态 / 失败矩阵有无 / 散文缺口）；② **自行定位**「撤 6 处承诺」到底是哪 6 处并给符号名+文件级证据（找不到须如实写找不到 + 检索方法）；③ 子项② 的最小可行落地路径与九族候选取舍；④ 族私有状态挂 familyState 挂载点的生命周期与「不串台」方案；⑤ 需新增公共面的清单（新增入口一律新建头，ADR-0016）；⑥ 每族失败矩阵行与散文补正清单。**只出报告，不改任何源文件，不代裁**；一切数字实测。"
     }
   ]
 }
