@@ -1899,3 +1899,22 @@
 
 **关联章节**：`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`（636 行）· `include/XF/Solver/{Fault.h, LayerCtx.h, Convergence.h, Analysis.h}` · 九族族头与 `Stub.cpp` · `src/Solver/Analysis/Analysis.cpp`（`RunStep` 接入点 · `ReportVerdict` 生产者 2 处）· `src/Solver/Fault/Fault.cpp` · `src/Solver/Convergence/{Convergence.cpp, Stub.cpp}`（`XfSolver_AskFault` 仍是桩）· `docs/ABI/XF_0.1.0-abi.txt`（7 个承载符号）· `include/XF/Solver/{Optimization.h, Spectral.h, Heat.h}`（分类依据）。
 裁定 51、裁定 52、裁定 53、裁定 60、裁定 72。
+
+---
+
+## 裁定 74：断言框架的**判据失声**缺陷修复（`tests/Framework/Assert.h` 强制刷出）+ L8 ctx 初始化归一验收
+
+- **报出来源**：`L8-CTX-INIT-SINGLE` 组员在交稿的「诚实边界」里报出的一条**真缺陷**（不在其路权，由我处置）。
+- **缺陷机理（负责人独立复现，含修复前对照）**：`tests/Framework/Assert.h` 的 `XfTest::Fail` 用 `std::printf` 记录失败行，而 `stdout` 是**块缓冲** ⇒ 若套件随后**崩溃**（段错误 / `abort`），**已记录的 FAIL 行随缓冲一起丢失** ⇒ **判据失声**（看不到已红的地方，只看到一段崩溃）。
+  - **修复前对照实测**：`build/fflush_cmp/probe_before`（用 `git show HEAD:tests/Framework/Assert.h` 编译）故意红一条后 `abort` ⇒ 输出里**没有 FAIL 行** ⇒ **缺陷真实存在**；
+  - **修复后实测**：`build/verify_fflush.sh` 的探针同样故意红一条后 `abort` ⇒ 输出里 **`FAIL ... 1 == 2` 与 `MARKER-AFTER-FAIL` 均可见** ⇒ **判据不再失声**。
+  - **修复内容**：`Fail` / `Report` / `XF_ASSERT_OK` 的输出后各加一次 `std::fflush(stdout)`（**纯测试框架改动，不涉及任何被测代码**）⇒ `lint 0`（187 文件）· `plancheck 0` · `abi 快照一致（2541 条）`。
+  - ⚠ **这条修复的意义超出单个套件**：**负责人验收所依赖的判据本身**必须可靠 —— 否则「组员说测试红了」与「我复现看到红」都可能被缓冲吞掉。
+- **L8 ctx 初始化归一验收（采信并合入）**：`src/Solver/Analysis/Analysis.cpp` **删除**自带的那份 ctx 初始化实现（`InitCtxInPlace`），改为调用公共入口 `XfSolverCtx_Init`（**显式检查返回码** ⇒ 失败则 `XfArena_Destroy` 回滚 + 返回该码 + 不写出参）；新增 2 条 `static_assert` 钉死 `offsetof(XfSolverCtx, fault) == 0` 与 `structSize` 的位置（裁定 60① 的硬约定）。组员自证：**逐字段等价表 7 项全同**（含 `fault` 全字段 `memcmp` 逐字节通过）· 断言 **178 → 230（+52）** · **7/7 变异全部有牙齿**（M3「分析层重新塞一份发散实现」被等价判据抓住；**M7 破坏 fault 偏移 ⇒ 编译期 `static_assert` 失败**）· ctest **41/41** · ABI 2541 一致 · 两次运行 stdout 逐字节相同。
+  - **负责人采信**：技术债**已消**（`InitCtxInPlace` 从源码删除 ⇒ 「只剩一份」是可审阅的事实，测试钉的是语义等价）；M1/M6 实测坐实「分析层 → 公共入口」的**运行期依赖边**真实存在（改公共入口默认值，分析对象的 ctx 同步跟着变）。
+  - ⚠ **提交时序**：本项改动与在飞的 `L8-CTX-WIRING`（同改 `Analysis.cpp` 与 `TestAnalysis.cpp` ⇒ **同文件多写者必须串行**）**合并为一个提交**，提交信息分述两批 ⇒ **不单独提交半成品**。
+- ⚠ **两项登记（组员报出、不在其路权）**：① `src/Solver/Analysis/Analysis.cpp` 文件头 20–22 行的段落**已过时**（仍写「两份定义并存 ⇒ 链接期重复符号」「接线须知…」—— 过渡绑定表迁移已由裁定 72 完成）⇒ **登记**，随 `L8-CTX-WIRING` 一并订正（该文件当前由该批次持有）；② `docs/DEFECTS/evidence/l8_analysis_impl.md` §3.3「上下文的初始化**为什么不**调用 `XfSolverCtx_Init`」**已被本项推翻**（该文自己写明「迁移完成后，建议改回调用公共入口（待办，非缺陷）」）⇒ **登记**，须同步订正（证据件由负责人统一维护）。
+- ⚠ **另一条组员报出的既有隐患（已由组员在套件内修）**：`TestAnalysis.cpp` 的 `CaseRunStep` 有**裸解引用** `v.fault->code`（判定读不出来时崩在段错误 ⇒ 判据失声）⇒ 组员按姊妹套件同款加了空指针守卫（**断言数不变**）。
+
+**关联章节**：`tests/Framework/Assert.h`（`XfTest::Fail` / `Report` / `XF_ASSERT_OK`）· `src/Solver/Analysis/Analysis.cpp` · `tests/Unit/Solver/TestAnalysis.cpp` · `include/XF/Solver/LayerCtx.h`（`XfSolverCtx` 布局）· `src/Solver/LayerCtx/LayerCtx.cpp`（公共入口实现）· `build/fflush_cmp/`（对照探针）· `build/verify_fflush.sh`（修复后自证）。
+裁定 60、裁定 63、裁定 72、裁定 73。

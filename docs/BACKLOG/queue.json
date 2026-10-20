@@ -3331,7 +3331,7 @@
     {
       "id": "L8-CTX-INIT-SINGLE",
       "title": "ctx 初始化双份实现归一（Analysis.cpp 的 InitCtxInPlace ⇒ 改回调用公共入口 XfSolverCtx_Init）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-ctx-init",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 72（G-7）",
@@ -3351,7 +3351,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "Analysis.cpp **不再自带一份 ctx 初始化实现**，改为调用公共入口 XfSolverCtx_Init；初始化语义逐字段与改前等价（用测试钉住：fault 槽偏移 0、structSize、其余字段默认值）；公共面零变化（ABI 2541 不变）；现有 974 条 layerctx 断言与 178 条 analysis 断言全通过",
-      "notes": "裁定 72 的 G-7 技术债：两份等价初始化 ⇒ 将来一处改了另一处没改就会漂移。⚠ 原理由「避免把 LayerCtx.o 拉进链接」**在重复符号消失后已不成立**（Solver/LayerCtx/LayerCtx.cpp 本就在 SOURCES 里）⇒ 链接无问题。⚠ 公共面零变化 ⇒ 不需要 ABI 重基线。"
+      "notes": "裁定 72 的 G-7 技术债：两份等价初始化 ⇒ 将来一处改了另一处没改就会漂移。⚠ 原理由「避免把 LayerCtx.o 拉进链接」**在重复符号消失后已不成立**（Solver/LayerCtx/LayerCtx.cpp 本就在 SOURCES 里）⇒ 链接无问题。⚠ 公共面零变化 ⇒ 不需要 ABI 重基线。\n\n**已验收（2026-10-20 负责人，D-10 裁定 74）**：InitCtxInPlace 已从源码删除 ⇒ 改调公共入口 XfSolverCtx_Init（显式检查返回码 ⇒ 失败回滚 + 不写出参）· 新增 2 条 static_assert 钉死 fault 偏移 0 与 structSize 位置 · 逐字段等价 7 项全同（含 fault 全字段 memcmp）· 断言 178→230（+52）· **7/7 变异全部有牙齿**（M3 抓住技术债回流，M7 破坏偏移 ⇒ 编译期失败）· ctest 41/41 · ABI 2541 一致 · 两次运行 stdout 逐字节相同。**提交时序**：与在飞的 L8-CTX-WIRING 同改 Analysis.cpp/TestAnalysis.cpp ⇒ **合并为一个提交**（同文件多写者串行），不单独提交半成品。⚠ 两条登记：① Analysis.cpp 文件头 20–22 行过时段（随 L8-CTX-WIRING 订正）② docs/DEFECTS/evidence/l8_analysis_impl.md §3.3 已被本项推翻 ⇒ 须同步订正。"
     },
     {
       "id": "L8-CTX-3PRIME",

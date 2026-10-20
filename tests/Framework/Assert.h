@@ -68,12 +68,17 @@ inline void Fail(const char* file, int line, const char* expr)
 {
     FailCount() += 1;
     std::printf("  FAIL %s:%d  %s\n", file, line, expr);
+    // ⚠ **立即刷出**：stdout 是块缓冲 ⇒ 若套件随后崩溃（段错误/断言），已记录的
+    //   失败行会随缓冲一起丢失 ⇒ **判据失声**（看不到已红的地方）。
+    //   ⇒ 每条失败行都强制刷新，保证「崩前的判据」不丢。
+    std::fflush(stdout);
 }
 
 /// 汇总本套件（打印 `asserts=` 行，供 Runner 汇总）
 inline void Report(const char* suite)
 {
     std::printf("[%s] asserts=%d failed=%d\n", suite, Count(), FailCount());
+    std::fflush(stdout);
 }
 
 }  // namespace XfTest
@@ -151,6 +156,7 @@ inline void Report(const char* suite)
             ::XfTest::Fail(__FILE__, __LINE__, #st " == XF_OK");                 \
             std::printf("       got=%d (%s)\n", static_cast<int>(xf_st),          \
                         XfStatus_Text(xf_st));                                  \
+            std::fflush(stdout);                                                \
         }                                                                        \
     } while (0)
 
