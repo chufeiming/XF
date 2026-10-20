@@ -2491,7 +2491,7 @@
     {
       "id": "SOLVER-FAULT-OUTLET",
       "title": "L8 求解层的收敛故障承载设计（fault 出口）——裁定 51② 的前置",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 51 ②",
@@ -2514,7 +2514,7 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "**只出设计报告，不改实现与公共头**（属契约设计 ⇒ 须负责人裁定）。须回答：① `Solver/Convergence.h` 的 `XfConvergeFault` 当前绑的是**Analysis 句柄**（`:157`）⇒ L8 的 `Fatigue` / `Fluid` / `Coupled` **没有**可用的 fault 出口 ⇒ 各自的 `ctx` 是什么类型、能否承载；② 三个方案（把 fault 出口下沉到 ctx 无关的**通用**通道 / 为 L8 各层各配一个 Analysis 句柄 / 其它）各自的**波及面**与**改动量**；③ 若选「通用通道」，对 `XfConvergeFault` 这个**已冻结**的公共结构体意味着什么（**只增不改**？还是需要新头？）；④ 明确**不得**出现「没有出口 ⇒ 退化成返 `XF_OK` 伪成功」的路径。⚠ 报告须给**落地顺序**（先做什么、后做什么）。",
-      "notes": "⚠ 这是裁定 51② 的**硬前置**：不先定承载方式就撤 L8 的 6 处承诺，会落进「没有出口 ⇒ 伪成功」的空洞。⚠ 相关：`XfConvergeFault` 是**已冻结**的公共结构体 ⇒ 改它要走 ABI 流程。"
+      "notes": "⚠ 这是裁定 51② 的**硬前置**：不先定承载方式就撤 L8 的 6 处承诺，会落进「没有出口 ⇒ 伪成功」的空洞。⚠ 相关：`XfConvergeFault` 是**已冻结**的公共结构体 ⇒ 改它要走 ABI 流程。 ✅ 2026-10-20 负责人验收：设计报告 `docs/DEFECTS/evidence/solver_fault_outlet.md`（171 行）已交。事实：`XfConvergeFault` 是冻结结构体（`Convergence.h:125-144`），唯一出口 `XfSolver_AskFault(void* analysis, ...)`（`:157`）**绑死 Analysis 句柄**且**本身是桩**（`src/Solver/Convergence/Stub.cpp:38-42`）⇒ **故障通道今天根本不通**；L8 三层的 `ctx` 全是 `void*` ⇒ 无 fault 出口。⇒ **裁定 52**：采纳**丙方案**（ctx 级 fault 通道 + 强制 verdict 出参）；**否决乙**（L8 入口不要求调用方持 Analysis ⇒ 无出口 ⇒ 撞禁止条款）；**甲留作退路**。⚠ **冻结结构体一律不改**（`XfConvergeFault` / `XfSolverOpts`）⇒ 公共面新增入口**一律走新头**（ADR-0016，成例 `Dense.h`）⇒ 三个方案都须走 **minor 提升 + `abi.py --accept`**（追加字段也判红）。⚠ **禁伪成功硬判据**：不收敛 ⇒ `XF_OK` 且 verdict 非空；写不出 fault 的路径 ⇒ `XF_BAD_PARAM`，**不得降级 `XF_OK`**。⚠ **顺序硬约束**：撤 6 处承诺**严禁早于承载落地**。⚠ 公共 `XfStepResult` 无 `fault` 字段 ⇒ fault 只存 Analysis 内部（公共面零破坏）。⚠ 登记 6 项「实现阶段须先核」。⇒ 落 D-10 裁定 52。"
     },
     {
       "id": "DOC-SYNC5",
@@ -2542,6 +2542,39 @@
       ],
       "acceptCriteria": "① `04` 篇 `G-04` 表**下方那段 rev 列表**（`Oper.h` rev1 / `Precond.h` rev2 / `Ordering.h` rev1 / `Eigen.h` rev8 / `Sparse.h` rev4）语义**两解并存**（「各缺口闭合时的 rev」vs「当前 rev」）⇒ **加一句口径说明**消除歧义（并按实况校正明显错的一项）；② `19:93`（1.6 行）仍写「`Eigen.h` rev8 写明」⇒ 现为 **rev11** ⇒ 改。⚠ 只改这两处；**不得**做无关润色。⚠ 数字必须来自各头 `变更:` 段的**实况**。",
       "notes": "⚠ 优先级低。⚠ 顺带登记一条口径（裁定 48⑥ 的配套）：**19 篇的表格行已很长**（最長 1889 字符）⇒ 后续新增内容**优先写进表下注**，不要继续把长段塞进单元格。"
+    },
+    {
+      "id": "SOLVER-FAULT-IMPL",
+      "title": "按裁定 52 落地 L8 收敛故障承载：新建 Solver/Fault.h + ctx 级 fault 通道 + 真实化桩",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52（承载形态已定）",
+      "owns": [
+        "include/XF/Solver/Fault.h",
+        "src/Solver/Fault/Fault.cpp",
+        "tests/Unit/Solver/TestSolverFault.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Nonlinear.h",
+        "include/XF/Solver/Transient.h",
+        "include/XF/Solver/Fatigue.h",
+        "include/XF/Solver/Fluid.h",
+        "include/XF/Solver/Coupled.h",
+        "src/Solver/Convergence/Stub.cpp",
+        "docs/DEFECTS/evidence/solver_fault_outlet.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "**先核事实再动手**（裁定 52⑧ 的 6 项：ctx 实型 / 内部 ctx 是否已预留fault 槽 / 宿主是否持有 Analysis / 「已检查且无故障」的表示 / `NextAction`/`FaultText` 是否一并真实化 / ABI 基线收录情况）⇒ **核不出来的项不得猜**，回报裁定。随后：① **新建 `include/XF/Solver/Fault.h`**（ADR-0016 ⇒ 公共面新增入口一律新头）：承载 ctx 级 fault 查询入口 + verdict 约定（沿用 `Solver/Nonlinear.h` 的 `XfNewton_AskReport(void* ctx, ...)` 与 `NewtonReport.outcome` 同构形态）；**盒式头 8 项**必须在前 46 行内；② 实现 `src/Solver/Fault/Fault.cpp`（零第三方依赖、禁裸 new/delete、禁异常与 RTTI）；③ `XfSolver_AskFault(analysis)` 保持**只读转发**（读端零破坏）；④ **禁伪成功硬判据**（裁定 52⑤）：不收敛 ⇒ `XF_OK` 且 verdict 非空；写不出 fault 的路径 ⇒ `XF_BAD_PARAM`，**不得降级 `XF_OK`**；⑤ 新增判据 + **变异测试**（把 verdict 置空 ⇒ 判据必须变红）。⚠ **不改** `Convergence.h` / `XfSolverOpts` / `XfConvergeFault`；⚠ 公共面新增符号 ⇒ 须 **minor 提升 + `abi.py --accept`**（由负责人做，组员只报告需要提升到哪个版本）；⚠ **不得**在承载落地前撤 L8 那 6 处承诺（裁定 52⑥ 硬约束）。",
+      "notes": "⚠ 这是裁定 51② 的落地项，**排期在撤 L8 承诺之前**。⚠ `src/Solver/Fault/` 是**新建目录**（由负责人批准，组员不得另建顶层目录）。⚠ ABI 快照的重新生成与版本提升由**负责人**执行。"
     }
   ]
 }

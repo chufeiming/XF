@@ -1194,3 +1194,54 @@
 `include/XF/Solver/{Fatigue,Fluid,Coupled,Transient,Nonlinear,Convergence}.h`；
 `src/Math/{Tensor,Quadrature}`；`txt/XF/00_*` §1.1 · `03_*` §41 · `09_*` ADR-2；
 裁定 48、裁定 50。
+
+## 裁定 52：L8 收敛故障的承载形态（采纳「ctx 级 fault 通道 + 强制 verdict 出参」）
+
+- **报出来源**：`SOLVER-FAULT-OUTLET` 设计报告
+  （`docs/DEFECTS/evidence/solver_fault_outlet.md`，171 行）—— 裁定 51② 的**硬前置**。
+- ⇒ **裁定**：
+  ① **现状事实（采信，并经复核）**：`XfConvergeFault` 是**全字段定长、零分配的冻结
+     结构体**（`Solver/Convergence.h:125-144`）；其唯一出口
+     `XfSolver_AskFault(void* analysis, ...)`（`:157`）**绑死 Analysis 句柄**且
+     **实现本身是恒返 `XF_NOT_IMPLEMENTED` 的桩**（`src/Solver/Convergence/Stub.cpp:38-42`，
+     `NextAction`/`FaultText` 同为桩）⇒ **故障通道今天根本不通**；
+     `Fatigue`/`Fluid`/`Coupled` 的 `ctx` 全是 `void*` 层内上下文 ⇒ **无 fault 出口**。
+  ② **采纳方案丙**（ctx 级 fault 通道 + **强制 verdict 出参**），理由：
+     ① **不押未核事实**（槽挂 ctx，ctx 实型未核**只影响内部位置、不影响公共面结论**）；
+     ② 有**同构先例**（`XfNewton_AskReport(void* ctx, ...)`（`Solver/Nonlinear.h:159`）
+     + `NewtonReport.outcome`（`:109`/`:139-140`）+ `Transient` 的「`XF_OK` + 失败计数」
+     （`:117-118`））；③ `XfSolver_AskFault(analysis)` 保留为**只读转发** ⇒ **读端零破坏**；
+     ④ 改动量中（比甲少一处 sink 生命周期设计、比乙少一处 Analysis 内部改造）。
+  ③ **否决方案乙**（L8 各层各配 Analysis 句柄）：L8 入口形态是 `void* ctx + cfg`，
+     **不要求**调用方持有 Analysis ⇒ 对「宿主直接调层入口」就是**拿不到句柄 ⇒ 无出口**
+     ⇒ 直接撞上「不得无出口」这条禁止条款。
+     ⚠ **方案甲留作退路**：若实现阶段核出 ctx 不可挂槽，则改走甲（显式 sink 参数），
+     但每入口 +1 参数且须定 sink 生命周期 ⇒ 属更重的契约变更。
+  ④ **冻结结构体一律不改**：`XfConvergeFault`（被要求拷贝走、`structSize == sizeof`）
+     与 `XfSolverOpts`（调用方分配、`structSize` 属 ABI）⇒ **都不改**；若确需扩展 ⇒
+     **新建头**（ADR-0016 的成例：`Dense.h`）。⇒ 丙方案的公共面新增入口
+     （ctx 级 fault 查询 + verdict 约定）**一律走新头**（如 `Solver/Fault.h`），
+     **不改** `Convergence.h`、**不改** `XfSolverOpts`。
+     ⚠ 三个方案**都**新增公开符号或改签名 ⇒ 落地时须走 **minor 提升 +
+     `abi.py --accept`**（⚠ `abi.py` 对**追加字段**也判红 ⇒ 追加同样是破坏性变更）。
+  ⑤ **禁伪成功的硬判据（入裁定）**：「不收敛 ⇒ 返回 `XF_OK` **且** verdict 非空」
+     （`outcome != XF_STEP_CONVERGED` **或** `fault.code != XF_CONV_F_NONE`）；
+     **写不出 fault 的路径必须返回 `XF_BAD_PARAM`，不得降级 `XF_OK`**。
+  ⑥ **落地顺序（硬约束）**：核事实 → **负责人裁定承载形态**（本裁定已完成）→
+     承载实现落地（桩真实化，含 `NextAction`/`FaultText`）→ **撤 6 处承诺**
+     ⇒ **撤承诺严禁早于承载落地**（否则出现「无出口 ⇒ 返 `XF_OK` 伪成功」）。
+     ⚠ 「口径对账」（`00 篇 §1.1` 与 `Core/Status.h` 头注补分层限定、`09 篇:1376`
+     ADR-2 补「L1 除外」）可与实现**并行**，不阻断；`03 篇:41` **不改**（它已是对的）。
+  ⑦ **公共 `XfStepResult` 无 `fault` 字段**（`Solver/Analysis.h:100-109`）⇒ 采纳组员
+     建议「**fault 只存 Analysis 内部，公共面零破坏**」，并登记 `09 篇:1291-1294`
+     的伪码问题随本项一并定。
+  ⑧ **登记 6 项「实现阶段须先核」**（不得在设计阶段猜）：L8 三层 `ctx` 的实型与是否
+     同源于步驱动 ctx（`09 篇:1240` 的 `xf::SolverCtx`）· 内部 ctx 是否已预留 fault 槽 ·
+     宿主调 L8 时是否持有 Analysis 句柄 · `XF_CONV_F_NONE` 之外「已检查且无故障」的
+     表示（新增表示须裁定）· `NextAction`/`FaultText` 是否一并真实化（建议必须）·
+     ABI 基线是否已收录 `Convergence.h` 全部条目。
+
+**关联章节**：`include/XF/Solver/Convergence.h:125-157`；`include/XF/Solver/Analysis.h:100-109`；
+`include/XF/Solver/{Nonlinear,Transient}.h`；`src/Solver/Convergence/Stub.cpp:38-54`；
+`docs/DEFECTS/evidence/solver_fault_outlet.md`；`tools/abi.py`；ADR-0016；
+裁定 51。
