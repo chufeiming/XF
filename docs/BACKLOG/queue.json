@@ -4381,7 +4381,7 @@
     {
       "id": "EIGEN-GENERAL-PRECHECK",
       "title": "广义特征值落地前置核实：① cond(B) 拒绝阈值的来源 ② 用户提供的 B 在 XF_DIRECT_LDLT 上的可用性（裁定 82 登记的前置核实项）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-eigenpre",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 82（落地顺序：先核 ①② → 再起草 EigenGeneral.h → 才允许实现）",
@@ -4401,23 +4401,24 @@
         "python3 tools/prose_matrix_check.py --root ."
       ],
       "acceptCriteria": "按裁定 82 落地的**顺序前置**核实两项（**只出报告不代裁**）：① **`cond(B)` 拒绝阈值的来源** —— 裁定 82 明写组员实测取 `1e8` 但**「尚未给出来源」**、且**「不得直接照抄 1e8」** ⇒ 本项须给出**可引用的来源**（理论界 / 数值实验 / 保守裕度三选一，并写清推导链）⇒ 若给不出，**如实写「无来源」并给候选与各自代价**，不得自造一个数字当结论；② **用户提供的 B 在 `XF_DIRECT_LDLT` 上的可用性** —— 实测 `XfMat_Factorize` 对「调用方给的 B」的既有路径行为（能否分解 · 非 SPD 时返什么码 · 是否支持只给稀疏矩阵不分解）⇒ **逐条实测**并贴出输出 ⇒ 明确回答「R1 归约法所依赖的 LDLT 对外部 B 是否可直接复用」。⚠ **只出报告**（不改任何源/头/测试）⇒ 探针落 `build/`；⚠ 引用码名/符号/行号**逐字核实**，不得凭记忆转述；⚠ 若发现裁定 82 的某条事实与源码不符，**如实指出**（并给出你的实测证据），不要顺着裁定写。",
-      "notes": "裁定 82 的落地顺序是硬前置：**先核 ①② → 再由负责人起草 `include/XF/Linalg/EigenGeneral.h` → 才允许实现**。本项只做①② ⇒ 头由负责人另行起草（见队列项 EIGEN-GENERAL-HEADER）。⚠ 实测探针**不得**改被测实现（副本树做）。"
+      "notes": "裁定 82 的落地顺序是硬前置：**先核 ①② → 再由负责人起草 `include/XF/Linalg/EigenGeneral.h` → 才允许实现**。本项只做①② ⇒ 头由负责人另行起草（见队列项 EIGEN-GENERAL-HEADER）。⚠ 实测探针**不得**改被测实现（副本树做）。\n已关闭（2026-10-20，裁定 117）。组员交 350 行报告：① `1e8` 的来源实验**已失效**（参考谱自身残差 0.999）⇒ 阈值落点定案 **1e6**（来源 = 后向稳定界 `tol/eps=4.5e5` × 裕度）；② 外部 B 走 `XF_DIRECT_LDLT` 的**三种**非 SPD 表现（零主元 SINGULAR / 错配 ILL_COND / ⚠**不定 XF_OK 静默通过**）⇒ **D2 理由错**；③ **因子不可见** ⇒ **D5 路线不成立**。"
     },
     {
       "id": "EIGEN-GENERAL-HEADER",
       "title": "负责人起草 include/XF/Linalg/EigenGeneral.h（裁定 82 D3 新头命名 · 广义特征值专用入口）",
       "status": "in-flight",
       "priority": 2,
-      "owner": "负责人",
+      "owner": "worker-eigengeneral-draft",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 82（D3 新头命名）",
       "owns": [
         "include/XF/Linalg/EigenGeneral.h"
       ],
       "readScope": [
-        "include/XF/Linalg/Eigen.h（只读 · 冻结头 · 范式）",
+        "include/XF/Linalg/Eigen.h（只读 · 冻结头 · 范式与口径来源）",
         "include/XF/Linalg/Sparse.h（只读 · XfMat / XfSolverKind）",
         "include/XF/Core/Status.h（只读 · LINALG 段码表）",
-        "docs/DEFECTS/D-10-dense-rulings.md 裁定 82 段"
+        "docs/DEFECTS/evidence/eigen_general_precheck.md（只读 · 350 行）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 82 / 117 段"
       ],
       "acceptance": [
         "python3 tools/lint.py --root .",
@@ -4425,8 +4426,8 @@
         "python3 tools/abi.py --check --root .",
         "python3 tools/matrix_geom.py --check --root ."
       ],
-      "acceptCriteria": "新头须逐字落实裁定 82 的 D1/D2/D4/D7/D8/D9/D10：① **只支持 SPD 的 B**（半正定与不定**明确不支持**）⇒ 失败语义复用既有 `XF_LINALG_ILL_COND`（**不新增段内码**）② 归一口径用 `normalize`（**不新增 `XfMassNorm`**）③ **D8：既有 `Eigen.h` 的 `XfEigen_Solve` 显式拒绝行为保留且不得改**（那是防「静默退化」的护栏 ⇒ 实测退化代价 = 每个广义特征值放大 2 倍 / 相对误差 100.0%）④ **D10：新旧两头的失败矩阵各自独立**（新头自带块；`Eigen.h` 的行**一字不动**）⑤ 盒式头 8 字段落前 46 行、行宽 ≤ 120、第 5–40 行注释 ≤ 100 ⑥ 新头**自带**失败矩阵块且几何合规 ⑦ 公共头冻结后**同批**重生成 4 份 ABI 基线并**如实报出** ABI 条目数变化。",
-      "notes": "⚠ **本项须等 `EIGEN-GENERAL-PRECHECK` 的①②核实结论**（尤其 cond(B) 阈值来源）⇒ 阈值不得凭空写。⚠ 非对称广义（D9）**登记待裁** ⇒ 本头**不含**非对称。"
+      "acceptCriteria": "起草 `include/XF/Linalg/EigenGeneral.h`（**只出草稿，交负责人复核冻结**；**不得**写实现、**不得**改任何既有文件）：① **逐字落实裁定 82 的 D1/D4/D7/D8/D9/D10 与裁定 117**：**只支持 SPD 的 B**（半正定与不定**明确不支持**）· 失败语义统一 `XF_LINALG_ILL_COND`（**不得**出现 `XF_LINALG_SINGULAR`）· 归一口径用 `normalize`（**不新增 `XfMassNorm`**）· **`Eigen.h` 一字不改**（`XfEigen_Solve` 的显式拒绝是护栏）· 新头**自带**失败矩阵块；② 头内**显式写明**：`cond₁(B) > 1e6` ⇒ 拒绝（来源 = 后向稳定界 `tol/eps` × 裕度，`tol` 取 `Eigen.h` 的默认 1e-10）· `XF_LINALG_ILL_COND` 的**处置语义**（FATAL ⇒ 丢弃重建、不得重试）· **归约必须用 `Lc = L·D^{1/2}`**（LDLᵀ 的 `L` **不能**直接当 Cholesky 用，否则归约对应束 (A,B²) ⇒ **谱错**）· **公共面不暴露分解器/因子/接缝**；③ 盒式头 8 字段落**前 46 行**、行宽 ≤ 120、**第 5–40 行注释 ≤ 100**；④ 失败矩阵块几何合规（码列起点 == 第二组起点 · 出参单元格起点 == 第三组起点）；⑤ ⚠ 「入口失败矩阵」六字记号**禁止**出现在变更记录里（统一写「失败矩阵块」）· 注释里**不得**出现预处理指令字面串与类型声明字面串 · 「导出」字段**不得**出现 `static ` 等声明起始词。",
+      "notes": "裁定 117 后起草。⚠ 公共面**冻结是负责人职责** ⇒ 交稿后由负责人复核并**同批**重生成 4 份 ABI 基线。⚠ 实现批次（EIGEN-GENERAL-IMPL）另等「层内三角解接缝」与「cond 估计器」两件事落地。"
     },
     {
       "id": "EIGEN-HOWMANY-REFACTOR",
@@ -4488,6 +4489,31 @@
       ],
       "acceptCriteria": "起草 `include/XF/Solver/FatigueCurve.h`（**只出草稿，交负责人复核冻结**；**不得**写实现、**不得**改任何既有文件）：① **分析级曲线登记**：新入口形如 `XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);` ⇒ 曲线数据**随分析存活、随分析销毁释放**；② 旧入口 `XfFatigue_RegisterCurve` **保留但冻结为非规范**（ABI 兼容、**不再允许表达规范语义**）⇒ 头内明写；③ **装配顺序**=`XfAnalysis_Create` → 曲线注册 → `XfAnalysis_AddStep` → `XfAnalysis_RunStep`（**裁定 113 原句「Create 之前注册」已作废**，以裁定 115 为准）⇒ 头内明写；④ 曲线数据**深拷贝**（沿用 `Fatigue.h` 既有承诺）；⑤ 盒式头 8 字段落前 46 行 · 行宽 ≤ 120 · 第 5–40 行注释 ≤ 100；⑥ 自带失败矩阵块且几何合规；⑦ **不得**引入进程级可变全局状态（曲线表随分析 ⇒ 落族私有状态槽）。",
       "notes": "裁定 115 · F1 批次。⚠ 须**先经负责人冻结该头**才允许实现 ⇒ 本项交稿后由负责人复核 ⇒ 实现另立批次。⚠ `L8-FAM-FATIGUE-VERDICT`（族侧）**继续阻塞**（裁定 115 裁定：F0 公共面 → F1 公共面落地 → F2 族侧判据取证 → F3 族侧实现 → F4 撤承诺）。"
+    },
+    {
+      "id": "EIGEN-GENERAL-SEAM",
+      "title": "L2 层内三角解接缝的最小形态核实（裁定 117 采纳路线 A）+ cond₁ 估计器的可实现性（只出报告）",
+      "status": "in-flight",
+      "priority": 1,
+      "owner": "worker-eigenseam",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 117（路线 A 采纳 ⇒ 须先定接缝形态）",
+      "owns": [
+        "docs/DEFECTS/evidence/eigen_general_seam.md"
+      ],
+      "readScope": [
+        "src/Linalg/LinalgInternal.h（只读 · 层内私有接缝清单 · **同构范式来源**）",
+        "src/Linalg/Solve/Solve.cpp（只读 · LDLT 分解与主元判零路径）",
+        "src/Linalg/Dense/DenseFactor.cpp（只读 · 稠密因子路径）",
+        "include/XF/Linalg/Sparse.h（只读 · 导出清单 · 确认无因子访问器）",
+        "include/XF/Linalg/Dense.h（只读）",
+        "docs/DEFECTS/evidence/eigen_general_precheck.md（只读 · 350 行）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 82 / 117 段"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "按裁定 117 的路线 A 出**层内接缝的最小形态**（**只出报告不代裁**：① **接缝的精确签名与落点**：在 `LinalgInternal.h` 里给 EigenGeneral 模块提供「对**已分解**的 `XfMat` 做**三角解**」的能力（施加 `L`、`D`、`Lᵀ`）+ **正主元检查**（SPD 判定）⇒ **必须**给出与该头**既有接缝同构**的写法（逐条列出可对照的既有接缝）；② **公共面零影响**的证明（该接缝是层内私有 ⇒ 不进 `include/` ⇒ `abi.py` 零变化 ⇒ 实测复跑 `abi.py --check` 仍绿）；③ **cond₁ 估计器**的可实现性：在**只有**三角解接缝（无因子访问器）的前提下，能否实现 1-范数条件数估计（Hager/Higham 1.5 走的是**三角解**而非因子访问 ⇒ **可实现性**论证 + 若不可行的替代）⇒ 给出**代价**（时间/内存量级）；④ **既有 L2 层内私有头的既有纪律**（禁止裸 new/delete、禁异常、零共享可变状态、确定性）与该接缝的相容性核对；⑤ **若「必须暴露因子访问器」才能做** ⇒ **如实说** ⇒ 那会改公共面 ⇒ 须我另行裁定。",
+      "notes": "裁定 117 的落地前置。⚠ 本项**只出报告**（不改任何源/头/测试）⇒ 探针落 `build/`。⚠ **不得**改 `include/` 下任何公共头。⚠ 报告须**逐字核实**既有接缝的写法（不得凭印象）。"
     }
   ]
 }
