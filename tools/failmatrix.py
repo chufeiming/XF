@@ -120,6 +120,24 @@
 #                          的判定条件、`resolve_code`、退出码语义全部原样）⇒
 #                          11 条 C 类从「告警」栏移入「登记」栏，输出上与真
 #                          缺陷分开。立法依据：D-10 篇 裁定 37 ④。
+#      2026-10-20  rev4  **修「锚点对措辞不敏感」的假绿缺陷**（D-10 裁定 43 ⑨ /
+#                          裁定 44 ⑦ 登记的两个真实踩坑：`Mesh/Sew.h` 批次与
+#                          `Field/DofReorder.h` 批次）：`parse_matrix` 原取**全文
+#                          第一个**含标题记号的行作锚点 ⇒ 头的**变更记录**里一旦
+#                          复述该措辞，锚点就落到文件头 ⇒ 从那里往下找的第一条
+#                          分隔线是块首的 `/* ----` 开框行 ⇒ 其后第一行是**块
+#                          标题**而非数据行 ⇒ 整段矩阵块被漏解析 ⇒ 该头被判成
+#                          「没有矩阵块」⇒ 它引用的码**全部退回 W002 未引用**，
+#                          而门禁输出仍然是**绿**（W002 只告警、不判红）⇒ 假绿。
+#                          改法：收集**全部**候选行，逐个定位其后的第一条分隔线
+#                          并解析，取能解析出**非空表**的候选（行数最多者；再
+#                          并列取靠后者）⇒ 记号出现在任何位置都必然找到真正的
+#                          矩阵块。
+#                          ⚠ **判据口径一字未改**：只改**块定位**这一步（W001/
+#                          W002/W003 的定义与计数、`RESERVED` 登记表的「消音不
+#                          消迹」行为、退出码语义全部原样）；⚠ **未引入**"两条
+#                          分隔线之间"当表区间的坑（`Dense.h`/`Iter.h` 的表无收尾
+#                          分隔行 ⇒ 那种判据会静默少扫 2 个头）。
 #==============================================================================
 from __future__ import annotations
 
@@ -419,32 +437,25 @@ class Row:
         self.codes: list = []       # [(码记号, 行号)]
 
 
-def parse_matrix(lines: list[str]) -> tuple:
-    """抽出失败矩阵块。返回 (rows, orphan_rows, block_line)。
+def _parse_matrix_at(lines: list[str], start: int) -> tuple:
+    """以 `start`（0 基行号）为锚点解析其后的矩阵表 ⇒ `(rows, orphans)`。
 
-    **表块边界**：先找「入口失败矩阵」记号行，再找**第一条分隔线**（去掉空白
-    后全是 `-`），其后**连续的数据行**直到表结束。表结束的判据有两条（缺一
-    就会把块下的散文吃进表里）：
+    **表块边界**：锚点之后找**第一条分隔线**（去掉空白后全是 `-`），其后
+    **连续的数据行**直到表结束。表结束的判据有两条（缺一就会把块下的散文吃进
+    表里）：
       ① 遇到**空注释行**（只含 `*`）—— XF 全部矩阵块在表后都有一行空注释；
       ② 遇到**第二条分隔线**（收尾分隔行）。
     ⚠ **不能用"两条分隔线之间"当表区间**：`Dense.h` / `Iter.h` 的表**没有收尾
       分隔行**（表末行直接接空注释行）⇒ 那种判据会把这两个头的表整块漏掉
       （第一版就是这么写的 ⇒ 静默少扫 2 个头 ⇒ 假绿）。
     """
-    start = -1
-    for i, ln in enumerate(lines):
-        if MATRIX_MARK in ln:
-            start = i
-            break
-    if start < 0:
-        return [], [], 0
     first_sep = -1
     for i in range(start, min(len(lines), start + 400)):
         if _is_separator(_strip_comment_prefix(lines[i])):
             first_sep = i
             break
     if first_sep < 0:
-        return [], [], start + 1
+        return [], []
     rows: list[Row] = []
     orphans: list[tuple] = []
     cur: Row | None = None
@@ -479,7 +490,66 @@ def parse_matrix(lines: list[str]) -> tuple:
             else:
                 cur.codes.append((tok, line))
         i += 1
-    return rows, orphans, start + 1
+    return rows, orphans
+
+
+def parse_matrix(lines: list[str]) -> tuple:
+    """抽出失败矩阵块。返回 (rows, orphan_rows, block_line)。
+
+    **锚点必须「对措辞不敏感」**（rev4 修复的假绿缺陷）：标题记号在头文件里
+    可能出现**多次**、出现在**任何位置**——典型是头的**变更记录**里复述了
+    「入口失败矩阵」这个措辞。旧实现取**全文第一个**含记号的行作锚点 ⇒ 锚点
+    落到变更记录上 ⇒ 从那里往下找的**第一条分隔线**不是矩阵表的表头分隔线
+    （多半是块首的 `/* ----` 开框行）⇒ 其后第一行是**块标题**而不是数据行 ⇒
+    整段矩阵块被漏解析 ⇒ 该头被判成「没有矩阵块」⇒ 它引用的码**全部退回
+    W002 未引用**，而门禁输出仍然是**绿**（W002 只告警、不判红）⇒ **假绿**。
+    （D-10 裁定 43 ⑨ / 裁定 44 ⑦ 登记的两个真实踩坑：`Mesh/Sew.h` 批次与
+    `Field/DofReorder.h` 批次。）
+
+    ⇒ 改法：**收集全部候选行**，对每个候选各自定位其后的第一条分隔线并解析，
+    取**能解析出非空表**的候选（行数最多者；再并列则取**靠后**的）⇒ 无论记号
+    出现在文件头、变更记录中间还是真正的块标题处，都必然找到**真正的矩阵块**。
+    ⚠ **判据口径未变**：本函数只改**块定位**这一步 —— W001/W002/W003 的定义与
+      计数、`RESERVED` 登记表的「消音不消迹」行为、退出码语义一律原样。
+    ⚠ **单一候选 ⇒ 行为与旧实现逐字节一致**（当前全仓每个矩阵头都只有一处
+      记号 ⇒ 本次修复**不改变任何判定结果**，只堵住"记号多写一处"这条路）。
+    """
+    cands = [i for i, ln in enumerate(lines) if MATRIX_MARK in ln]
+    if not cands:
+        return [], [], 0
+    best_key = None
+    best = None
+    for c in cands:
+        rows, orphans = _parse_matrix_at(lines, c)
+        if not rows and not orphans:
+            continue                  # 该候选后面没有表（如变更记录里的复述）
+        # 择优：**行数最多** ⇒ 并列时按孤儿行数、再按**靠后**取 ⇒ 绝不因
+        # 择优而丢掉 F003（无归属码行）这类判红项。
+        key = (len(rows), len(orphans), c)
+        if best_key is None or key > best_key:
+            best_key = key
+            best = (rows, orphans, c)
+    if best is None:
+        # 全部候选都解析不出表 ⇒ 与旧语义一致：以**第一个**候选为块首、报空表
+        # （旧实现取全文第一个记号行当锚点，解析不出东西也是这么报的）。
+        rows, orphans = _parse_matrix_at(lines, cands[0])
+        return rows, orphans, cands[0] + 1
+    rows, orphans, c = best
+    return rows, orphans, c + 1
+
+
+def _legacy_anchor_rows(lines: list[str]) -> int:
+    """**旧锚点逻辑**（取全文第一个含标题记号的行）解析出的行数。
+
+    ⚠ **只用于自测对照**，不参与任何判定：保留它是为了让"反例真的咬人"这件事
+    **可证** —— 若哪天有人把 `parse_matrix` 改回"取第一个记号行"，本对照会立刻
+    显示"旧逻辑 0 行 / 新逻辑 N 行"，自测即红。
+    """
+    start = next((i for i, ln in enumerate(lines) if MATRIX_MARK in ln), -1)
+    if start < 0:
+        return 0
+    rows, _orphans = _parse_matrix_at(lines, start)
+    return len(rows)
 
 
 # =============================================================================
@@ -917,6 +987,32 @@ int32_t XfDemo_Run(void)
 }
 """
 
+# 锚点撞车样本：标题记号在**变更记录**里也出现一次（真实踩坑形态）⇒ 旧的
+# 锚点逻辑（取**全文第一个**含记号的行）会把锚点落到变更记录上 ⇒ 从那里往下
+# 找的第一条分隔线是块首的 `/* ----` 开框行 ⇒ 其后第一行是**块标题**而非数据
+# 行 ⇒ 整段矩阵块被漏解析 ⇒ 该头被判成「没有矩阵块」⇒ 它引用的码全部退回
+# W002（只告警）⇒ 门禁仍然**绿** ⇒ 假绿。
+# ⚠ 这里的写法刻意**复刻真实头文件的布局**（变更记录在顶部注释块内、矩阵块
+#   在其下方数百行处、块首带 `/* ----` 开框行）⇒ 旧逻辑必然咬不中真正的表。
+SAMPLE_HEADER_ANCHOR_CLASH = """/*==== 自测样本：变更记录里复述了标题记号 ====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-20  rev9  补记：本次一并复核了「入口失败矩阵」块的措辞。
+ * ========================================================================== */
+#include "XF/Core/Status.h"
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码            出参
+ *   ---------------- ---------------------- --------
+ *   XfDemo_Run        BAD_PARAM / OVERFLOW   保持原值
+ *   ---------------- ---------------------- --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
 
 def _write_sample(base: pathlib.Path, status: str, header: str,
                   src: str) -> pathlib.Path:
@@ -972,6 +1068,25 @@ def selftest() -> int:
         print(f"failmatrix --selftest: 正例样本发现 {n_good} 处（退出码 {code_good}）")
         if n_good or code_good:
             print("  ✘ 正例样本被误报（规则不是「永远红」）", file=sys.stderr)
+            ok = False
+
+        # ── 反例：**锚点撞车**（标题记号在变更记录里也出现）────────────────
+        # 真实踩坑形态：头的变更记录里复述了标题记号 ⇒ 旧锚点逻辑（取全文第一个
+        # 含记号的行）把锚点落到文件头 ⇒ 整段矩阵块被漏解析 ⇒ 该头被判成「没有
+        # 矩阵块」⇒ 它引用的码全部退回 W002（只告警）⇒ 门禁仍然**绿** ⇒ 假绿。
+        clash = SAMPLE_HEADER_ANCHOR_CLASH.splitlines()
+        n_new = len(parse_matrix(clash)[0])
+        n_legacy = _legacy_anchor_rows(clash)
+        n_ref = len(parse_matrix(SAMPLE_HEADER_GOOD.splitlines())[0])
+        print(f"failmatrix --selftest: 锚点撞车样本 旧逻辑 {n_legacy} 行 / "
+              f"新逻辑 {n_new} 行（正例 {n_ref} 行）")
+        if n_legacy == n_new:
+            print("  ✘ 锚点撞车样本区分不了新旧锚点逻辑（反例不咬人 ⇒ 修复无牙齿）",
+                  file=sys.stderr)
+            ok = False
+        if n_new != n_ref:
+            print("  ✘ 锚点撞车后矩阵块被漏解析（表行数与正例不一致 ⇒ 假绿仍在）",
+                  file=sys.stderr)
             ok = False
 
         # 幂等：同一棵树跑两次，输出必须逐字节相同

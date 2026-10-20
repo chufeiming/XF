@@ -2152,7 +2152,7 @@
     {
       "id": "G14-B3B4",
       "title": "B 类·批次 3+4：Elem/Eval.h + Elem/ElemKernel.h 失败矩阵块（3 条 · W002 −3 · 变体 A）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B3/B4 / §6.2）+ D-10 裁定 41 ④⑦",
@@ -2173,15 +2173,13 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**变体 A**（裁定 41④：矩阵**列** `XF_ELEM_GEOM_MISMATCH`）⇒ 代价是 +8 条 W001（该码未归档进 `Status.h`）⇒ **硬条件：W001 不得成为收口态**⇒ 必须与 `STATUS-ARCHIVE-ELEM` 同批合入。⚠ B3/B4 **共享同一码**（W002 是全局引用集判定）⇒ 两批都做才消零。 ⚠ **D-10 裁定 44①：码名一律用全名（`XF_` 前缀）**（遵裁定 37①；变更记录**不得**出现门禁锚定用的字面记号 ⇒ 写「失败矩阵块」）。",
-      "notes": "⛔ 2026-10-20 阻塞：须等 `STATUS-ARCHIVE-ELEM`（`Core/Status.h` 是冻结头 + `tests/Unit/TestCore.cpp` 的码值表属既有冻结测试 ⇒ 须负责人裁定后由负责人或专项执行）。",
-      "blockedBy": [
-        "STATUS-ARCHIVE-ELEM"
-      ]
+      "notes": "⛔ 2026-10-20 阻塞：须等 `STATUS-ARCHIVE-ELEM`（`Core/Status.h` 是冻结头 + `tests/Unit/TestCore.cpp` 的码值表属既有冻结测试 ⇒ 须负责人裁定后由负责人或专项执行）。 ✅ 2026-10-20：`STATUS-ARCHIVE-ELEM` 已 done（`XF_ELEM_GEOM_MISMATCH` 已归档进 `Status.h`）⇒ **变体 A 现在安全**（不会触发那 8 条 W001）⇒ **解除阻塞，转 ready**。⚠ 组员产出已并入 `Elem/Eval.h`（rev3 守卫副本）⇒ 本批在该头继续写矩阵块时**不要覆盖**那三处守卫。",
+      "blockedBy": []
     },
     {
       "id": "STATUS-ARCHIVE-ELEM",
       "title": "把 XF_ELEM_GEOM_MISMATCH 归档进 Core/Status.h 的 ELEM 段（码值不变 ⇒ ABI 不变）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/evidence/g14_b_class_plan.md §6.2 + D-10 裁定 41 ④",
@@ -2204,7 +2202,7 @@
         "python3 tools/failmatrix.py --selftest"
       ],
       "acceptCriteria": "① 该码目前**定义在 `Elem/Eval.h:67`**（`XF_MAKE_STATUS(XF_SEG_ELEM, 4)`）而 `Status.h:135-140` 只有 ELEM 1-3 ⇒ 违反「`Status.h` 是码登记中心」；② 归档动作 = 在 `Status.h` 的 ELEM 段追加该码（**码值不变 ⇒ ABI 不变**）+ 移除 `Eval.h` 的本地重复定义（与 `Topology.h`/`Sew.h` 同款模式）；③ `tests/Unit/TestCore.cpp:93-127` 的码值表补一行（**既有冻结测试的断言扩展 ⇒ 须负责人裁定授权**）。⚠ 判据：W001 归 0、abi 2521 一致、failmatrix 违规 0。",
-      "notes": "⚠ 这是 B3B4 的**前置**（不先归档，变体 A 会留 8 条 W001 常驻）。⚠ `Status.h` 是**冻结头** ⇒ 属公共面变更 ⇒ 走 rev+1 且只增不改。"
+      "notes": "⚠ 这是 B3B4 的**前置**（不先归档，变体 A 会留 8 条 W001 常驻）。⚠ `Status.h` 是**冻结头** ⇒ 属公共面变更 ⇒ 走 rev+1 且只增不改。 ✅ 2026-10-20 负责人验收：`XF_ELEM_GEOM_MISMATCH` 已归档进 `Core/Status.h` 的 ELEM 段（序号 4，只增不改，rev2）· `Elem/Eval.h` 改带守卫的兼容副本（rev3，导出清单不变）· `tests/Unit/TestCore.cpp` **仅改注释**（断言/表格/计数 59 全未动）。⚠ **宏值自证**：改前改后均 327684（0x00050004），三处 `#define` 逐字相同 ⇒ ABI 中性。lint 0 / plancheck 0 / abi 2521 / gen_stub 0 / 编译 131/131 / **ctest 35/35**。⚠ W002 +1 属**归档的机械中间态**（登记表 59→60 而 `Eval.h` 矩阵块未落地）⇒ **不登记进 RESERVED**（会把正在补齐的契约缺口伪装成预留码）⇒ 由 `G14-B3B4` 落地后自动回落。⇒ 落 D-10 裁定 46⑥~⑧。"
     },
     {
       "id": "GATE-PROSE-MATRIX",
@@ -2304,7 +2302,7 @@
     {
       "id": "GATE-FAILMATRIX-ANCHOR",
       "title": "修 G14 门禁的「假绿」锚点缺陷：矩阵块解析不得被变更记录的字面串带偏",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 43 ⑨（G14-B2 组员发现）",
@@ -2322,7 +2320,7 @@
         "python3 tools/failmatrix.py --selftest"
       ],
       "acceptCriteria": "`tools/failmatrix.py:436` 取「**首个**含 `入口失败矩阵` 字面串的行」作矩阵块锚点 ⇒ 若某个头的**变更记录**里出现该字面串，解析器会锚到文件头、**整段漏解析**该矩阵块 ⇒ **W002 不降且显示为绿（假绿）**！⇒ 改工具使锚点**对措辞不敏感**（如按含分隔线的行定位，或取**最后**一处匹配）。⚠ 必须有 `--selftest` 反例：把该字面串塞进某个头的变更记录后，门禁**必须仍能解析出该块的矩阵行**（**证明判据有牙齿**）。⚠ **不得**改变既有判据口径（违规数 / W001~W003 / 登记的判定规则不变）。",
-      "notes": "⚠ **纪律已先行生效**：任何头的变更记录**不得**出现「入口失败矩阵」字面串（统一写「失败矩阵块」）⇒ 但那是**人工纪律**，工具侧必须补上。"
+      "notes": "⚠ **纪律已先行生效**：任何头的变更记录**不得**出现「入口失败矩阵」字面串（统一写「失败矩阵块」）⇒ 但那是**人工纪律**，工具侧必须补上。 ✅ 2026-10-20 负责人验收（含**独立 A/B 复现**）：`parse_matrix` 由「取全文第一个含标题记号的行」改为「收集全部候选 → 逐个按原逻辑解析 → 取能解析出非空表的候选」⇒ 记号出现在任何位置都必然找到真正的矩阵块。⚠ **判据口径一字未改**（W001~W003 定义与计数、RESERVED 消音不消迹、退出码语义原样）⇒ 只改「块定位」这一步。⚠ 负责人同树 A/B：HEAD 版 vs 修好版工具输出**逐字节一致（diff 0）** ⇒ 不改变任何判定。组员反例自证：变更记录里复述该措辞的头副本改前解析 0 行（整块漏解析）→ 改后 13 行；全仓 37 个矩阵头撞车后表行完全一致 37/37；门禁级假绿演示：改前「36 含块 / W002 10 / 退出码 0（绿）」→ 改后「37 含块 / W002 4」⇒ 假绿消除。⚠ 采纳三段择优键（行数 → 孤儿行数 → 靠后；孤儿多者 = 判红项更多 = 更严）；400 行窗口维持旧口径；`_legacy_anchor_rows` 保留为自测可证对照。⇒ 落 D-10 裁定 46①~⑤。"
     },
     {
       "id": "EIGEN-GENERAL",
