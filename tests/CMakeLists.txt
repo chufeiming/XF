@@ -497,6 +497,27 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_spectral CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_spectral COMMAND xf_tests_solver_spectral)
 set_tests_properties(unit_solver_spectral PROPERTIES TIMEOUT 120)
 
+# ── L8 Heat 族单元测试（D-10 裁定 96 · 3′ 子项② 的**第 3 族**）────────────────
+# ⚠ 覆盖：族**每次返回 XF_OK 都写一次判定**（D9 契约）—— 收敛写 XF_STEP_CONVERGED
+#   且故障为空 · 不收敛写非 CONVERGED 判定 + 结构化故障（code=XF_CONV_F_ENERGY
+#   相变区间过窄 / XF_CONV_F_ITER_LIMIT 步长降至 dtMin 仍不可解析）·
+#   **action 恒 XF_ACT_FIX_MODEL**（模型病态 ⇒ 改模型；≠ Transient 的 REDUCE_STEP、
+#   ≠ Spectral 的双通道）· 宿主侧经 XfSolver_AskFault 读到同一份判定与故障 ·
+#   **跨步不串台** · **跨分析隔离** · 私有状态填 XF_FAMILY_HEAT 槽（分析层分配）。
+# ⚠ **诚实边界**：本族公共面**无面网络/场** ⇒ 「辐射 Picard 迭代超限」本批**不可达**
+#   （不是造假，是尚未具备触发条件）；`XfHeat_AskEnthalpy` / `XfHeat_ViewFactor` /
+#   `XfHeat_AskTemperature` 明确返 XF_NOT_IMPLEMENTED（其 XF_OK 承诺已退役）。
+# ⚠ 桩手术与接线由负责人统一做：Solver/Heat/Stub.cpp 在**同批**删除。
+add_executable(xf_tests_solver_heat Unit/Solver/TestHeat.cpp)
+target_link_libraries(xf_tests_solver_heat PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_heat PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_heat CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_heat COMMAND xf_tests_solver_heat)
+set_tests_properties(unit_solver_heat PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露
@@ -716,12 +737,29 @@ if(Python3_FOUND)
                      --check --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_family_name_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestFamilyName.py)
+    # 整数句柄族**出参深度**门禁（`tools/handle_outdepth.py`）：整数句柄族（`typedef
+    # XfHandle XfXxx;` 形态，**机械识别**）的创建型出参**指针深度必须 = 1**。
+    # ⚠ **只作用于整数句柄族**：真指针族（不透明结构体）的 `T**` 是**既有正确惯例**
+    #   ⇒ 判据若把它判红就是**误报** ⇒ 口径隔离由自测覆盖。
+    # ⚠ **槽位地址惯例单列**（`XfEigen_Create` / `XfOrder_Create` / `XfPrecond_Create`）
+    #   ⇒ 登记（理由 + 消零条件），**不判红**。
+    # ⚠ **三级**（对齐 `abi_ptr` / `typedef_prose` 的登记范式）：契约级 HO001/002/003
+    #   ⇒ 判红；登记档 HO004 ⇒ 单列、默认不判红、`--strict` 判红、**删登记行即恢复
+    #   判红**；提示级 HO005 ⇒ 永不红。**零白名单 / 零豁免**。
+    # 退出码 0/1/2 对齐 `abi_ptr`（2 = 门禁不可用 ⇒ 用例红，绝不静默通过）。
+    # 自证见 `tests/Unit/Gate/TestHandleOutdepth.py`（8 组变异，含「真指针族不得判红」）。
+    add_test(NAME gate_handle_outdepth
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/handle_outdepth.py
+                     --check --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_handle_outdepth_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestHandleOutdepth.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
                          gate_matrix_geom gate_matrix_geom_selftest
                          gate_typedef_prose gate_typedef_prose_selftest
                          gate_family_name gate_family_name_selftest
+                         gate_handle_outdepth gate_handle_outdepth_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
