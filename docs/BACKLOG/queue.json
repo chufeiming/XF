@@ -2727,7 +2727,7 @@
     {
       "id": "GATE-CODENAME-TABLE",
       "title": "既有失败矩阵块的码列**整表**归一为全名（XF_ 前缀）+ 顺带核 1 条存量 PM002",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 56 ⑥⑦（裁定 44① 的收尾）",
@@ -2797,7 +2797,7 @@
     {
       "id": "AMG-QUALITY-3",
       "title": "AMG 返工：恢复方向线聚合 + 保留稳健插值（各向异性不得劣于 BASE · 各向同性 M2 ≤ 0.2）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-amg3",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 59",
       "priority": 1,
@@ -2821,7 +2821,7 @@
     {
       "id": "L8-CTX-SOURCE-DESIGN",
       "title": "L8 八族 void* ctx 无公共创建入口 ⇒ 出方案对比与波及面（**不代裁**）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-ctxdesign",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 登记 A",
       "priority": 1,
@@ -2844,7 +2844,7 @@
     {
       "id": "SOLVER-FAULT-PURE",
       "title": "Solver/Convergence 两纯函数入口真实化（NextAction + FaultText）· 为 L8 fault 出口铺路",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-faultpure",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52 判据 4",
       "priority": 2,
@@ -2870,7 +2870,7 @@
     {
       "id": "ENC-GATE",
       "title": "新建编码门禁 enccheck：全仓 U+FFFD 与非 UTF-8 文件（**机制性封堵**编码损坏）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-encgate",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 登记 B",
       "priority": 2,
@@ -2887,7 +2887,7 @@
         "python3 tools/enccheck.py --root ."
       ],
       "acceptCriteria": "新建 **tools/enccheck.py**（**只改这一个文件**；`tests/CMakeLists.txt` 的 ctest 接线由**负责人**做）：① 扫描全仓**文本类**文件（.h/.cpp/.hpp/.c/.md/.py/.txt/.json/.cmake/.yml/.yaml/.sh）（**排除** build/ · .git/ · __pycache__/）；② 报出**两类**：**U+FFFD 替换字符**（含行号与上下文）与**非 UTF-8 文件**（解码失败）；③ **退出码语义**：有命中 ⇒ 非 0；无命中 ⇒ 0；④ **有牙齿**：须自带 **--selftest**（临时落系统临时目录，**不进仓库**）——造一个含 U+FFFD 的样本文件 ⇒ 断言**报出**；造一个非 UTF-8 样本 ⇒ 断言**报出**；断言干净目录 ⇒ **不报**；⑤ 报告格式与既有门禁一致（`enccheck: 扫描 N 个文件，发现 M 处`）；⑥ **零第三方依赖**（只用标准库）；⑦ **不得**改动 `include/` `src/` `tests/` `docs/` 任何文件。⚠ 当前全仓有 **17 处**已知 U+FFFD ⇒ 门禁上线时**必然判红** ⇒ 这是**预期**（消音不消迹）；负责人会先修完那 17 处再接线。**不要**为了让门禁变绿而删检测逻辑或加豁免。",
-      "notes": "登记 B：全仓 **17 处 U+FFFD**（17 个文件 · 15 处**出生即损坏** · 机制**至今仍在复发** —— 最晚一处出现在 2026-10-20 的稠密族批次 3）。成因是**中文经模型输出通道写回文件时部分 UTF-8 字节被替换**（非换行/风格问题）。危害：设计资料是**唯一设计事实源**、公共头是**冻结契约** ⇒ 文字被截断 = 语义残缺。**门禁是机制性封堵**（逐处修只是补救）。"
+      "notes": "**已关闭（2026-10-20，负责人自建）**：本项原派给组员，负责人**直接实现**了门禁（已有扫描器原型，改造成本低于派工成本）。`tools/enccheck.py`：① 扫描全仓文本类文件（排除 build/·.git/·__pycache__/）② 报出 **U+FFFD 替换字符**（含行号与上下文）与 **非 UTF-8 文件**③ 命中即红（退出码非 0）·**不设豁免机制**（引入豁免则损坏会重新堆积）④ 自带 `--selftest`（样本落系统临时目录，不进仓库）⑤ **已接入 ctest**（用例 `gate_enccheck`，第 37 个 · 3.95 s 通过）⑥ 零第三方依赖（仅标准库）。⚠ **自指陷阱已避开**：工具自身用 `chr(0xFFFD)` 构造常量、文档举例一律用**码位/字节描述**（U+FFFD / EF BF BD）⇒ 门禁不会命中自身或文档。**有牙齿的对照实测**：改前（干净目录）rc=0 / 改后（注入替换字符）rc=1 / 删行即恢复 rc=0（`build/enccheck_ab.py`）。"
     }
   ]
 }

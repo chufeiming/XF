@@ -560,6 +560,16 @@ if(Python3_FOUND)
     add_test(NAME gate_prose_matrix
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/prose_matrix_check.py
                      --root ${CMAKE_SOURCE_DIR})
+    # G16 编码门禁：全仓 U+FFFD 替换字符 + 非 UTF-8 文件（`tools/enccheck.py`）。
+    # 成因（`docs/DEFECTS/D-10-dense-rulings.md` 登记 B）：中文经模型输出通道写回文件时
+    # 部分 UTF-8 字节被替换成 U+FFFD ⇒ 设计资料（唯一设计事实源）与公共头（冻结契约）
+    # 的文字被截断 ⇒ 语义残缺。**命中即红、不设豁免**：本门禁是机制性封堵。
+    # ⚠ 文档若要举例说明该字符，必须用**码位/字节描述**，不得嵌入原始替换字符，
+    #   否则本门禁会命中该文档而**自指失效**（工具自身用 `chr(0xFFFD)` 构造）。
+    #   自证见 `tools/enccheck.py --selftest`（反例改前 0 报 / 改后 1 报）。
+    add_test(NAME gate_enccheck
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/enccheck.py
+                     --root ${CMAKE_SOURCE_DIR})
     # G8 确定性门禁：1/2/4/8 线程 / 重复 100 次 / 跨进程 / 1/2/4/8 域下**逐位相同**
     # （`tools/determinism.py`）。自证见 `docs/DEFECTS/evidence/determinism_selftest.md`。
     # ⚠ 首次运行要**编译 XF 的 L2 实现**（工具自建探针）⇒ 耗时以分钟计 ⇒ TIMEOUT 给足。
@@ -569,7 +579,7 @@ if(Python3_FOUND)
                      --root ${CMAKE_SOURCE_DIR})
     set_tests_properties(gate_determinism PROPERTIES TIMEOUT 1800)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
-                         gate_deadopts gate_ghostapi gate_prose_matrix
+                         gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
