@@ -697,3 +697,75 @@
 **关联章节**：`include/XF/Linalg/Eigen.h` · `Ordering.h` · `Backend.h`；
 `src/Linalg/Eigen/Eigen.cpp`（`:1784-1787`）；`include/XF/Core/Status.h:149`；
 `include/XF/Linalg/Oper.h:73-76`；裁定 30、裁定 37、裁定 39。
+
+## 裁定 41：`Sparse.h` 散文层拉齐（rev8/rev9）· 散文层失真的门禁缺口 · B 类 21 条的处置方向
+
+- **报出来源**：`G14-SPARSE-DOC`（散文层「双层补写」批次）+ `G14-B`（B 类 21 条
+  逐条处置提案，成果 `docs/DEFECTS/evidence/g14_b_class_plan.md` 488 行）。
+- ⇒ **裁定**：
+  ① **确认 `Sparse.h` rev8 的散文层订正**（**纯注释、ABI 2521 条零变化**）：
+     7 个有失败码的入口逐条按**实现事实**订正，使**散文 / 矩阵 / 实现三层一致**。
+     ⚠ 负责人**独立复现**了组员主张（不只读报告）：`Csr.cpp:1446`（`XfMat_Data`
+     失效句柄 → `XF_STALE_HANDLE`）、`:1489`（`XfMat_Zero`）、`:1502`（`XfMat_Nnz`）、
+     `:1459`（`XfMat_Assemble`）、`:1424`（`XfMat_CreatePattern` 槽位耗尽 → `XF_OOM`）、
+     `Solve.cpp:920`/`:928`（`XF_INVALID_DATA`）、`Solve.cpp:1249-1311`
+     （`XF_BAD_PARAM` / `XF_LINALG_ILL_COND` 判据处）⇒ 与散文逐条相符。
+     `failmatrix` 四元组 `(0,15,3,11)` **不变**（本批是**散文层**，不进对账集）、
+     `lint` 0、矩阵块**逐字节未动**。
+  ② **`Sparse.h:196` 的尾注是真实失真 ⇒ 本批一并订正（rev9）**：原写「矩阵对称性
+     （由**调用方**声明，本层**只做抽样校验**）」——与本头 **rev4** 的删除自述、
+     文件头 §对称性段、**`23 篇 §3` 确定性纪律**三处矛盾（自动抽样已在 rev4 删除）
+     ⇒ 订正为「本层**不推断、不抽查**；显式校验归 `Oper.h` 的 `XfMat_CheckSymmetry`」。
+     **纯注释、ABI 中性**。⚠ 这属**散文层失真的另一形态**（非失败码）⇒ 说明
+     G14 的机器判据**看不见这一类**（见 ⑧）。
+  ③ **`Eigen.h` 广义问题的散文与实现矛盾**（裁定 40 ④ 第 1 条）⇒ **以实现事实
+     为准，散文订正**：`Eigen.h:288` 的「模态正交化与质量归一化在此完成」
+     **仅在标准问题（B 为空）时成立**；实现对 `mass != XF_HANDLE_NULL` 返
+     `XF_NOT_IMPLEMENTED`（`Eigen.cpp:1787`）⇒ **广义问题的归一化尚未落地**。
+     ⚠ **不改实现**（属新能力，须另立项）⇒ 立 `G14-EIGEN-MASS-NOTE`，
+     **待 `G14-DOC-LAYER` 交还 `Eigen.h` 后**做（同文件两写者禁令）。
+  ④ **`XF_ELEM_GEOM_MISMATCH` 的变体取舍**（B 类唯一待拍板项）⇒ **采纳变体 A**
+     （矩阵**列**它）：变体 B 会让矩阵**少承诺 8 个入口的码**（静默契约缺口，
+     正是 G14 覆盖缺口 ④ 的形态）；变体 A 的 **+8 条 W001** 是「有人管」的信号，
+     **精确指向**已立项的 `STATUS-ARCHIVE`。⚠ **硬条件**：W001 **不得成为收口态**
+     ⇒ 该码**必须归档进 `Core/Status.h` 的 ELEM 段**（**码值不变 ⇒ ABI 不变**）
+     ⇒ 立 `STATUS-ARCHIVE-ELEM`，**与 B3/B4 矩阵批同批合入**（B3/B4 须等它）。
+  ⑤ **`Mesh/Topology.h:76-77` 缺 `#ifndef` 守卫**（B 类新发现）⇒ **补守卫**
+     （与 `Sew.h:77/86/95` 对齐；`Status.h:165` 自述「各头在提出时用了条件编译
+     守卫先给码，本段合流后自动失效」⇒ **守卫仍应保留**；宏值逐字不变 ⇒
+     ABI 中性）⇒ 与 B1 同批做。
+  ⑥ **`XF_LINALG_BACKEND_CAP` 的归属**（裁定 40 ④ 第 3 条）⇒ **维持「不在
+     `Backend.h` 列」**：其语义是「**指定**后端能力不匹配」，宿主是 `Sparse.h` 的
+     `XfMat_Solve` / `XfMat_Factorize`（已列入）⇒ 补在 `Backend.h` 会
+     **语义错位 + 重复**。
+  ⑦ **B 类 21 条的处置方向** ⇒ **逐条判为「契约应补」（0 条要求改实现）**，
+     采纳 `g14_b_class_plan.md` 的分批方案（**按宿主头切 B1~B6 ⇒ 文件互斥 ⇒
+     可并行**）。⚠ **沙盘实测**（把 8 个新矩阵块套到仓库副本上跑门禁）：
+     四元组 `(0,15,3,11)` → **`(0,0,3,11)`**，`lint` 0、`abi` 2521 一致、
+     `gen_stub` 0 ⇒ 方案有效。⚠ **队列项范围订正**：`G14-NOMATRIX-HEAD` 正文写
+     「其余无矩阵块的 **Linalg** 头」，而台账给它的 15 条**无一是 Linalg**
+     （全在 Mesh/Elem/Field/Solver）⇒ 该项改为**已由裁定 40 执行完毕**，
+     B 类另立 B1~B6 各项。
+  ⑧ **登记的工具侧缺口（散文层失真无机器判据）**：`failmatrix.py` 只对账
+     **矩阵层 vs 实现** ⇒ 本轮的 7 处（`Sparse.h`）+ 6 处（`Eigen`/`Ordering`/
+     `Backend`）**全是人工逐条对出来的** ⇒ 立 `GATE-PROSE-MATRIX`：把机械对账
+     脚本产品化为 `tools/prose_matrix_check.py`（**不改变判据，只把人工对账变成
+     机器对账**）。⚠ 另有 `Oper.h:73-76` 的过期注释（称 `XF_LINALG_SHAPE` 尚未
+     归档，实则 `Status.h:149` 已归档，且就地重复定义）⇒ 归 `G14-OPER-COMMENT`
+     （**须等 `G14-B` 交还 `include/XF/` 所有权**）。
+  ⑨ **台账/队列偏差的订正（4 条，采信组员勘误）**：`Quality.h:259` 是**明文拒绝
+     引用**（⇒ 不得列 `XF_ELEM_JACOBIAN`）· `Repair.h:161` 是 `@warning` 不是
+     `@return` · `DofReorder.h:343` 是 `@note` 不是 `@return` · `G14-NOMATRIX-HEAD`
+     范围表述（见 ⑦）。⇒ **「只有 `@return` 散文才算承诺」** 这一口径已写进 B 类
+     各批的派工 brief。⚠ 台账 `Precond.cpp:656/679` 行号**已过期**（现 `:689/:712`）
+     ⇒ 一并订正。
+  ⑩ **ctest 3 处红的归属**（`unit_linalg_iter` / `gate_determinism` /
+     `gate_plancheck`）⇒ 根因是**在飞** `ILU-SYM-GATE` 的 γ 门改动
+     （`src/Linalg/Precond/Precond.cpp`）；组员以「把 HEAD 干净导出到独立构型
+     基线 ⇒ 三项 3/3 全绿」完成归因 ⇒ **采信**，属**在飞中间态**，非本批缺陷
+     ⇒ 待 `ILU-SYM-GATE` 交稿后由负责人复验。
+
+**关联章节**：`include/XF/Linalg/Sparse.h`（rev8/rev9）· `Eigen.h:288` ·
+`Mesh/Topology.h:76-77`；`src/Linalg/Sparse/Csr.cpp:1424/1446/1459/1489/1502`；
+`src/Linalg/Solve/Solve.cpp:920/928/1249-1311`；`src/Linalg/Eigen/Eigen.cpp:1787`；
+`docs/DEFECTS/evidence/g14_b_class_plan.md`；裁定 30、裁定 37、裁定 39、裁定 40。

@@ -1623,7 +1623,7 @@
     {
       "id": "ILU-SYM-GATE",
       "title": "实现裁定 33 的 γ 方案：对称声明 + ILU 族 ⇒ `XfPrecond_Create` 拒绝（同 IC 门）",
-      "status": "blocked",
+      "status": "in-flight",
       "owner": "worker-ilu-sym-gate",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 33（负责人裁定，组员证据）",
       "priority": 3,
@@ -1648,15 +1648,13 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "**先出提案再动手**：① 写明 γ 方案的**精确触发条件**（谁在什么时刻知道「矩阵是对称的」—— 是 `XfMatDesc` 的对称性声明？`XfPrecondOpts` 的新字段？还是 `Create` 的新参数？）与**期望码**（`XF_LINALG_PRECOND_APPLIC`？`XF_LINALG_SHAPE`？）—— **由负责人裁定**（组员**无权**自行选定码与接口形态）。② **不得**为了「看起来更严谨」而改数值行为：**若结论是不必改实现**，则只登记为「已确认行为」。③ 提案必须给出**代价**与**消零条件**。⚠ **注意**：这会改 `TestPrecond.cpp:419-426` 的**既有断言**（该用例当前正是「对称存储 + ILU0 ⇒ 构造成功」）⇒ **改既有冻结测试的断言必须由负责人裁定并落 docs/DEFECTS/**，不能顺手改。⚠ **文件所有权**：`src/Linalg/Precond/Precond.cpp` 与 `tests/Unit/Linalg/TestPrecond.cpp` 与 `ILU-NEGPIVOT`（已关闭）不冲突；但与 `DENSE-IMPL-FACTOR`（已关闭）不冲突 ⇒ 可立即派工。",
-      "notes": "**实现裁定 33 ③ 的 γ 方案**（触发信号 / 期望码 / 范围已在 **D-08 裁定 34** 定案）。⚠ **串行化**：`src/Linalg/Precond/Precond.cpp` 与 `AMG-QUALITY` **同文件** ⇒ 必须等 AMG 交稿（两者都只改各族的段，但同文件两写者会互相覆盖）。⚠ **owns 已扩容**（裁定 34 ⑤）：加 `tests/Unit/Linalg/TestIter.cpp` 与 `include/XF/Linalg/Iter.h` —— 否则会留下**红测试**与**未落的契约注释**。⚠ **四处判据要重新注入**（不是翻断言）：`TestPrecond.cpp:425-426`（连带 `:448`、`:471-472`）与 `TestIter.cpp:1045-1046`（连带裁定 27 的对称性探针 `:1047-1056` 与 PCG 侧拒绝 `:1081-1089`）与 `TestIter.cpp:1329`（连带失败矩阵条目 `:1335-1339`）。⚠ **改既有冻结测试的断言必须由负责人裁定并落 `docs/DEFECTS/`** ⇒ 已落在 D-08 裁定 34。⚠ **禁止**改 `Precond.h` 枚举行内 `///<` 注释（**进 ABI 快照**）。⚠ 还要一并做 **裁定 29** 的公开契约三处注释补写（与本项同改 `Precond.h`/`Iter.h`）。",
-      "blockedBy": [
-        "AMG-QUALITY"
-      ]
+      "notes": "**实现裁定 33 ③ 的 γ 方案**（触发信号 / 期望码 / 范围已在 **D-08 裁定 34** 定案）。⚠ **串行化**：`src/Linalg/Precond/Precond.cpp` 与 `AMG-QUALITY` **同文件** ⇒ 必须等 AMG 交稿（两者都只改各族的段，但同文件两写者会互相覆盖）。⚠ **owns 已扩容**（裁定 34 ⑤）：加 `tests/Unit/Linalg/TestIter.cpp` 与 `include/XF/Linalg/Iter.h` —— 否则会留下**红测试**与**未落的契约注释**。⚠ **四处判据要重新注入**（不是翻断言）：`TestPrecond.cpp:425-426`（连带 `:448`、`:471-472`）与 `TestIter.cpp:1045-1046`（连带裁定 27 的对称性探针 `:1047-1056` 与 PCG 侧拒绝 `:1081-1089`）与 `TestIter.cpp:1329`（连带失败矩阵条目 `:1335-1339`）。⚠ **改既有冻结测试的断言必须由负责人裁定并落 `docs/DEFECTS/`** ⇒ 已落在 D-08 裁定 34。⚠ **禁止**改 `Precond.h` 枚举行内 `///<` 注释（**进 ABI 快照**）。⚠ 还要一并做 **裁定 29** 的公开契约三处注释补写（与本项同改 `Precond.h`/`Iter.h`）。 🔄 2026-10-20：**AMG-QUALITY 已 done ⇒ 解除阻塞**，γ 门实现进行中（owns：src/Linalg/Precond/Precond.cpp · include/XF/Linalg/{Precond,Iter}.h · tests/Unit/Linalg/{TestPrecond,TestIter}.cpp）。⚠ 落地后 ctest 3 处红（unit_linalg_iter / gate_determinism / gate_plancheck）预计转绿，由负责人复验。",
+      "blockedBy": []
     },
     {
       "id": "DENSE-ZERO-SEM",
       "title": "稠密族 5 个已实现入口的**零维语义**实测 + 契约补写（Dense.h rev4）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-dense-zero",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 34 ①（DOC-SYNC2 登记的待裁定项）",
       "priority": 2,
@@ -1679,7 +1677,7 @@
         "bash tools/verify/run_l2.sh"
       ],
       "acceptCriteria": "**先实测、后写契约**（这是本项的硬顺序）：① **先**用探针**实测**`XfDense_LuSolve`/`LdltSolve`/`QrSolve`/`QrApply`/`QrApplyT` 这 5 个入口在**零维**（n==0 / m==0 / k==0）下的**实际行为**（返回码 + 出参是否逐位不变 + 因子是否为空因子）—— **实测结果贴进回复**；② 再据此**补写 `Dense.h` rev4** 的零维语义（**纯注释、ABI 中性**）；③ 若实测行为与「无元素可写 ⇒ 逐位不变」**不一致**，**不要改契约去迁就实现**—— 那是**实现缺陷**，回报并**另立实现项**（改实现会动既有测试断言 ⇒ 属判据变更 ⇒ 须负责人裁定）。⚠ **`QrApply`/`QrApplyT` 的内维=0 语义已裁定**（裁定 34 ②）：**内维=0 ⇒ `y ← 0`（写零向量）**（无 β 的线性映射在 x=0 时必须给 y=0，否则违反线性性）；**外维=0 ⇒ `y` 不写**。⚠ 与 `Gemv` 的差异**不是分叉**：`Gemv` **有 β** ⇒ 内维=0 ⇒ `y ← β·y`；`QrApply` **无 β** ⇒ 内维=0 ⇒ `y ← 0`。⚠ **改动前必须先跑 `python3 tools/abi.py --check --root .`** 确认 ABI 中性。单测：新增 `tests/Unit/Linalg/TestDenseZero.cpp` 钉住这 5 个入口的零维行为（**失败时出参逐位保持哨兵**）。lint 0 处。",
-      "notes": "⚠ **零维语义未写 ⇒ 契约缺口**（DOC-SYNC2 登记的待裁定项 ①）。⚠ **Dense.h 已被 rev1→rev2→rev3 三次订正**，本项是 **rev4**；**rev4 属「已实现入口的契约补写」** ⇒ 须严格守住「纯注释 + ABI 中性」。⚠ **文件所有权**：`include/XF/Linalg/Dense.h` 与 `NOTIMPL-ZERO`（26 个头）**可能重叠**（Dense.h 也在 NOT_IMPL 消零清单里）⇒ **须等 NOTIMPL 组员交稿后再派**（避免同头两写者）。"
+      "notes": "⚠ **零维语义未写 ⇒ 契约缺口**（DOC-SYNC2 登记的待裁定项 ①）。⚠ **Dense.h 已被 rev1→rev2→rev3 三次订正**，本项是 **rev4**；**rev4 属「已实现入口的契约补写」** ⇒ 须严格守住「纯注释 + ABI 中性」。⚠ **文件所有权**：`include/XF/Linalg/Dense.h` 与 `NOTIMPL-ZERO`（26 个头）**可能重叠**（Dense.h 也在 NOT_IMPL 消零清单里）⇒ **须等 NOTIMPL 组员交稿后再派**（避免同头两写者）。 ✅ 2026-10-20 负责人验收：零维语义**先实测后写契约**已落地 —— `Dense.h` rev4（Trsm `n==0` 语义）+ rev5（5 个已实现入口的零维语义 + 出参逐位不变）；裁定 34① 口径随之订正；证据 `docs/DEFECTS/evidence/dense_contract_cases_v2.md`（66 条判据）。"
     },
     {
       "id": "ILU-SYM-GATE-PROPOSE",
@@ -1844,7 +1842,7 @@
     {
       "id": "G14-B",
       "title": "G14 台账 B 类 21 条：头与实现落差（需实现侧配合）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
       "priority": 2,
@@ -1861,7 +1859,7 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "逐条处置 B 类 21 条：每条判定是「**实现应改**」还是「**契约应补**」或「**有意保留**」⇒ **逐条给结论与理由**。⚠ **不得**为了让门禁安静而改实现的行为（那是把缺陷藏起来）。⚠ 按族分批（Mesh / IO / Material / Math / Solver / Runtime）。**改既有实现 ⇒ 须先落裁定**（由负责人做）。",
-      "notes": "⚠ **不得挂回**已关闭的 `FAILMATRIX-01` / `-01A`（它们已关闭且范围不同）⇒ 另立本项。"
+      "notes": "⚠ **不得挂回**已关闭的 `FAILMATRIX-01` / `-01A`（它们已关闭且范围不同）⇒ 另立本项。 ✅ 2026-10-20 负责人验收：21 条逐条判定 = **契约应补 21 / 实现应改 0**（6 条已由裁定 39 执行 ⇒ 净增 15 条）；沙盘实测四元组 (0,15,3,11) → (0,0,3,11)，lint 0 / abi 2521 一致 / gen_stub 0；4 条台账偏差订正（Quality.h:259 明文拒绝引用 / Repair.h:161 是 @warning / DofReorder.h:343 是 @note / G14-NOMATRIX-HEAD 范围表述）；3 条待裁已由 D-10 裁定 41 ③④⑤⑥ 拍板。成果：`docs/DEFECTS/evidence/g14_b_class_plan.md`（488 行）。"
     },
     {
       "id": "G14-C-RESERVED",
@@ -1908,7 +1906,7 @@
     {
       "id": "G14-NOMATRIX-HEAD",
       "title": "「散文已承诺、模块仍 Stub」的 37 行：矩阵补齐（4 个同类先例）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
       "priority": 2,
@@ -1927,12 +1925,12 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "台账 S-2：约 37 行属「**散文（Doxygen）已承诺、模块仍是桩**」⇒ 矩阵未列。⚠ **倾向补**（有 `Eigen.h:332` / `Oper.h:379` / `Backend.h:365` 四个同类先例）⇒ 逐行把散文已承诺的码补进矩阵。**纯注释、ABI 中性**。",
-      "notes": "⚠ 这几头是**冻结头** ⇒ 须先落裁定。⚠ 与 `FAILMATRIX-01A`（已关闭）范围不同（那批只补 Sparse.h 4 处 + Eigen.h 1 处），本项是**其余无矩阵块的 Linalg 头**。"
+      "notes": "⚠ 这几头是**冻结头** ⇒ 须先落裁定。⚠ 与 `FAILMATRIX-01A`（已关闭）范围不同（那批只补 Sparse.h 4 处 + Eigen.h 1 处），本项是**其余无矩阵块的 Linalg 头**。 ✅ 2026-10-20 负责人验收：`Eigen.h`/`Ordering.h`/`Backend.h`/`Oper.h` 四头补写 14 矩阵行 / 18 码，ABI 零变化、四元组不变（结构性盲区，非没干活）⇒ 落 D-10 裁定 40。⚠ **范围订正**（D-10 裁定 41⑦）：本项正文写「其余无矩阵块的 Linalg 头」，而台账给它的 15 条**无一是 Linalg**（全在 Mesh/Elem/Field/Solver）⇒ B 类另立 B1~B6 各项。"
     },
     {
       "id": "G14-PRECOND-SINGULAR",
       "title": "Precond.h 的 XF_LINALG_SINGULAR 补矩阵 + @return（rev5 冻结头）",
-      "status": "ready",
+      "status": "blocked",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
       "priority": 1,
@@ -1949,7 +1947,10 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "把 `XF_LINALG_SINGULAR` 补进 `Precond.h` 的 `Create` / `EstimateMemory` 失败矩阵（`:382-383`）**并**补 `Precond.h:238-240` 的 `@return` ⇒ 消 W003-01/02（实现 `Precond.cpp:656/679` 经 `XfPrecond_Apply:2457` 直达调用方）。⚠ **纯注释、ABI 中性**。",
-      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。"
+      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。 ⛔ 2026-10-20：**同文件串行** —— `ILU-SYM-GATE` 正在改 `Precond.h` / `Iter.h` ⇒ 本项须等其交稿（同改 `Precond.h` = 两写者踩踏）。⚠ rev5 冻结头 ⇒ 须先落裁定。",
+      "blockedBy": [
+        "ILU-SYM-GATE"
+      ]
     },
     {
       "id": "AMG-QUALITY-2",
@@ -1978,7 +1979,7 @@
     {
       "id": "DOC-SYNC3",
       "title": "设计资料回写（DOC-ROUND2 的 17 组真不一致）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 35 / DOC-ROUND2 校对报告",
       "priority": 1,
@@ -1995,12 +1996,12 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "按 `docs/DEFECTS/evidence/doc_crosscheck_report.md` 的 **17 组清单**逐条回写（**只改**校对报告点名的行，不做无关润色）。**两条 ⛔ 级优先**：**A-01**「14/19 + 5 个桩」⇒ 改「**19/19 全落地、`Dense/Stub.cpp` 已整文件删除**」（04 篇 7 处 + 19 篇 2 处 + evidence 索引 3 处）；**A-07** 引用**已被自己人推翻**的 `1.467e-02`（D-08 裁定 26 明写「不采信」）⇒ 改用证据件自带数（ILU **2.5e-01**、IC **7.699913e-17**、SA_AMG **2.404490e-16**）并注明口径；且 `5.737e-17`/`2.188e-16` **全目录无出处** ⇒ 不得继续引用。其余 15 组：Dense.h rev3→**rev5** · 裁定范围 39~64→**34~64** · ctest 32→**35** · GATE-UNI 已独立成门禁（181 断言）· AMG「三族未实现」→**仅 ILUB/HM_AMG 未落地**（4 处）· Eigen 入口 12→**7** 且 `BLOCK_LANCZOS` 已实现 · G10 登记 15→**10** · ADR-0032 分叉登记 rev4 **已补** · `Iter.h` 待建→**已冻结 rev2 且 PCG 已落地** · precond 断言 404→**405**。⚠ **evidence 索引由另一批改**（避免与 `AMG-QUALITY` 的索引登记冲突）⇒ 你只改 3 个 txt 文档。",
-      "notes": "⚠ **如实优先**：**未完成的事不得写成已完成**；**数字必须来自权威来源**（queue.json / 裁定文档 / 提交记录），**不得**用记忆里的旧值。⚠ **不得**改 `docs/DEFECTS/evidence/**`（含索引）与 `include/XF/**`。"
+      "notes": "⚠ **如实优先**：**未完成的事不得写成已完成**；**数字必须来自权威来源**（queue.json / 裁定文档 / 提交记录），**不得**用记忆里的旧值。⚠ **不得**改 `docs/DEFECTS/evidence/**`（含索引）与 `include/XF/**`。 ✅ 2026-10-20 负责人验收：DOC-ROUND2 的 **17 组真不一致**已逐条回写（04/19/21 篇 + evidence 索引），含 2 条 ⛔ 级（A-01「14/19+5 桩」过时、A-07 引用已被推翻的 1.467e-02）⇒ 落 D-10 裁定 38。⚠ **残留 3 处新漂移**（19:92 的 AMG 状态 / 21:1313-1314 的历史 rev 引用 / 04:1233 的描述列）⇒ 另立 DOC-SYNC4。"
     },
     {
       "id": "G14-SPARSE-DOC",
       "title": "Sparse.h 散文与失败矩阵的「双层补写」（逐入口 @return 订正）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-sparse-doc",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 39 ⑥",
       "priority": 2,
@@ -2023,7 +2024,286 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "逐入口核对 Sparse.h 的**逐入口 Doxygen 散文**与实现/新矩阵块是否一致 ⇒ 订正散文（**纯注释、ABI 中性**，2521 条须一致）。已知落差：XfMat_Data/Zero/Nnz 的 @return 仍写「mat 非法返回 XF_BAD_PARAM」而实现**实返 XF_STALE_HANDLE** ⇒ 按 D-08 裁定 30 的「双层补写」体例订正。**只改散文**，不改矩阵块/字段/枚举/签名/实现。⚠ **CRLF 行尾必须保持**。⚠ 若发现无法判定哪边对的冲突 ⇒ **只报不改**。",
-      "notes": "⚠ 与 G14-SPARSE-MATRIX **同文件**（后者已交稿、成果在树里未提交 ⇒ 本项基于它继续改，我会在其交稿后一次性提交）。⚠ **CRLF**。"
+      "notes": "⚠ 与 G14-SPARSE-MATRIX **同文件**（后者已交稿、成果在树里未提交 ⇒ 本项基于它继续改，我会在其交稿后一次性提交）。⚠ **CRLF**。 ✅ 2026-10-20 负责人验收：`Sparse.h` rev8 散文层按实现事实逐入口订正（7 入口），散文/矩阵/实现三层一致；ABI 2521 条零变化；failmatrix 四元组不变；经理独立复现实现事实（Csr.cpp:1446/1489/1502/1459/1424、Solve.cpp:920/928）。负责人另补 rev9（对称性枚举尾注失真订正）⇒ 落 D-10 裁定 41 ①②。"
+    },
+    {
+      "id": "G14-DOC-LAYER",
+      "title": "矩阵层先行后的散文层补齐（Eigen/Ordering/Backend 三头逐入口 @return 回填）",
+      "status": "in-flight",
+      "owner": "worker-doc-layer",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 40 ③（矩阵层先行、散文层待补）",
+      "owns": [
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Backend.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Core/Status.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "按本头失败矩阵**逐入口**回填 `@return` 的漏列码（矩阵块一字不动）⇒ 散文层与矩阵层拉齐。⚠ 纯注释、ABI 中性。",
+      "notes": "🔄 2026-10-20 在飞。⚠ 交稿后由负责人复验并接 `G14-EIGEN-MASS-NOTE`。"
+    },
+    {
+      "id": "G14-B5",
+      "title": "B 类·批次 5：Field/DofReorder.h 失败矩阵块（6 条 · W002 −6）",
+      "status": "in-flight",
+      "owner": "worker-b5",
+      "priority": 2,
+      "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B5）+ D-10 裁定 41 ⑦",
+      "owns": [
+        "include/XF/Field/DofReorder.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_b_class_plan.md",
+        "include/XF/Field/DofReorder.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Sparse.h",
+        "tools/failmatrix.py"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "为该头每个公共入口新建失败矩阵块（纯注释）⇒ **每行必须列 `XF_NOT_IMPLEMENTED`**（该头入口是生成桩；有了矩阵块后桩跳过机制失效，漏列即新增 W003）。⚠ 只有 `@return` 散文算承诺（`DofReorder.h:343` 是 `@note`）。判据：W002 15→9、W003 不增、W001 不增、lint 0、abi 2521 一致。",
+      "notes": "🔄 2026-10-20 已派工（在飞）。⚠ 净收益最高的一批（单头 6 条）。"
+    },
+    {
+      "id": "G14-B2",
+      "title": "B 类·批次 2：Mesh/Sew.h 失败矩阵块（3 条 · W002 −3）",
+      "status": "in-flight",
+      "owner": "worker-b2",
+      "priority": 2,
+      "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B2）+ D-10 裁定 41 ⑦",
+      "owns": [
+        "include/XF/Mesh/Sew.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_b_class_plan.md",
+        "include/XF/Mesh/Sew.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Sparse.h",
+        "tools/failmatrix.py"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "为该头每个公共入口新建失败矩阵块（纯注释）⇒ **每行必须列 `XF_NOT_IMPLEMENTED`**。⚠ 只有 `@return` 散文算承诺。判据：W002 15→12、W003 不增、W001 不增、lint 0、abi 2521 一致。",
+      "notes": "🔄 2026-10-20 已派工（在飞）。⚠ `Sew.h` 的 MESH 5/6 宏带 `#ifndef` 守卫，与 `Status.h:172-173` 重复 —— 本批**不动**该事实（负责人另立专项）。"
+    },
+    {
+      "id": "G14-B1",
+      "title": "B 类·批次 1：Mesh/Topology.h 失败矩阵块（3 条 · W002 −3）+ #ifndef 守卫",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B1 / §6.3）+ D-10 裁定 41 ⑤⑦",
+      "owns": [
+        "include/XF/Mesh/Topology.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_b_class_plan.md",
+        "include/XF/Mesh/Topology.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Sparse.h",
+        "tools/failmatrix.py"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① 失败矩阵块（纯注释、每行列 `XF_NOT_IMPLEMENTED`）；② **补 `#ifndef` 守卫**（裁定 41⑤：与 `Sew.h:77/86/95` 对齐；`Status.h:165` 自述守卫仍应保留；宏值逐字不变 ⇒ ABI 中性）。判据：W002 12→9、W003 不增、lint 0、abi 2521 一致。",
+      "notes": "⚠ 须等 B5/B2 交稿（门禁基线数字会随在飞批次变）⇒ 实际派工时先取实况基线。"
+    },
+    {
+      "id": "G14-B6",
+      "title": "B 类·批次 6：Solver/Fatigue.h 失败矩阵块（1 条 · W002 −1）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 3,
+      "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B6）+ D-10 裁定 41 ⑦",
+      "owns": [
+        "include/XF/Solver/Fatigue.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_b_class_plan.md",
+        "include/XF/Solver/Fatigue.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Sparse.h",
+        "tools/failmatrix.py"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "失败矩阵块（纯注释、每行列 `XF_NOT_IMPLEMENTED`）。⚠ `XfFatigue_Life` 的收敛码口径按方案文档逐条核对。判据：W002 −1、W003 不增、lint 0、abi 2521 一致。",
+      "notes": "⚠ 收益最小（W002 −1）⇒ 排在 B1/B3B4 之后。"
+    },
+    {
+      "id": "G14-B3B4",
+      "title": "B 类·批次 3+4：Elem/Eval.h + Elem/ElemKernel.h 失败矩阵块（3 条 · W002 −3 · 变体 A）",
+      "status": "blocked",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B3/B4 / §6.2）+ D-10 裁定 41 ④⑦",
+      "owns": [
+        "include/XF/Elem/Eval.h",
+        "include/XF/Elem/ElemKernel.h"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/g14_b_class_plan.md",
+        "include/XF/Elem/Eval.h",
+        "include/XF/Elem/ElemKernel.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Linalg/Sparse.h",
+        "tools/failmatrix.py"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "**变体 A**（裁定 41④：矩阵**列** `XF_ELEM_GEOM_MISMATCH`）⇒ 代价是 +8 条 W001（该码未归档进 `Status.h`）⇒ **硬条件：W001 不得成为收口态**⇒ 必须与 `STATUS-ARCHIVE-ELEM` 同批合入。⚠ B3/B4 **共享同一码**（W002 是全局引用集判定）⇒ 两批都做才消零。",
+      "notes": "⛔ 2026-10-20 阻塞：须等 `STATUS-ARCHIVE-ELEM`（`Core/Status.h` 是冻结头 + `tests/Unit/TestCore.cpp` 的码值表属既有冻结测试 ⇒ 须负责人裁定后由负责人或专项执行）。",
+      "blockedBy": [
+        "STATUS-ARCHIVE-ELEM"
+      ]
+    },
+    {
+      "id": "STATUS-ARCHIVE-ELEM",
+      "title": "把 XF_ELEM_GEOM_MISMATCH 归档进 Core/Status.h 的 ELEM 段（码值不变 ⇒ ABI 不变）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/evidence/g14_b_class_plan.md §6.2 + D-10 裁定 41 ④",
+      "owns": [
+        "include/XF/Core/Status.h",
+        "include/XF/Elem/Eval.h",
+        "tests/Unit/TestCore.cpp"
+      ],
+      "readScope": [
+        "include/XF/Core/Status.h",
+        "include/XF/Elem/Eval.h",
+        "tests/Unit/TestCore.cpp",
+        "include/XF/Mesh/Sew.h",
+        "include/XF/Mesh/Topology.h",
+        "docs/DEFECTS/evidence/g14_b_class_plan.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/failmatrix.py --selftest"
+      ],
+      "acceptCriteria": "① 该码目前**定义在 `Elem/Eval.h:67`**（`XF_MAKE_STATUS(XF_SEG_ELEM, 4)`）而 `Status.h:135-140` 只有 ELEM 1-3 ⇒ 违反「`Status.h` 是码登记中心」；② 归档动作 = 在 `Status.h` 的 ELEM 段追加该码（**码值不变 ⇒ ABI 不变**）+ 移除 `Eval.h` 的本地重复定义（与 `Topology.h`/`Sew.h` 同款模式）；③ `tests/Unit/TestCore.cpp:93-127` 的码值表补一行（**既有冻结测试的断言扩展 ⇒ 须负责人裁定授权**）。⚠ 判据：W001 归 0、abi 2521 一致、failmatrix 违规 0。",
+      "notes": "⚠ 这是 B3B4 的**前置**（不先归档，变体 A 会留 8 条 W001 常驻）。⚠ `Status.h` 是**冻结头** ⇒ 属公共面变更 ⇒ 走 rev+1 且只增不改。"
+    },
+    {
+      "id": "GATE-PROSE-MATRIX",
+      "title": "门禁 G15：散文层 ↔ 失败矩阵块的机械对账器（tools/prose_matrix_check.py）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 41 ⑧（散文层失真无机器判据）",
+      "owns": [
+        "tools/prose_matrix_check.py"
+      ],
+      "readScope": [
+        "tools/failmatrix.py",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Oper.h",
+        "docs/DEFECTS/evidence/g14_b_class_plan.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/prose_matrix_check.py --selftest"
+      ],
+      "acceptCriteria": "把**人工**逐条对账变成**机器**对账：逐入口比对该头的 `@return` 散文所列码与该头失败矩阵块所列码，报告**散文有而矩阵无**（漏写）与**矩阵有而散文无**（多写）两类。⚠ **不改变既有判据**，只新增门禁。⚠ 必须有 `--selftest` 自测（**证明判据有牙齿**：塞入反例必须变红）。⚠ 先在 Sparse.h / Eigen.h / Precond.h / Oper.h 上跑通，**不得**因存量差异导致门禁长期红 ⇒ 存量差异按「只报不判红」登记。",
+      "notes": "⚠ 本项的目标是把「散文层失真」这一类**当前结构上看不见**的缺口变成可见。⚠ 参照物：`G14-SPARSE-DOC` 组员写的机械对账脚本（`build/_g14_sparse_prose_check.py`，在 build/ 下、gitignored ⇒ 需重写为可入库版本）。"
+    },
+    {
+      "id": "G14-EIGEN-MASS-NOTE",
+      "title": "Eigen.h 广义问题归一化散文的失真订正（@note 说「在此完成」，实现返 NOT_IMPLEMENTED）",
+      "status": "blocked",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 41 ③（裁定 40 ④ 第 1 条）",
+      "owns": [
+        "include/XF/Linalg/Eigen.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Eigen.h",
+        "src/Linalg/Eigen/Eigen.cpp",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "`Eigen.h:288` 的「模态正交化与质量归一化在此完成」**仅在标准问题（B 为空）时成立**；实现对 `mass != XF_HANDLE_NULL` 返 `XF_NOT_IMPLEMENTED`（`Eigen.cpp:1787`）⇒ 散文须订正为「广义问题未落地」。⚠ **不改实现**（属新能力）。⚠ 纯注释、ABI 中性。",
+      "notes": "⛔ 2026-10-20 阻塞：`G14-DOC-LAYER` 正在改 `Eigen.h` ⇒ 同文件两写者禁令 ⇒ 待其交稿后再派。",
+      "blockedBy": [
+        "G14-DOC-LAYER"
+      ]
+    },
+    {
+      "id": "G14-OPER-COMMENT",
+      "title": "Oper.h:73-76 的过期注释订正（称 XF_LINALG_SHAPE 未归档，实则 Status.h:149 已归档）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 3,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 41 ⑧（裁定 40 ④ 第 2 条）",
+      "owns": [
+        "include/XF/Linalg/Oper.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Core/Status.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "把「就地在 4 个头里重复定义 `Status.h` 已有的码」改为**引用** `Status.h`；⚠ 纯注释、ABI 中性；⚠ 不得改 `Status.h` 的码定义。",
+      "notes": "⚠ `G14-B` 曾持有 `include/XF/` 所有权（现已 done）⇒ 本项可派。"
+    },
+    {
+      "id": "DOC-SYNC4",
+      "title": "设计资料残留漂移回写（19:92 的 AMG 状态 · 21:1313-1314 的历史 rev 引用 · 04:1233 的描述列）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 2,
+      "source": "docs/DEFECTS/evidence/doc_crosscheck_report.md + D-10 裁定 41 ⑦⑨",
+      "owns": [
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/19_开发路线图与里程碑.md",
+        "txt/XF/21_架构决策记录.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/doc_crosscheck_report.md",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md",
+        "docs/DEFECTS/D-08-precond-amg-iter-rulings.md",
+        "docs/DEFECTS/D-10-dense-rulings.md",
+        "docs/BACKLOG/queue.json"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① `19:92`（1.5 行的 AMG 状态）仍写「延拓是分片常数插值、误差比约 0.85、AMG-QUALITY blocked」⇒ **已过时**（AMG-QUALITY 已 done，裁定 35：角感知 2×2 箱聚合 + 代数双线性插值，目标②由 0.85 降到 0.35~0.71，**≤0.2 仅分区达成**）⇒ 须**如实**改写，**不得**写成已达标；② `21:1313-1314`（ADR-0028 关联章节）引用的 `Sparse.h` rev4 / `Eigen.h` rev5 / `Dense.h` rev1 与「`Precond.h` @return 未对账、待补」全部过期（现 rev8 / rev10 / rev5；`Precond.h` 已对账）⇒ 按**实况**改；③ `04:1233`（G-04-8 行的描述列）按实况校。⚠ **数字必须来自权威来源**（裁定文档 / 提交记录 / 头文件 rev 行），**不得**用记忆里的旧值；⚠ **不得**改 `docs/DEFECTS/evidence/**` 与 `include/XF/**`。",
+      "notes": "⚠ DOC-SYNC3（17 组）已完成 ⇒ 本项只处理**残留的 3 处**。"
     }
   ]
 }

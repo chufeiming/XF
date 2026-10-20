@@ -153,6 +153,39 @@
  *                        ⚠ **只新增、不改既有内容**：本 rev **未改**任何既有
  *                           `@return` 正文（矩阵与 `@return` 在「句柄失效用哪个码」
  *                           上的措辞差异属既有散文，**不在本 rev 的路权内**）。
+ *      2026-10-20  rev8  **逐入口散文按实现事实订正**（D-10 裁定 39 ⑥ 登记的
+ *                        「双层补写」批次；纯注释，接口/字段/枚举成员均未动 ⇒
+ *                        ABI 快照零变化）：矩阵块（rev7）已按**实现事实**登记，
+ *                        而各入口 `@return` 仍是**旧事实** ⇒ 本 rev 把**散文**
+ *                        拉齐到同一套实现事实，使**散文 / 矩阵 / 实现三层一致**：
+ *                        ① **订正句柄失效的码**（`XfMat_Data` / `XfMat_Zero` /
+ *                           `XfMat_Nnz` 原写「mat 非法返回 `XF_BAD_PARAM`」⇒
+ *                           实现 `Csr.cpp:1446`/`:1489`/`:1502` **实际返回**
+ *                           `XF_STALE_HANDLE`；D-08 裁定 31 的同层归一）；
+ *                        ② **补 `XfMat_Assemble` 的 `XF_STALE_HANDLE`**（原散文
+ *                           只写了域号越界那一支）；
+ *                        ③ **补 `XfMat_CreatePattern` 的 `XF_OOM`**（原散文漏写
+ *                           分配失败与槽位耗尽两支）；
+ *                        ④ **补 `XfMat_Solve` / `XfMat_Factorize` 的
+ *                           `XF_INVALID_DATA`**（实现 `Solve.cpp:920`/`:928`
+ *                           **实际返回**；rev7 的矩阵块已登记它）；
+ *                        ⑤ **补 `XfMat_Factorize` 的 `XF_BAD_PARAM` /
+ *                           `XF_STALE_HANDLE` / `XF_LINALG_ILL_COND` /
+ *                           `XF_LINALG_BACKEND_CAP`**（该入口与 `XfMat_Solve`
+ *                           共用同一实现路径 ⇒ 失败码集合逐条对应）；
+ *                        ⑥ **补一条 `@note`**：`XfMat_Factorize` 不迭代 ⇒ 失败
+ *                           矩阵不列 `XF_LINALG_NO_CONVERGE`（与 `XfMat_Solve`
+ *                           的码列差别**只有**这一条）。
+ *                        ⚠ **纯注释、ABI 中性**：接口、字段、枚举成员、**矩阵块
+ *                        本身**均未动 ⇒ `abi.py --check` 条目数不变。
+ *      2026-10-20  rev9  **对称性枚举尾注的失真订正**（D-10 裁定 41 ②；纯注释，
+ *                        ABI 中性）：原尾注写「矩阵对称性（由**调用方**声明，
+ *                        本层只做抽样校验）」——「只做抽样校验」与本头 **rev4**
+ *                        的删除自述、文件头 §对称性段（rev4 ②）、`23 篇 §3`
+ *                        确定性纪律**三处矛盾**（自动抽样已在 rev4 删除）⇒
+ *                        订正为「本层**不推断、不抽查**；显式校验归 `Oper.h`
+ *                        的 `XfMat_CheckSymmetry`」。
+ *                        ⚠ **纯注释、ABI 中性**：接口、字段、枚举成员均未动。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
 #define XF_LINALG_SPARSE_H
@@ -168,7 +201,8 @@ extern "C" {
 
 // `XfMat` 的类型声明在 XF/Core/Entity.h（L0 登记），此处不重复
 
-/// 矩阵对称性（由**调用方**声明，本层只做抽样校验）[STABLE]
+/// 矩阵对称性（由**调用方**声明；本层**不推断、不抽查**——显式校验归
+///       `Oper.h` 的 `XfMat_CheckSymmetry`）[STABLE]
 typedef enum XfMatSymmetry {
     XF_MAT_GENERAL    = 0,  ///< 一般矩阵（耗尽显式动力学、非对称耦合块）
     XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半
@@ -208,8 +242,12 @@ typedef struct XfMatDesc {
  * @param[in]  arena Arena 作用域（矩阵随步释放则用步级 Arena）。
  * @param[in]  desc  矩阵描述（structSize 须等于 sizeof(XfMatDesc)）。
  * @param[out] mat   出参矩阵句柄。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；rowPtr 末项不等于 rowNums 返回
- *         XF_BAD_PARAM（**这是最常见的模式构造错误，必须在入口拦**）。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM（`arena`/`desc`/`mat` 为 NULL、
+ *         `structSize` 不符、模式不合法）；rowPtr 末项不等于 rowNums 返回
+ *         XF_BAD_PARAM（**这是最常见的模式构造错误，必须在入口拦**）；
+ *         **内存分配失败或句柄槽位耗尽返回 `XF_OOM`**（rev8 补入：实现
+ *         `Csr.cpp:1387-1424` **实际返回**该码——数值段/索引段分配失败与槽位
+ *         耗尽都走它；原散文漏写，调用方无从知道会收到它）。
  * @note 数值数组由本层按 colIdxNums 分配并置零；调用方随后用 XfMat_Assemble
  *       填值，或直接经 XfMat_Data 取写指针批量填充。
  */
@@ -221,7 +259,12 @@ XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc,
  * @param[in]  mat  矩阵句柄。
  * @param[out] data 出参数值指针（元素按 `desc.valueKind` 解释；对称矩阵
  *                  **只含下三角/对角**部分，长度 = `colIdxNums`）。
- * @return XF_OK；mat/data 为 NULL 返回 XF_BAD_PARAM。
+ * @return XF_OK；`data` 为 NULL 返回 XF_BAD_PARAM；**矩阵句柄失效（悬空/世代号
+ *         不符）返回 `XF_STALE_HANDLE`**（rev8 订正：原散文写「mat/data 为
+ *         NULL 返回 XF_BAD_PARAM」——那是**旧事实**；实现 `Csr.cpp:1446` 对失效
+ *         句柄**实际返回** `XF_STALE_HANDLE`，与本头失败矩阵的登记一致）。
+ * @retval XF_STALE_HANDLE 矩阵句柄悬空/已销毁（**不是**参数本身非法 ⇒ 调用方
+ *         该查的是句柄生命周期，不是参数值）。
  * @note 视图随矩阵销毁而失效。装配的批量填值快路径经此进入——
  *       逐元素经 `XfMat_Assemble` 写入在千万自由度下不可接受。
  * @warning 调用方**只可写自己域内的行**；跨域写是数据竞争。
@@ -234,7 +277,9 @@ XfStatus XfMat_Data(XfMat mat, void** data);
  * @brief 装配数值（向已有模式叠加，**模式不变**）。[STABLE]
  * @param[in] mat    矩阵句柄。
  * @param[in] domain 装配域号（0 .. domainNums-1）。
- * @return XF_OK；域号越界返回 XF_BAD_PARAM。
+ * @return XF_OK；域号越界返回 XF_BAD_PARAM；**矩阵句柄失效（悬空/世代号不符）
+ *         返回 `XF_STALE_HANDLE`**（rev8 补入：实现 `Csr.cpp:1459` **实际返回**
+ *         该码——原散文只写了域号越界那一支，漏了句柄失效这一支）。
  * @note 叠加而非覆盖：非线性迭代每增量的装配是"加"到上一轮残差上。
  *       调用方若要清零，调用 `XfMat_Zero`。
  */
@@ -243,7 +288,10 @@ XfStatus XfMat_Assemble(XfMat mat, int32_t domain);
 /**
  * @brief 矩阵数值清零（**模式保留**）。[STABLE]
  * @param[in] mat 矩阵句柄。
- * @return XF_OK；mat 非法返回 XF_BAD_PARAM。
+ * @return XF_OK；**矩阵句柄失效（悬空/世代号不符）返回 `XF_STALE_HANDLE`**
+ *         （rev8 订正：原散文写「mat 非法返回 XF_BAD_PARAM」——那是**旧事实**；
+ *         实现 `Csr.cpp:1489` 对失效句柄**实际返回** `XF_STALE_HANDLE`，
+ *         与本头失败矩阵的登记一致）。
  */
 XfStatus XfMat_Zero(XfMat mat);
 
@@ -251,7 +299,10 @@ XfStatus XfMat_Zero(XfMat mat);
  * @brief 取矩阵非零元计数。[STABLE]
  * @param[in]  mat 矩阵句柄。
  * @param[out] nnz 出参非零元数（对称矩阵按**存储的一半**计）。
- * @return XF_OK；mat/nnz 为 NULL 返回 XF_BAD_PARAM。
+ * @return XF_OK；`nnz` 为 NULL 返回 XF_BAD_PARAM；**矩阵句柄失效（悬空/世代号
+ *         不符）返回 `XF_STALE_HANDLE`**（rev8 订正：原散文写「mat/nnz 为 NULL
+ *         返回 XF_BAD_PARAM」——那是**旧事实**；实现 `Csr.cpp:1502` 对失效句柄
+ *         **实际返回** `XF_STALE_HANDLE`，与本头失败矩阵的登记一致）。
  */
 XfStatus XfMat_Nnz(XfMat mat, int64_t* nnz);
 
@@ -309,7 +360,10 @@ typedef struct XfSolveReport {
  *         `XF_LINALG_BACKEND_CAP`（⚠ **两者本层当前不可达**：本层无后端注册表 ⇒
  *         实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契约，须走
  *         minor 提升 + 接口评审）；矩阵/场句柄失效返回 `XF_STALE_HANDLE`；
- *         对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`；
+ *         对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`；**分解期发现
+ *         「结构与模式不符」（内部一致性失败）返回 `XF_INVALID_DATA`**（rev8
+ *         补入：实现 `Solve.cpp:920`/`:928` **实际返回**该码——原散文漏写，
+ *         而本头失败矩阵已按实现事实登记了它 ⇒ 两层本就该一致）；
  *         **迭代族（`XF_ITER_PCG` 等）返回 `XF_NOT_IMPLEMENTED`**（rev5 补入本
  *         矩阵：该族归 `Linalg/Iter.h`，本入口不承担；实现 `Solve.cpp:1265`
  *         **实际返回**该码，**不伪装成功、不静默改跑别的算法**）；
@@ -346,18 +400,30 @@ XfStatus XfMat_Solve(XfMat mat, XfField rhs, XfField x,
  * @param[in]  mat  矩阵句柄。
  * @param[in]  opts 求解选项。
  * @param[out] report 分解报告（可空）。
- * @return XF_OK；内存超限返回 XF_OOM（**不静默降级**，由调用方决定）；
- *         因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
- *         遇零/近零主元返回 `XF_LINALG_SINGULAR`；无可用后端返回
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM（`opts` 为 NULL、`structSize` 不符、
+ *         `kind` 不是已知族）；**矩阵句柄失效（悬空/世代号不符）返回
+ *         `XF_STALE_HANDLE`**（rev8 补入：本入口与 `XfMat_Solve` 共用同一实现
+ *         路径，句柄取数失败同处）；**算法族与存储对称性矛盾返回
+ *         `XF_LINALG_ILL_COND`**（rev8 补入：LDLT 要对称存储、LU 要全存储，
+ *         判据处与 `XfMat_Solve` 同一处）；内存超限返回 XF_OOM（**不静默降级**，
+ *         由调用方决定）；因子非零元数超 `fillLimit` 返回 `XF_LINALG_FILL_EXCEED`；
+ *         遇零/近零主元返回 `XF_LINALG_SINGULAR`；**分解期发现「结构与模式
+ *         不符」（内部一致性失败）返回 `XF_INVALID_DATA`**（rev8 补入：实现
+ *         `Solve.cpp:920`/`:928` **实际返回**该码——原散文漏写）；无可用后端返回
  *         `XF_LINALG_NO_BACKEND`（rev4 补入本矩阵；⚠ **本层当前不可达**：本层
  *         无后端注册表 ⇒ 实现从不返回该码；**保留**以备后端接入后的语义）；
- *         **迭代族（`XF_ITER_PCG` 等）返回 `XF_NOT_IMPLEMENTED`**（rev5 补入本
- *         矩阵：实现 `Solve.cpp:1265` **实际返回**该码——本入口与 `XfMat_Solve`
- *         共用同一实现路径，迭代族判断同处）。
+ *         **已注册后端能力不满足返回 `XF_LINALG_BACKEND_CAP`**（rev8 补入：与
+ *         `XF_LINALG_NO_BACKEND` 同款——本层**当前不可达**，**保留**以备后端
+ *         接入后的语义）；**迭代族（`XF_ITER_PCG` 等）返回 `XF_NOT_IMPLEMENTED`**
+ *         （rev5 补入本矩阵：实现 `Solve.cpp:1265` **实际返回**该码——本入口与
+ *         `XfMat_Solve` 共用同一实现路径，迭代族判断同处）。
  * @note ⚠ **迭代族（`XF_ITER_PCG` 等）不由本入口承担**（rev5 补写：把「PCG 归
  *       `Iter.h`」在冻结头里落全）——迭代族的执行入口是 `Linalg/Iter.h`
  *       （`XfIter_Solve`），本入口对迭代族返回 `XF_NOT_IMPLEMENTED`（**不伪装
  *       成功**，也不静默改跑别的算法）。
+ * @note ⚠ **本入口不迭代 ⇒ 失败矩阵不列 `XF_LINALG_NO_CONVERGE`**（rev8 补写：
+ *       与 `XfMat_Solve` 的码列差别**只有**这一条；该码在本层当前不可达，
+ *       迭代族归 `Linalg/Iter.h`）。
  * @note ⚠ **本入口不降级**：`Backend.h` 的 `XfFallbackPolicy.onMemory/onFill`
  *       只作用于 `XfMat_Solve`。`Factorize` 失败时由调用方决定是改选项重试、
  *       还是改走迭代路径——**把降级藏进分解里会让 `report->fallback` 的语义
