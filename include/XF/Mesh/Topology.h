@@ -33,8 +33,8 @@
  *      模型自身的性质，两个头各写一份会重演 `Entity.h` 明令避免的"两个声明点"，
  *      且极易写成两套互相矛盾的语义（初值到底是 0 还是 1）。本头只引用不定义。
  *
- *      **状态码**：本头在 `XF_SEG_MESH` 段新增 2 码（序号自 5 起）。本头**不需要**
- *      `XF_SEG_FIELD` 码（D6）。
+ *      **状态码**：本头在 `XF_SEG_MESH` 段**提出过** 2 码（序号 5–6；现已归档进
+ *      `Core/Status.h`，本头只留**兼容副本**）。本头**不需要** `XF_SEG_FIELD` 码（D6）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/mem、core/entity、mesh/data
  *  导出:   XF_MESH_NOT_PARTITIONED、XF_MESH_DOF_MISMATCH、XfMesh_ElemNodes、
@@ -53,6 +53,12 @@
  *      2026-10-12  rev3  去除本头对 `XfMesh_AskGen` 的重复声明——该入口已由负责人
  *                        写入冻结的 `Mesh.h` rev4 且语义为准（初建为 1）；两处各写
  *                        一份声明是 `Entity.h` 明令避免的"两个声明点"
+ *      2026-10-20  rev4  新建「失败矩阵」块（`00 篇 §1.3`；D-10 裁定 41 ⑦ · B1
+ *                        批次）：10 个入口逐行列码（散文承诺 + 本层当前恒返的
+ *                        `XF_NOT_IMPLEMENTED`），消 W002-16 / 25 / 26；另按裁定 41 ⑤
+ *                        给本头的 2 个网格段状态码补**条件编译守卫**（与 `Sew.h` 同款，
+ *                        宏名与宏值逐字不变）并订正其说明注释（5–6 两码已归档进
+ *                        `Core/Status.h`，本头只是兼容副本）——纯注释 + 守卫，ABI 中性
  *============================================================================*/
 #ifndef XF_MESH_TOPOLOGY_H
 #define XF_MESH_TOPOLOGY_H
@@ -67,14 +73,22 @@ extern "C" {
 #endif
 
 /* ───────────────────────────────────────────────────────────────────────────
- * 本头新增的网格段状态码（段内序号自 5 起；1–4 见 `Core/Status.h`）
+ * 网格段状态码 5–6 的**兼容副本**（登记处：`Core/Status.h` 的网格段）
+ *
+ * ⚠ 5–6 两码**已归档进 `Core/Status.h`**（该段合流时取走了本头提出的码）⇒ 此处
+ *   只是**兼容副本**：以**条件编译守卫**先行给出，宏名与宏值与登记表**逐字一致**
+ *   ⇒ 登记表在场时守卫自动失效，两处不会各定义一次（D-10 裁定 41 ⑤）。
  *
  * 粒度判据沿用数学段的三码判据「**调用方能采取的不同动作**」，而非穷举
  * 失败原因。XF_MESH_NOT_FOUND 与本段两码的分工：前者是"**实体**不存在"，
  * 后两者是"**本该有的结构**缺失或**对不上**"——三者的补救动作完全不同。
  * ──────────────────────────────────────────────────────────────────────── */
+#ifndef XF_MESH_NOT_PARTITIONED
 #define XF_MESH_NOT_PARTITIONED  XF_MAKE_STATUS(XF_SEG_MESH, 5)  ///< 网格未做域划分（调用方应改用单域或先划分）
+#endif
+#ifndef XF_MESH_DOF_MISMATCH
 #define XF_MESH_DOF_MISMATCH     XF_MAKE_STATUS(XF_SEG_MESH, 6)  ///< DOF 布局与 dofMap 不同步（重排后未更新，须重建映射）
+#endif
 
 /**
  * @brief 取单元的节点表（**零拷贝只读视图**）。[STABLE]
@@ -269,6 +283,40 @@ XfStatus XfMesh_DomainElems(XfMesh mesh, int32_t domainId,
  */
 XfStatus XfMesh_DofRange(XfMesh mesh, XfDofMap dofMap, int32_t domainId,
                          int64_t* begin, int64_t* count);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 41 ⑦ · B1 批次新建块）
+ *
+ *   入口                       失败状态码                                                       出参
+ *   ------------------------ ------------------------------------------------------------ --------
+ *   XfMesh_ElemNodes         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND /     保持原值
+ *                            XF_ELEM_TYPE_MISMATCH
+ *   XfMesh_ElemType          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
+ *   XfMesh_ElemFaces         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
+ *   XfMesh_FaceNodes         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
+ *   XfMesh_ElemEdges         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
+ *   XfMesh_EdgeNodes         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
+ *   XfMesh_AskEdgeAdjacency  XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_DomainNums        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_DomainElems       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_PARTITIONED 保持原值
+ *   XfMesh_DofRange          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DOF_MISMATCH    保持原值
+ *   ------------------------ ------------------------------------------------------------ --------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：失败时
+ *    不写出参（节点表 / 面表 / 边表 / 域清单 / 自由度区间等一律保持调用前的值）。
+ *  · **码列口径** = 各入口 `@return` 散文承诺的失败码，**并**补上「本层当前恒返」的
+ *    `XF_NOT_IMPLEMENTED` ⇒ 散文 / 矩阵 / 实现三层一致。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 是本头当前的事实**：本头 10 个入口的实现均为
+ *    `tools/gen_stub.py` 生成的桩（`src/Mesh/Topology/Stub.cpp`），恒返该码 ⇒ 表中
+ *    列它是**面向未来的正确写法**（桩换成真实实现后该码即退场，**不删码**）。
+ *  · `XF_MESH_NOT_FOUND` = **实体不存在**（节点/单元/面/边号越界）；
+ *    `XF_MESH_NOT_PARTITIONED` = 网格未做域划分（补救：改用单域或先划分）；
+ *    `XF_MESH_DOF_MISMATCH` = DOF 布局与 `dofMap` 不同步（补救：重排后重建映射）；
+ *    `XF_ELEM_TYPE_MISMATCH` = 单元族登记缺失。
+ *  · 本头**不承诺** `XF_STALE_HANDLE` / `XF_OVERFLOW` / `XF_OOM` ⇒ 句柄失效判定、
+ *    容量溢出与内存不足**尚未在本层落地**（**不凭空承诺**；落地后须同步补本表与散文）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

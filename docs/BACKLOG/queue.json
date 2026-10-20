@@ -1930,7 +1930,7 @@
     {
       "id": "G14-PRECOND-SINGULAR",
       "title": "Precond.h 的 XF_LINALG_SINGULAR 补矩阵 + @return（rev5 冻结头）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 37（G14 台账）",
       "priority": 1,
@@ -1947,10 +1947,8 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "把 `XF_LINALG_SINGULAR` 补进 `Precond.h` 的 `Create` / `EstimateMemory` 失败矩阵（`:382-383`）**并**补 `Precond.h:238-240` 的 `@return` ⇒ 消 W003-01/02（实现 `Precond.cpp:656/679` 经 `XfPrecond_Apply:2457` 直达调用方）。⚠ **纯注释、ABI 中性**。",
-      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。 ⛔ 2026-10-20：**同文件串行** —— `ILU-SYM-GATE` 正在改 `Precond.h` / `Iter.h` ⇒ 本项须等其交稿（同改 `Precond.h` = 两写者踩踏）。⚠ rev5 冻结头 ⇒ 须先落裁定。",
-      "blockedBy": [
-        "ILU-SYM-GATE"
-      ]
+      "notes": "⚠ **与 D-08 裁定 29 的三处注释补写、与 `ILU-SYM-GATE` 实现项同批做**（同改 `Precond.h` ⇒ 避免三个写者分三次改，G13）。⚠ **rev5 冻结头** ⇒ 须先落裁定。 ⛔ 2026-10-20：**同文件串行** —— `ILU-SYM-GATE` 正在改 `Precond.h` / `Iter.h` ⇒ 本项须等其交稿（同改 `Precond.h` = 两写者踩踏）。⚠ rev5 冻结头 ⇒ 须先落裁定。 ✅ 2026-10-20：`ILU-SYM-GATE` 已交稿（`Precond.h` rev6 / `Iter.h` rev3）⇒ **解除阻塞，转 ready**。⚠ 实现行号已移动（台账写 `Precond.cpp:656/679`，现为 `:689/:712`）⇒ 派工前须取实况。",
+      "blockedBy": []
     },
     {
       "id": "AMG-QUALITY-2",
@@ -2105,7 +2103,7 @@
     {
       "id": "G14-B1",
       "title": "B 类·批次 1：Mesh/Topology.h 失败矩阵块（3 条 · W002 −3）+ #ifndef 守卫",
-      "status": "in-flight",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/evidence/g14_b_class_plan.md（B1 / §6.3）+ D-10 裁定 41 ⑤⑦",
@@ -2125,7 +2123,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 失败矩阵块（纯注释、每行列 `XF_NOT_IMPLEMENTED`）；② **补 `#ifndef` 守卫**（裁定 41⑤：与 `Sew.h:77/86/95` 对齐；`Status.h:165` 自述守卫仍应保留；宏值逐字不变 ⇒ ABI 中性）。判据：W002 12→9、W003 不增、lint 0、abi 2521 一致。",
-      "notes": "⚠ 须等 B5/B2 交稿（门禁基线数字会随在飞批次变）⇒ 实际派工时先取实况基线。 🔄 2026-10-20 已派工（在飞）：`Mesh/Topology.h` 矩阵块 3 条 + **补 `#ifndef` 守卫**（D-10 裁定 41⑤ / 43⑦ 同款：与 `Status.h:172-173` 双定义隐患）。 🔄 2026-10-20 口径订正（D-10 裁定 44②，**负责人 brief 写错，已认账**）：本批矩阵块的码名**一律用全名**（`XF_` 前缀，遵裁定 37①）—— 此前 brief 写的「照 `Sparse.h` 用短名」**作废**（`Sparse.h` rev7 块本身就是偏离裁定 37① 的那个块）。"
+      "notes": "⚠ 须等 B5/B2 交稿（门禁基线数字会随在飞批次变）⇒ 实际派工时先取实况基线。 🔄 2026-10-20 已派工（在飞）：`Mesh/Topology.h` 矩阵块 3 条 + **补 `#ifndef` 守卫**（D-10 裁定 41⑤ / 43⑦ 同款：与 `Status.h:172-173` 双定义隐患）。 🔄 2026-10-20 口径订正（D-10 裁定 44②，**负责人 brief 写错，已认账**）：本批矩阵块的码名**一律用全名**（`XF_` 前缀，遵裁定 37①）—— 此前 brief 写的「照 `Sparse.h` 用短名」**作废**（`Sparse.h` rev7 块本身就是偏离裁定 37① 的那个块）。 ✅ 2026-10-20 负责人验收：`Mesh/Topology.h` 10 行矩阵块（**全名**码列，遵裁定 44）+ 2 个网格段码的**条件编译守卫**（`g++ -E -dD` 对照：4 条定义行 → 2 条；`static_assert` 钉 MESH 5/6 编译通过 ⇒ 值不变、ABI 中性）⇒ **W002 6 → 3**、W003 未增、W001 0、lint 0、plancheck 0、abi 2521 一致、gen_stub 0、编译 exit 0。⚠ 出参列「保持原值」经裁定为 `00 篇 §1.3` 总则的复述（非契约新增）。⚠ 该组员独立第三次撞到「锚点坑」（变更记录里写标题记号 ⇒ 整块漏解析 ⇒ W002 回弹且显示为绿）⇒ 印证裁定 43⑨ / 44⑦。⇒ 落 D-10 裁定 45。"
     },
     {
       "id": "G14-B6",

@@ -912,3 +912,36 @@
 `include/XF/Mesh/Sew.h`；`include/XF/Field/DofReorder.h`；
 `src/Field/DofReorder/Stub.cpp:102-107`；`tools/failmatrix.py:436`、`:688-690`；
 裁定 37、裁定 43。
+
+## 裁定 45：B1 批次验收（`Mesh/Topology.h` 矩阵块 + 条件编译守卫）· 出参列口径裁定
+
+- **报出来源**：`G14-B1` 批次交稿（`include/XF/Mesh/Topology.h`，唯一改动文件，+51 / −3）。
+- ⇒ **裁定**：
+  ① **验收通过**：10 个入口逐行列码（散文承诺 + 本层当前恒返的 `XF_NOT_IMPLEMENTED`），
+     消 **W002-16 / 25 / 26** ⇒ **W002 6 → 3**、**W003 未增**、**W001 = 0**、
+     `lint` 0、`plancheck` 0、`abi` 2521 一致、`gen_stub` 0、**编译 exit 0**
+     （重编 `Mesh/Topology/Stub.cpp.o` 并链接 `libxf_mesh.a` + 3 个可执行文件）。
+     ⚠ 码名按**裁定 44 用全名**落地（该批在途时经 `task_append` 订正口径）。
+  ② **守卫的独立验证通过**：`g++ -E -dD` 同探针对照 ⇒ 改动前这两个宏**各定义 2 次
+     （共 4 条定义行）**、改动后**各 1 次（共 2 条）**；`static_assert` 钉住 MESH 5/6
+     **编译通过** ⇒ **值不变、ABI 中性**。⚠ 这坐实了裁定 41⑤ 认定的隐患：
+     `Status.h:172-173` 与 `Topology.h:76-77` **各定义一次**同一对宏（值相同 ⇒
+     `g++ -Wall -Wextra` **零告警** ⇒ 静默分叉隐患）。
+  ③ **出参列口径裁定**：矩阵的「**保持原值**」是 **`00 篇 §1.3` 总则的复述**，
+     **不是**契约新增 —— 项目通则「一切失败保持出参原值」已对该层生效，且本头
+     **无 `XF_OVERFLOW` 例外** ⇒ **采纳组员写法**。⚠ **条件**：若将来该层引入
+     会写出参的失败码，须**回头**改该表的出参列。
+  ④ **不承诺码登记**：`XF_STALE_HANDLE` / `XF_OVERFLOW` / `XF_OOM` 在本层
+     **无对应判据** ⇒ 未列（属**全仓级**未被引用的段内码，**不在**本批 3 条消零范围）。
+  ⑤ ⚠ **锚点坑第三次被独立撞到**（B1 组员自报：最初在变更记录里写了那句标题记号
+     ⇒ 解析器锚到文件头 ⇒ 整块漏解析 ⇒ **W002 全回弹且显示为绿**）⇒ 再次印证
+     裁定 43⑨ / 44⑦ ⇒ 工具侧修复 `GATE-FAILMATRIX-ANCHOR` 已在飞。
+  ⑥ **残余 W002 3 条的归属**：`XF_ELEM_JACOBIAN` / `XF_ELEM_NOT_SUPPORTED`
+     （⇒ 归 `G14-B3B4`，**须等** `STATUS-ARCHIVE-ELEM` 落地，否则会带出 8 条 W001）
+     + `XF_MATH_DOMAIN`（⇒ 归 `G14-B6`）。⚠ 残余 W003 3 条：2 条在
+     `src/Linalg/Precond/Precond.cpp`（⇒ 归 `G14-PRECOND-SINGULAR`，**ILU-SYM-GATE
+     已交稿 ⇒ 该项解除阻塞**）+ 1 条 `Csr.cpp:1061`（裁定 39 ④ 登记的工具侧已知缺口）。
+
+**关联章节**：`include/XF/Mesh/Topology.h`（rev4）；`include/XF/Mesh/Sew.h:77-98`；
+`include/XF/Core/Status.h:172-173`、`:165`；`src/Mesh/Topology/Stub.cpp`；
+裁定 41、裁定 43、裁定 44。
