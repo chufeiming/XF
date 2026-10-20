@@ -8,27 +8,44 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **本套件钉住三件事**：①「首字段 = `XfFaultCtx`」是**可验证**的（静态断言
- *      钉死偏移，运行时再钉一次「故障槽与上下文同址」）；② 借用入口的**失败即
- *      不写出参**与**唯一实例**语义；③ 上下文与姊妹头 `Solver/Fault.h` 的**接缝**
- *      —— 族入口把 `void* ctx` 直接交给 `XfSolver_ReportVerdict` 时，写的正是本
- *      上下文的故障槽，且**别的分析看不到**它（故障槽不串台）。
+ *      **本套件钉住四件事**：①「首字段 = `XfFaultCtx`」是**可验证**的（静态断
+ *      言钉死偏移，运行时再钉一次「故障槽与上下文同址」）；② 初始化入口的契
+ *      约（尺寸写对、故障槽就绪、族状态挂载点为空）；③ 借用入口的**借用语义**
+ *      —— 同一分析恒返回**同一** ctx、不同分析返回**不同** ctx、**失败即不写
+ *      出参**、**借用视图随分析销毁失效**；④ 上下文与姊妹头 `Solver/Fault.h`
+ *      的**接缝** —— 族入口把 `void* ctx` 直接交给 `XfSolver_ReportVerdict` 时，
+ *      写的正是本上下文的故障槽，且**别的分析看不到**它（故障槽不串台）。
+ *
+ *      **迁移后为什么必须造真分析**：借用入口的入参是**分析句柄**，而层内上
+ *      下文由**分析对象自己持有**（内嵌定长成员）⇒「形态合法但不存在」的假
+ *      句柄**借不到** ctx（被拒 ⇒ `XF_BAD_PARAM`）⇒ 本套件一律经
+ *      `XfAnalysis_Create` 造**真**分析对象来驱动借用入口。
  *
  *      **为什么要有「变红」的能力才算判据**：一条只会绿的断言等于没有断言。
- *      故本套件的每条负路径断言都对应实现里的一个分支；把实现改坏（把故障槽挪
- *      离首字段、失败时写零值、两个分析共用一个 ctx）时本套件必须变红。
+ *      故本套件的每条负路径断言都对应实现里的一个分支；把实现改坏（把故障
+ *      槽挪离首字段、失败时写零值、两次借用返回不同 ctx、销毁后借用仍成功）
+ *      时本套件必须变红。
  *
- *      **用例顺序有讲究**：`CaseOomWhenTableFull` 会把借用表**填满**（表只增不
- *      回收）⇒ 它**必须最后跑**，否则后续用例全部拿到 XF_OOM。
+ *      **无固定容量上限**：过渡绑定表（容量 32）已随迁移删除 ⇒ 借用入口不再
+ *      因「宿主借用了多少个分析」而失败 ⇒ `CaseBorrowManyAnalyses` 用**超
+ *      过过渡容量**的分析数把这一点钉死。
  *------------------------------------------------------------------------------
- *  依赖:   xf/solver/layerctx.h、xf/solver/fault.h、tests/framework/assert
+ *  依赖:   xf/solver/layerctx.h、xf/solver/analysis.h、xf/solver/fault.h、
+ *          tests/framework/assert
  *  导出:   （无；测试目标只提供 main）
  *  不变量: 本文件全部断言通过
  *  线程:   non-thread-safe
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 60 承载实现回归）
+ *      2026-10-20  rev2  **迁移**（`L8-CTX-BINDING-MIGRATE`）：借用入口改由
+ *                        **分析对象**持有 ctx ⇒「假句柄也能借到」的旧模型必
+ *                        然失效 ⇒ 改用真分析对象驱动；「绑定表填满 ⇒ XF_OOM」
+ *                        用例改为「无固定容量上限」用例；补「借用视图随分析销
+ *                        毁失效」用例；故障槽接缝用例补「借的是借用视图而非
+ *                        副本」（判定留在分析自持的 ctx 里）。
  *============================================================================*/
+#include "XF/Solver/Analysis.h"
 #include "XF/Solver/LayerCtx.h"
 
 #include "XF/Core/Handle.h"
@@ -55,13 +72,35 @@ static_assert(alignof(XfSolverCtx) == alignof(XfFaultCtx),
 
 namespace {
 
-/// 造一个**形态合法**的分析句柄（域 1 / 槽 slot / 世代 1）
-/// ⚠ 分析层当前是桩 ⇒ 宿主拿不到真句柄；本套件用**形态合法**的假句柄驱动
-///   借用入口（借用入口只认句柄形态，不认分析对象的存在——后者是 Analysis
-///   层落地后的事）。
-XfAnalysis MakeAnalysis(uint64_t slot)
+/// 造一份**合法的分析规格**（版本化字段逐项填对）
+XfAnalysisSpec MakeSpec(int32_t stepReserve)
 {
-    return XF_MAKE_HANDLE(1, slot, 1);
+    XfAnalysisSpec spec{};
+    std::memset(&spec, 0, sizeof(spec));
+    spec.structSize = static_cast<int32_t>(sizeof(XfAnalysisSpec));
+    spec.mesh = XF_HANDLE_NULL;            // 网格可空（本项不校验网格活性）
+    spec.domainNums = 1;
+    spec.stepReserve = stepReserve;
+    spec.parallel.structSize = static_cast<int32_t>(sizeof(XfParallelConfig));
+    spec.parallel.threadNums = 1;
+    spec.parallel.pinCore = 1;
+    spec.parallel.balancedChunks = 1;
+    spec.parallel.numaAware = 0;
+    return spec;
+}
+
+/// 创建分析并取回句柄（**出参是双指针**：冻结头的 `XfAnalysis**` 与
+///   `Core/Entity.h` 的 `typedef XfHandle XfAnalysis` 冲突 ⇒ 契约缺口 G-1）
+bool CreateAnalysis(const XfAnalysisSpec& spec, XfAnalysis* ana)
+{
+    XfAnalysis* out = ana;
+    return XfAnalysis_Create(&spec, &out) == XF_OK;
+}
+
+/// 造一个**指针哨兵**（用于验证「失败不写出参」）
+XfSolverCtx* SentinelCtx()
+{
+    return reinterpret_cast<XfSolverCtx*>(static_cast<std::uintptr_t>(0x1234));
 }
 
 /// 造一条**有判别力**的故障（类别非「无」、尺寸合规、填充归零）
@@ -125,47 +164,66 @@ void CaseInit()
 /// 负路径：参数非法 ⇒ XF_BAD_PARAM 且**不写出参**（哨兵必须保持原值）
 void CaseAskNegative()
 {
-    XfSolverCtx* ctx = reinterpret_cast<XfSolverCtx*>(static_cast<std::uintptr_t>(0x1234));
+    XfSolverCtx* ctx = SentinelCtx();
     XF_ASSERT_ST(XfSolver_AskCtx(nullptr, &ctx), XF_BAD_PARAM);
-    XF_ASSERT_TRUE(ctx == reinterpret_cast<XfSolverCtx*>(static_cast<std::uintptr_t>(0x1234)));
+    XF_ASSERT_TRUE(ctx == SentinelCtx());
 
-    XfAnalysis ana = MakeAnalysis(11);
+    const XfAnalysisSpec spec = MakeSpec(1);
+    XfAnalysis ana = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
     XF_ASSERT_ST(XfSolver_AskCtx(&ana, nullptr), XF_BAD_PARAM);
 
     // 句柄形态非法（空句柄：域 0 / 槽 0）⇒ 拒绝，且不写出参
     XfAnalysis nullAna = XF_HANDLE_NULL;
-    XfSolverCtx* ctx2 = reinterpret_cast<XfSolverCtx*>(static_cast<std::uintptr_t>(0x5678));
+    XfSolverCtx* ctx2 = SentinelCtx();
     XF_ASSERT_ST(XfSolver_AskCtx(&nullAna, &ctx2), XF_BAD_PARAM);
-    XF_ASSERT_TRUE(ctx2 == reinterpret_cast<XfSolverCtx*>(static_cast<std::uintptr_t>(0x5678)));
+    XF_ASSERT_TRUE(ctx2 == SentinelCtx());
+
+    XfAnalysis_Destroy(&ana);
 }
 
 /// 唯一实例：同一分析两次借用 ⇒ **同一** ctx；不同分析 ⇒ 不同 ctx
 void CaseAskUnique()
 {
-    XfAnalysis ana = MakeAnalysis(21);
+    const XfAnalysisSpec spec = MakeSpec(2);
+    XfAnalysis a1 = XF_HANDLE_NULL;
+    XfAnalysis a2 = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &a1));
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &a2));
+    XF_ASSERT_NE(a1, a2);
+
     XfSolverCtx* first = nullptr;
     XfSolverCtx* second = nullptr;
-    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &first));
+    XF_ASSERT_OK(XfSolver_AskCtx(&a1, &first));
     XF_ASSERT_TRUE(first != nullptr);
-    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &second));
+    XF_ASSERT_OK(XfSolver_AskCtx(&a1, &second));
     XF_ASSERT_TRUE(first == second);
 
-    XfAnalysis other = MakeAnalysis(22);
     XfSolverCtx* third = nullptr;
-    XF_ASSERT_OK(XfSolver_AskCtx(&other, &third));
+    XF_ASSERT_OK(XfSolver_AskCtx(&a2, &third));
     XF_ASSERT_TRUE(third != nullptr);
     XF_ASSERT_TRUE(third != first);
 
     // 借来的上下文已就绪（尺寸与故障槽都合规）
-    XF_ASSERT_EQ(first->structSize, static_cast<int32_t>(sizeof(XfSolverCtx)));
-    XF_ASSERT_EQ(first->fault.structSize, static_cast<int32_t>(sizeof(XfFaultCtx)));
+    // ⚠ **空指针守卫**：借用失败时**不写出参** ⇒ 上面几条失败后 `first` 可能为空
+    //   ⇒ 这里必须挡住解引用，否则「实现改坏」的表现是**段错误**而不是一条断言
+    //   失败（判据失声 ⇒ 变异对照看不到红）。
+    if (first != nullptr) {
+        XF_ASSERT_EQ(first->structSize, static_cast<int32_t>(sizeof(XfSolverCtx)));
+        XF_ASSERT_EQ(first->fault.structSize, static_cast<int32_t>(sizeof(XfFaultCtx)));
+    }
+
+    XfAnalysis_Destroy(&a1);
+    XfAnalysis_Destroy(&a2);
 }
 
 /// ★ 与姊妹头 `Solver/Fault.h` 的**接缝**：族入口把 `void* ctx` 直接交给
 ///   `XfSolver_ReportVerdict` ⇒ 写的正是本上下文的故障槽 ⇒ 读回得到同一份判定
 void CaseFaultInterop()
 {
-    XfAnalysis ana = MakeAnalysis(31);
+    const XfAnalysisSpec spec = MakeSpec(1);
+    XfAnalysis ana = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
     XfSolverCtx* ctx = nullptr;
     XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
     XF_ASSERT_TRUE(ctx != nullptr);
@@ -180,64 +238,123 @@ void CaseFaultInterop()
     XF_ASSERT_EQ(v.hasFault, 1);
     XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_TERM_MAXCUTBACK));
     XF_ASSERT_TRUE(v.fault != nullptr);
-    XF_ASSERT_EQ(v.fault->code, XF_CONV_F_FORCE_RESIDUAL);
-    XF_ASSERT_EQ(v.fault->iterNums, 8);
-    XF_ASSERT_EQ(v.fault->dominantDof[0].elemId, 10442);
+    if (v.fault != nullptr) {
+        XF_ASSERT_EQ(v.fault->code, XF_CONV_F_FORCE_RESIDUAL);
+        XF_ASSERT_EQ(v.fault->iterNums, 8);
+        XF_ASSERT_EQ(v.fault->dominantDof[0].elemId, 10442);
+    }
 
     // 写进去的位置就是故障槽**内的那份故障对象**（不是副本）
-    XF_ASSERT_TRUE(static_cast<const void*>(v.fault) == static_cast<const void*>(&ctx->fault.fault));
-    XF_ASSERT_EQ(ctx->fault.hasFault, 1);
-    XF_ASSERT_EQ(ctx->fault.fault.code, XF_CONV_F_FORCE_RESIDUAL);
+    // ⚠ 空指针守卫（同 `CaseAskUnique`）：守卫住「实现改坏 ⇒ 段错误」的失声路径。
+    if (ctx != nullptr) {
+        XF_ASSERT_TRUE(static_cast<const void*>(v.fault) == static_cast<const void*>(&ctx->fault.fault));
+        XF_ASSERT_EQ(ctx->fault.hasFault, 1);
+        XF_ASSERT_EQ(ctx->fault.fault.code, XF_CONV_F_FORCE_RESIDUAL);
+    }
+
+    // ★ 借出的是**借用视图**而不是副本：判定留在**分析自持的** ctx 里 ⇒
+    //   再次借用拿到的仍是同一份（判定还在）
+    XfSolverCtx* again = nullptr;
+    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &again));
+    XF_ASSERT_TRUE(again == ctx);
+    if (again != nullptr) {
+        XF_ASSERT_EQ(again->fault.hasFault, 1);
+        XF_ASSERT_EQ(again->fault.fault.code, XF_CONV_F_FORCE_RESIDUAL);
+    }
 
     // **不串台**：另一个分析的上下文看不到这份判定
-    XfAnalysis other = MakeAnalysis(32);
+    XfAnalysis other = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &other));
     XfSolverCtx* otherCtx = nullptr;
     XF_ASSERT_OK(XfSolver_AskCtx(&other, &otherCtx));
     XF_ASSERT_TRUE(otherCtx != nullptr);
+    XF_ASSERT_TRUE(otherCtx != ctx);
     XfFaultVerdict ov{};
     std::memset(&ov, 0, sizeof(ov));
     XF_ASSERT_ST(XfSolver_AskVerdict(otherCtx, &ov), XF_NOT_IMPLEMENTED);
     XF_ASSERT_EQ(ov.hasVerdict, 0);
-    XF_ASSERT_EQ(otherCtx->fault.hasVerdict, 0);
-    XF_ASSERT_EQ(otherCtx->fault.hasFault, 0);
+    if (otherCtx != nullptr) {
+        XF_ASSERT_EQ(otherCtx->fault.hasVerdict, 0);
+        XF_ASSERT_EQ(otherCtx->fault.hasFault, 0);
+    }
+
+    XfAnalysis_Destroy(&ana);
+    XfAnalysis_Destroy(&other);
 }
 
 /// 「尚未启用族」：借到的是**空壳上下文**（只有故障槽就绪），族状态挂载点为空
 void CaseFamilyNotEnabled()
 {
-    XfAnalysis ana = MakeAnalysis(41);
+    const XfAnalysisSpec spec = MakeSpec(1);
+    XfAnalysis ana = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
     XfSolverCtx* ctx = nullptr;
     XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
     XF_ASSERT_TRUE(ctx != nullptr);
-    XF_ASSERT_TRUE(ctx->familyState == nullptr);        // 尚未启用任何族
-    XF_ASSERT_EQ(ctx->structSize, static_cast<int32_t>(sizeof(XfSolverCtx)));
-    XF_ASSERT_EQ(ctx->fault.structSize, static_cast<int32_t>(sizeof(XfFaultCtx)));
+    if (ctx != nullptr) {
+        XF_ASSERT_TRUE(ctx->familyState == nullptr);    // 尚未启用任何族
+        XF_ASSERT_EQ(ctx->structSize, static_cast<int32_t>(sizeof(XfSolverCtx)));
+        XF_ASSERT_EQ(ctx->fault.structSize, static_cast<int32_t>(sizeof(XfFaultCtx)));
+        XF_ASSERT_EQ(ctx->fault.hasVerdict, 0);
+        XF_ASSERT_EQ(ctx->fault.hasFault, 0);
+    }
 
     // 未启用族时，判定通道仍可用（故障槽就绪）
     XfFaultVerdict v{};
     std::memset(&v, 0, sizeof(v));
     XF_ASSERT_ST(XfSolver_AskVerdict(ctx, &v), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_EQ(v.hasVerdict, 0);
+
+    XfAnalysis_Destroy(&ana);
 }
 
-/// ★ XF_OOM 契约**有牙齿**：借用表填满 ⇒ 明确失败（**不静默复用**既有槽位）
-///   ⚠ 本用例**必须最后跑**（表只增不回收 ⇒ 跑完表即满）。
-void CaseOomWhenTableFull()
+/// ★ 借用视图**随分析销毁失效**（头注不变量）：销毁后再借 ⇒ 失败且**不写出参**
+void CaseBorrowAfterDestroy()
 {
-    int32_t oomSeen = 0;
-    for (uint64_t slot = 100; slot < 100 + 4096; ++slot) {
-        XfAnalysis ana = MakeAnalysis(slot);
-        XfSolverCtx* ctx = nullptr;
-        const XfStatus st = XfSolver_AskCtx(&ana, &ctx);
-        if (st == XF_OOM) {
-            oomSeen = 1;
-            XF_ASSERT_TRUE(ctx == nullptr);   // 失败 ⇒ **不写出参**
-            XF_ASSERT_TRUE(XfStatus_Severity(XF_OOM) == XF_SEV_FATAL);
-            break;
-        }
-        XF_ASSERT_OK(st);
-        XF_ASSERT_TRUE(ctx != nullptr);
+    const XfAnalysisSpec spec = MakeSpec(1);
+    XfAnalysis ana = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
+
+    XfSolverCtx* ctx = nullptr;
+    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
+    XF_ASSERT_TRUE(ctx != nullptr);
+
+    XfAnalysis_Destroy(&ana);
+
+    XfSolverCtx* after = SentinelCtx();
+    XF_ASSERT_ST(XfSolver_AskCtx(&ana, &after), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(after == SentinelCtx());           // 出参保持原值
+}
+
+/// ★ 无固定容量上限（迁移的**可观测**后果）：ctx 由分析对象内嵌 ⇒ 借用入口
+///   **零分配** ⇒ 借多少个分析都不该失败（过渡绑定表的固定容量 32 已随迁移删
+///   除）⇒ 一律 XF_OK、ctx 两两不同。
+///   ⚠ 分析数**必须超过过渡容量 32**，否则本用例没有牙齿。
+void CaseBorrowManyAnalyses()
+{
+    constexpr int32_t kCount = 40;        // > 过渡绑定表的固定容量 32
+    const XfAnalysisSpec spec = MakeSpec(1);
+    XfAnalysis handles[kCount];
+    XfSolverCtx* ctxs[kCount];
+    for (int32_t i = 0; i < kCount; ++i) {
+        handles[i] = XF_HANDLE_NULL;
+        ctxs[i] = nullptr;
+        XF_ASSERT_TRUE(CreateAnalysis(spec, &handles[i]));
+        const XfStatus st = XfSolver_AskCtx(&handles[i], &ctxs[i]);
+        XF_ASSERT_OK(st);                  // 零分配 ⇒ 不会 XF_OOM
+        XF_ASSERT_TRUE(ctxs[i] != nullptr);
     }
-    XF_ASSERT_EQ(oomSeen, 1);
+    // 一分析一 ctx：两两不同
+    for (int32_t i = 0; i < kCount; ++i) {
+        for (int32_t j = i + 1; j < kCount; ++j) {
+            XF_ASSERT_TRUE(ctxs[i] != ctxs[j]);
+        }
+    }
+    for (int32_t i = 0; i < kCount; ++i) {
+        XfAnalysis_Destroy(&handles[i]);
+    }
+    // XF_OOM 的严重级承诺（头注：一旦出现即 FATAL ⇒ 须丢弃该分析重建，不得重试）
+    XF_ASSERT_TRUE(XfStatus_Severity(XF_OOM) == XF_SEV_FATAL);
 }
 
 }  // namespace
@@ -251,7 +368,8 @@ int main()
     CaseAskUnique();
     CaseFaultInterop();
     CaseFamilyNotEnabled();
-    CaseOomWhenTableFull();
+    CaseBorrowAfterDestroy();
+    CaseBorrowManyAnalyses();
     XfTest::Report("Unit/Solver/LayerCtx");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }

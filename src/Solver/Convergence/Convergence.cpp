@@ -14,22 +14,29 @@
  *      登记 A）⇒ 在裁定落地前不得由本文件实现，否则会把未裁定的设计偷偷写成事实。
  *
  *      **规则表是表驱动而非 if-else 链**（`Convergence.h` 文件头）：规则表可被测试
- *      穷举，if-else 链不能。故 09 篇 §7.4 的 15 条首版规则在本文件里是一张
+ *      穷举，if-else 链不能。故 09 篇 §7.4 **rev2** 的 **20 条**规则在本文件里是一张
  *      **常量表**，**按序求值、命中即返回**（与设计资料同序）。
  *
- *      **冻结结构体缺字段 ⇒ 用可判定的代理并留痕，不改结构体**：09 篇 §7.4 的
- *      规则 1（主导自由度零值）、4（churn 率）、7（maxCutback）、13/14（残差
- *      历史）引用了 `XfConvergeFault` **并不携带**的量。本文件不偷偷扩结构体
- *      （它是被冻结的公共面），而是**逐条给出代理定义**，并在
- *      `docs/DEFECTS/evidence/convergence_pure_impl.md` §4 逐条登记为契约缺口。
+ *      **rev2 对齐（2026-10-20 · 裁定 64）**：设计资料把规则表由 15 条扩为 20 条 ——
+ *      ① 新增 5 条**专属**规则（13 `DISP_CORRECTION` / 14 `ENERGY` / 15 `CONTACT_STATE`
+ *      / 16 `ARCLEN` / 17 `ITER_LIMIT`），旧 13/14/15 顺延为 **18/19/20**；② 这 5 条
+ *      **必须插在旧 13/14 之前** ⇒ **命中面必然变化**（§7.4「命中面对照」逐条列出）；
+ *      ③ 规则 19 追加**收紧 1**（接触类失败不给「开线搜索」）。⇒ 实现与设计表的对应
+ *      关系由**编译期断言**（`RulesMatchDesignTable`）钉住：规则号集合必须恰为 1..20
+ *      （规则 13 两个动作分支 ⇒ 占两行）⇒ 少一条/多一条都**编译不过**。
  *
- *      **文本不用 snprintf**（`01 篇 §11.3`「内核核心禁 C 风格变参」+既有先例
- *      `src/Core/Service/Handle.cpp`）：十进制与科学计数一律**手写转换**，理由有二
- *      —— ① 变参格式化是 CVE 级风险面；② locale 会让同一个故障在不同进程里打出
- *      不同文本，破坏日志可比性（**确定性**在日志层的延伸）。
+ *      **冻结结构体缺字段 ⇒ 用可判定的代理并留痕，不改结构体**：09 篇 §7.4 的规则
+ *      1（零值）、4（churn 率）、7（maxCutback）、8（线搜索是否已启用）、12（接触面）、
+ *      13/18（单调下降）、19（振荡）引用了 `XfConvergeFault` **并不携带**的量。本文件
+ *      不偷偷扩结构体（冻结公共面），而是**逐条给出代理定义**，其**语义边界与偏差方向**
+ *      已由 §15.2 的 P-1 ~ P-5 登记（消音不消迹）⇒ **代理不得删除**，也不得把规则改成
+ *      「不可判定 ⇒ 不命中」。
  *
- *      **零分配**：本文件不申请任何内存（无 new/delete/malloc），全部工作面是
- *      调用方给出的定长缓冲与栈上定长数组 ⇒ 诊断路径零分配、零失败模式。
+ *      **文本不用 snprintf**（`01 篇 §11.3` +既有先例 `src/Core/Service/Handle.cpp`）：
+ *      十进制与科学计数一律**手写转换** —— ① 变参格式化是 CVE 级风险面；② locale 会让
+ *      同一故障在不同进程打出不同文本 ⇒ 破坏日志可比性（确定性在日志层的延伸）。
+ *
+ *      **零分配**：本文件不申请任何内存（无 new/delete/malloc），工作面全是调用方给出的定长缓冲与栈上定长数组 ⇒ 诊断路径零分配、零失败模式。
  *------------------------------------------------------------------------------
  *  依赖:   solver/convergence（include/XF/Solver/Convergence.h）
  *  导出:   XfSolver_NextAction、XfSolver_FaultText
@@ -39,6 +46,12 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 52 判据 4：fault 通道的两个纯函数入口）
+ *      2026-10-20  rev2  **规则表对齐 09 篇 §7.4 rev2（15 条 ⇒ 20 条）**（裁定 64）：
+ *                        ① 新增 5 条专属规则（13–17），旧 13/14/15 顺延为 18/19/20；
+ *                        ② 规则 19 加**收紧 1**（接触类失败不给「开线搜索」）；
+ *                        ③ 代理**全部保留**（§15.2 的 P-1 ~ P-5 已登记其偏差方向），
+ *                           并新增**编译期断言**钉住「规则号集合 == 1..20」。
+ *                        ⚠ **公共面零变化**（未动任何公共头 ⇒ ABI 零漂移）。
  *============================================================================*/
 #include "XF/Solver/Convergence.h"
 
@@ -182,88 +195,162 @@ void CopyHint(char* dst, const char* src, int32_t len)
     dst[i] = '\0';
 }
 
-// ── 规则表（09 篇 §7.4 · 15 条 · 按序求值命中即返回）───────────────────────
+// ── 规则表（09 篇 §7.4 rev2 · 20 条 · 按序求值命中即返回）───────────────────
 
 /// 规则的**判据形态**（表驱动：条件列不是 if-else 链）
 enum class RuleKind : int32_t {
-    kByCode,        ///< 仅按失败准则类别命中
-    kByMode,        ///< 仅按接触失败模式命中
-    kByModeAndCode, ///< 接触模式 + 失败准则类别同时命中
-    kChurnRate,     ///< 接触模式 + churn 率超阈（代理，见证据报告 §4.2）
-    kCutbackBudget, ///< 类别 + 尝试次数超切割预算一半（代理，见 §4.3）
-    kMultiDomain,   ///< 类别 + 主导自由度跨 ≥kMultiDomainThreshold 个域
-    kContactFace,   ///< 类别 + 主导自由度集中于单一接触面（代理，见 §4.4）
-    kNearTolerance, ///< 迭代未达上限 + 残差接近容差（代理，见 §4.5）
-    kIterLimit,     ///< 迭代达上限
-    kFallback       ///< 其余（默认规则）
+    kByCode,               ///< 仅按失败准则类别命中（规则 1/2/3/8/9/10/14/16/17）
+    kByMode,               ///< 仅按接触失败模式命中（规则 5）
+    kByModeAndCode,        ///< 接触模式 + 失败准则类别同时命中（规则 6）
+    kChurnRate,            ///< 接触模式 + churn 率超阈（规则 4；代理见 §15.2 P-2）
+    kCutbackBudget,        ///< 类别 + 尝试次数超切割预算一半（规则 7；代理见 §15.2 P-3）
+    kMultiDomain,          ///< 类别 + 主导自由度跨 ≥kMultiDomainThreshold 个域（规则 11）
+    kContactFace,          ///< 类别 + 主导自由度集中于单一接触面（规则 12；代理见 §15.2 P-5）
+    kDispCorrectionNear,   ///< 类别 + 「只差一点点」分支（规则 13 的第一支）
+    kDispCorrectionFar,    ///< 类别 + 其余分支（规则 13 的第二支）
+    kContactState,         ///< 类别 + 「规则 4/5 均不命中」（规则 15）
+    kNearTolerance,        ///< 迭代未达上限 + 残差接近容差（规则 18；代理见 §4.5）
+    kIterLimitNoContact,   ///< 迭代达上限 + 非接触类（规则 19；含**收紧 1**）
+    kFallback              ///< 其余（默认规则 20）
 };
 
 /// 一条规则（**表内顺序即求值顺序**）
 struct Rule {
-    RuleKind            kind;    ///< 判据形态
-    XfConvergeFaultCode code;    ///< 类别选择子
-    XfContactFaultMode  mode;    ///< 接触模式选择子
-    XfConvergeAction    action;  ///< 命中后的建议动作
-    const char*         hint;    ///< 提示文本模板（{R}=残差比 {T}=容差 {N}=主导自由度数）
+    int32_t           no;      ///< 09 篇 §7.4 的**设计规则号**（审计用；不参与判定）
+    RuleKind          kind;    ///< 判据形态
+    XfConvergeFaultCode code;  ///< 类别选择子
+    XfContactFaultMode mode;  ///< 接触模式选择子
+    XfConvergeAction  action;  ///< 命中后的建议动作
+    const char*       hint;    ///< 提示文本模板（{R}=残差比 {T}=容差 {N}=主导自由度数）
 };
 
 /// churn 率阈值（09 篇 §7.4 规则 4：>50%）
 constexpr double kChurnRateThreshold = 0.5;
 /// 最大切割次数**默认值**（09 篇 §6 默认表：maxCutback = 5）——冻结结构体不携带
-/// 该选项，故规则 7 用它作代理（见证据报告 §4.3）。
+/// 该选项，故规则 7 用它作代理（见 §15.2 P-3）。
 constexpr int32_t kMaxCutbackDefault = 5;
 /// 跨域阈值（09 篇 §7.4 规则 11：主导自由度跨 ≥3 个域）
 constexpr int32_t kMultiDomainThreshold = 3;
-/// 「只差一点点」倍数（09 篇 §7.4 规则 13 的可判定代理，见证据报告 §4.5）
+/// 「只差一点点」倍数（09 篇 §7.4 规则 13/18 的可判定代理，见证据报告 §4.5）
 constexpr double kNearToleranceFactor = 2.0;
 /// 「集中于一个接触面」所需的**最少主导自由度数**（1 条不构成“集中”，见 §4.4）
 constexpr int32_t kMinConcentratedDofs = 2;
 
-/// 首版规则表（**顺序 = 09 篇 §7.4 的规则号顺序**；末行必为兜底规则）
-const Rule kRules[] = {
-    {RuleKind::kByCode, XF_CONV_F_TANGENT_SINGULAR, XF_CMODE_NONE, XF_ACT_REVIEW_CONSTRAINT,
+/// 规则表（**顺序 = 09 篇 §7.4 rev2 的规则号顺序**；末行必为兜底规则）
+///
+/// ⚠ **行数 21 ≠ 规则数 20**：规则 13 的动作列是**条件式**（「只差一点点 ⇒ 放宽容差；
+///   否则 ⇒ 减小增量」）⇒ 表里拆成**两行**（同一个设计规则号 `no` = 13），
+///   靠「按序求值、命中即返回」复现该条件式 ⇒ 表仍是一张**纯判据表**，无 if-else 链。
+constexpr Rule kRules[] = {
+    // 规则 1（零值子条件不可判定 ⇒ 代理放弃该子条件；偏差见 §15.2 P-1）
+    {1, RuleKind::kByCode, XF_CONV_F_TANGENT_SINGULAR, XF_CMODE_NONE, XF_ACT_REVIEW_CONSTRAINT,
      "切线近奇异：检查约束/MPC/接触对定义（减小增量无效）"},
-    {RuleKind::kByCode, XF_CONV_F_NEGATIVE_JACOBIAN, XF_CMODE_NONE, XF_ACT_REVIEW_MESH,
+    // 规则 2
+    {2, RuleKind::kByCode, XF_CONV_F_NEGATIVE_JACOBIAN, XF_CMODE_NONE, XF_ACT_REVIEW_MESH,
      "单元雅可比非正：检查网格畸变，必要时重划网格"},
-    {RuleKind::kByCode, XF_CONV_F_PLASTIC_REMAP, XF_CMODE_NONE, XF_ACT_REVIEW_MATERIAL,
+    // 规则 3
+    {3, RuleKind::kByCode, XF_CONV_F_PLASTIC_REMAP, XF_CMODE_NONE, XF_ACT_REVIEW_MATERIAL,
      "本构返回映射失败：检查材料曲线单调性与软化段"},
-    {RuleKind::kChurnRate, XF_CONV_F_NONE, XF_CMODE_OPEN_CLOSE, XF_ACT_RELAX_CONTACT,
+    // 规则 4（churn 率不可判定 ⇒ 代理取切割率；语义错位见 §15.2 P-2）
+    {4, RuleKind::kChurnRate, XF_CONV_F_NONE, XF_CMODE_OPEN_CLOSE, XF_ACT_RELAX_CONTACT,
      "接触开闭翻转：提高罚刚度或减小增量"},
-    {RuleKind::kByMode, XF_CONV_F_NONE, XF_CMODE_PENETRATION, XF_ACT_RELAX_CONTACT,
+    // 规则 5
+    {5, RuleKind::kByMode, XF_CONV_F_NONE, XF_CMODE_PENETRATION, XF_ACT_RELAX_CONTACT,
      "接触穿透超限：提高罚刚度"},
-    {RuleKind::kByModeAndCode, XF_CONV_F_SLIP, XF_CMODE_SLIP, XF_ACT_RELAX_CONTACT,
+    // 规则 6
+    {6, RuleKind::kByModeAndCode, XF_CONV_F_SLIP, XF_CMODE_SLIP, XF_ACT_RELAX_CONTACT,
      "摩擦滑移不收敛：启用摩擦稳化或降低摩擦系数梯度"},
-    {RuleKind::kCutbackBudget, XF_CONV_F_CONTACT_CHURN, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
+    // 规则 7（maxCutback 不在契约内 ⇒ 代理取默认值；偏差见 §15.2 P-3）
+    {7, RuleKind::kCutbackBudget, XF_CONV_F_CONTACT_CHURN, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
      "接触反复开合：减小该步的初始增量"},
-    {RuleKind::kByCode, XF_CONV_F_LINE_SEARCH, XF_CMODE_NONE, XF_ACT_ENABLE_LINE_SEARCH,
+    // 规则 8（「是否已启用」不可判定 ⇒ 代理恒给前者；偏差见 §15.2 P-4）
+    {8, RuleKind::kByCode, XF_CONV_F_LINE_SEARCH, XF_CMODE_NONE, XF_ACT_ENABLE_LINE_SEARCH,
      "线搜索失败：开启线搜索以改善牛顿步下降性"},
-    {RuleKind::kByCode, XF_CONV_F_DISPLACEMENT_CTRL, XF_CMODE_NONE, XF_ACT_USE_ARCLEN,
+    // 规则 9
+    {9, RuleKind::kByCode, XF_CONV_F_DISPLACEMENT_CTRL, XF_CMODE_NONE, XF_ACT_USE_ARCLEN,
      "控制自由度切线刚度非正：改用弧长法"},
-    {RuleKind::kByCode, XF_CONV_F_SNAPBACK, XF_CMODE_NONE, XF_ACT_USE_ARCLEN,
+    // 规则 10
+    {10, RuleKind::kByCode, XF_CONV_F_SNAPBACK, XF_CMODE_NONE, XF_ACT_USE_ARCLEN,
      "检测到 snap-back：改用弧长法"},
-    {RuleKind::kMultiDomain, XF_CONV_F_FORCE_RESIDUAL, XF_CMODE_NONE, XF_ACT_REVIEW_LOADING,
+    // 规则 11
+    {11, RuleKind::kMultiDomain, XF_CONV_F_FORCE_RESIDUAL, XF_CMODE_NONE, XF_ACT_REVIEW_LOADING,
      "主导自由度跨多个域：检查载荷施加方式（集中力尖峰）"},
-    {RuleKind::kContactFace, XF_CONV_F_FORCE_RESIDUAL, XF_CMODE_NONE, XF_ACT_RELAX_CONTACT,
+    // 规则 12（接触面不可判定 ⇒ 代理取「同一 elemId」；偏差见 §15.2 P-5）
+    {12, RuleKind::kContactFace, XF_CONV_F_FORCE_RESIDUAL, XF_CMODE_NONE, XF_ACT_RELAX_CONTACT,
      "主导自由度集中于单一接触面：调整罚刚度或接触搜索"},
-    {RuleKind::kNearTolerance, XF_CONV_F_NONE, XF_CMODE_NONE, XF_ACT_REDUCE_TOLERANCE,
+    // 规则 13（rev2 新增 · 两支：「只差一点点」⇒ 放宽容差；否则 ⇒ 减小增量）
+    {13, RuleKind::kDispCorrectionNear, XF_CONV_F_DISP_CORRECTION, XF_CMODE_NONE,
+     XF_ACT_REDUCE_TOLERANCE,
      "残差仅略高于容差：可放宽容差（当前 {R}，目标 {T}）"},
-    {RuleKind::kIterLimit, XF_CONV_F_NONE, XF_CMODE_NONE, XF_ACT_ENABLE_LINE_SEARCH,
+    {13, RuleKind::kDispCorrectionFar, XF_CONV_F_DISP_CORRECTION, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
+     "位移修正量超标：减小该步的初始增量"},
+    // 规则 14（rev2 新增 · 步长族 · **显式排除「放宽容差」**）
+    {14, RuleKind::kByCode, XF_CONV_F_ENERGY, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
+     "能量失衡：减小该步的初始增量（瞬态则减小时间离散步长）"},
+    // 规则 15（rev2 新增 · 接触族 · 与规则 4/5 互斥）
+    {15, RuleKind::kContactState, XF_CONV_F_CONTACT_STATE, XF_CMODE_NONE, XF_ACT_RELAX_CONTACT,
+     "接触状态跳变超限：调整罚刚度 / 接触搜索 / 摩擦正则"},
+    // 规则 16（rev2 新增 · 弧长参数族 · **不得**给 USE_ARCLEN）
+    {16, RuleKind::kByCode, XF_CONV_F_ARCLEN, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
+     "弧长法交叉点求解失败：减小弧长增量 Δl（初始弧长）或收紧弧长上限"},
+    // 规则 17（rev2 新增 · 症状类兜底 · **与规则 19 显式区分** ⇒ 不给线搜索）
+    {17, RuleKind::kByCode, XF_CONV_F_ITER_LIMIT, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
+     "迭代耗尽且无单一准则突出超标：减小该步的初始增量"},
+    // 规则 18（旧规则 13 顺延 · 「只差一点点」⇒ 放宽容差）
+    {18, RuleKind::kNearTolerance, XF_CONV_F_NONE, XF_CMODE_NONE, XF_ACT_REDUCE_TOLERANCE,
+     "残差仅略高于容差：可放宽容差（当前 {R}，目标 {T}）"},
+    // 规则 19（旧规则 14 顺延 · **收紧 1**：接触类失败不给「开线搜索」）
+    {19, RuleKind::kIterLimitNoContact, XF_CONV_F_NONE, XF_CMODE_NONE, XF_ACT_ENABLE_LINE_SEARCH,
      "迭代达上限仍未收敛：开启线搜索或减小增量"},
-    {RuleKind::kFallback, XF_CONV_F_NONE, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
+    // 规则 20（旧规则 15 顺延 · 默认：减小增量是普适动作）
+    {20, RuleKind::kFallback, XF_CONV_F_NONE, XF_CMODE_NONE, XF_ACT_REDUCE_STEP,
      "减小该步的初始增量后重试"}
 };
 
 constexpr int32_t kRuleCount = static_cast<int32_t>(sizeof(kRules) / sizeof(kRules[0]));
 
+/// **编译期**校验：本表与 09 篇 §7.4 rev2 的 **20 条**设计规则**一一对应**。
+///
+/// 判据：① 规则号落在 1..20；② 规则号**非降序**（与「按序求值」同向）；③ 恰好覆盖
+/// 20 个不同规则号；④ 规则 13 恰占两行（两个动作分支）⇒ 共 21 行。
+/// ⇒ **实现少一条 / 多一条 / 插错位置 ⇒ 编译不过**（而不是"测试碰巧还绿"）。
+constexpr bool RulesMatchDesignTable()
+{
+    bool seen[21] = {};
+    int32_t distinct = 0;
+    int32_t prev = 0;
+    int32_t no13 = 0;
+    for (int32_t i = 0; i < kRuleCount; i += 1) {
+        const int32_t n = kRules[i].no;
+        if ((n < 1) || (n > 20)) {
+            return false;                    // 规则号越界
+        }
+        if (n < prev) {
+            return false;                    // 规则号必须非降序（按序求值）
+        }
+        if (!seen[n]) {
+            seen[n] = true;
+            distinct += 1;
+        }
+        if (n == 13) {
+            no13 += 1;
+        }
+        prev = n;
+    }
+    return (distinct == 20) && (no13 == 2) && (kRuleCount == 21);
+}
+static_assert(RulesMatchDesignTable(),
+              "09 篇 §7.4 rev2：规则表必须恰好覆盖 20 条设计规则（规则 13 占两行）");
+
 // ── 故障 → 事实（可判定的量；归约一律按下标升序串行折叠）───────────────────
 
 /// 从故障里抽出的**可判定事实**（规则表的判据只读这一份）
 struct Facts {
-    int32_t domainCount;   ///< 主导自由度覆盖的域数
-    int32_t sharedElemId;  ///< 主导自由度共同所属单元（<0 = 不集中）
-    double  churnRate;     ///< churn 率代理（切割次数 / 尝试次数）
-    bool    nearTolerance; ///< 迭代未达上限且残差接近容差
-    bool    iterLimitHit;  ///< 迭代已达上限
+    int32_t domainCount;   ///< 主导自由度覆盖的域数（规则 11）
+    int32_t sharedElemId;  ///< 主导自由度共同所属单元（<0 = 不集中；规则 12）
+    double  churnRate;     ///< churn 率代理（切割次数 / 尝试次数；规则 4）
+    bool    nearTolerance; ///< 迭代未达上限且残差接近容差（代理；规则 13/18）
+    bool    iterLimitHit;  ///< 迭代已达上限（代理；规则 19）
 };
 
 /// 抽取事实（**按下标升序串行折叠**：无并行归约树、无哈希序 ⇒ 逐位可复现）
@@ -306,14 +393,18 @@ Facts ComputeFacts(const XfConvergeFault& f)
     fa.sharedElemId = ((n > 0) && sameElem) ? shared : -1;
 
     // churn 率代理：切割次数占尝试次数的比例（冻结结构体不携带接触翻转统计）
+    // ⚠ 语义错位（切割率 ≠ 接触翻转率）已由 §15.2 P-2 登记为**双向不可判定**
     if (f.tryNums > 0) {
         fa.churnRate = f.cutbackCount / static_cast<double>(f.tryNums);
     }
 
+    // 「只差一点点」代理（规则 13 第一支 / 规则 18）：
+    // 残差**趋势**（单调下降）不可判定 ⇒ 代理取**量级**（≤ 2× 容差）+ 迭代未达上限。
     const bool finite = std::isfinite(f.residRatio) && std::isfinite(f.residTolerance);
     fa.nearTolerance = finite && (f.residTolerance > 0.0) && (f.residRatio >= 0.0) &&
                        (f.iterNums < f.maxIterNums) &&
                        (f.residRatio <= kNearToleranceFactor * f.residTolerance);
+    // 「迭代达上限」代理（规则 19）：残差**振荡**不可判定 ⇒ 只保留可判定的半个条件
     fa.iterLimitHit = (f.maxIterNums > 0) && (f.iterNums >= f.maxIterNums);
     return fa;
 }
@@ -337,10 +428,24 @@ bool MatchRule(const Rule& r, const XfConvergeFault& f, const Facts& fa)
         case RuleKind::kContactFace:
             return (f.code == r.code) && (fa.sharedElemId >= 0) &&
                    (f.dominantDofNums >= kMinConcentratedDofs) && (f.contactPairNums > 0);
+        case RuleKind::kDispCorrectionNear:
+            // 规则 13 第一支：「只差一点点」⇒ 可放宽容差（与规则 18 同一量级口径）
+            return (f.code == r.code) && fa.nearTolerance;
+        case RuleKind::kDispCorrectionFar:
+            // 规则 13 第二支：其余 ⇒ 减小增量（步长族；**不给** ENABLE_LINE_SEARCH）
+            return f.code == r.code;
+        case RuleKind::kContactState:
+            // 规则 15：**规则 4 与规则 5 均不命中**（§7.4 规则 15 的括注口径：
+            // `contactMode != PENETRATION` 且（`contactMode != OPEN_CLOSE` 或 churn 率 ≤ 50%））
+            return (f.code == r.code) && (f.contactMode != XF_CMODE_PENETRATION) &&
+                   !((f.contactMode == XF_CMODE_OPEN_CLOSE) &&
+                     (fa.churnRate > kChurnRateThreshold));
         case RuleKind::kNearTolerance:
             return fa.nearTolerance;
-        case RuleKind::kIterLimit:
-            return fa.iterLimitHit;
+        case RuleKind::kIterLimitNoContact:
+            // 规则 19：**收紧 1** —— 接触类失败（`contactMode != NONE`）**不给**
+            // 「开线搜索」（接触不收敛靠罚刚度/接触搜索，不靠线搜索）
+            return fa.iterLimitHit && (f.contactMode == XF_CMODE_NONE);
         case RuleKind::kFallback:
             return true;
     }

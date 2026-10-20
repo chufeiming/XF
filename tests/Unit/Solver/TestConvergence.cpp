@@ -8,10 +8,21 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **本套件钉住的是「规则表可被穷举」**：09 篇 §7.4 的 15 条规则逐条落到
- *      `XF_CONV_F_*` 的全部 15 个类别上，每类至少一条断言；每条断言都对应实现里
- *      的一条分支 ⇒ 把任一分支改坏（改动作、改阈值、改判据、改顺序）本套件必须
- *      变红。一条只会绿的断言等于没有断言。
+ *      **本套件钉住的是「规则表可被穷举」**：09 篇 §7.4 **rev2** 的 **20 条**规则
+ *      逐条落到 `XF_CONV_F_*` 的全部 14 个故障类别上，每类至少一条断言；每条断言
+ *      都对应实现里的一条分支 ⇒ 把任一分支改坏（改动作、改阈值、改判据、改顺序）
+ *      本套件必须变红。一条只会绿的断言等于没有断言。
+ *
+ *      **rev2 = 15 条旧规则 + 5 条专属规则**（`DISP_CORRECTION` / `ENERGY` /
+ *      `CONTACT_STATE` / `ARCLEN` / `ITER_LIMIT`；旧 13/14/15 顺延为 18/19/20）
+ *      ⇒ **命中面必然变化**（这是设计资料明写的预期，不是缺陷）⇒ 本套件**显式锁住
+ *      改前/改后差异**：`CaseHitSurfaceBeforeAfter` 把 §7.4「命中面对照（改前 15 条
+ *      → 改后 20 条 · 逐条）」的每一行钉成 {改前动作, 改后动作, 是否改变}；
+ *      `CaseRuleTableRev2Exhaustive` 则把 **20 条规则逐条**钉住（动作 + 提示文本
+ *      ⇒ 连「命中的是哪一条规则」也被钉住）⇒ 命中面漂移不会悄悄溜过去。
+ *
+ *      **收紧 1 必须可判定落地**：接触类失败（`contactMode != XF_CMODE_NONE`）
+ *      **不给** `XF_ACT_ENABLE_LINE_SEARCH` ⇒ `CaseTighten1ContactNoLineSearch`。
  *
  *      **「无故障」不许被当成「有动作」**：类别为「无」时**不给动作**（出参保持
  *      原值），只给一句说明文本 —— 与「禁伪成功」同族纪律：没有故障就没有建议。
@@ -28,6 +39,15 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 52 判据 4 承载实现回归）
+ *      2026-10-20  rev2  **对齐 09 篇 §7.4 rev2（15 条 ⇒ 20 条）**（裁定 64）：
+ *                        ① 新增 `CaseRuleTableRev2Exhaustive`（20 条规则逐条钉住）·
+ *                           `CaseHitSurfaceBeforeAfter`（改前/改后命中面**逐行**钉住）·
+ *                           `CaseEnergyNeverReducesTolerance` · `CaseArclenNeverUseArclen` ·
+ *                           `CaseTighten1ContactNoLineSearch`（收紧 1）·
+ *                           `CaseContactStateRuleVsRule4And5` · `CaseRuleOrderPrecedence`；
+ *                        ② 既有断言中**被设计资料明写为「动作改变」**的期望值按
+ *                           §7.4「命中面对照」订正（逐条见行内注释）——**不是**为了让
+ *                           新测试变绿而放宽，而是设计事实源改写的必然结果。
  *============================================================================*/
 #include "XF/Solver/Convergence.h"
 
@@ -48,7 +68,12 @@ enum class Fix : int32_t {
     kMultiDomain,    ///< 主导自由度跨 3 个域 ⇒ 落「跨域」规则
     kConcentrated,   ///< 主导自由度集中于同一单元且有接触对 ⇒ 落「集中」规则
     kChurn,          ///< 开闭反复 + 切割 3/尝试 4 ⇒ churn 率 0.75
-    kSlip            ///< 摩擦滑移模式
+    kSlip,           ///< 摩擦滑移模式
+    // ── rev2 新增夹具（09 篇 §7.4 rev2 的命中面对照用）──────────────────────
+    kNearTolerance,  ///< 迭代未达上限 + 残差仅略高于容差 ⇒「只差一点点」
+    kPenetration,    ///< 接触模式 = 穿透超限 ⇒ 落规则 5
+    kOtherContact,   ///< 接触模式 = 绑定过约束（规则 4/5 均不命中的接触模式）
+    kChurnLowRate    ///< 开闭反复但 churn 率 ≤ 50% 且尝试次数少（规则 4/7 均不命中）
 };
 
 /// 造一条**合规**故障（尺寸合规、字段归零 ⇒ 逐位可复现）
@@ -121,6 +146,23 @@ XfConvergeFault MakeFixture(Fix fix, XfConvergeFaultCode code)
         case Fix::kSlip:
             f.contactMode = XF_CMODE_SLIP;
             break;
+        case Fix::kNearTolerance:
+            f.iterNums = 3;               // 迭代未达上限
+            f.maxIterNums = 8;
+            f.residRatio = 8.31e-3;       // 8.31e-3 ≤ 2×5.00e-3 ⇒「只差一点点」
+            f.residTolerance = 5.00e-3;
+            break;
+        case Fix::kPenetration:
+            f.contactMode = XF_CMODE_PENETRATION;
+            break;
+        case Fix::kOtherContact:
+            f.contactMode = XF_CMODE_TIE_OVERCONSTRAIN;   // 规则 4/5 均不命中的模式
+            break;
+        case Fix::kChurnLowRate:
+            f.contactMode = XF_CMODE_OPEN_CLOSE;
+            f.cutbackCount = 0.0;         // churn 率 = 0/2 = 0 ≤ 0.5 ⇒ 规则 4 不命中
+            f.tryNums = 2;                // 2×2 = 4 ≤ 5 ⇒ 规则 7 不命中
+            break;
     }
     return f;
 }
@@ -133,7 +175,7 @@ XfStatus AskAction(const XfConvergeFault& f, XfConvergeAction* action, char* hin
 
 // ── 用例 ────────────────────────────────────────────────────────────────────
 
-/// ★ 判据表**逐条覆盖 15 个类别**（09 篇 §7.4 的规则表在每个类别上都有归宿）
+/// ★ 判据表**逐条覆盖 14 个故障类别**（09 篇 §7.4 rev2 的规则表在每个类别上都有归宿）
 void CaseRuleTableCoversAllCodes()
 {
     struct Case {
@@ -145,7 +187,9 @@ void CaseRuleTableCoversAllCodes()
         {XF_CONV_F_FORCE_RESIDUAL,    Fix::kMultiDomain,  XF_ACT_REVIEW_LOADING},
         {XF_CONV_F_DISP_CORRECTION,   Fix::kFallback,     XF_ACT_REDUCE_STEP},
         {XF_CONV_F_ENERGY,            Fix::kFallback,     XF_ACT_REDUCE_STEP},
-        {XF_CONV_F_CONTACT_STATE,     Fix::kFallback,     XF_ACT_REDUCE_STEP},
+        // ⚠ **rev2 命中面变化**（09 篇 §7.4「命中面对照」规则 15 ③）：`CONTACT_STATE`
+        //   由旧兜底行（`REDUCE_STEP`）改归**接触族**（`RELAX_CONTACT`）。
+        {XF_CONV_F_CONTACT_STATE,     Fix::kFallback,     XF_ACT_RELAX_CONTACT},
         {XF_CONV_F_CONTACT_CHURN,     Fix::kChurn,        XF_ACT_RELAX_CONTACT},
         {XF_CONV_F_SLIP,              Fix::kSlip,         XF_ACT_RELAX_CONTACT},
         {XF_CONV_F_TANGENT_SINGULAR,  Fix::kDefault,      XF_ACT_REVIEW_CONSTRAINT},
@@ -154,7 +198,10 @@ void CaseRuleTableCoversAllCodes()
         {XF_CONV_F_SNAPBACK,          Fix::kDefault,      XF_ACT_USE_ARCLEN},
         {XF_CONV_F_NEGATIVE_JACOBIAN, Fix::kDefault,      XF_ACT_REVIEW_MESH},
         {XF_CONV_F_PLASTIC_REMAP,     Fix::kDefault,      XF_ACT_REVIEW_MATERIAL},
-        {XF_CONV_F_ITER_LIMIT,        Fix::kDefault,      XF_ACT_ENABLE_LINE_SEARCH},
+        // ⚠ **rev2 命中面变化**（09 篇 §7.4「命中面对照」规则 17 ②）：`ITER_LIMIT`
+        //   由旧规则 14（`ENABLE_LINE_SEARCH`）改归**症状类兜底**（`REDUCE_STEP`）——
+        //   §7.4 规则 17 明写「与规则 19 显式区分 ⇒ **不给**线搜索」。
+        {XF_CONV_F_ITER_LIMIT,        Fix::kDefault,      XF_ACT_REDUCE_STEP},
         {XF_CONV_F_DISPLACEMENT_CTRL, Fix::kDefault,      XF_ACT_USE_ARCLEN}
     };
     const int32_t n = static_cast<int32_t>(sizeof(cases) / sizeof(cases[0]));
@@ -254,20 +301,24 @@ void CaseChurnAndCutbackBudget()
     XF_ASSERT_OK(AskAction(half, &action, nullptr));
     XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);  // 规则 7：尝试次数超切割预算一半
 
-    // 规则 7 的**否定支**：尝试次数少 ⇒ 落默认规则
+    // 规则 7 的**否定支**：尝试次数少 ⇒ 落迭代达上限路径
     XfConvergeFault few = MakeFixture(Fix::kChurn, XF_CONV_F_CONTACT_CHURN);
     few.cutbackCount = 0.0;
     few.tryNums = 2;                           // 2×2 = 4 ≤ 5 ⇒ 规则 7 不命中
     action = XF_ACT_NONE;
     XF_ASSERT_OK(AskAction(few, &action, nullptr));
-    XF_ASSERT_EQ(action, XF_ACT_ENABLE_LINE_SEARCH);
+    // ⚠ **rev2 命中面变化 · 收紧 1**（09 篇 §7.4「命中面对照」表注 ③）：接触类失败
+    //   （`contactMode == OPEN_CLOSE`）+ 迭代打满 + 未被规则 1–18 命中 ⇒ **不再**
+    //   命中旧规则 14（`ENABLE_LINE_SEARCH`）⇒ 落规则 20（`REDUCE_STEP`）。
+    XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);
 }
 
-/// 规则 13（容差太严 ⇒ 可放宽）与规则 14（迭代达上限 ⇒ 开线搜索）
+/// 规则 13（`DISP_CORRECTION` 的「只差一点点」分支 ⇒ 可放宽）与规则 18
+/// （「只差一点点」⇒ 可放宽）：容差太严 ⇒ 可放宽容差；不是「只差一点点」⇒ 不给
 void CaseToleranceAndIterLimit()
 {
-    // 规则 13：迭代未达上限 + 残差仅略高于容差（8.31e-3 ≤ 2×5.00e-3）⇒ 放宽容差
-    XfConvergeFault near = MakeFault(XF_CONV_F_ENERGY);
+    // 规则 13 第一支：迭代未达上限 + 残差仅略高于容差（8.31e-3 ≤ 2×5.00e-3）⇒ 放宽容差
+    XfConvergeFault near = MakeFault(XF_CONV_F_DISP_CORRECTION);
     near.iterNums = 3;
     near.maxIterNums = 8;
     XfConvergeAction action = XF_ACT_NONE;
@@ -278,8 +329,8 @@ void CaseToleranceAndIterLimit()
     XF_ASSERT_TRUE(std::strstr(hint, "8.31e-3") != nullptr);   // 给出当前值
     XF_ASSERT_TRUE(std::strstr(hint, "5.00e-3") != nullptr);   // 给出目标值
 
-    // 规则 13 的**否定支**：残差远离容差 ⇒ 不给「放宽容差」
-    XfConvergeFault far = MakeFault(XF_CONV_F_ENERGY);
+    // 规则 13 第二支：残差远离容差 ⇒ 减小增量（**不**给「放宽容差」）
+    XfConvergeFault far = MakeFault(XF_CONV_F_DISP_CORRECTION);
     far.iterNums = 3;
     far.maxIterNums = 8;
     far.residRatio = 1.0;
@@ -287,9 +338,9 @@ void CaseToleranceAndIterLimit()
     XF_ASSERT_OK(AskAction(far, &action, nullptr));
     XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);
 
-    // 规则 13 的**倍数边界**：残差为容差的 10 倍 ⇒ 不是「只差一点点」⇒ 落默认规则
+    // 规则 13 第二支的**倍数边界**：残差为容差的 10 倍 ⇒ 不是「只差一点点」⇒ 减小增量
     // （代理阈值是 2 倍；此处把倍数钉死：阈值一旦放宽到 10 倍以上本断言即红）
-    XfConvergeFault ten = MakeFault(XF_CONV_F_ENERGY);
+    XfConvergeFault ten = MakeFault(XF_CONV_F_DISP_CORRECTION);
     ten.iterNums = 3;
     ten.maxIterNums = 8;
     ten.residRatio = 5.00e-2;
@@ -298,11 +349,290 @@ void CaseToleranceAndIterLimit()
     XF_ASSERT_OK(AskAction(ten, &action, nullptr));
     XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);
 
-    // 规则 14：迭代达上限 ⇒ 开线搜索
-    XfConvergeFault limit = MakeFault(XF_CONV_F_ENERGY);
+    // 规则 13 第二支：迭代达上限 ⇒ 减小增量
+    // ⚠ **rev2 命中面变化**（09 篇 §7.4「命中面对照」规则 13 ②）：迭代达上限时**不再**
+    //   给「开线搜索」（旧规则 14）⇒ 位移修正类按**步长族**处置。
+    XfConvergeFault limit = MakeFault(XF_CONV_F_DISP_CORRECTION);
     action = XF_ACT_NONE;
     XF_ASSERT_OK(AskAction(limit, &action, nullptr));
+    XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);
+}
+
+/// ★ 09 篇 §7.4 rev2 的 **20 条规则逐条钉住**（动作 + 提示文本 ⇒ 连「命中的是哪
+///   一条规则」也被钉住：20 条规则的提示文本互不相同 ⇒ 命中错规则会立刻变红）
+void CaseRuleTableRev2Exhaustive()
+{
+    struct Case {
+        int32_t            ruleNo;  ///< 设计规则号（09 篇 §7.4）
+        XfConvergeFaultCode code;
+        Fix                fix;
+        XfConvergeAction   expect;
+        const char*        hintKey; ///< 提示文本特征串（钉住命中的规则）
+    };
+    const Case cases[] = {
+        {1,  XF_CONV_F_TANGENT_SINGULAR,  Fix::kDefault,       XF_ACT_REVIEW_CONSTRAINT,
+         "切线近奇异"},
+        {2,  XF_CONV_F_NEGATIVE_JACOBIAN, Fix::kDefault,       XF_ACT_REVIEW_MESH,
+         "单元雅可比非正"},
+        {3,  XF_CONV_F_PLASTIC_REMAP,     Fix::kDefault,       XF_ACT_REVIEW_MATERIAL,
+         "本构返回映射失败"},
+        {4,  XF_CONV_F_CONTACT_CHURN,     Fix::kChurn,         XF_ACT_RELAX_CONTACT,
+         "接触开闭翻转"},
+        {5,  XF_CONV_F_FORCE_RESIDUAL,    Fix::kPenetration,   XF_ACT_RELAX_CONTACT,
+         "接触穿透超限"},
+        {6,  XF_CONV_F_SLIP,              Fix::kSlip,          XF_ACT_RELAX_CONTACT,
+         "摩擦滑移不收敛"},
+        {7,  XF_CONV_F_CONTACT_CHURN,     Fix::kDefault,       XF_ACT_REDUCE_STEP,
+         "接触反复开合"},
+        {8,  XF_CONV_F_LINE_SEARCH,       Fix::kDefault,       XF_ACT_ENABLE_LINE_SEARCH,
+         "线搜索失败"},
+        {9,  XF_CONV_F_DISPLACEMENT_CTRL, Fix::kDefault,       XF_ACT_USE_ARCLEN,
+         "控制自由度切线刚度非正"},
+        {10, XF_CONV_F_SNAPBACK,          Fix::kDefault,       XF_ACT_USE_ARCLEN,
+         "检测到 snap-back"},
+        {11, XF_CONV_F_FORCE_RESIDUAL,    Fix::kMultiDomain,   XF_ACT_REVIEW_LOADING,
+         "主导自由度跨多个域"},
+        {12, XF_CONV_F_FORCE_RESIDUAL,    Fix::kConcentrated,  XF_ACT_RELAX_CONTACT,
+         "主导自由度集中于单一接触面"},
+        {13, XF_CONV_F_DISP_CORRECTION,   Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         "残差仅略高于容差"},
+        {13, XF_CONV_F_DISP_CORRECTION,   Fix::kFallback,      XF_ACT_REDUCE_STEP,
+         "位移修正量超标"},
+        {14, XF_CONV_F_ENERGY,            Fix::kNearTolerance, XF_ACT_REDUCE_STEP,
+         "能量失衡"},
+        {15, XF_CONV_F_CONTACT_STATE,     Fix::kNearTolerance, XF_ACT_RELAX_CONTACT,
+         "接触状态跳变超限"},
+        {16, XF_CONV_F_ARCLEN,            Fix::kDefault,       XF_ACT_REDUCE_STEP,
+         "弧长法交叉点求解失败"},
+        {17, XF_CONV_F_ITER_LIMIT,        Fix::kDefault,       XF_ACT_REDUCE_STEP,
+         "迭代耗尽"},
+        {18, XF_CONV_F_FORCE_RESIDUAL,    Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         "残差仅略高于容差"},
+        {19, XF_CONV_F_FORCE_RESIDUAL,    Fix::kDefault,       XF_ACT_ENABLE_LINE_SEARCH,
+         "迭代达上限仍未收敛"},
+        {20, XF_CONV_F_FORCE_RESIDUAL,    Fix::kFallback,      XF_ACT_REDUCE_STEP,
+         "减小该步的初始增量后重试"}
+    };
+    const int32_t n = static_cast<int32_t>(sizeof(cases) / sizeof(cases[0]));
+    XF_ASSERT_EQ(n, 21);              // ★ 20 条设计规则（规则 13 占两行：两个动作分支）
+
+    // 规则号必须**恰好覆盖 1..20**（少一条 / 多一条 / 插错位置都会红）
+    bool seen[21] = {};
+    int32_t distinct = 0;
+    for (int32_t i = 0; i < n; i += 1) {
+        XF_ASSERT_GE(cases[i].ruleNo, 1);
+        XF_ASSERT_LE(cases[i].ruleNo, 20);
+        if (!seen[cases[i].ruleNo]) {
+            seen[cases[i].ruleNo] = true;
+            distinct += 1;
+        }
+    }
+    XF_ASSERT_EQ(distinct, 20);
+
+    for (int32_t i = 0; i < n; i += 1) {
+        const XfConvergeFault f = MakeFixture(cases[i].fix, cases[i].code);
+        XfConvergeAction action = XF_ACT_NONE;
+        char hint[XF_DIAG_TEXT_MAX];
+        std::memset(hint, 0, sizeof(hint));
+
+        XF_ASSERT_OK(AskAction(f, &action, hint));
+        XF_ASSERT_EQ(action, cases[i].expect);
+        XF_ASSERT_TRUE(std::strstr(hint, cases[i].hintKey) != nullptr);   // 命中哪条规则
+        XF_ASSERT_LT(std::strlen(hint), XF_DIAG_TEXT_MAX);
+    }
+}
+
+/// ★ **命中面对照锁**（09 篇 §7.4 rev2 的「命中面对照（改前 15 条 → 改后 20 条 · 逐条）」）：
+///   逐行钉住 {改前命中（旧 15 条表）, 改后命中（新 20 条表）, 设计表标注的动作是否改变}。
+///   ⇒ 断言两件事：① 改后动作 == 本表登记值；②「是否改变」与实际差分**一致**
+///   ⇒ 命中面漂移（哪怕动作相同、只是规则号变了）也会立刻变红，而不是让旧断言悄悄失效。
+void CaseHitSurfaceBeforeAfter()
+{
+    struct Case {
+        XfConvergeFaultCode code;
+        Fix                fix;
+        XfConvergeAction   old;      ///< 改前（旧 15 条表）命中的动作
+        XfConvergeAction   now;      ///< 改后（新 20 条表）命中的动作
+        bool               changed;  ///< 设计表标注的「动作是否改变」
+    };
+    const Case cases[] = {
+        // 规则 13（新）`DISP_CORRECTION`：① 只差一点点 ② 迭代达上限 ③ 其余
+        {XF_CONV_F_DISP_CORRECTION, Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         XF_ACT_REDUCE_TOLERANCE, false},
+        {XF_CONV_F_DISP_CORRECTION, Fix::kDefault, XF_ACT_ENABLE_LINE_SEARCH,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_DISP_CORRECTION, Fix::kFallback, XF_ACT_REDUCE_STEP,
+         XF_ACT_REDUCE_STEP, false},
+        // 规则 14（新）`ENERGY`：① 只差一点点 ② 迭代达上限 ③ 其余
+        {XF_CONV_F_ENERGY, Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_ENERGY, Fix::kDefault, XF_ACT_ENABLE_LINE_SEARCH,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_ENERGY, Fix::kFallback, XF_ACT_REDUCE_STEP,
+         XF_ACT_REDUCE_STEP, false},
+        // 规则 15（新）`CONTACT_STATE`：① 规则 4 ② 规则 5 ③ 其它模式
+        {XF_CONV_F_CONTACT_STATE, Fix::kChurn, XF_ACT_RELAX_CONTACT,
+         XF_ACT_RELAX_CONTACT, false},
+        {XF_CONV_F_CONTACT_STATE, Fix::kPenetration, XF_ACT_RELAX_CONTACT,
+         XF_ACT_RELAX_CONTACT, false},
+        {XF_CONV_F_CONTACT_STATE, Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         XF_ACT_RELAX_CONTACT, true},
+        {XF_CONV_F_CONTACT_STATE, Fix::kDefault, XF_ACT_ENABLE_LINE_SEARCH,
+         XF_ACT_RELAX_CONTACT, true},
+        {XF_CONV_F_CONTACT_STATE, Fix::kFallback, XF_ACT_REDUCE_STEP,
+         XF_ACT_RELAX_CONTACT, true},
+        // 规则 16（新）`ARCLEN`：① 只差一点点 ② 迭代达上限 ③ 其余
+        {XF_CONV_F_ARCLEN, Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_ARCLEN, Fix::kDefault, XF_ACT_ENABLE_LINE_SEARCH,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_ARCLEN, Fix::kFallback, XF_ACT_REDUCE_STEP,
+         XF_ACT_REDUCE_STEP, false},
+        // 规则 17（新）`ITER_LIMIT`：① 只差一点点 ② 迭代达上限 ③ 其余
+        {XF_CONV_F_ITER_LIMIT, Fix::kNearTolerance, XF_ACT_REDUCE_TOLERANCE,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_ITER_LIMIT, Fix::kDefault, XF_ACT_ENABLE_LINE_SEARCH,
+         XF_ACT_REDUCE_STEP, true},
+        {XF_CONV_F_ITER_LIMIT, Fix::kFallback, XF_ACT_REDUCE_STEP,
+         XF_ACT_REDUCE_STEP, false},
+        // **收紧 1**（规则 19 的排除项）：接触类失败 + 迭代打满 + 未被规则 1–18 命中
+        {XF_CONV_F_CONTACT_CHURN, Fix::kChurnLowRate, XF_ACT_ENABLE_LINE_SEARCH,
+         XF_ACT_REDUCE_STEP, true}
+    };
+    const int32_t n = static_cast<int32_t>(sizeof(cases) / sizeof(cases[0]));
+    // 5 条新类别 × 3 形态 = 15 行 + `CONTACT_STATE` 的规则 4/5 两行（不重叠）+ 收紧 1 一行
+    XF_ASSERT_EQ(n, 18);
+
+    for (int32_t i = 0; i < n; i += 1) {
+        const XfConvergeFault f = MakeFixture(cases[i].fix, cases[i].code);
+        XfConvergeAction action = XF_ACT_NONE;
+        XF_ASSERT_OK(AskAction(f, &action, nullptr));
+        XF_ASSERT_EQ(action, cases[i].now);                 // 改后动作
+        // 「是否改变」必须与实际差分一致（登记写错 ⇒ 变红）
+        XF_ASSERT_EQ((cases[i].old != cases[i].now), cases[i].changed);
+    }
+}
+
+/// ★ 规则 14（`ENERGY` ⇒ 步长族）：**显式排除「放宽容差」** —— 能量容差放宽 = 放走
+///   全局误差 ⇒ 掩盖真实不收敛 ⇒ `ENERGY` **永不**拿到 `XF_ACT_REDUCE_TOLERANCE`
+void CaseEnergyNeverReducesTolerance()
+{
+    const Fix fixes[] = {Fix::kNearTolerance, Fix::kDefault, Fix::kFallback};
+    const int32_t n = static_cast<int32_t>(sizeof(fixes) / sizeof(fixes[0]));
+    for (int32_t i = 0; i < n; i += 1) {
+        const XfConvergeFault f = MakeFixture(fixes[i], XF_CONV_F_ENERGY);
+        XfConvergeAction action = XF_ACT_NONE;
+        char hint[XF_DIAG_TEXT_MAX];
+        std::memset(hint, 0, sizeof(hint));
+        XF_ASSERT_OK(AskAction(f, &action, hint));
+        XF_ASSERT_NE(action, XF_ACT_REDUCE_TOLERANCE);      // ★ 永不「放宽容差」
+        XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);           // 一律「减小增量」
+        XF_ASSERT_TRUE(std::strstr(hint, "能量失衡") != nullptr);
+    }
+}
+
+/// ★ 规则 16（`ARCLEN` ⇒ 弧长参数族）：**绝不**给 `USE_ARCLEN`
+///   （§7.4 规则 16：与规则 9/10 方向相反 —— 那两条是「改用弧长法」）
+void CaseArclenNeverUseArclen()
+{
+    const Fix fixes[] = {Fix::kNearTolerance, Fix::kDefault, Fix::kFallback};
+    const int32_t n = static_cast<int32_t>(sizeof(fixes) / sizeof(fixes[0]));
+    for (int32_t i = 0; i < n; i += 1) {
+        const XfConvergeFault f = MakeFixture(fixes[i], XF_CONV_F_ARCLEN);
+        XfConvergeAction action = XF_ACT_NONE;
+        XF_ASSERT_OK(AskAction(f, &action, nullptr));
+        XF_ASSERT_NE(action, XF_ACT_USE_ARCLEN);            // ★ 绝不「改用弧长法」
+        XF_ASSERT_EQ(action, XF_ACT_REDUCE_STEP);
+    }
+}
+
+/// ★ **收紧 1**（裁定 64 G7 · 09 篇 §7.4 规则 19 的排除项）：接触类失败
+///   （`contactMode != XF_CMODE_NONE`）**不给**「开线搜索」⇒ 落规则 20（减小增量）
+void CaseTighten1ContactNoLineSearch()
+{
+    // 用 `FORCE_RESIDUAL`（不被规则 1–17 抢走）⇒ 命中面只剩规则 18/19/20
+    const XfContactFaultMode modes[] = {
+        XF_CMODE_OPEN_CLOSE,        // ⇒ 规则 4 不命中（churn 率 0）⇒ 本应落规则 19
+        XF_CMODE_SLIP,              // ⇒ 规则 6 不命中（code != SLIP）
+        XF_CMODE_TIE_OVERCONSTRAIN, // ⇒ 规则 4/5 均不命中
+        XF_CMODE_PENETRATION,       // ⇒ 规则 5 命中（接触族）
+        XF_CMODE_NO_TRANSFER        // ⇒ 规则 4/5/6 均不命中
+    };
+    const int32_t n = static_cast<int32_t>(sizeof(modes) / sizeof(modes[0]));
+    XF_ASSERT_EQ(n, 5);
+    for (int32_t i = 0; i < n; i += 1) {
+        XfConvergeFault f = MakeFixture(Fix::kDefault, XF_CONV_F_FORCE_RESIDUAL);
+        f.contactMode = modes[i];
+        XfConvergeAction action = XF_ACT_NONE;
+        XF_ASSERT_OK(AskAction(f, &action, nullptr));
+        XF_ASSERT_NE(action, XF_ACT_ENABLE_LINE_SEARCH);     // ★ 收紧 1
+    }
+
+    // 非接触类（`XF_CMODE_NONE`）⇒ 规则 19 ⇒ **仍**给「开线搜索」
+    // （收紧 1 只削接触类，**不**削非接触类的偏宽 —— §7.4 已登记为「收不掉」）
+    const XfConvergeFault none = MakeFixture(Fix::kDefault, XF_CONV_F_FORCE_RESIDUAL);
+    XfConvergeAction action = XF_ACT_NONE;
+    XF_ASSERT_OK(AskAction(none, &action, nullptr));
     XF_ASSERT_EQ(action, XF_ACT_ENABLE_LINE_SEARCH);
+}
+
+/// ★ 规则 15 与规则 4/5 **互斥**（§7.4 规则 15 的括注）：三类接触模式下
+///   `CONTACT_STATE` 分别命中规则 4 / 规则 5 / 规则 15 —— 三者动作同为
+///   `RELAX_CONTACT` ⇒ 只有**提示文本**能区分命中的规则
+void CaseContactStateRuleVsRule4And5()
+{
+    struct Case {
+        Fix         fix;
+        const char* hintKey;
+    };
+    const Case cases[] = {
+        {Fix::kChurn,        "接触开闭翻转"},      // 规则 4
+        {Fix::kPenetration,  "接触穿透超限"},      // 规则 5
+        {Fix::kOtherContact, "接触状态跳变超限"}    // 规则 15
+    };
+    const int32_t n = static_cast<int32_t>(sizeof(cases) / sizeof(cases[0]));
+    XF_ASSERT_EQ(n, 3);
+    for (int32_t i = 0; i < n; i += 1) {
+        const XfConvergeFault f = MakeFixture(cases[i].fix, XF_CONV_F_CONTACT_STATE);
+        XfConvergeAction action = XF_ACT_NONE;
+        char hint[XF_DIAG_TEXT_MAX];
+        std::memset(hint, 0, sizeof(hint));
+        XF_ASSERT_OK(AskAction(f, &action, hint));
+        XF_ASSERT_EQ(action, XF_ACT_RELAX_CONTACT);
+        XF_ASSERT_TRUE(std::strstr(hint, cases[i].hintKey) != nullptr);
+    }
+}
+
+/// ★ 规则 1–12 的**相对次序与命中面不变**（rev2 只在旧 13 之前插入新规则
+///   ⇒ 1–12 必须原样）：类别判据与模式判据的先后、以及规则 11/12 的先后。
+void CaseRuleOrderPrecedence()
+{
+    // 规则 1（类别判据）在规则 4（模式判据）之前 ⇒ 切线奇异 + 开闭翻转 ⇒ 规则 1
+    const XfConvergeFault tangent = MakeFixture(Fix::kChurn, XF_CONV_F_TANGENT_SINGULAR);
+    XfConvergeAction action = XF_ACT_NONE;
+    XF_ASSERT_OK(AskAction(tangent, &action, nullptr));
+    XF_ASSERT_EQ(action, XF_ACT_REVIEW_CONSTRAINT);
+
+    // 规则 4（模式判据）在规则 7（类别判据）之前 ⇒ 开闭翻转 + `CONTACT_CHURN` ⇒ 规则 4
+    const XfConvergeFault churn = MakeFixture(Fix::kChurn, XF_CONV_F_CONTACT_CHURN);
+    action = XF_ACT_NONE;
+    XF_ASSERT_OK(AskAction(churn, &action, nullptr));
+    XF_ASSERT_EQ(action, XF_ACT_RELAX_CONTACT);
+
+    // 规则 11（跨域）在规则 12（集中）之前：同时满足两者时仍由规则 11 命中
+    XfConvergeFault both = MakeFault(XF_CONV_F_FORCE_RESIDUAL);
+    both.dominantDofNums = 3;
+    for (int32_t i = 0; i < 3; i += 1) {
+        both.dominantDof[i].dofId = 8 + i;
+        both.dominantDof[i].domain = i;        // 三个不同域 ⇒ 规则 11 成立
+        both.dominantDof[i].comp = 1;
+        both.dominantDof[i].elemId = 10442;    // 同一单元 ⇒ 规则 12 也成立
+        both.dominantDof[i].gpId = -1;
+    }
+    both.contactPairNums = 1;                  // 有接触对 ⇒ 规则 12 的代理也成立
+    action = XF_ACT_NONE;
+    XF_ASSERT_OK(AskAction(both, &action, nullptr));
+    XF_ASSERT_EQ(action, XF_ACT_REVIEW_LOADING);
 }
 
 /// ★ 负路径：**NULL 入参 ⇒ XF_BAD_PARAM，绝不降级 XF_OK**；且出参保持原值
@@ -489,6 +819,13 @@ int main()
     CaseSpatialRules();
     CaseChurnAndCutbackBudget();
     CaseToleranceAndIterLimit();
+    CaseRuleTableRev2Exhaustive();
+    CaseHitSurfaceBeforeAfter();
+    CaseEnergyNeverReducesTolerance();
+    CaseArclenNeverUseArclen();
+    CaseTighten1ContactNoLineSearch();
+    CaseContactStateRuleVsRule4And5();
+    CaseRuleOrderPrecedence();
     CaseNegativeParams();
     CaseTextNegative();
     CaseTextFormat();

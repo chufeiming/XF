@@ -446,6 +446,20 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_layerctx CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_layerctx COMMAND xf_tests_solver_layerctx)
 set_tests_properties(unit_solver_layerctx PROPERTIES TIMEOUT 120)
 
+# ── L8 Analysis 族单元测试（D-10 裁定 68：Analysis 最小真实化 + ctx 归属模型）────
+# ⚠ 覆盖：分析创建/加步/查步/跑步/问规格/重启/斜坡求值/销毁的完整生命周期 ·
+#   XfSolverCtx 作为分析对象的内嵌成员（ctx 零堆分配）· 不收敛走 XF_OK + outcome
+#   （不伪成功）· 步时间连续性与增量号边界 · 失败路径一律不写出参。
+add_executable(xf_tests_solver_analysis Unit/Solver/TestAnalysis.cpp)
+target_link_libraries(xf_tests_solver_analysis PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_analysis PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_analysis CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_analysis COMMAND xf_tests_solver_analysis)
+set_tests_properties(unit_solver_analysis PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露
