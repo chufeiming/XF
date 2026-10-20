@@ -554,7 +554,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 逐条解读 `XfMat_Factorize`/`XfMat_Solve`/`XfSolverOpts`/`XfSolveReport` 的冻结契约，产出**契约缺口清单**（含「未收敛时是否出参」「报告字段语义」「选项优先级」等）② **失败矩阵一致性检查**：头注写的状态码与 `Core/Status.h` 的段内编号是否对得上③ 至少两种实现路径的**代价与风险对比**（直接法 / Krylov(PCG) / 双轨）④ 与 `Precond.h` 的同层接线方案 + vtable 通道可用性 ⑤ 用例设计（稀疏直解 vs **测试内现写的稠密朴素解**对账 < 1e-10；奇阵必须报 XF_LINALG_SINGULAR；不收敛不得写成成功值；确定性逐位；预条件开/关的**相对**迭代数对照）",
-      "notes": "**为什么现在能做**：`XfMat_Solve`/`XfMat_Factorize` 曾在 L2 **无法实现**（`XfField` 取数器在 L4 ⇒ 依赖向上），**ADR-0025 落地后缺口已闭合**（L0 `Core/Field.h` 的 `XfField_View`/`XfField_ViewMut`）⇒ 这 8 个句柄级入口现在可实现。⚠ **本项只做调研，不写实现**（`src/**` 一个字节都不许改）——产出是后续实现项的规格书。⚠ **在飞文件只读**：`Eigen.cpp`/`Csr.cpp`/`Ordering.cpp`/`Precond.cpp` 正被组员改 ⇒ 结论里引用**符号名**而非行号（行号是移动靶）。⚠ oracle 必须是**独立的**（稀疏解 vs 测试内现写的稠密朴素解），不得用实现自己的中间量自证。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：���不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：���不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：���不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。"
+      "notes": "**为什么现在能做**：`XfMat_Solve`/`XfMat_Factorize` 曾在 L2 **无法实现**（`XfField` 取数器在 L4 ⇒ 依赖向上），**ADR-0025 落地后缺口已闭合**（L0 `Core/Field.h` 的 `XfField_View`/`XfField_ViewMut`）⇒ 这 8 个句柄级入口现在可实现。⚠ **本项只做调研，不写实现**（`src/**` 一个字节都不许改）——产出是后续实现项的规格书。⚠ **在飞文件只读**：`Eigen.cpp`/`Csr.cpp`/`Ordering.cpp`/`Precond.cpp` 正被组员改 ⇒ 结论里引用**符号名**而非行号（行号是移动靶）。⚠ oracle 必须是**独立的**（稀疏解 vs 测试内现写的稠密朴素解），不得用实现自己的中间量自证。 **已关闭（2026-10-20，W3-O109）**：产出 `docs/DEFECTS/evidence/l2_directsolve_spec.md`（440 行）。**14 条契约缺口 CS-01…CS-14**（9 条需负责人裁定 / 2 条可由实现决定 / 3 条文档级）+ 13 条用例设计+ **失败矩阵一致性检查结论：对不上**（`Sparse.h` 只承诺 3 码，而 `Status.h` L2 段实存 11 码）。⚠ **它纠正了我 brief 里的两处错误前提**（depscan 的 D002/D003 是**目录扇出阈值**不是同层依赖规则；「fillLimit 与 maxIter 优先级」**不是缺口**）⇒ 教训：给组员的 brief 里，凡我没亲自读过的字段与规则，只能写「去查」，不能写「是 X」——**错误的 brief 比没有 brief 更坏**。✅ **负责人已裁定**（`docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` 裁定 1~6）：`Sparse.h` 失败矩阵补写 5 个已存在的码（**纯文档**，接口与 ABI 不动）+ 删除违反确定性纪律的随机向量对称性抽查 + 写明 PCG 归 `Linalg/Iter.h`（待建）+ 写明 `Factorize` 不降级。 "
     },
     {
       "id": "L2-SOLVE-IMPL",
@@ -938,7 +938,7 @@
         "python3 tools/deadopts.py --root ."
       ],
       "acceptCriteria": "① 调用 EstimateMemory **前后** `XfArena_Stat` 的 used 与 allocNums **完全相同**（不分配任何内存）② est/ask 比值落在 [0.1, 10]（量级正确）③ est.estOnly==1、三项之和==total、levelNums 对得上④ 其它族（NONE/JACOBI/ILU0/ILUK/ILUT/IC）与 AskMem **仍逐位同值**（既有判据 6 不许动）⑤ 标量模型有**推导**（逐项：层数/各层规模/各层非零元/工作区/meta）且**只依赖** n/nnz/选项",
-      "notes": "**已交付并验收**（2026-10-20，负责人集成验证）：AMG 族 EstimateMemory 改为**零分配标量模型**。**分辨力证据（关键）**：同一台机器 48^2 矩阵新旧对拍 —— 旧试算式堆峰 0->67 956 944 B、live +847 952 B、堆 allocNums 3->9、**620.4 us**；新标量模型堆峰 **0->0**、live 不变、**12.4 us** => 约 **50 倍**加速且**零堆峰** ⇒ 只看 Arena 口径时试算式照样能通过，故判据 A 必须**两层口径**（Arena used/allocNums + 堆级 liveBytes/peakBytes/alloc 计数）都上。**判据 A**：12 个配置 Arena used 前后完全相同、allocNums 不增、liveBytes 不变、peakBytes 0->0。**判据 B**：est/ask 实测比值 0.9712~1.0124（12 个配置，全部在 [0.1,10]）。**判据 C**：estOnly=1、三项之和==total、层数 11/12 配置逐条相等（trunc=0.9 差 1，见下）。**判据 E**：数值整体清零后估计**逐位相同**；-O0/-O3/-O3(ffp-contract=off) 三份二进制 stdout **逐字节相同**（nnz 刻意用纯整数算，避��� FMA 合并破坏跨编译配置逐位一致）。**回归**：既有 152 条断言一条未删未放宽，现 **522 条 / 0 失败**；ctest 全绿；门禁全绿。**被替换的旧断言**：「AskMem 与 EstimateMemory 逐位同值」=> 改为判据 A + 判据 B（理由：旧断言锁的是「试算式实现恰好逐位相同」这一实现细节巧合，不是头注的契约）。**负责人裁定（D-08）**：① 「层数差 <=1」等价口径**接受**（事前模型不看数值，而聚合本身依赖幅值 => 含 amgTrunc 的配置**物理上不可**逐层精确）⇒ 边界已写进 Precond.h 头注；② 「AMG 族 EstimateMemory 不再做数值级前提检查」**接受**（头注明写「只需模式」，值级前提归 Create）⚠ **对外可见的行为收窄**：返回 XF_OK **不代表该矩阵可被构造** => 已写进头注；③ rho_deep=4 的标定面登记进 AMG-QUALITY。",
+      "notes": "**已交付并验收**（2026-10-20，负责人集成验证）：AMG 族 EstimateMemory 改为**零分配标量模型**。**分辨力证据（关键）**：同一台机器 48^2 矩阵新旧对拍 —— 旧试算式堆峰 0->67 956 944 B、live +847 952 B、堆 allocNums 3->9、**620.4 us**；新标量模型堆峰 **0->0**、live 不变、**12.4 us** => 约 **50 倍**加速且**零堆峰** ⇒ 只看 Arena 口径时试算式照样能通过，故判据 A 必须**两层口径**（Arena used/allocNums + 堆级 liveBytes/peakBytes/alloc 计数）都上。**判据 A**：12 个配置 Arena used 前后完全相同、allocNums 不增、liveBytes 不变、peakBytes 0->0。**判据 B**：est/ask 实测比值 0.9712~1.0124（12 个配置，全部在 [0.1,10]）。**判据 C**：estOnly=1、三项之和==total、层数 11/12 配置逐条相等（trunc=0.9 差 1，见下）。**判据 E**：数值整体清零后估计**逐位相同**；-O0/-O3/-O3(ffp-contract=off) 三份二进制 stdout **逐字节相同**（nnz 刻意用纯整数算，避免 FMA 合并破坏跨编译配置逐位一致）。**回归**：既有 152 条断言一条未删未放宽，现 **522 条 / 0 失败**；ctest 全绿；门禁全绿。**被替换的旧断言**：「AskMem 与 EstimateMemory 逐位同值」=> 改为判据 A + 判据 B（理由：旧断言锁的是「试算式实现恰好逐位相同」这一实现细节巧合，不是头注的契约）。**负责人裁定（D-08）**：① 「层数差 <=1」等价口径**接受**（事前模型不看数值，而聚合本身依赖幅值 => 含 amgTrunc 的配置**物理上不可**逐层精确）⇒ 边界已写进 Precond.h 头注；② 「AMG 族 EstimateMemory 不再做数值级前提检查」**接受**（头注明写「只需模式」，值级前提归 Create）⚠ **对外可见的行为收窄**：返回 XF_OK **不代表该矩阵可被构造** => 已写进头注；③ rho_deep=4 的标定面登记进 AMG-QUALITY。",
       "blockedBy": []
     },
     {
@@ -1953,7 +1953,7 @@
     {
       "id": "AMG-QUALITY-2",
       "title": "AMG 质量续做：粗层插值稳健规则 + 各向异性方向线聚合（冲默认深层层级 0.2）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "source": "docs/DEFECTS/D-08-precond-amg-iter-rulings.md 裁定 35 / DOC-ROUND2 校对报告",
       "priority": 2,
@@ -1969,7 +1969,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "攻裁定 35 ② 的两个**已定位残余断点**：① **粗层插值退化为分片常数**（逐层实测 L0 插值 3.6–3.8 条/点 → **L1+ 仅 1.00**）⇒ 换**稳健规则**（共享邻居计数式能量极小化）；② **强各向异性需按方向线聚合**（当前 L 形各向异性聚合是根因）。**目标**：默认深层层级的单步 A-范数比**从 0.35~0.71 压到 ≤0.2**。**不得**放宽判据；不可达就**如实报告分区**。**基线必须先复现再改**。⚠ **只改 Precond.cpp 的 AMG 段**（ILU 段零改动）；⚠ 既有单测**零回归**（522 断言）。",
-      "notes": "⚠ **串行化**：`src/Linalg/Precond/Precond.cpp` 与 `ILU-SYM-GATE` 同文件 ⇒ **必须等 ILU-SYM-GATE 交稿后**再派（ILU 对称门更靠近关键路径）。 ✅ 2026-10-20：`ILU-SYM-GATE` 已交稿（`src/Linalg/Precond/Precond.cpp` 交还）⇒ **解除阻塞，转 ready**。⚠ 与 `G14-PRECOND-SINGULAR`（已改 `Precond.h`，**不是** `Precond.cpp`）不冲突。",
+      "notes": "**验收不通过（2026-10-20，负责人独立复现，D-10 裁定 59）**：组员标 succeeded 但**无最终结论段**且源码留 TEMP-DEBUG 打印（负责人已删）。用组员自带独立 oracle 探针（build/amg_q2/，自写稠密 SpMV/Cholesky/A-范数）做 BASE(git HEAD 快照) vs NEW(工作区) 同协议对拍：**各向同性** M2 改善（32² 0.6318→0.1993 ✔、48² 0.7117→0.1916 ✔，粗层插值条目/点 1.00→3.63/4.06/4.36）；但**各向异性显著退化**：20² M2 0.2228→0.5243、48² M1 0.1447→0.3749、粗校正 D2 0.1825→0.6076。**根因**：同一批改动把方向线聚合退回各向同性 4 成员箱（密度 0.5→0.25）⇒ 丢掉了任务要求的「按方向线聚合」。⇒ **不收留**；稳健插值保留、方向线聚合须恢复 ⇒ 返工项 **AMG-QUALITY-3**。",
       "blockedBy": []
     },
     {
@@ -2641,7 +2641,7 @@
     {
       "id": "G15-PM001-BATCH1C",
       "title": "G15 PM001 批 1C：矩阵行补列散文已承诺的码（Form/Assembly.h（2 行 · XF_OOM + XF_INVALID_DATA）、Form/Constraint.h（1 行 · XF_OOM）、Form/Contact.h（2 行 · XF_OOM + XF_INVALID_DATA））",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
@@ -2667,12 +2667,12 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
-      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+      "notes": "**已关闭（2026-10-20，负责人集成验证）**：D-10 裁定 57 验收。补 5 行 5 码（Assembly:Create +XF_OOM / Apply +XF_INVALID_DATA；Constraint:Create +XF_OOM；Contact:Create +XF_OOM / Assemble +XF_INVALID_DATA）。散文一字未改 · ABI 2536 零漂移 · PM001 16→0。负责人独立复现：prose_matrix_check PM001=0 · failmatrix 违规0/W002 0/W003 1/登记11 · lint 0 · plancheck 0 · abi 快照一致。裁定 57 同时立了**码列起点=表内自洽**与**变更记录行号必须与当前 rev 一致**两条口径。"
     },
     {
       "id": "G15-PM001-BATCH1D",
       "title": "G15 PM001 批 1D：矩阵行补列散文已承诺的码（Comp/Registry.h（1 行 · XF_INVALID_DATA）、IO/ModelIO.h（1 行 · XF_INVALID_DATA）、Field/Boundary.h（1 行 · XF_OOM））",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
@@ -2698,12 +2698,12 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
-      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+      "notes": "**已关闭（2026-10-20，负责人集成验证）**：D-10 裁定 57 验收。补 3 行 3 码（Registry:LoadPlugin +XF_INVALID_DATA（折续行）· Boundary:Create +XF_OOM · ModelIO:Read +XF_INVALID_DATA）。散文一字未改 · ABI 2536 零漂移 · PM001 3→0。待裁项已裁：XF_BAD_PARAM 落在两行散文未提 ⇒ 沿用裁定 56⑦ 落 PM002 登记不判红，由 GATE-CODENAME-TABLE 顺带核对。"
     },
     {
       "id": "GATE-DEADOPT-STRUCTCOPY",
       "title": "修 G10 的 DO01 盲点：整结构体拷贝（dst = *src / memcpy）应计为字段的「读取」",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 56 ①（16 条登记的消零条件）",
@@ -2722,41 +2722,57 @@
         "python3 tools/deadopts.py --selftest"
       ],
       "acceptCriteria": "DO01 的「读取」判定须把**整结构体拷贝**计入：形如 `dst = *src` （或 `memcpy(&dst, src, sizeof(*src))`）的语句，**应算作读取了 `src` 的每一个字段** ⇒ 该字段不是死选项。⚠ **修好后 `XfConvergeFault` 的 16 条登记行必须删除**（发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉，先例 `XfEigenOpts.blockSize`）⇒ **本项的验收包含这 16 行被删**。⚠ **不得**放宽其它判定（`--strict` 语义、登记机制、退出码、selftest 反例集**一律不变**）。⚠ 必须**补一条 selftest 反例**：造一个「整结构体拷贝 ⇒ 字段不算死」的样本 ⇒ 改前必须**报出**（证明盲点存在），改后必须**不报**。",
-      "notes": "⚠ 这是**过渡登记的消零条件** ⇒ 不做则 16 条登记长期挂着（= 没人管）。⚠ 登记行在 `tools/deadopts.py` 的 `REGISTERED`（键 `XfConvergeFault.<字段>`）。"
+      "notes": "**已关闭（2026-10-20，负责人集成验证）**：D-10 裁定 58 验收。DO01 新增**整结构体拷贝**形态（dst=*src / memcpy）计为读取 ⇒ 登记 26→10 · XfConvergeFault.* 登记 16→0（**按裁定 56① 已删行**，先例 XfEigenOpts.blockSize）· 提示 901 不变 · --strict 退出码非 0 · selftest 新增「改前报出/改后不报」反例。**裁定采信组员的窄化**：仅当拷贝**落点在公共面**才算读取 —— 否则 Eigen.cpp:1704 会把 4 条真死选项洗白（那 4 条的消零条件是「功能落地」而非「工具修好」）⇒ 登记数 26→10 是正确基线。负责人独立复现：deadopts 违规0/登记10/提示901。"
     },
     {
       "id": "GATE-CODENAME-TABLE",
       "title": "既有失败矩阵块的码列**整表**归一为全名（XF_ 前缀）+ 顺带核 1 条存量 PM002",
-      "status": "blocked",
+      "status": "ready",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 56 ⑥⑦（裁定 44① 的收尾）",
       "owns": [
-        "include/XF/Linalg/Sparse.h",
-        "include/XF/Linalg/Precond.h",
-        "include/XF/Linalg/Eigen.h",
-        "include/XF/Linalg/Ordering.h",
-        "include/XF/Linalg/Backend.h",
-        "include/XF/Linalg/Oper.h",
-        "include/XF/Linalg/Iter.h",
-        "include/XF/Elem/Eval.h",
+        "include/XF/Comp/Registry.h",
         "include/XF/Elem/ElemKernel.h",
-        "include/XF/Mesh/Sew.h",
-        "include/XF/Mesh/Topology.h",
+        "include/XF/Elem/Eval.h",
+        "include/XF/Field/Boundary.h",
         "include/XF/Field/DofReorder.h",
-        "include/XF/Solver/Fatigue.h",
-        "include/XF/Solver/Analysis.h",
-        "include/XF/Solver/Explicit.h",
-        "include/XF/Solver/Spectral.h",
-        "include/XF/Runtime/Session.h",
-        "include/XF/Runtime/Domain.h",
         "include/XF/Form/Assembly.h",
         "include/XF/Form/Constraint.h",
         "include/XF/Form/Contact.h",
-        "include/XF/Comp/Registry.h",
+        "include/XF/IO/MeshIO.h",
         "include/XF/IO/ModelIO.h",
-        "include/XF/Field/Boundary.h",
-        "include/XF/Solver/Fault.h"
+        "include/XF/IO/ResultIO.h",
+        "include/XF/IO/Stream.h",
+        "include/XF/Linalg/Backend.h",
+        "include/XF/Linalg/Dense.h",
+        "include/XF/Linalg/Eigen.h",
+        "include/XF/Linalg/Iter.h",
+        "include/XF/Linalg/Oper.h",
+        "include/XF/Linalg/Ordering.h",
+        "include/XF/Linalg/Precond.h",
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Material/Damage.h",
+        "include/XF/Material/Hyperelastic.h",
+        "include/XF/Material/Plasticity.h",
+        "include/XF/Material/Viscoelastic.h",
+        "include/XF/Math/Tensor.h",
+        "include/XF/Mesh/Sew.h",
+        "include/XF/Mesh/Topology.h",
+        "include/XF/Post/Derived.h",
+        "include/XF/Post/Result.h",
+        "include/XF/Runtime/Domain.h",
+        "include/XF/Runtime/Session.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Explicit.h",
+        "include/XF/Solver/Fatigue.h",
+        "include/XF/Solver/Fault.h",
+        "include/XF/Solver/Fluid.h",
+        "include/XF/Solver/Heat.h",
+        "include/XF/Solver/Nonlinear.h",
+        "include/XF/Solver/Optimization.h",
+        "include/XF/Solver/Spectral.h"
       ],
       "readScope": [
         "include/XF/Linalg/Sparse.h",
@@ -2772,11 +2788,106 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把**所有既有失败矩阵块**的码列**整表**归一为**全名**（`XF_` 前缀），消掉「同表内混写」（短名旧码 + 全名新码）—— 这是裁定 44① 的收尾。⚠ **只改码列的写法**（含续行），**不得**改散文、接口、字段、枚举、宏；⚠ 每表改后须**重新对齐**（码列起点不变、出参列随之右移、分隔线长度同步且**全为 `-`**、表头/分隔线/数据行/续行**四者齐平**）；⚠ 顺带核对 `Runtime/Session.h` 的 `XfSession_AskCheckpoint` 行（矩阵列 `XF_BAD_PARAM`、散文未提 = **基线即存在**的存量 PM002）⇒ 给出结论（判它是前瞻性列码还是矩阵多列）。⚠ 判据：failmatrix 四元组**不变**、G15 的 PM001/PM002/PM003/PM004 **分类归属不变**（只许码列写法变）、lint 0、plancheck 0、abi 2521/2536 一致。⚠ **不得**出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
-      "notes": "⚠ **按文件切批**（互斥路权 ⇒ 可并行）；⚠ `Sparse.h` 是 **CRLF** 文件 ⇒ 编辑必须用精确字符串替换，不得整体重写（保持 501/501 全 CRLF）。⚠ `include/XF/Linalg/*` 的多个头同时属 `GATE-CODENAME-PROSE`（共同纪律段）⇒ 两项**须串行**（同文件多写者禁令）⇒ 本项先做码列，后者再做散文。 ⛔ 2026-10-20 **串行化**：批 1C（`Form/{Assembly,Constraint,Contact}.h`）与批 1D（`Comp/Registry.h` + `IO/ModelIO.h` + `Field/Boundary.h`）**改同一批头** ⇒ 本项须等它们交稿。⚠ 另：`GATE-CODENAME-PROSE`（共同纪律段散文）**排在本项之后**（同文件 ⇒ 两写者禁令）。",
+      "notes": "**已解冻（2026-10-20）**：1C/1D 已 done ⇒ blockedBy 满足。码列整表归一为全名（XF_ 前缀）· 码列起点按裁定 57① = **表内自洽**（表头/分隔线/数据行/续行四者齐平，**不要求跨表统一绝对列**）· 顺带核裁定 56⑦ 的 1 条存量 PM002。",
       "blockedBy": [
         "G15-PM001-BATCH1C",
         "G15-PM001-BATCH1D"
       ]
+    },
+    {
+      "id": "AMG-QUALITY-3",
+      "title": "AMG 返工：恢复方向线聚合 + 保留稳健插值（各向异性不得劣于 BASE · 各向同性 M2 ≤ 0.2）",
+      "status": "ready",
+      "owner": "worker-amg3",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 59",
+      "priority": 1,
+      "owns": [
+        "src/Linalg/Precond/Precond.cpp",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md",
+        "build/amg_q2/",
+        "include/XF/Linalg/Precond.h"
+      ],
+      "acceptance": [
+        "bash build/amg_q2/build.sh",
+        "bash build/amg_q2/sweep.sh"
+      ],
+      "acceptCriteria": "用 **build/amg_q2/ 既有探针**（同一套协议 · 独立 oracle，**不得另写**）实测：① **各向异性不得劣于 BASE**（M1 与 M2 均不高于 BASE；粗校正 D2 不高于 BASE×1.05）—— **这是硬前置**，当前版本在此项上退化；② 各向同性 20²/32²/40²/48² 的 M2 **≤ 0.2**（16²/24² 现状为「持平未改善」，须达标或给出可复现的未达标理由）；③ **公共面零变化**（不改 include/XF/Linalg/Precond.h 的任何契约）；④ **清空全部调试打印**（[DBG] / TEMP-DEBUG / printf 一律不留）；⑤ 更新 docs/DEFECTS/evidence/amg_quality_baseline.md（基线 + 逐配置新表 + 判定）并**给出最终结论段**；⑥ 既有断言一条未删未放宽，ctest 全绿。",
+      "notes": "由 **AMG-QUALITY-2 验收不通过**转来（D-10 裁定 59）。**保留其可用部分**：稳健插值（修正经典插值 + 粗层算子健康门 + 分片常数回退）修对了根因（粗层插值退化）⇒ 不要丢弃。**必须恢复**：方向线聚合（BASE 的 2 成员多米诺 · 密度 0.5 是既有形态），各向异性下不得退化为各向同性 4 成员箱。"
+    },
+    {
+      "id": "L8-CTX-SOURCE-DESIGN",
+      "title": "L8 八族 void* ctx 无公共创建入口 ⇒ 出方案对比与波及面（**不代裁**）",
+      "status": "ready",
+      "owner": "worker-ctxdesign",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 登记 A",
+      "priority": 1,
+      "owns": [
+        "docs/DEFECTS/evidence/l8_ctx_source_design.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/",
+        "txt/XF/09_非线性与线性求解设计.md",
+        "include/XF/Solver/Fault.h",
+        "docs/DEFECTS/evidence/solver_fault_outlet.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root ."
+      ],
+      "acceptCriteria": "产出 **docs/DEFECTS/evidence/l8_ctx_source_design.md**：① **方案对比 ≥ 3 个**（各族各配 Create/Destroy · 统一层内上下文公共头 + 各族扩展 · 由 Analysis 派生并可取用），每个方案给出**公共面改动清单**、**ABI 影响**、**生命周期/线程口径**、**对裁定 52（ctx 级 fault 通道 + 强制 verdict）的前置满足情况**；② **明确回答**：八个族（Fatigue/Fluid/Coupled/Explicit/Heat/Transient/Spectral/Nonlinear）的 ctx 在方案下**由谁分配、谁释放、宿主怎么拿到句柄**；③ 给出**推荐方案 + 理由 + 反向风险**，但**不代裁**（裁定权归负责人）；④ **只出设计报告**：include/** 与 src/** 一个字节都不许改。",
+      "notes": "负责人亲自核对的事实：八族公共入口一律以 **void* ctx** 为第一参数，但全仓 21 个 Create/Init 入口**没有一个产出层内上下文**（唯一 Create 产出的是 XfAnalysis*）⇒ 宿主**无从取得合法 ctx** ⇒ 这八族在**接口层面即不可用**。设计资料侧同样空白（09 篇仅在两处伪码里出现内部类型 xf::SolverCtx，**未定义任何 ctx 的公共创建契约**）⇒ 属**设计资料本身的缺口**。与 L8 故障通道**合并为一项裁定**（不拆成两个半成品）。"
+    },
+    {
+      "id": "SOLVER-FAULT-PURE",
+      "title": "Solver/Convergence 两纯函数入口真实化（NextAction + FaultText）· 为 L8 fault 出口铺路",
+      "status": "ready",
+      "owner": "worker-faultpure",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52 判据 4",
+      "priority": 2,
+      "owns": [
+        "src/Solver/Convergence/Convergence.cpp",
+        "tests/Unit/Solver/TestConvergence.cpp",
+        "docs/DEFECTS/evidence/convergence_pure_impl.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Fault.h",
+        "src/Solver/Convergence/Stub.cpp",
+        "docs/DEFECTS/evidence/solver_fault_outlet.md",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "cmake --build build/dev -j",
+        "ctest --preset dev"
+      ],
+      "acceptCriteria": "**只做两个纯函数入口**：`XfSolver_NextAction(const XfConvergeFault*, XfConvergeAction*, char*)` 与 `XfSolver_FaultText(const XfConvergeFault*, char*, int32_t)`（`src/Solver/Convergence/Convergence.cpp`，**新文件**；`src/CMakeLists.txt` 接线由**负责人**做，**你不要改 CMakeLists**）⇒ 二者**不依赖任何 ctx/Analysis** ⇒ 纯函数、可独立验证。判据：① 判据表**逐条覆盖** `XF_CONV_F_*` 全部 15 个类别 + `XF_CONV_F_NONE`，每类至少一个断言；② **XF_CONV_F_NONE ⇒ 不给动作、文本非空说明「无故障」**；③ 出参**保持原值**语义（`XfConvergeFault` 不可写）；④ NULL 入参 ⇒ XF_BAD_PARAM，**不得**返 XF_OK；⑤ 缓冲区不足 ⇒ **截断且返回值 = 实际写入长度**（含终止符口径在头注里写明）；⑥ 文本输出**确定性**（同输入逐字节相同 · 无时间戳/无本地化）；⑦ 单测接入 `tests/Unit/Solver/`；⑧ **公共面零变化**（`include/XF/Solver/Convergence.h` **只读**，契约若有缺口**只报告不修改**）。⚠ `XfSolver_AskFault`（Analysis 句柄那一半）**本项不做** —— 它依赖 ctx 来源裁定（登记 A）。",
+      "notes": "裁定 52 判据 4：**fault 通道的三个入口必须全部真实化**，否则「有 fault 读不出」= 事实上的无出口。本项做其中**两个纯函数**（自包含 · 零依赖）；第三个 `XfSolver_AskFault` 须等 **L8-CTX-SOURCE-DESIGN** 的裁定（ctx 来源）⇒ 不在本项范围。**不写实测外的数据**；每条断言都要能复跑。"
+    },
+    {
+      "id": "ENC-GATE",
+      "title": "新建编码门禁 enccheck：全仓 U+FFFD 与非 UTF-8 文件（**机制性封堵**编码损坏）",
+      "status": "ready",
+      "owner": "worker-encgate",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 登记 B",
+      "priority": 2,
+      "owns": [
+        "tools/enccheck.py"
+      ],
+      "readScope": [
+        "tools/lint.py",
+        "tools/plancheck.py",
+        "tools/dispatch.py",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "新建 **tools/enccheck.py**（**只改这一个文件**；`tests/CMakeLists.txt` 的 ctest 接线由**负责人**做）：① 扫描全仓**文本类**文件（.h/.cpp/.hpp/.c/.md/.py/.txt/.json/.cmake/.yml/.yaml/.sh）（**排除** build/ · .git/ · __pycache__/）；② 报出**两类**：**U+FFFD 替换字符**（含行号与上下文）与**非 UTF-8 文件**（解码失败）；③ **退出码语义**：有命中 ⇒ 非 0；无命中 ⇒ 0；④ **有牙齿**：须自带 **--selftest**（临时落系统临时目录，**不进仓库**）——造一个含 U+FFFD 的样本文件 ⇒ 断言**报出**；造一个非 UTF-8 样本 ⇒ 断言**报出**；断言干净目录 ⇒ **不报**；⑤ 报告格式与既有门禁一致（`enccheck: 扫描 N 个文件，发现 M 处`）；⑥ **零第三方依赖**（只用标准库）；⑦ **不得**改动 `include/` `src/` `tests/` `docs/` 任何文件。⚠ 当前全仓有 **17 处**已知 U+FFFD ⇒ 门禁上线时**必然判红** ⇒ 这是**预期**（消音不消迹）；负责人会先修完那 17 处再接线。**不要**为了让门禁变绿而删检测逻辑或加豁免。",
+      "notes": "登记 B：全仓 **17 处 U+FFFD**（17 个文件 · 15 处**出生即损坏** · 机制**至今仍在复发** —— 最晚一处出现在 2026-10-20 的稠密族批次 3）。成因是**中文经模型输出通道写回文件时部分 UTF-8 字节被替换**（非换行/风格问题）。危害：设计资料是**唯一设计事实源**、公共头是**冻结契约** ⇒ 文字被截断 = 语义残缺。**门禁是机制性封堵**（逐处修只是补救）。"
     }
   ]
 }

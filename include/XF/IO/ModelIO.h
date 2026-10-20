@@ -33,6 +33,9 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B11：数据交换契约）
+ *      2026-10-20  rev2  G15 契约对账（裁定 53 批 1D）：失败矩阵块补列散文已
+ *                          承诺的码（`XfModelIO_Read` 补 `XF_INVALID_DATA`）
+ *                          · 码列随补列变宽并按样板重排（表头/分隔线/数据行/续行四者齐平）
  *============================================================================*/
 #ifndef XF_IO_MODELIO_H
 #define XF_IO_MODELIO_H
@@ -135,15 +138,15 @@ XfStatus XfModelIO_AskStat(XfModelIoStat* stat);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfModelIO_Defaults   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfModelIO_Write      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_BOMB / XF_IO_WRITE_FAILED 保持原值
-   XfModelIO_Read       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-                        XF_IO_BOMB / XF_IO_MALFORMED
-                        XF_IO_NO_STREAM
-   XfModelIO_AskStat    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                       失败状态码                                                                       出参
+ *   ------------------------ --------------------------------------------------------------------------- --------
+ *   XfModelIO_Defaults       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                                   保持原值
+ *   XfModelIO_Write          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_BOMB / XF_IO_WRITE_FAILED 保持原值
+ *   XfModelIO_Read           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                                   保持原值
+ *                            XF_IO_BOMB / XF_IO_MALFORMED
+ *                            XF_IO_NO_STREAM / XF_INVALID_DATA
+ *   XfModelIO_AskStat        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                                   保持原值
+ *   ------------------------ --------------------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；

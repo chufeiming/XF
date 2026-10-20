@@ -1442,3 +1442,121 @@
 `include/XF/Solver/{Analysis,Explicit,Spectral}.h` · `include/XF/Runtime/{Session,Domain}.h`；
 `docs/ABI/XF_0.1.0-abi.txt`（2536 条）；`include/XF/XF.h:40-43`；
 裁定 53、裁定 54、裁定 55。
+
+---
+
+## 裁定 57：PM001 批 1C/1D 验收（**PM001 16 → 0 全链归零**）· 码列起点口径 · **变更记录行号口径**
+
+- **报出来源**：`G15-PM001-BATCH1C` / `G15-PM001-BATCH1D` 交稿（2 名组员，文件所有权互斥：`Form/*` 三头 vs `Comp/Registry.h`+`IO/ModelIO.h`+`Field/Boundary.h` 三头）。
+- **批 1C**（`Form/{Assembly,Constraint,Contact}.h`）：**5 行 5 码** —— `XfAssembly_Create` 补 `XF_OOM`、`XfAssembly_Apply` 补 `XF_INVALID_DATA`、`XfConstraint_Create` 补 `XF_OOM`、`XfContact_Create` 补 `XF_OOM`、`XfContact_Assemble` 补 `XF_INVALID_DATA`。
+- **批 1D**（`Comp/Registry.h` + `Field/Boundary.h` + `IO/ModelIO.h`）：**3 行 3 码** —— `XfReg_LoadPlugin` 补 `XF_INVALID_DATA`（按台账折成续行）、`XfBoundary_Create` 补 `XF_OOM`、`XfModelIO_Read` 补 `XF_INVALID_DATA`。
+- **合计** ⇒ **PM001 16 → 0**（裁定 53 台账的 16 条**逐条处置完毕**，无一条留作豁免）；PM002 **14** / PM003 **1** / PM004 **314** **逐项不变**（消音不消迹）；**ABI 2536 条零漂移**；**散文一字未改**。
+- **组员提的 4 条待裁项 —— 裁定**：
+  ① **码列起点 = 表内自洽**（表头「失败状态码」标签 / 分隔线 / 数据行 / 续行**四者齐平**），**不要求跨表统一绝对列**。理由：入口名长度随头而异（现网最长 27 字符），跨表硬编码绝对列**在一般情况下不可满足**；1C/1D 取样板 `Sparse.h` 的绝对列（表体偏移 25 ⇒ 绝对 31）的做法**采信**（已四者齐平且门禁绿），**GATE-CODENAME-TABLE 沿用同一口径**。
+  ② `XF_BAD_PARAM` 在 `XfReg_LoadPlugin` / `XfModelIO_Read` 两行散文未提 ⇒ 落 **PM002**（既存 13 条）⇒ 沿用**裁定 56⑦**（矩阵比散文**宽** ⇒ 方向安全 ⇒ 不判红、登记）⇒ 由 `GATE-CODENAME-TABLE` 顺带核对。
+  ③ 表头「出参」标签位置与批 1A/1B 有排版差异 ⇒ **纯排版，采信**（不追溯返工）。
+  ④ 码名整表归一 ⇒ 属 `GATE-CODENAME-TABLE` 专项（1C/1D 已交稿 ⇒ 该项**解冻**）。
+- ⚠ **变更记录行号引用口径（本次新增裁定）**：变更记录里引用的散文行号**必须与当前 rev 的实际位置一致**。理由：变更记录的作用是让读者**能跳到**那段散文 ⇒ 指向被改动前的位置在语义上无意义，且会被任何后续编辑再次漂移成假引用。
+  - 批 1A 的 `Solver/Spectral.h:39` 写「散文 `:124`」，而该散文实际在 **`:129`** ⇒ **负责人已订正为 `:129`**。
+  - 批 1B（`Runtime/{Session,Domain}.h`）的变更记录**不含行号** ⇒ 无需订正。
+  - 批 1C / 1D 用的是**改稿后行号**且已脚本回读自证 ⇒ **符合本裁定，采信**。
+- **组员自证 + 负责人独立复现**：两组员各自做了「散文承诺集 ⊆ 矩阵行码集 = True」的反向自证与**受控归因**（回退本批三个头 ⇒ PM001 由 0 回到 3 ⇒ 本批净减 3）；负责人独立复跑 `prose_matrix_check`（PM001 **0**）、`failmatrix`（违规 0 / W002 0 / W003 1 / 登记 11）、`lint`（0 / 178 文件）、`plancheck`（0 / 164 文件）、`abi --check`（**快照一致 2536 条**）⇒ **逐项一致**。
+
+**关联章节**：`docs/DEFECTS/evidence/g15_pm001_ledger.md`（16 条台账）；`include/XF/Form/{Assembly,Constraint,Contact}.h`（rev2）· `include/XF/Comp/Registry.h` · `include/XF/IO/ModelIO.h` · `include/XF/Field/Boundary.h`（rev2）；`include/XF/Solver/Spectral.h:39`（行号订正）；`tools/prose_matrix_check.py`。
+裁定 50、裁定 53、裁定 56。
+
+---
+
+## 裁定 58：G10「整结构体拷贝」盲点**修复验收**（登记 **26 → 10** · 16 条过渡登记已删）· **落点条件**的裁定
+
+- **报出来源**：`GATE-DEADOPT-STRUCTCOPY` 组员交稿（**只改 `tools/deadopts.py`**，未碰 `include/`/`src/`/`tests/`/`docs/`）。
+- **改法**：DO01 的「读取」判定新增**整结构体拷贝**形态 —— `dst = *src;` 与 `memcpy(&dst, src, sizeof(*src))` / `std::memcpy(..., sizeof *src)` **算作读到了 `src` 的每一个字段**（复用既有 `typed_read` 通道，**不另写解析器**）。
+- **实测**：主门禁违规 **0**；已登记 **26 → 10**；工具文件内 `XfConvergeFault` 登记行 **16 → 0**；提示 **901** 不变；`--strict` 退出码**非 0**（登记项没被吞掉）；`--selftest` 新增反例（「**改前报出 / 改后不报**」在同一次运行内对照，覆盖 `*dst = *src` 与 `std::memcpy` 两种形态）。
+- **组员提的待裁项 —— 裁定（采信其窄化，附理由）**：整结构体拷贝**仅当拷贝落点在公共面**（公共结构体的字段 / 公共结构体类型的对象）才算「读取」。
+  - 理由：若无条件成立，`src/Linalg/Eigen/Eigen.cpp:1704` 的 `self->opts = *opts;`（`opts` = `const XfEigenOpts*`，落点 `XfEigenState::opts` 是**私有状态**、不在公共头）会把 `XfEigenOpts` 的 **4 条真死选项**一并洗白 ⇒ 登记数变 **6**；而那 4 条的消零条件是「**功能落地**」而非「工具修好盲点」⇒ 删登记会**隐藏真缺口**，违反「真实缺口不登记为豁免」。
+  - 对照：`Fault` 的落点是公共头 `XfFaultCtx::fault`（调用方经 `XfSolver_AskFaultCtx` 可原样读回）⇒ 算「读取」⇒ 16 条登记**自然消失**（不是被登记压住）。
+  - ⇒ **裁定采信窄化版**；登记数 **26 → 10 是正确基线**，不是「少消了 6 条」。
+- **前置义务销号**：裁定 56① 写明「G10 工具侧把整结构体拷贝计为读取后，**本组登记行必须删除**」⇒ **已删**（`tools/deadopts.py:366-372` 留删除说明，先例 `XfEigenOpts.blockSize`）⇒ **该过渡登记不再挂着**。
+- **负责人独立复现**：`deadopts.py --root .`（违规 0 / 已登记 **10** / 提示 901）、`--selftest`（通过，每条规则都有能触发它的反例）、`--strict`（退出码非 0）、`lint`（0）、`abi --check`（2536 一致）⇒ **逐项与组员报告一致**。
+
+**关联章节**：`tools/deadopts.py`（`REGISTERED` + `scan_struct_copies` + selftest 样本）；`src/Linalg/Eigen/Eigen.cpp:1704`（窄化判据的对照点）。
+裁定 56。
+
+---
+
+## 裁定 59：AMG-QUALITY-2 验收**不通过**（各向异性显著退化）⇒ 退回重做为 `AMG-QUALITY-3`
+
+- **报出来源**：`AMG-QUALITY-2` 组员交稿（**状态 succeeded，但无最终结论段**，且源码留有 `TEMP-DEBUG` 打印 ⇒ 负责人按「**先看文件实况**」自行验收）。
+- **负责人已做的清理**：删除 `src/Linalg/Precond/Precond.cpp` 内遗留的 `TEMP-DEBUG` 块（含 `fprintf(stderr, "[DBG] ...")`）⇒ 源码清洁硬要求。
+- **验收手段**：用组员自带的**独立 oracle 探针**（`build/amg_q2/probe.cpp`：**自写稠密 SpMV / Cholesky / A-范数**，直接 include 实现文件以访问真实层级数据）做 **BASE（`git HEAD` 快照 `build/amg_q2/Precond_base.cpp`）vs NEW（工作区）** 同协议对拍。
+- **实测结果**（M2 = 一阶模态单步 A-范数比；目标 ≤ 0.2）：
+
+  | 场景 | BASE M2 | NEW M2 | 判定 |
+  |---|---|---|---|
+  | 各向同性 12² | 0.1768 | 0.1768 | 持平（本就 ≤0.2） |
+  | 各向同性 16² | 0.3015 | 0.3015 | 持平（未改善） |
+  | 各向同性 20² | 0.3527 | **0.2274** | 改善，**未达标** |
+  | 各向同性 24² | 0.3902 | 0.3902 | 持平（未改善） |
+  | 各向同性 32² | 0.6318 | **0.1993** | ✔ **达标** |
+  | 各向同性 40² | 0.6751 | **0.6116** | 改善，**未达标** |
+  | 各向同性 48² | 0.7117 | **0.1916** | ✔ **达标** |
+  | **各向异性 20²** | **0.2228** | **0.5243** | ✘ **显著退化** |
+  | **各向异性 32²** | **0.4327** | **0.6149** | ✘ **显著退化** |
+  | **各向异性 48²** | **0.5922** | **0.7031** | ✘ **显著退化** |
+  | **各向异性 48² M1** | **0.1447** | **0.3749** | ✘ **显著退化** |
+  | **各向异性 粗校正 D2** | **0.1825** | **0.6076** | ✘ **退化 3.3 倍** |
+
+- **根因（已定位到具体机制）**：稳健插值（修正经典插值）**确实修好了根因** —— 粗层插值条目/点由 **1.00 → 3.63 / 4.06 / 4.36**（各向同性 20²/32²/48²）⇒ 不再退化为分片常数；**但**同一批改动把**方向线聚合**退回了**各向同性的 4 成员箱**（聚合密度 0.5 → 0.25，成员数分布由「2 成员多米诺 512/512」变为「3 成员 32 + 4 成员 192 + 其它 32」）⇒ 恰好丢掉了任务要求的「按方向线聚合」⇒ **各向异性算子的粗校正质量崩塌**（D2 0.1825 → 0.6076）。
+- **裁定**：
+  ① **本版不收留、不进 `SOURCES` 之外的任何发布物、不得合入**。理由：它用**各向异性的显著退化**换取**各向同性的部分改善**，违反「判据只许变严 / 不得用一个方向的改善掩盖另一方向的退化」。
+  ② **保留其可用部分**：稳健插值（修正经典插值 + 粗层算子健康门 + 分片常数回退）是**对根因的正确方向**，返工时**不要丢弃**。
+  ③ **必须恢复方向线聚合**：各向异性下的聚合**不得**退化为各向同性 4 成员箱；BASE 的 2 成员多米诺（密度 0.5）是**方向线聚合的既有形态**，应在其上叠加稳健插值。
+  ④ **返工判据（只许变严，不得放宽）**：在**同一套探针、同一套协议**下，**逐配置**满足：各向同性 20²/32²/40²/48² 的 M2 **≤ 0.2**（k=16/24 也要从「持平未改善」变为达标或给出**可复现的**未达标理由）；**且**各向异性的 M1/M2/D2 **不得劣于 BASE**（判据：M1 与 M2 **均不高于** BASE，D2 **不高于** BASE × 1.05）。
+  ⑤ **交稿要求**：必须更新 `docs/DEFECTS/evidence/amg_quality_baseline.md`（基线 + 新表 + 逐配置判定），**必须**给出最终结论段，**必须**清空调试打印（`[DBG]` / `TEMP-DEBUG` / `printf`）。
+- **负责人留存的现场**：`build/amg_q2/`（`probe.cpp` · `Precond_base.cpp` · `build.sh` · `sweep.sh`）—— 临时探针，落 `build/`（已 gitignored），**不进仓库**；返工组员**直接复用**，不得另起炉灶重写 oracle。
+
+**关联章节**：`src/Linalg/Precond/Precond.cpp`（`BuildInterpolation` · `BlockChainPartners` · `CoarseOperatorHealthy`）；`docs/DEFECTS/evidence/amg_quality_baseline.md`；`build/amg_q2/`。
+裁定 35、裁定 51。
+
+---
+
+## 登记 A：L8 八个族的 `void* ctx` **无公共创建入口**（接口级缺口 · 待负责人裁定）
+
+- **事实（负责人亲自核对）**：`Fatigue` / `Fluid` / `Coupled` / `Explicit` / `Heat` / `Transient` / `Spectral` / `Nonlinear` 八头的公共入口**一律以 `void* ctx` 为第一参数**（如 `XfFatigue_Life(void* ctx, ...)`、`XfFluid_Solve(void* ctx, ...)`、`XfCoupled_Solve(void* ctx, ...)`），且各自头注明写「**层内上下文** ctx-confined」；但**全仓 21 个 `Create`/`Init` 入口中没有一个产出层内上下文**（唯一的 `XfAnalysis_Create` 产出的是 `XfAnalysis*`，**不是**层内 ctx）。
+- ⇒ **后果**：宿主**无从取得合法的层内上下文** ⇒ 这八族的公共入口在**接口层面即不可用**。这比裁定 48 的「公共宿主是 `XfPrecond_Apply`」更靠前一层：**连句柄都没有**。
+- **设计资料侧同样空白**：`txt/XF/09_非线性与线性求解设计.md` 只在两处伪码里出现 `xf::SolverCtx`（`:318`、`:1240`）作为**内部**类型，**未定义任何 ctx 的公共创建契约** ⇒ 属**设计资料本身的缺口**，不是实现走偏。
+- **与 L8 故障通道的关系**：裁定 52 定的承载形态是「ctx 级 fault 通道 + 强制 verdict 出参」，其前提是**ctx 真实存在**。本登记说明该前提**在公共面上尚未成立** ⇒ `L8-CTX-IMPL` 必须**先定 ctx 的来源**，再谈 fault 通道 ⇒ 两者合并为一项裁定，不拆成两个半成品。
+- **待裁**：ctx 的公共来源取哪种形态（各族各配 `Create`/`Destroy` 入口 / 统一层内上下文公共头 + 各族扩展 / 由 `Analysis` 派生并可取用）—— 属**总体设计**决策，**由负责人裁定**；组员只出**方案对比与波及面**（读 `include/XF/Solver/**` 与 `txt/XF/09 篇`），**不代裁**。
+
+## 登记 B：仓库内 **17 处 U+FFFD 文本损坏**（17 个文件 · 出生即损坏 · **至今仍在复发**）
+
+- **事实（负责人亲自核对）**：全仓文本扫描命中 **17 处 U+FFFD 替换字符**（Unicode 码位 U+FFFD，UTF-8 字节 `EF BF BD`），分布于 **17 个文件**：公共头 7（`Form/Load.h` · `IO/ResultIO.h` · `IO/Stream.h` · `Post/Derived.h` · `Runtime/Domain.h` · `Solver/Coupled.h` · `Solver/Fatigue.h`）、源码 2（`src/Core/Service/Field.cpp` · `src/Linalg/Dense/DenseQr.cpp`）、测试 2、**设计资料 3**（`txt/XF/00` · `13` · `14` 篇）、`CMakeLists.txt`、`docs/BACKLOG/queue.json`（2 处）。
+- **成因（已定位）**：**不是**换行/编码风格问题，而是**中文经模型输出通道写回文件时部分 UTF-8 字节被替换成 U+FFFD**。证据：① 15 处**在文件创建的首个提交里就已损坏**（`git log` 全历史**无任何干净版本**）；② 最晚的一处出现在 **2026-10-20 的稠密族批次 3**（`src/Linalg/Dense/DenseQr.cpp`，blame = `f5090f9`）⇒ **机制仍在复发**。
+- **危害**：设计资料是 XF 的**唯一设计事实源**；公共头是**冻结契约**；两者的文字被截断 ⇒ 语义残缺（如 `Solver/Fatigue.h:137` 的「内部拷贝」二字被截成「内部拷」+ 两个替换字符、`Solver/Coupled.h:171` 的「放错了会得到」被截成「放」+ 三个替换字符 + 「会得到」）。
+- **禁止事项**：**不得凭语感凭空猜写原文**（`严禁编造`）⇒ 原文优先由**干净副本**（当前树其它文件 / git 全历史）**实证**取回；无干净副本者**逐处留痕推断依据**并登记待裁，不得无痕臆断。
+- **处置（2026-10-20，负责人亲自执行，17 处**全部订正**，纯注释 ⇒ **ABI 中性**）**：逐处还原依据如下（**实证** = 有其它干净副本可对照；**推断** = 由句法/术语唯一性定夺并留痕）：
+
+  | # | 位置 | 还原后 | 依据 |
+  |---|---|---|---|
+  | 1 | `CMakeLists.txt:39` | 版本三**元**组 | **实证**：`README.md:119` · `include/XF/XF.h:13` · `txt/XF/22:308` · `txt/XF/20:74` · `tools/snapshot/SnapshotMain.cpp:14` 共 5 处干净副本 |
+  | 2 | `include/XF/Form/Load.h:114` | 同样**大小**载荷 | **推断**：「同样大小」修饰「载荷」的句法唯一性 + 同文件 `:15-17`「网格相关的局部应力尖峰」平行语境 |
+  | 3 | `include/XF/IO/ResultIO.h:22` | 降到几**秒** | **推断**：「输出时间」是时长量 ⇒ 终点单位应为时间单位；「几成」在数值上不构成「降到」 |
+  | 4 | `include/XF/IO/Stream.h:116` | 静默跳**过** | **实证**：`cmake/XFFlags.cmake:98`「静默跳过构建」 |
+  | 5 | `include/XF/Post/Derived.h:21` | 应力**归一化** | **推断**：派生量语境下唯一标准术语 |
+  | 6 | `include/XF/Runtime/Domain.h:172` | 出参总**数** | **推断**：`@param[out] total` ⇒ 总数 |
+  | 7 | `include/XF/Solver/Coupled.h:171` | 放**错了**会得到 | **推断**：「必须报错而不是放宽：放错了会得到…」句式唯一 |
+  | 8 | `include/XF/Solver/Fatigue.h:137` | **内部拷贝** | **实证**：同文件 `:140`「**必须内部拷贝**」 |
+  | 9 | `src/Core/Service/Field.cpp:93` | 会**拿到**同一槽位的 | **实证**：下一行「不同世代挤在一起」+ 句式 |
+  | 10 | `src/Linalg/Dense/DenseQr.cpp:65` | 防**止**把别的对象当因子用 | **推断**：唯一动词搭配 |
+  | 11 | `tests/Framework/Assert.h:17` | 进度的**真**实源 | **推断**：唯一搭配 |
+  | 12 | `tests/Unit/Linalg/TestDenseWhitebox.cpp:230` | 读到的**是**垃圾值 | **实证**：`include/XF/Solver/Spectral.h:157` · `include/XF/Mesh/Mesh.h:221` · `docs/DEFECTS/evidence/determinism_selftest.md:354` 三处平行句 |
+  | 13 | `txt/XF/00_总纲与架构设计.md:8` | 本**档**集是 | **实证**：`txt/XF/08:3` · `txt/XF/07:3`「本文是 XF … 的唯一设计事实源」 |
+  | 14 | `txt/XF/13_优化与参数辨识设计.md:20` | **不**定义后处理渲染 | **推断**：与前两处「不定义 X」并列同构 |
+  | 15 | `txt/XF/14_疲劳与寿命设计.md:620` | **出**残余应力 | **实证**：`txt/XF/14:616`「必须由用户显式给出（`σ_res`）」+ ADR-14「焊接残余应力**用户给定**」 |
+  | 16 | `docs/BACKLOG/queue.json`（`KRYLOV-RESEARCH`） | 结论：**对**不上 | **推断**；**同时消除了另一处缺陷**：该 note 被重复追加成 4 段（3 段完全相同）⇒ 已去重为 1 段 |
+  | 17 | `docs/BACKLOG/queue.json`（`PRECOND-AMG-EST`） | **免** FMA 合并 | **推断** |
+
+- **待办（机制性封堵，勿删）**：**新建门禁** `tools/enccheck.py` 扫描全仓 U+FFFD 与非 UTF-8 文件，**接入 ctest** ⇒ 门禁须**有牙齿**（真阳性样本能判红、删行即恢复判红）。⚠ 本登记**刻意不嵌入原始替换字符**，否则门禁会命中本文件而**自指失效**。
+
+**关联章节**：`include/XF/Solver/{Fatigue,Coupled}.h` · `include/XF/Form/Load.h` · `include/XF/IO/{ResultIO,Stream}.h` · `include/XF/Post/Derived.h` · `include/XF/Runtime/Domain.h`；`src/Core/Service/Field.cpp` · `src/Linalg/Dense/DenseQr.cpp`；`txt/XF/{00,13,14}_*.md`；`CMakeLists.txt:39`；`docs/BACKLOG/queue.json`。
+裁定 52、裁定 55、裁定 57。

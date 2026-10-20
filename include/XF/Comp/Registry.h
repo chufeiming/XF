@@ -33,6 +33,9 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B9：组件引擎契约）
+ *      2026-10-20  rev2  G15 契约对账（裁定 53 批 1D）：失败矩阵块补列散文已
+ *                          承诺的码（`XfReg_LoadPlugin` 补 `XF_INVALID_DATA`）
+ *                          · 码列随补列变宽并按样板重排（表头/分隔线/数据行/续行四者齐平）
  *============================================================================*/
 #ifndef XF_COMP_REGISTRY_H
 #define XF_COMP_REGISTRY_H
@@ -196,17 +199,18 @@ int32_t XfReg_Abi(void);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfReg_Register       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_Find           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_Catalog        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_LoadPlugin     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_OPEN_FAILED 保持原值
-   XfReg_Subscribe      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_Emit           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_Count          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_Abi            XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                       失败状态码                                                         出参
+ *   ------------------------ ------------------------------------------------------------- --------
+ *   XfReg_Register           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   XfReg_Find               XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   XfReg_Catalog            XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   XfReg_LoadPlugin         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_OPEN_FAILED 保持原值
+ *                            XF_INVALID_DATA
+ *   XfReg_Subscribe          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   XfReg_Emit               XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   XfReg_Count              XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   XfReg_Abi                XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                     保持原值
+ *   ------------------------ ------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；

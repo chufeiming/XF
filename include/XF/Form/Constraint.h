@@ -36,6 +36,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B6：弱形式与约束契约）
+ *      2026-10-20  rev2  **失败矩阵块补列散文已承诺的码**（G15-PM001 批 1C ·
+ *                        裁定 53 ①）：`XfConstraint_Create` 行补 `XF_OOM`（散文
+ *                        `:97` 已承诺「内存不足返回 XF_OOM」，矩阵漏列 ⇒ 调用方
+ *                        无从知道会收到该码）⇒ 纯注释，ABI 快照不变。
  *============================================================================*/
 #ifndef XF_FORM_CONSTRAINT_H
 #define XF_FORM_CONSTRAINT_H
@@ -222,17 +226,18 @@ void XfConstraint_Destroy(XfConstraint* con);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfConstraint_Create  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfConstraint_AddSpc  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_DUPLICATE 保持原值
-   XfConstraint_AddLinearMpc XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
-   XfConstraint_AddRigidRegion XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
-   XfConstraint_AddConnector XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfConstraint_ChooseMethod XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
-   XfConstraint_Apply   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATH_SINGULAR / XF_WRONG_DOMAIN 保持原值
-   XfConstraint_AskReaction XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                          失败状态码                                                          出参
+ *   --------------------------- -------------------------------------------------------------- --------
+ *   XfConstraint_Create         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_OOM             保持原值
+ *   XfConstraint_AddSpc         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_DUPLICATE  保持原值
+ *   XfConstraint_AddLinearMpc   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND  保持原值
+ *   XfConstraint_AddRigidRegion XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND  保持原值
+ *   XfConstraint_AddConnector   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfConstraint_ChooseMethod   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND  保持原值
+ *   XfConstraint_Apply          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW /                    保持原值
+ *                               XF_MATH_SINGULAR / XF_WRONG_DOMAIN
+ *   XfConstraint_AskReaction    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND  保持原值
+ *   --------------------------- -------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
