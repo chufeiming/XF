@@ -38,6 +38,21 @@
 #      ⇒ DO04 专治这一类：**字段被读入局部量、而该局部量的值从未生效**。
 #      判据与**已知漏报形态**见本文件「DO04」章节（**宁可漏报不可假红**）。
 #
+#      **DO01 的「整结构体拷贝」盲点（rev4 补上；**事实**，不是推测）**：
+#          DO01 只认「逐字段读取」。实现若是**整结构体拷贝**（`dst = *src;` /
+#          `memcpy(&dst, src, sizeof(*src));`），拷贝**确实读到了源的每一个
+#          字段**，工具却认不出来 ⇒ **假红**（"调用方设了它也没用"是假的）。
+#          真实案例：`XfSolver_ReportVerdict`（`src/Solver/Fault/Fault.cpp`）以
+#          const 指针接收**冻结的故障结构体**（`include/XF/Solver/Convergence.h`）
+#          并整体拷贝进 `XfFaultCtx::fault` 槽，调用方可经 `XfSolver_AskFaultCtx`
+#          **原样读回** ⇒ 那 16 个字段**有消费者**（**往返可读**）⇒ 不是死选项。
+#          ⚠ **落点判据（关键，缺了它就会把真死选项洗白）**：只有**落点在公共
+#            面**的整拷贝才算「读取」——落点是**私有状态**（如
+#            `XfEigenState::opts`）时，拷贝只是把调用方设的值搬进内核内部缓冲，
+#            **调用方设了它依旧没人用** ⇒ 不算读取（`XfEigenOpts.thickRestart`
+#            等 4 条正是这种形态，且它们各自的登记消零条件是「功能落地」，
+#            不是「工具修好盲点」）。详见本文件「整结构体拷贝」章节。
+#
 #      **排除项（避免假红）**：
 #      ① `structSize`（XF 的 ABI 首字段约定，须 == sizeof(该结构体)）不是死
 #         选项——它是版本门，不是选项；
@@ -141,6 +156,16 @@
 #                          条件、DO04-C 传给一个不读该形参的函数；`--selftest`
 #                          样本同步扩（正例仍 0 告警）；**既有 DO01/DO02/DO03 的
 #                          判定与基线（0 违规 / 10 登记）一字未改**
+#      2026-10-20  rev4  **补 DO01 的「整结构体拷贝」盲点**——`dst = *src;` 与
+#                          `memcpy(&dst, src, sizeof(*src))`（含 `std::` 与
+#                          `sizeof *src` 写法）算作**读到源的每个字段**，
+#                          **仅当落点在公共面**（公共结构体的字段 / 公共结构体
+#                          类型的对象）；落点是私有状态 ⇒ 不算（否则真死选项被
+#                          洗白）；冻结故障结构体的 16 条过渡登记随之删除
+#                          （发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉）；
+#                          `--selftest` 同步加一条「整结构体拷贝」反例（改前
+#                          报出 / 改后不报）；**既有 DO01/DO02/DO03/DO04 的
+#                          判定、登记机制、退出码语义一字未改**
 #==============================================================================
 from __future__ import annotations
 
@@ -195,6 +220,18 @@ LOCAL_DECL_RE = re.compile(
     r"(?:\[[^\]]*\])?\s*;")
 # 函数调用点：`name(`（排除 `->` / `.` / `::` 之后的成员调用）
 CALL_SITE_RE = re.compile(r"(?<![A-Za-z0-9_.:>])([A-Za-z_]\w*)\s*\(")
+
+# ── 整结构体拷贝的语句形态（见下方「整结构体拷贝」章节）──────────────────
+# ① `dst = *src;`（**整体**赋值；逐字段赋值 `dst.f = src.f` 不算整拷贝）
+STRUCT_COPY_ASSIGN_RE = re.compile(
+    r"(?m)^[ \t]*(?P<dst>\*?[ \t]*[A-Za-z_]\w*"
+    r"(?:[ \t]*(?:->|\.)[ \t]*[A-Za-z_]\w*)?)[ \t]*=[ \t]*"
+    r"\*[ \t]*(?P<src>[A-Za-z_]\w*)[ \t]*;")
+# ② `memcpy(&dst, src, sizeof(*src));`（含 `std::` 前缀；实参在函数体内切分）
+MEMCPY_CALL_RE = re.compile(r"(?m)\b(?:std\s*::\s*)?memcpy[ \t]*\(")
+# ② 的尺寸实参：`sizeof(*src)` / `sizeof *src`（尺寸必须取自**源对象**）
+SIZEOF_DEREF_RE = re.compile(
+    r"^\s*sizeof\s*\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*$|^\s*sizeof\s*\*\s*([A-Za-z_]\w*)\s*$")
 
 # 类型限定词：出现在形参类型里、且**不是**形参名的部分
 TYPE_QUALIFIERS = {"const", "volatile", "unsigned", "signed", "struct", "enum",
@@ -327,27 +364,13 @@ REGISTERED: dict = {
         "**补上校验后本登记自动失效**（届时该字段被读 ⇒ 本条自然消失）",
 }
 
-# ── G10 工具盲点：整结构体拷贝未被计为「读取」（D-10 裁定 56 ②）─────────────
-#   `XfSolver_ReportVerdict` 以 const 指针接收 `XfConvergeFault` 并**整体拷贝**进
-#   `XfFaultCtx::fault` 槽；调用方可经 `XfSolver_AskFaultCtx` **原样读回**
-#   ⇒ 这些字段**有消费者**（往返可读）⇒ **不是死选项** ⇒ 属 G10 的**工具盲点**
-#   （DO01 只认「逐字段读取」，未认「整结构体拷贝」）。
-#   ⚠ **消零条件**：G10 工具侧把「整结构体拷贝」计为读取后，**本组登记行必须删除**
-#   （届时发现自然消失 ⇒ 登记行成为死代码 ⇒ 按纪律删掉，先例：`XfEigenOpts.blockSize`）。
-_FAULT_COPY_REASON = (
-    "**不是死选项**：`XfSolver_ReportVerdict` 以 const 指针接收 `XfConvergeFault` 并"
-    "**整体拷贝**进 `XfFaultCtx::fault` 槽，调用方可经 `XfSolver_AskFaultCtx` "
-    "**原样读回** ⇒ 该字段**有消费者**（往返可读）⇒ 属 G10 的**工具盲点**"
-    "（DO01 未把「整结构体拷贝」计为读取）。"
-    "⚠ **消零条件**：G10 工具侧修好该盲点后**本组登记行必须删除**"
-    "（届时发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉）"
-)
-for _fault_field in ("contactMode", "action", "stepId", "incId", "tryNums",
-                      "iterNums", "maxIterNums", "cutbackCount", "residRatio",
-                      "residTolerance", "incSize", "dominantDof",
-                      "dominantDofNums", "elementMinJac", "contactPairNums",
-                      "actionHint"):
-    REGISTERED.setdefault(f"XfConvergeFault.{_fault_field}", _FAULT_COPY_REASON)
+# ⚠ **冻结故障结构体**（`include/XF/Solver/Convergence.h`）的 16 条登记
+#   **已删除**（2026-10-20，rev4）：G10 已把「整结构体拷贝」计为读取（见下方
+#   「整结构体拷贝」章节）⇒ `XfSolver_ReportVerdict` 的整体拷贝
+#   （`slot->fault = *fault;`，落点在公共面 `XfFaultCtx::fault`）⇒ 那 16 个
+#   字段**被读到** ⇒ 发现**自然消失** ⇒ 登记行成为死代码 ⇒ 按纪律删掉
+#   （先例：`XfEigenOpts.blockSize`）⇒ 登记数由 26 回到 10（这 16 条
+#   **不靠登记压住**）。
 
 # =============================================================================
 # 派工注记（**只注记，不改变判红状态**）
@@ -1078,6 +1101,107 @@ def scan_dead_call_args(fn: FuncDef, recv_types: dict, struct_fields: dict,
 
 
 # =============================================================================
+# DO01 的「整结构体拷贝」盲点：**整拷贝**算作「读到了源的每个字段」
+# -----------------------------------------------------------------------------
+# 盲点由来（**事实**，不是推测）：DO01 只认「逐字段读取」。当实现是**整结构体
+# 拷贝**时，拷贝**确实读到了源的每一个字段**，但工具只认「逐字段读取」⇒
+# **假红**（"调用方设了它也没用"是假的）。真实案例：
+#   `XfSolver_ReportVerdict`（src/Solver/Fault/Fault.cpp）以 const 指针接收
+#   **冻结的故障结构体**并**整体拷贝**进 `XfFaultCtx::fault` 槽；调用方可经
+#   `XfSolver_AskFaultCtx` **原样读回** ⇒ 那 16 个字段**有消费者**（往返可读）
+#   ⇒ **不是死选项** ⇒ 判红是**工具盲点**，不是契约缺口。
+#
+# 命中判据（**全部满足**才把「读取」记上；不可判定 ⇒ 一律不记）：
+#   ① **形态**：整结构体拷贝语句（**只认这两种**）：
+#      · `dst = *src;`（**整体**赋值；逐字段赋值 `dst.f = src.f` 不算整拷贝）
+#      · `memcpy(&dst, src, sizeof(*src));` / `std::memcpy(...)` /
+#        `sizeof *src`（尺寸必须取自**源对象** ⇒ 整对象拷贝）
+#   ② **类型级证据**：源的类型可推断为**公共结构体**（形参/局部量的显式类型
+#      声明）—— 与既有「类型级证据」口径一致（名字级证据不作判死证据）。
+#   ③ **落点在公共面**（**关键判据**）：值必须真的到了调用方手里。
+#      · 落点是 `recv.field` ⇒ `recv` 的类型必须是**公共结构体**；
+#      · 落点是裸标识符（局部量/形参）⇒ 它的类型必须是**公共结构体**。
+#      ⚠ 落点是**私有状态**（如 `XfEigenState::opts`、`UserSlot::vt`）⇒ 拷贝
+#        只是把调用方设的值搬进内核内部缓冲，**调用方设了它依旧没人用** ⇒
+#        **不算读取**。若把这类也算「读取」，真死选项会被洗白
+#        （`XfEigenOpts.thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`
+#        正是这种形态：值被搬进 `XfEigenState::opts` 后**再无人读**，而它们
+#        各自的登记消零条件是「功能落地」，不是「工具修好盲点」）。
+#
+# ⚠ **已知漏报形态**（宁可漏报不可假红 ⇒ 明确写在这里，不假装覆盖）：
+#   ① 落点**类型不可推断**（接收者不是公共结构体）⇒ 不记（保守方向）。
+#   ② `memcpy` 的尺寸实参不是 `sizeof(*src)` / `sizeof *src`
+#      （如 `sizeof(Type)`、`sizeof(src[0])`）⇒ 不记。
+#   ③ 拷贝链（拷贝进私有缓冲后再整拷出去）⇒ 只有**每一跳**都满足上述判据
+#      才算 ⇒ 私有缓冲那一跳不记 ⇒ 保守方向。
+#   ④ 拷贝源是**数组/指针算术**（`memcpy(p, q + 1, n)`）⇒ 不记。
+# =============================================================================
+def _strip_refs(expr: str) -> str:
+    """把表达式归一：去掉 `*` / `&` 与空白 ⇒ 变量名或 `recv.field`。"""
+    return expr.strip().lstrip("*&").strip()
+
+
+def _dest_on_public_face(dest: str, recv_types: dict) -> bool:
+    """拷贝的**落点**是否在公共面（值真的到了调用方手里）。
+
+    ⚠ 链式落点（`recv.field`）：接收者的类型必须是**公共结构体**——私有状态
+      （`XfEigenState::opts`）不是公共面：值搬进去只是换个地方存着，调用方
+      设了它依旧没人用。
+    ⚠ 裸标识符落点（局部量/形参）：其类型必须是**公共结构体**（与既有
+      「类型级证据」口径一致；类型不可推断 ⇒ 不算，宁可漏报不可假红）。
+    """
+    s = _strip_refs(dest)
+    parts = re.findall(r"(->|\.)\s*([A-Za-z_]\w*)", s)
+    if parts:
+        recv = s.split(parts[0][0], 1)[0].strip()
+        return bool(recv_types.get(recv))
+    return bool(recv_types.get(s))
+
+
+def scan_struct_copies(fn: FuncDef, recv_types: dict) -> set:
+    """本函数里的「整结构体拷贝」⇒ 被拷贝结构体的**每个字段**都被读到。
+
+    返回「拷贝源的结构体类型」集合（每个类型算一次整拷贝）。
+    ⚠ 只有**落点在公共面**的整拷贝才计入（见本节 ③ 与 `_dest_on_public_face`）。
+    """
+    out = set()
+    body = fn.body
+    # 形态 ①：`dst = *src;`
+    for m in STRUCT_COPY_ASSIGN_RE.finditer(body):
+        src = _strip_refs(m.group("src"))
+        stype = recv_types.get(src)
+        if not stype:
+            continue
+        if not _dest_on_public_face(m.group("dst"), recv_types):
+            continue
+        out.add(stype)
+    # 形态 ②：`memcpy(&dst, src, sizeof(*src));`
+    for m in MEMCPY_CALL_RE.finditer(body):
+        op = m.end() - 1                       # 匹配的 `(` 的下标
+        cp = match_paren(body, op)
+        if cp < 0:
+            continue
+        args = split_top_commas(body[op + 1:cp])
+        if len(args) < 3:
+            continue
+        dst, src, size_expr = args[0], args[1], args[2]
+        src_id = _strip_refs(src)
+        sm = SIZEOF_DEREF_RE.match(size_expr)
+        if not sm:
+            continue
+        sized = sm.group(1) or sm.group(2)
+        if sized != src_id:
+            continue                           # 尺寸取的不是源对象 ⇒ 非整对象拷贝
+        stype = recv_types.get(src_id)
+        if not stype:
+            continue
+        if not _dest_on_public_face(dst, recv_types):
+            continue
+        out.add(stype)
+    return out
+
+
+# =============================================================================
 # 主流程
 # =============================================================================
 def collect_headers(inc: pathlib.Path, root: pathlib.Path) -> tuple:
@@ -1157,8 +1281,13 @@ def collect_src(src: pathlib.Path, root: pathlib.Path) -> tuple:
     return funcs, idents, real_files
 
 
-def analyze(root: pathlib.Path) -> dict:
-    """全量分析：返回发现、提示与统计。"""
+def analyze(root: pathlib.Path, whole_copy: bool = True) -> dict:
+    """全量分析：返回发现、提示与统计。
+
+    ⚠ `whole_copy=False` 只给**自测**用：关掉「整结构体拷贝算作读取」这条
+      规则，用来在同一次运行里做「改前 / 改后」对照（证明该盲点真实存在）。
+      门禁主体一律走默认值 `True`。
+    """
     inc = root / "include" / "XF"
     if not inc.is_dir():
         print(f"deadopts: 公共头目录不存在：{inc}", file=sys.stderr)
@@ -1220,6 +1349,17 @@ def analyze(root: pathlib.Path) -> dict:
                     own_reads.setdefault(stype, set()).add(fname)
             elif not write:
                 name_read[fname] = name_read.get(fname, 0) + 1
+
+        # 整结构体拷贝（DO01 的「读取」判定补盲点）：`dst = *src;` 与
+        # `memcpy(&dst, src, sizeof(*src))` ⇒ 源结构的**每个字段**都被读到
+        # ⚠ 仅当**落点在公共面**才算（私有状态只是把值搬进内部缓冲 ⇒ 调用方
+        #   设了它依旧没人用 ⇒ 不能算「读取」，否则真死选项被洗白）。
+        if whole_copy:
+            for stype in scan_struct_copies(fn, recv_types):
+                for fname in struct_fields.get(stype, ()):
+                    key = (stype, fname)
+                    typed_read[key] = typed_read.get(key, 0) + 1
+                    own_reads.setdefault(stype, set()).add(fname)
 
         # 登记消费者：本函数的形参里有本结构体 ⇒ 它是本结构体的入口。
         # ⚠ 桩/未实现入口**不算消费者**：桩的「接收」只是契约转写，不是消费
@@ -1552,6 +1692,56 @@ int32_t XfDemo_Run(const XfDemoOpts* opts)
 """
 
 
+SAMPLE_HEADER_COPY = """/*==== 盒式头（自测样本：整结构体拷贝）====*/
+#ifndef XF_CORE_DEMOCOPY_H
+#define XF_CORE_DEMOCOPY_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 自测样本：**整结构体拷贝**（`dst = *src` / `memcpy`）⇒ 每个字段都被读到
+typedef struct XfDemoCopy {
+    int32_t structSize;    ///< **首字段，必须 == sizeof(XfDemoCopy)**（属 ABI）
+    int32_t readField;     ///< 逐字段读取 ⇒ 证明「该结构体已被消费」
+    int32_t copiedField;   ///< **只经整结构体拷贝被读到** ⇒ 不该报 DO01
+} XfDemoCopy;
+
+int32_t XfDemoCopy_Run(const XfDemoCopy* src, XfDemoCopy* dst);
+int32_t XfDemoCopy_Memcpy(const XfDemoCopy* src, XfDemoCopy* dst);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
+"""
+
+SAMPLE_SRC_COPY = """// 自测样本：**整结构体拷贝**（**每个字段都被读到** ⇒ 不该报 DO01）
+#include <cstring>
+
+extern "C" {
+
+int32_t XfDemoCopy_Run(const XfDemoCopy* src, XfDemoCopy* dst)
+{
+    if (src == nullptr || dst == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    *dst = *src;                           /* 整结构体拷贝（形态①：整体赋值） */
+    return (src->readField > 0) ? 0 : 1;   /* 逐字段读取（证明结构体已被消费） */
+}
+
+int32_t XfDemoCopy_Memcpy(const XfDemoCopy* src, XfDemoCopy* dst)
+{
+    if (src == nullptr || dst == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    std::memcpy(dst, src, sizeof(*src));   /* 整结构体拷贝（形态②：memcpy） */
+    return (src->readField > 0) ? 0 : 1;
+}
+
+}  // extern "C"
+"""
+
+
 def _write_sample(base: pathlib.Path, with_violation: bool) -> pathlib.Path:
     """在临时目录里造一份样本树（**不落进仓库**）。
 
@@ -1569,8 +1759,24 @@ def _write_sample(base: pathlib.Path, with_violation: bool) -> pathlib.Path:
     return base
 
 
+def _write_copy_sample(base: pathlib.Path) -> pathlib.Path:
+    """在临时目录里造一份「整结构体拷贝」样本树（**不落进仓库**）。
+
+    ⚠ 样本的 `copiedField` **只经整结构体拷贝被读到** ⇒ 按 DO01 的字面口径
+      （只认逐字段读取）它会被误判成死选项 ⇒ 这就是**自测要证明的盲点**。
+    """
+    inc = base / "include" / "XF" / "Core"
+    src = base / "src" / "Core"
+    inc.mkdir(parents=True, exist_ok=True)
+    src.mkdir(parents=True, exist_ok=True)
+    (inc / "DemoCopy.h").write_bytes(SAMPLE_HEADER_COPY.encode("utf-8"))
+    (src / "DemoCopy.cpp").write_bytes(SAMPLE_SRC_COPY.encode("utf-8"))
+    return base
+
+
 def selftest() -> int:
-    """跑一遍**反例**：造违规样本 ⇒ 必须被抓到；再造干净样本 ⇒ 必须无告警。
+    """跑一遍**反例**：造违规样本 ⇒ 必须被抓到；再造干净样本 ⇒ 必须无告警；
+    再造「整结构体拷贝」样本 ⇒ **改前报出 / 改后不报**（DO01 盲点的自证）。
 
     这是 `lint.py` 头注那条纪律（「任何一条规则的"新增即红"承诺，都必须有一条
     能触发它的反例测试」，否则该规则视为未验证）在本工具上的落实。
@@ -1601,6 +1807,30 @@ def selftest() -> int:
         print(f"deadopts --selftest: 正例样本告警 {n_good} 处（退出码 {code_good}）")
         if n_good or code_good:
             print("  ✘ 正例本应 0 告警且退出码 0", file=sys.stderr)
+            ok = False
+
+        # 新增反例：**整结构体拷贝** ⇒ 该字段**不算**死选项（DO01 的盲点）
+        # ⚠ 「改前 / 改后」在**同一次运行**里对照：`whole_copy=False` 即关闭
+        #   本条规则（= 改前的判定口径），`True` 即现行口径 ⇒ 两者的差异就是
+        #   本条规则的效果，**不靠登记压住**。
+        copy = _write_copy_sample(base / "copy")
+        res_legacy = analyze(copy, whole_copy=False)
+        res_now = analyze(copy, whole_copy=True)
+        legacy_keys = [f.key for f in res_legacy["findings"]]
+        now_keys = [f.key for f in res_now["findings"]]
+        n_now_adv = len(res_now["advisories"])
+        print("deadopts --selftest: 整结构体拷贝样本"
+              "（DO01 的「整结构体拷贝」盲点）")
+        print(f"deadopts --selftest:   改前（不把整结构体拷贝计为读取）报出："
+              f"{'、'.join(legacy_keys) or '（无）'}（{len(legacy_keys)} 处）")
+        print(f"deadopts --selftest:   改后（把整结构体拷贝计为读取）不报："
+              f"{'、'.join(now_keys) or '（无）'}（{len(now_keys)} 处；"
+              f"提示 {n_now_adv} 处）")
+        if "XfDemoCopy.copiedField" not in legacy_keys:
+            print("  ✘ 改前未报出 ⇒ 该盲点不存在 ⇒ 本反例无效", file=sys.stderr)
+            ok = False
+        if now_keys or n_now_adv:
+            print("  ✘ 改后仍报出 ⇒ 「整结构体拷贝」未被计为读取", file=sys.stderr)
             ok = False
 
         # 登记机制的**自证**：登记项必须照常打印、默认不判红、`--strict` 判红
