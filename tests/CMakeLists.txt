@@ -679,11 +679,30 @@ if(Python3_FOUND)
                      --check --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_typedef_prose_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestTypedefProse.py)
+    # 族名引用口径门禁（`tools/family_name.py`）：**同头并存收口** —— 凡用简称处，
+    # 其所属清单的**全名**须在**同一头**某处出现一次（读者可反查）。
+    # ⚠ **分场景**（裁定 87②）：**表内不动**（密集数据区，简称可读性优先）·
+    #   **表外散文用全名** ⇒ 判据能区分表内 / 表外。
+    # ⚠ **不用裸 token**：含 `_` 的多词记号恒为符号引用；单词记号须有证据
+    #   （反引号内 / 紧邻符号分隔符 / 紧邻另一 ALLCAPS 记号），且**单词 tail 只报
+    #   不判**（与英文词不可区分 ⇒ 判红必误报）。
+    # ⚠ **零白名单**；9 个撞名 tail 走**域判定登记**（FAMILY-DOMAIN/CODE-DOMAIN/
+    #   BOTH）⇒ 未登记 ⇒ FN004（`--strict` 判红）；**删登记行即恢复判红**。
+    # ⚠ **禁并入 `prose_matrix_check`**（裁定 87③：负责人实测 `resolve_code('SHAPE')`
+    #   → `XF_LINALG_SHAPE` ⇒ 放宽 token 口径必假 PM001）。
+    # 退出码 0/1/2 对齐 `abi_ptr`（2 = 门禁不可用 ⇒ 用例红，绝不静默通过）。
+    # 自证见 `tests/Unit/Gate/TestFamilyName.py`（7 组变异，含 exit 2 与删登记行）。
+    add_test(NAME gate_family_name
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/family_name.py
+                     --check --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_family_name_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestFamilyName.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
                          gate_matrix_geom gate_matrix_geom_selftest
                          gate_typedef_prose gate_typedef_prose_selftest
+                         gate_family_name gate_family_name_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
