@@ -4063,7 +4063,7 @@
       "status": "ready",
       "priority": 1,
       "owner": null,
-      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（族落地顺序）+ 裁定 106（族层翻译义务）",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（族落地顺序）+ 裁定 106（族层翻译义务） + **裁定 108（诚实来源口径已裁 ⇒ 可开工）**",
       "owns": [
         "src/Solver/Fluid/Fluid.cpp",
         "include/XF/Solver/Fluid.h",
@@ -4083,8 +4083,8 @@
         "bash build/ 下的自写探针",
         "ctest --preset dev 全绿"
       ],
-      "acceptCriteria": "按裁定 78/96/106 的族范式：① 族**每次返回 XF_OK 都写一次判定**（收敛 CONVERGED + 故障空；不收敛 非 CONVERGED + code!=NONE 的故障）② **诚实来源先解**：`XfFluid_Solve` 的 `steps`（外迭代步数）在编排层**每次只推进一个增量** ⇒ 须先定它的口径；`XfFluid_BuildCells` 的**出参缓冲归属**也须先定 ⇒ **未解清不得开工**；③ 私有状态走 XF_FAMILY_FLUID 槽（分析层分配，族只填不分配）④ 宿主侧可读回判定与故障（成对）⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐（matrix_geom 0 违规）⑥ 单测须配**隔离变异**（≥3 组）并报实测数字 ⑦ **桩手术与 CMake 接线由负责人统一做**。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
-      "notes": "3' 子项② 的第 4 族。⚠ 与 `L8-FAM-FATIGUE-VERDICT` / `L8-FAM-COUPLED-VERDICT` **串行**（都要动 Analysis.cpp 的分派路径）。⚠ **诚实来源未解清不得开工**。"
+      "acceptCriteria": "按裁定 78/96/106 的族范式：① 族**每次返回 XF_OK 都写一次判定**（收敛 CONVERGED + 故障空；不收敛 非 CONVERGED + code!=NONE 的故障）② **诚实来源（已由裁定 108 裁完 ⇒ 可开工）**：**`steps` 在编排路径上恒取 `1`**（=「本次推进一个增量」；族**内部**的外迭代/Picard 迭代由 `cfg` 控制 ⇒ **两个「步数」是不同概念** ⇒ 族头散文须写清）；**控制体（`XfFluid_BuildCells`）的出参缓冲归族私有状态**（不暴露给宿主；宿主要统计走 `XfFluid_AskResidual` 那类读出口）⇒ **不新增公共面**；③ 私有状态走 XF_FAMILY_FLUID 槽（分析层分配，族只填不分配）④ 宿主侧可读回判定与故障（成对）⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐（matrix_geom 0 违规）⑥ 单测须配**隔离变异**（≥3 组）并报实测数字 ⑦ **桩手术与 CMake 接线由负责人统一做**。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
+      "notes": "3' 子项② 的第 4 族。⚠ 与 `L8-FAM-FATIGUE-VERDICT` / `L8-FAM-COUPLED-VERDICT` **串行**（都要动 Analysis.cpp 的分派路径）。⚠ **诚实来源未解清不得开工**。 ✅ **裁定 108：两处诚实来源口径已裁**（`steps`=1 单增量；控制体归私有状态）⇒ **不再阻塞**。 ⚠ 族**没有场输入** ⇒ 流体方程**不被求解** ⇒ 收敛判据只能是「步长/迭代可行性」类 ⇒ **不得**把「残差收敛」写进族头散文。"
     },
     {
       "id": "L8-FAM-FATIGUE-VERDICT",

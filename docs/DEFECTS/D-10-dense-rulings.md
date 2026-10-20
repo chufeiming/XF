@@ -2622,3 +2622,22 @@
 
 **关联章节**：`docs/DEFECTS/evidence/solver_code_promotion.md`（310 行）· `include/XF/Core/Status.h:215-220`（**权威** · 5 码 1–5）· `include/XF/Solver/Analysis.h:210-212`（**已点名要新增专用码**）· `include/XF/Solver/{Fatigue,Fluid,Coupled}.h`（今天**零** SOLVER 段码承诺）· `tools/failmatrix.py`（预留码台账 · W002 · F001）· `tools/prose_matrix_check.py`（PM002）· `txt/XF/{09,12,13}_*.md`（悬空引用 5 处 + 悬空常量 1 处）· `docs/DEFECTS/evidence/solver_seg_table_reconcile.md` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78 · 裁定 86 · 裁定 104。
 裁定 78、裁定 86、裁定 104。
+
+---
+
+## 裁定 108：**Fluid 族的两处「诚实来源」口径裁定**（`steps` 的含义 + 控制体出参缓冲的归属）⇒ **该族可开工**
+
+- **背景**：`L8-FAM-FLUID-VERDICT` 的验收清单要求「**诚实来源先解**，未解清不得开工」⇒ 这两处的口径**属我的裁定范围**（组员与项目都无权自决）⇒ 本裁定给出。
+- **⚠ 现状（裁定的依据）**：`include/XF/Solver/Fluid.h` 的 `XfFluid_Solve(void* ctx, const XfFvConfig* cfg, int32_t steps)` —— `steps` 的头注是「**目标时间步数**」；而**编排层每次只推进一个增量**（`src/Solver/Analysis/Analysis.cpp` 的 `CallSolveBackend` 对 `XF_STEPKIND_FLUID` 的注释明写「FLUID → `XfFluid_Solve` 需**外迭代步数**（本层每次只推进一个增量）」）⇒ ⇒ 表面上「编排层给不出 `steps`」⇒ 这正是裁定 78 把 Fluid 列为「未接入」的原因。
+- **裁定 ① `steps` 的口径 ⇒ 编排路径上恒取 `1`（单增量推进）**：
+  - ⇒ `steps` 的**唯一诚实来源** = **「本次调用推进一个增量」** ⇒ `steps = 1`；
+  - ⇒ 族**内部**的**外迭代 / Picard 迭代**（场的非线性迭代）**不由 `steps` 控制**，而由 `cfg`（`XfFvConfig`）控制 ⇒ **两个「步数」是不同概念**（`steps` = 增量数；`cfg` 内的是迭代数）⇒ ⇒ **不再有「无诚实来源」**；
+  - ⇒ **宿主直调** `XfFluid_Solve` 时可给**任意正整数**（那是「推进 N 个增量」的直调语义）⇒ 与编排路径**语义自洽**（编排路径只是 N=1 的特例）⇒ ⇒ **该参数不再是接线障碍**。
+- **裁定 ② 控制体（`XfFluid_BuildCells`）的**出参缓冲归属** ⇒ 归**族私有状态**（不暴露给宿主）**：
+  - ⇒ 理由：控制体是**族的内部工作面**（`include/XF/Solver/Fluid.h` 的不变量「每个控制体体积 > 0；面通量成对守恒」是**族内不变量**）⇒ 与裁定 78 的 D8（**诊断一律进公共槽、私有表只放族内工作面**）**同构** ⇒ ⇒ 归**族私有状态**（分析层分配的 `XF_FAMILY_FLUID` 槽）⇒ **宿主不持有控制体**；
+  - ⇒ 宿主若要读控制体统计（如总容积），**另走 `XfFluid_AskResidual` 那类读出口**（已存在的族级读入口）⇒ ⇒ **不新增公共面**。
+- **⚠ 连带效果**：本裁定**解除**了裁定 78 把 Fluid 列为「缺诚实来源 ⇒ 未接入」的**那一条**（其余真 3′ 三族中 `Fatigue`（曲线名属宿主语义）与 `Coupled`（回调 + 场数组）**仍缺** ⇒ 维持未开工）⇒ ⇒ **族落地顺序更新为**：`Transient` → `Spectral` → `Heat` → **`Fluid`** → `Fatigue` / `Coupled`。
+- **⚠ 登记（不假装覆盖）**：① 族**没有场输入** ⇒ 流体方程**不被求解** ⇒ 裁定 108 只解决「**接线口径**」，不解决「**物理正确性**」⇒ ⇒ **族的收敛判据只能是「步长/迭代可行性」类**（如 `Transient` / `Heat` 的做法）⇒ **不得**把「残差收敛」写进本族的散文（那会**冒充**物理判据）② `cfg` 内的外迭代上限与 `steps` 的**关系**须在族头散文**写清**（避免读者把两者当同一个「步数」）③ 本裁定**不新增公共面**（`steps` 语义与控制体归属都是**既有形参**的解释，不改签名）⇒ **ABI 零变化**。
+
+**关联章节**：`include/XF/Solver/Fluid.h`（`XfFluid_Solve` · `XfFluid_BuildCells`）· `src/Solver/Analysis/Analysis.cpp`（`CallSolveBackend` 的 FLUID 分派注释）· `include/XF/Solver/LayerCtx.h`（族私有状态挂载点）· `docs/DEFECTS/evidence/l8_fam_write_scope.md` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（D8）· 裁定 96。
+裁定 78、裁定 96。
