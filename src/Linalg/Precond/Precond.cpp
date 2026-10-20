@@ -868,8 +868,10 @@ constexpr int32_t kAmgDefaultCoarseNums = 40;
 constexpr int32_t kAmgDefaultSweep = 1;
 /// 强连接阈值缺省（SA 判据的 θ；**契约里无对应选项** ⇒ 固定 0.25）。
 constexpr double kAmgDefaultStrongConn = 0.25;
-/// 最粗层允许走稠密 Cholesky 的规模上限（超出则改用 SGS 兜底扫掠）。
-constexpr int32_t kAmgMaxDenseCoarse = 512;
+/// 最粗层稠密 Cholesky 规模上限的**下界**（旧的固定常量 512 ⇒ **降级为下界**）。
+constexpr int64_t kAmgMinDenseCoarse = 512;
+/// 最粗层稠密 Cholesky 规模上限的**绝对上界**（代价有界：m² 内存 + m³/3 分解）。
+constexpr int64_t kAmgMaxDenseCoarseCap = 1024;
 /// 单层**粗化比上限**（本层规模 / 下一层规模）。
 ///
 /// @note **取值依据**：粗化比 > 4 ⇒ 下一层太粗、无法表示误差的低频模态 ⇒
@@ -905,6 +907,44 @@ constexpr double kAmgInterpOuterW = 0.25;
 /// W 循环的循环型取值（1 = V、2 = W；见 ResolveAmgCfg 的槽位借用说明）。
 constexpr int32_t kAmgCycleTypeW = 2;
 
+/* ── 最粗层直解的规模上限（**规模相关**；裁定 85 DP-2 的实现形态）─────────── */
+
+/**
+ * @brief 最粗层允许走稠密 Cholesky 的规模上限（**随最细层规模 n 变化**）。
+ *
+ * @param[in] n 最细层（第 0 层）规模
+ * @return 最粗层允许走稠密 Cholesky 的规模上限（超出 ⇒ SGS 兜底扫掠）
+ *
+ * @note **为什么不是固定常量**（裁定 85 DP-2 + 实测，证据见
+ *   `docs/DEFECTS/evidence/amg_dense_threshold.md`）：
+ *   ① 旧实现用**同一个固定常量 512** 同时管两件事：**「最粗层能不能直解」**与
+ *      **「过粗层守卫何时停」** ⇒ 两者耦合。各向同性 48²（n = 2304）的第 1 层
+ *      规模 576 恰好越过 512 ⇒ 守卫的「本层过大 ⇒ 不停」例外生效 ⇒ 被迫加出
+ *      第 3 层（**可表示性负资产**：粗空间地板 0.3300 vs 2 层的 0.1255）⇒
+ *      M2 = 0.1770（**伪影**；放开上限即降到 0.1002，其余 13 项逐位不变）。
+ *   ② **固定常量只是把伪影挪到另一个规模**：等向同性族的第 1 层规模恒为 n/4 ⇒
+ *      上限 C 只在 n ≤ 4C 时够用，n > 4C 的规模**必然复发**（实测 k = 56：
+ *      第 1 层 784 > 768 ⇒ 伪影复发）。
+ *   ③ 本式取 **n / kAmgMaxCoarseningRatio**（= 一步粗化后的规模 = 各向同性族的
+ *      第 1 层规模）⇒ 上限随规模**自动跟随粗化结构** ⇒ 在覆盖范围内恒有
+ *      「守卫要停的那一层拿得到精确直解」⇒ 伪影**不被挪到别的规模**。
+ *   ④ **下界 512**：n ≤ 2048 时与旧实现**逐位相同**（13 项基线 + 全部 1 层 rig
+ *      都落在这一段）⇒ 本改动的影响面被限制在 n > 2048 的规模。
+ *   ⑤ **上界 1024**：稠密 Cholesky 的代价是 m² 内存 + m³/3 分解 ⇒ 必须封顶
+ *      （实测见证据文档 §代价）。上界之外（n > 4096）伪影会复发 ⇒ **已登记**。
+ */
+int64_t DenseCoarseLimit(int64_t n)
+{
+    int64_t limit = n / kAmgMaxCoarseningRatio;   ///< 一步粗化后的规模（= 第 1 层）
+    if (limit < kAmgMinDenseCoarse) {
+        limit = kAmgMinDenseCoarse;               ///< 下界：保留旧行为（逐位相同）
+    }
+    if (limit > kAmgMaxDenseCoarseCap) {
+        limit = kAmgMaxDenseCoarseCap;            ///< 上界：代价有界
+    }
+    return limit;
+}
+
 /* ── AMG **事前标量模型**的假设常数（只依赖模式与选项，**不依赖矩阵数值**）────
  *
  *  契约来源（`include/XF/Linalg/Precond.h` rev3 的 XfPrecond_EstimateMemory）：
@@ -938,7 +978,7 @@ constexpr int64_t kAmgRatioFirst = 4;
 ///   k=48 层级 2304→576→100（5.76）。
 /// @note **与实现的关系**：本模型的深层层数推算必须与实现的**「过粗层守卫」**
 ///   （单层粗化比 ≤ kAmgMaxCoarseningRatio = 4，否则停在本层）**同口径** ⇒
-///   深层的假设粗化比 6 > 4 ⇒ 在规模 ≤ kAmgMaxDenseCoarse 的层上**必停**
+///   深层的假设粗化比 6 > 4 ⇒ 在规模 ≤ 直解上限（DenseCoarseLimit(n)）的层上**必停**
 ///   ⇒ 预测层数 = 实际层数（在实测的 4²…48² 五点 Laplacian 上成立）。
 constexpr int64_t kAmgRatioDeep = 6;
 
@@ -2400,7 +2440,7 @@ void AmgCoarseSolve(const AmgState* st, int32_t level, double* x, const double* 
         }
         return;
     }
-    /* 兜底：最粗层过大（> kAmgMaxDenseCoarse）⇒ 直解不可行 ⇒ SGS 扫掠 */
+    /* 兜底：最粗层过大（> 直解规模上限）⇒ 直解不可行 ⇒ SGS 扫掠 */
     double* const r = st->work + st->workOff[level] + 2 * L->n;
     for (int64_t i = 0; i < L->n; ++i) {
         x[i] = 0.0;
@@ -2707,6 +2747,8 @@ XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
      * ⇒ 粗校正放大误差）。判据只在**第 0 层**判一次（一维性是问题本身的属性）。*/
     ComputeRowMax(L0, sc.srow);
     const bool allowRobust = !LevelIsPathLike(L0, sc.srow, cfg.strongConn);
+    /* 最粗层直解的规模上限（**随最细层规模 n 变化**；见 DenseCoarseLimit 的注）。*/
+    const int64_t denseLimit = DenseCoarseLimit(n);
     int32_t level = 0;
     for (;;) {
         AmgLevel* const L = &st->levels[level];
@@ -2728,9 +2770,11 @@ XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
          *   层级 1600→400→71→10（粗化比 7.1）时单步 A-范数比 0.5838；停在 71
          *   （1600→400→71）时降到 0.1767；48² 同理 0.2975 → 0.1716）。
          *   ⇒ **停在本层、由直解收尾**。
-         *   ⚠ 本层规模过大（> 512，稠密 Cholesky 不可行）时**不停**：否则最粗层
-         *   会大到无法直解 ⇒ 仍按旧口径继续粗化。*/
-        if (nc * kAmgMaxCoarseningRatio < L->n && L->n <= kAmgMaxDenseCoarse) {
+         *   ⚠ 本层规模**超过直解上限**（> denseLimit）时**不停**：否则最粗层
+         *   会大到无法直解 ⇒ 仍按旧口径继续粗化。⚠ 该例外正是 iso48 伪影的成因
+         *   （第 1 层 576 > 旧的固定上限 512 ⇒ 被迫加出第 3 层）⇒ 直解上限改为
+         *   **随规模变化**（DenseCoarseLimit）后，该例外在覆盖范围内不再触发。*/
+        if (nc * kAmgMaxCoarseningRatio < L->n && L->n <= denseLimit) {
             break;
         }
         BuildAggTable(L, sc.aggOf, nc, &sc);
@@ -2788,7 +2832,7 @@ XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
     /* ⑤ 最粗层：稠密 Cholesky（过大则退化为 SGS 兜底）*/
     const int64_t coarseNums = st->levels[st->levelNums - 1].n;
     st->coarseNums = coarseNums;
-    if (coarseNums <= kAmgMaxDenseCoarse) {
+    if (coarseNums <= denseLimit) {
         XF_PROPAGATE(AllocZero(arena, coarseNums * coarseNums * static_cast<int64_t>(sizeof(double)), &w));
         st->chol = static_cast<double*>(w);
         XF_PROPAGATE(DenseCholesky(&st->levels[st->levelNums - 1], st->chol, coarseNums));
@@ -2926,6 +2970,8 @@ AmgScalarPlan PlanAmgScalar(int64_t n, int64_t nnz, int64_t diagNums, bool symme
     int32_t levels = 1;
     int64_t sumN = 0;
     int64_t sumNnz = 0;
+    /* 最粗层直解的规模上限（**与 BuildAmg 同口径**：随最细层规模 n 变化）。*/
+    const int64_t denseLimit = DenseCoarseLimit(n);
     for (;;) {
         sumN += size;
         const int64_t layerNnz = (levels == 1)
@@ -2941,8 +2987,8 @@ AmgScalarPlan PlanAmgScalar(int64_t n, int64_t nnz, int64_t diagNums, bool symme
         const int64_t ratio = (levels == 1) ? kAmgRatioFirst : kAmgRatioDeep;
         /* 「过粗层」守卫（**与 BuildAmg 同口径**）：单层粗化比超过
          * kAmgMaxCoarseningRatio ⇒ 下一层太粗、无法表示误差的低频模态 ⇒
-         * 停在本层由直解收尾（本层规模 ≤ 512 时才可行 ⇒ 更大的层不停）。*/
-        if (ratio > kAmgMaxCoarseningRatio && size <= kAmgMaxDenseCoarse) {
+         * 停在本层由直解收尾（本层规模 ≤ 直解上限时才可行 ⇒ 更大的层不停）。*/
+        if (ratio > kAmgMaxCoarseningRatio && size <= denseLimit) {
             break;
         }
         size = (size + ratio - 1) / ratio;   ///< 向上取整（规模不小于 1）
@@ -2956,7 +3002,7 @@ AmgScalarPlan PlanAmgScalar(int64_t n, int64_t nnz, int64_t diagNums, bool symme
     plan.valueDoubles = sumNnz + sumN;
     plan.valueDoubles += 3 * sumN;                     ///< 各层工作区（X / B / R）
     plan.valueDoubles += n;                            ///< zbuf（Apply 的暂存区）
-    if (plan.coarseNums <= kAmgMaxDenseCoarse) {
+    if (plan.coarseNums <= denseLimit) {
         plan.valueDoubles += plan.coarseNums * plan.coarseNums;   ///< 粗层 Cholesky
     }
     if (cfg.gmresDepth > 0) {

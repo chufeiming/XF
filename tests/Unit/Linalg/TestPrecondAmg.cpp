@@ -45,6 +45,14 @@
  *                           （AMG 族按冻结头 rev3 是"量级估计"，逐位同值
  *                           在 AMG 族上**不再成立**）；
  *                        ③ 既有 152 条断言**一条未删、未放宽**（现 522 条）。
+ *      2026-10-20  rev3  **新增判据⑧**（裁定 85 DP-2/DP-4：最粗层稠密直解的规模
+ *                        上限**随规模变化**）：`CaseAmgDenseThreshold` —— ① 48²
+ *                        的**层数 = 2**（旧行为 3 层 ⇒ 阈值伪影逼出的「伪深度」）；
+ *                        ② 单步 V 循环 A-范数误差比 = 0.100206（旧行为 0.177037
+ *                        ⇒ 判红）；③ 最粗层的**稠密 Cholesky 必须真的分配**
+ *                        （576² doubles）；④ **跨规模**：56²（n = 3136，第 1 层
+ *                        = 784）仍须 2 层 ⇒ 伪影**没有被挪到另一个规模**。
+ *                        配套 `MakeLowerCsr`（跨规模断言不建稠密 oracle）。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 
@@ -106,6 +114,7 @@ struct Csr {
 ///   AMG 粗层直解都会拿到垃圾。对角恒 4 才是标准的**离散 Dirichlet** Laplacian
 ///   （边界缺邻居按 Dirichlet 0 处理 ⇒ 行和 4−deg > 0 ⇒ 正定）。
 struct Grid {
+    int32_t             k = 0;      ///< 网格边长（n = k²）
     int64_t              n = 0;
     std::vector<double>  dense;   ///< 稠密对称阵（测试侧的 oracle 基准）
     Csr                  lower;   ///< XF_MAT_SYMMETRIC 存法（只存下三角）
@@ -117,6 +126,7 @@ Grid MakeGrid(int32_t k)
 {
     Grid g;
     const int64_t n = static_cast<int64_t>(k) * static_cast<int64_t>(k);
+    g.k = k;
     g.n = n;
     g.dense.assign(static_cast<size_t>(n * n), 0.0);
     for (int64_t r = 0; r < n; ++r) {
@@ -160,6 +170,34 @@ Grid MakeGrid(int32_t k)
         g.full.rowPtr.push_back(static_cast<int64_t>(g.full.colIdx.size()));
     }
     return g;
+}
+
+/// 只建**下三角 CSR**（**不建稠密阵**）的 k×k 五点 Laplacian。
+///
+/// @note **为什么单独一条**：跨规模断言（56² ⇒ n = 3136）只查层级与直解标记，
+///   不需要稠密 oracle ⇒ 建稠密阵要多占 3136² × 8 B = 73 MiB（纯浪费）。
+///   ⚠ 存法与 `MakeGrid` 的下三角**逐字同构**（列号升序：对角 4、左邻 −1、下邻 −1）。
+Csr MakeLowerCsr(int32_t k)
+{
+    Csr c;
+    const int64_t n = static_cast<int64_t>(k) * static_cast<int64_t>(k);
+    c.rowPtr.push_back(0);
+    for (int64_t r = 0; r < n; ++r) {
+        const int64_t x = r % k;
+        const int64_t y = r / k;
+        if (y > 0) {
+            c.colIdx.push_back(static_cast<int32_t>(r - k));
+            c.val.push_back(-1.0);
+        }
+        if (x > 0) {
+            c.colIdx.push_back(static_cast<int32_t>(r - 1));
+            c.val.push_back(-1.0);
+        }
+        c.colIdx.push_back(static_cast<int32_t>(r));
+        c.val.push_back(4.0);
+        c.rowPtr.push_back(static_cast<int64_t>(c.colIdx.size()));
+    }
+    return c;
 }
 
 /// 用**公共面**造真矩阵（两遍装配契约：CreatePattern → Data → Assemble）。
@@ -1208,6 +1246,126 @@ void CaseAmgRefactor()
     XfArena_Destroy(arena);
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ *  三、判据⑧：最粗层稠密直解的**规模上限是规模相关的**（裁定 85 DP-2/DP-4）
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/// 一阶模态（网格最低频特征向量）的**单步 V 循环** A-范数误差比。
+///
+/// @note **口径与诊断探针逐字相同**（`docs/DEFECTS/evidence/amg_iso48_anchor.md`
+///   §1.1 的 M2 量）：`e = sin(πx/(k+1))·sin(πy/(k+1))`，
+///   `M2 = ‖e − M⁻¹Ae‖_A / ‖e‖_A`。
+double FirstModeOneStep(const Grid& g, const XfPrecond* pre, TestField& res, TestField& out)
+{
+    constexpr double kPi = 3.14159265358979323846;
+    std::vector<double> e(static_cast<size_t>(g.n), 0.0);
+    for (int64_t i = 0; i < g.n; ++i) {
+        const double x = static_cast<double>(i % g.k);
+        const double y = static_cast<double>(i / g.k);
+        e[static_cast<size_t>(i)] = std::sin(kPi * x / (g.k + 1.0)) *
+                                    std::sin(kPi * y / (g.k + 1.0));
+    }
+    std::vector<double> ae;
+    DenseSpMV(g.dense, g.n, e, ae);
+    std::vector<double> z;
+    if (!ApplyPre(pre, &res, &out, ae, z)) {
+        return -1.0;
+    }
+    std::vector<double> ev = e;
+    for (int64_t i = 0; i < g.n; ++i) {
+        ev[static_cast<size_t>(i)] -= z[static_cast<size_t>(i)];
+    }
+    const double nrmE = NormA(g.dense, g.n, e);
+    return NormA(g.dense, g.n, ev) / nrmE;
+}
+
+/// 判据⑧：最粗层的稠密直解**规模上限随规模变化**（裁定 85 DP-2 + DP-4）。
+///
+/// @note **为什么要有这一条**：旧的**固定常量 512** 同时管两件事 ——「最粗层能不能
+///   直解」与「过粗层守卫何时停」⇒ 两者耦合。各向同性 48²（n = 2304）的第 1 层规模
+///   576 恰好越过 512 ⇒ 守卫的「本层过大 ⇒ 不停」例外生效 ⇒ 被迫加出第 3 层
+///   （**可表示性负资产**：粗空间地板 0.3300 vs 2 层的 0.1255）⇒ 单步 A-范数误差比
+///   0.177037 —— 这是**伪影**（阈值 × 守卫耦合），不是质量下限。
+/// @note **本用例只证明「新行为」**（不复测旧行为）：
+///   ⑧a 层数 = 2（旧行为 3 层 ⇒ 伪影逼出的第 3 层；裁定 85 DP-5 登记的「伪深度」）；
+///   ⑧b 单步 V 循环 A-范数误差比 = 0.100206（旧行为 0.177037 ⇒ 判红）；
+///   ⑧c 最粗层拿到**稠密直解**（粗层 Cholesky 的 576² doubles 必须真的分配）；
+///   ⑧d **跨规模**：56²（n = 3136，第 1 层 = 784）仍必须是 2 层 ⇒ 伪影**没有被挪到
+///      另一个规模**（**固定常量 768 在这一档复发** ⇒ 这是「规模相关」形态的立身之本）。
+void CaseAmgDenseThreshold()
+{
+    XfArena* arena = nullptr;
+    XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 26, &arena));
+
+    XfPrecondOpts opts;
+    MakeOpts(&opts, XF_PRECOND_SA_AMG);
+
+    /* ── ① 48×48（n = 2304）：伪影的原始发现场 ── */
+    {
+        const Grid g = MakeGrid(48);
+        const XfMat mat = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
+        XF_REQUIRE_ST("CreatePattern", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+
+        TestField res;
+        TestField out;
+        InitField(res, g.n, 1);
+        InitField(out, g.n, 2);
+
+        /* 构造在**专用 Arena** 上 ⇒ Arena 用量增量 = 预条件器的实际占用 */
+        XfArena* preArena = nullptr;
+        XF_REQUIRE_ST("XfArena_Create(pre)", XfArena_Create(1u << 26, &preArena));
+        XfArenaStat before;
+        XF_ASSERT_OK(XfArena_Stat(preArena, &before));
+        PrecondSlot pre;
+        XF_REQUIRE_ST("Create", XfPrecond_Create(preArena, mat, &opts, pre.As()));
+        XfArenaStat after;
+        XF_ASSERT_OK(XfArena_Stat(preArena, &after));
+        const int64_t used = static_cast<int64_t>(after.used) - static_cast<int64_t>(before.used);
+
+        /* ⑧a：层数 = 2（旧行为 3 ⇒ 伪影的第 3 层）*/
+        XfPrecondMemModel model;
+        std::memset(&model, 0, sizeof(model));
+        model.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
+        XF_ASSERT_OK(XfPrecond_AskMem(pre.AsC(), &model));
+        XF_ASSERT_EQ(model.levelNums, 2);
+
+        /* ⑧b：单步 V 循环 A-范数误差比（旧 0.177037 ⇒ 判红；新 0.100206）*/
+        const double m2 = FirstModeOneStep(g, pre.AsC(), res, out);
+        std::printf("[判据⑧] iso48 单步 V 循环 A-范数误差比=%.6f（层数=%d）\n", m2,
+                    model.levelNums);
+        XF_ASSERT_LE(m2, 0.15);
+        XF_ASSERT_NEAR(m2, 0.100206, 1e-6);
+
+        /* ⑧c：最粗层拿到**稠密直解** ⇒ 粗层 Cholesky（576² doubles）必须真的分配。
+         *   ⚠ 旧行为的最粗层是 100（3 层形态）或 576 但**没有** Cholesky（2 层形态
+         *   的 576 > 512 ⇒ 走 SGS 兜底）⇒ 两种旧行为都拿不到这 2 654 208 B。*/
+        XF_ASSERT_GE(used, 576 * 576 * static_cast<int64_t>(sizeof(double)));
+
+        XfMat_Destroy(mat);
+        XfArena_Destroy(preArena);
+    }
+
+    /* ── ② 56×56（n = 3136，第 1 层 = 784 > 768）：**伪影不得挪到另一个规模** ── */
+    {
+        const Csr c = MakeLowerCsr(56);
+        const int64_t n = 56 * 56;
+        const XfMat mat = MakeRealMat(arena, c, XF_MAT_SYMMETRIC, n);
+        XF_REQUIRE_ST("CreatePattern(56)", mat != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
+        PrecondSlot pre;
+        XF_REQUIRE_ST("Create(56)", XfPrecond_Create(arena, mat, &opts, pre.As()));
+        XfPrecondMemModel model;
+        std::memset(&model, 0, sizeof(model));
+        model.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
+        XF_ASSERT_OK(XfPrecond_AskMem(pre.AsC(), &model));
+        std::printf("[判据⑧] iso56 层数=%d（固定常量 768 在此规模会退化成 3 层 ⇒ 伪影复发）\n",
+                    model.levelNums);
+        XF_ASSERT_EQ(model.levelNums, 2);
+        XfMat_Destroy(mat);
+    }
+
+    XfArena_Destroy(arena);
+}
+
 }  // namespace
 
 int main()
@@ -1220,6 +1378,7 @@ int main()
     CaseAmgDegrade();
     CaseAmgNegativeAndOptions();
     CaseAmgRefactor();
+    CaseAmgDenseThreshold();
     XfTest::Report("LinalgPrecondAmg");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }
