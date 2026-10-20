@@ -2350,7 +2350,7 @@
     {
       "id": "GATE-CODENAME-UNIFY",
       "title": "失败矩阵块的码名统一为全名（XF_ 前缀）：Sparse.h / Sew.h / DofReorder.h 三处",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 44①②③（口径以裁定 37① 为准）",
@@ -2373,7 +2373,36 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "把三个头的失败矩阵块里的**短码名**改成**全名**（`XF_` 前缀）：如 `BAD_PARAM` → `XF_BAD_PARAM`、`LINALG_SHAPE` → `XF_LINALG_SHAPE`、`MESH_NOT_SEWN` → `XF_MESH_NOT_SEWN`、`FIELD_DOFMAP_STALE` → `XF_FIELD_DOFMAP_STALE`。⚠ **只改矩阵块内的码列**（含续行），**不得**改散文、接口、字段、枚举成员。⚠ ⚠ **改前先确认每个短码在该文件的其它位置没有同名裸词**（散文里写的是带前缀的全名）⇒ 用 `edit` 的精确字符串替换（`replace_all` 前先确认替换目标在全文只出现在矩阵块内；必要时用带前导空格的匹配式以免误伤全名）。⚠ **矩阵块内不得出现该字面记号之外的结构变化**（列对齐要保持）。⚠ 判据：failmatrix 违规 0 且 W002/W003/登记**四元组不变**、lint 0、plancheck 0、abi 2521 一致。",
-      "notes": "⚠ **不改变门禁判据**（`resolve_code` 对两种写法都能解析，实测违规恒 0）⇒ 本项是**可读性与一致性**问题。⚠ 纪律提醒：变更记录**不得**出现门禁锚定用的字面记号。"
+      "notes": "⚠ **不改变门禁判据**（`resolve_code` 对两种写法都能解析，实测违规恒 0）⇒ 本项是**可读性与一致性**问题。⚠ 纪律提醒：变更记录**不得**出现门禁锚定用的字面记号。 ✅ 2026-10-20 负责人验收：`Sparse.h` 7 行 / `Sew.h` 7 行 / `DofReorder.h` 13 行 的矩阵块码列**全部改为全名**（裁定 37① / 裁定 44①）。⚠ **码集合未变已自证**（用门禁自带 `parse_matrix`+`resolve_code` 解析成登记表全名逐行比对 ⇒ 个数/顺序/全名全未变，只改写法）。⚠ **对门禁零影响已归因**（回退本批三头后重跑 ⇒ 输出逐字节相同）。⚠ CRLF 保持（Sparse.h 501/501 全 CRLF、0 裸 LF）。⇒ 落 D-10 裁定 47。"
+    },
+    {
+      "id": "GATE-CODENAME-PROSE",
+      "title": "矩阵块「共同纪律」附属散文的码名全名化（4 个已存在的块）",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 3,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 47 ⑤",
+      "owns": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Mesh/Sew.h",
+        "include/XF/Field/DofReorder.h",
+        "include/XF/Mesh/Topology.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h",
+        "include/XF/Mesh/Sew.h",
+        "include/XF/Field/DofReorder.h",
+        "include/XF/Mesh/Topology.h",
+        "include/XF/Core/Status.h",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "把这 4 个头**矩阵块下方「共同纪律」散文段**里残留的**短码名**（如 `MESH_NOT_SEWN` / `MESH_NON_MANIFOLD` / `NO_CONVERGE`）改为**全名**（`XF_` 前缀），使**码列与散文口径一致**。⚠ **只改矩阵块内的散文段**，不改入口的 `@return` 散文、接口、字段、枚举成员、宏。⚠ **纯注释、ABI 中性**。⚠ **不得**出现门禁锚定用的那句标题记号（写「失败矩阵块」）。⚠ 判据：failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。",
+      "notes": "⚠ **此后新建的矩阵块一律全名**（已写进 B3B4 / B6 及其后续批次的 brief）⇒ 本项只清**已存在的 4 个块**的账，不必回头清新块。⚠ 优先级低（可读性问题，不影响任何判定）。"
     }
   ]
 }

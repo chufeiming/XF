@@ -995,3 +995,34 @@
 `include/XF/Core/Status.h`（rev2 · ELEM 段）；`include/XF/Elem/Eval.h`（rev3）；
 `tests/Unit/TestCore.cpp`（仅注释）；`include/XF/Mesh/Topology.h`（rev4 · 守卫先例）；
 裁定 41、裁定 43、裁定 44、裁定 45。
+
+## 裁定 47：码名全名化验收（三头）· 矩阵块附属散文的口径登记
+
+- **报出来源**：`GATE-CODENAME-UNIFY` 批次交稿。
+- ⇒ **裁定**：
+  ① **验收通过**：`include/XF/Linalg/Sparse.h`（7 行）· `include/XF/Mesh/Sew.h`
+     （7 行）· `include/XF/Field/DofReorder.h`（13 行）三处矩阵块的码列
+     **全部改为全名**（带 `XF_` 前缀）⇒ 遵裁定 37 ① / 裁定 44 ①。
+  ② **码集合未变已自证**：把每行的码用门禁自带的 `parse_matrix` + `resolve_code`
+     **解析成登记表全名**后逐行比对 ⇒ 每行的**码个数、先后顺序、解析到的全名
+     均未变**，只有**写法**从短名变全名 ⇒ **纯写法变更，不改内容**。
+  ③ **对门禁零影响已归因**：把本批三个头**临时回退**、其余并发改动原样保留，
+     重跑门禁 ⇒ **输出逐字节相同** ⇒ 本批**不产生任何判定差异**。⚠ 期间门禁
+     数字的位移来自**其它在途改动**：`Core/Status.h` 新增 `XF_ELEM_GEOM_MISMATCH`
+     （登记表 59→60 ⇒ W002 +1）· `Precond.h` 矩阵补列 `XF_LINALG_SINGULAR`
+     （⇒ W003 −2）。
+  ④ **CRLF 保持**：`Sparse.h` **501/501 行全 CRLF、0 裸 LF**（该头是 CRLF 文件）。
+     码列起点不变、出参列随之右移（81→85 / 83→91 / 87→100）、分隔线长度同步
+     （仍**全为 `-`**）、最宽行 ≤ 104 ≤ 120。
+  ⑤ ⚠ **矩阵块附属散文的码名口径（登记）**：组员按硬规则**只改码列、未改散文**
+     ⇒ 部分头的矩阵块**「共同纪律」段**里仍写短名（如 `Mesh/Sew.h` 的
+     `MESH_NOT_SEWN` / `MESH_NON_MANIFOLD`）。⇒ **裁定：散文另行清扫**，立
+     `GATE-CODENAME-PROSE`：只扫**已存在**矩阵块的 4 个头（`Sparse.h` /
+     `Sew.h` / `DofReorder.h` / `Topology.h`）；**此后新建的块一律全名**
+     （已写进 B3B4 / B6 及其后续批次的 brief）⇒ 不用再为新块回头清账。
+  ⑥ **不采纳**「出参列统一起点」的版式改动建议：各表的码列起点与换行位置
+     **保持原样**（改动越少越可核）⇒ 维持现状。
+
+**关联章节**：`include/XF/Linalg/Sparse.h`（rev10）· `include/XF/Mesh/Sew.h`（rev3）·
+`include/XF/Field/DofReorder.h`（rev4）；`tools/failmatrix.py`（`parse_matrix` /
+`resolve_code`）；裁定 37、裁定 44、裁定 46。

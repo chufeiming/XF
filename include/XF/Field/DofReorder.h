@@ -56,6 +56,13 @@
  *                            （⚠ 改动记录里**不得**写出矩阵块的标题字面：门禁按
  *                              全文**首次出现**锚定矩阵块 ⇒ 会把块锚到文件头部，
  *                              本头被误判为「无矩阵块」，W002 全部回弹）
+ *      2026-10-20  rev4  **失败矩阵块的码名统一为全名**（D-10 裁定 37 ①；纯注释，
+ *                        ABI 中性）：码列的短名一律改写为**登记表全名**
+ *                        （`BAD_PARAM` ⇒ `XF_BAD_PARAM`、`FIELD_WEIGHT_ROW` ⇒
+ *                        `XF_FIELD_WEIGHT_ROW`）⇒ 与 `Core/Status.h` 逐字对得上，
+ *                        读者不必自己补前缀。
+ *                        **只改写法、不改内容**：每行的码集合与先后顺序逐条不变
+ *                        （仅名字变全名）；码列变宽 ⇒ 该表的码列与分隔线同步重排。
  *============================================================================*/
 #ifndef XF_FIELD_DOFREORDER_H
 #define XF_FIELD_DOFREORDER_H
@@ -408,26 +415,26 @@ XfStatus XfDofSubset_CheckSync(const XfFieldSpec* spec, const XfDofSubset* sub);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`；G14-B 批次 B5 新建块）
  *
- *   入口                       失败状态码                                                    出参
- *   ------------------------- -------------------------------------------------------- --------
- *   XfDofPerm_Build          BAD_PARAM / NOT_IMPLEMENTED /                            保持原值
- *                            FIELD_PERM_NOT_BIJECTIVE / OOM
- *   XfDofPerm_Verify         BAD_PARAM / NOT_IMPLEMENTED / FIELD_PERM_VERIFY_FAILED   保持原值
- *   XfDofPerm_Map            BAD_PARAM / NOT_IMPLEMENTED / FIELD_PERM_VERIFY_FAILED   保持原值
- *   XfDofPerm_RemapList      BAD_PARAM / NOT_IMPLEMENTED                              保持原值
- *   XfDofMap_RemapAsk        BAD_PARAM / NOT_IMPLEMENTED                              保持原值
- *   XfDofPerm_Remap          BAD_PARAM / NOT_IMPLEMENTED / FIELD_PERM_NOT_BIJECTIVE / 保持原值
- *                            FIELD_PERM_VERIFY_FAILED / OOM
- *   XfDofSubset_Remap        BAD_PARAM / NOT_IMPLEMENTED / FIELD_SUBSET_INVALID /     保持原值
- *                            FIELD_DOFMAP_STALE / OOM
- *   XfDofSubset_Split        BAD_PARAM / NOT_IMPLEMENTED / FIELD_SUBSET_INVALID / OOM 保持原值
- *   XfDofSubset_Independent  BAD_PARAM / NOT_IMPLEMENTED / FIELD_RANK_MISMATCH        保持原值
- *   XfDofSubset_ExtractField BAD_PARAM / NOT_IMPLEMENTED / FIELD_DOFMAP_STALE / OOM   保持原值
- *   XfDofSubset_MergeField   BAD_PARAM / NOT_IMPLEMENTED / FIELD_DOFMAP_STALE / OOM   保持原值
- *   XfDofSubset_Weights      BAD_PARAM / NOT_IMPLEMENTED / FIELD_SUBSET_INVALID /     保持原值
- *                            FIELD_WEIGHT_ROW / OOM
- *   XfDofSubset_CheckSync    NOT_IMPLEMENTED / FIELD_DOFMAP_STALE                     保持原值
- *   ------------------------- -------------------------------------------------------- --------
+ *   入口                       失败状态码                                                                 出参
+ *   ------------------------ -------------------------------------------------------------------- --------
+ *   XfDofPerm_Build          XF_BAD_PARAM / XF_NOT_IMPLEMENTED /                                   保持原值
+ *                            XF_FIELD_PERM_NOT_BIJECTIVE / XF_OOM
+ *   XfDofPerm_Verify         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_VERIFY_FAILED       保持原值
+ *   XfDofPerm_Map            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_VERIFY_FAILED       保持原值
+ *   XfDofPerm_RemapList      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfDofMap_RemapAsk        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfDofPerm_Remap          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_NOT_BIJECTIVE /     保持原值
+ *                            XF_FIELD_PERM_VERIFY_FAILED / XF_OOM
+ *   XfDofSubset_Remap        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_SUBSET_INVALID /         保持原值
+ *                            XF_FIELD_DOFMAP_STALE / XF_OOM
+ *   XfDofSubset_Split        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_SUBSET_INVALID / XF_OOM  保持原值
+ *   XfDofSubset_Independent  XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_RANK_MISMATCH            保持原值
+ *   XfDofSubset_ExtractField XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_DOFMAP_STALE / XF_OOM    保持原值
+ *   XfDofSubset_MergeField   XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_DOFMAP_STALE / XF_OOM    保持原值
+ *   XfDofSubset_Weights      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_SUBSET_INVALID /         保持原值
+ *                            XF_FIELD_WEIGHT_ROW / XF_OOM
+ *   XfDofSubset_CheckSync    XF_NOT_IMPLEMENTED / XF_FIELD_DOFMAP_STALE                            保持原值
+ *   ------------------------ -------------------------------------------------------------------- --------
  *
  *  共同纪律（对全表成立）：
  *  · **码列口径** = 本头各入口 `@return` **明文承诺**的失败码 ∪ `XF_NOT_IMPLEMENTED`

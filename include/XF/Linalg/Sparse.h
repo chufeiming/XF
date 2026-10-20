@@ -186,6 +186,15 @@
  *                        订正为「本层**不推断、不抽查**；显式校验归 `Oper.h`
  *                        的 `XfMat_CheckSymmetry`」。
  *                        ⚠ **纯注释、ABI 中性**：接口、字段、枚举成员均未动。
+ *      2026-10-20  rev10 **失败矩阵块的码名统一为全名**（D-10 裁定 37 ①；纯注释，
+ *                        ABI 中性）：本块码列原先用**短名**（去 `XF_` 前缀，如
+ *                        `BAD_PARAM` / `LINALG_SHAPE`）⇒ 读者须自己补前缀才能与
+ *                        `Core/Status.h` 的段内码表对上；现按裁定改为**全名**
+ *                        （`XF_BAD_PARAM` / `XF_LINALG_SHAPE` …），与登记表
+ *                        **逐字对得上**。
+ *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条
+ *                        不变（仅名字变全名）⇒ 码列变宽 ⇒ 该表的码列与分隔线
+ *                        同步重排（宽度可变，表边界仍由全 `-` 的分隔线标识）。
  *============================================================================*/
 #ifndef XF_LINALG_SPARSE_H
 #define XF_LINALG_SPARSE_H
@@ -444,23 +453,23 @@ void XfMat_Destroy(XfMat mat);
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块）
  *
- *   入口                       失败状态码                                              出参
- *   ------------------------ -------------------------------------------------- --------
- *   XfMat_CreatePattern      BAD_PARAM / OOM                                    保持原值
- *   XfMat_Data               BAD_PARAM / STALE_HANDLE                           保持原值
- *   XfMat_Assemble           BAD_PARAM / STALE_HANDLE                           保持原值
- *   XfMat_Zero               STALE_HANDLE                                       保持原值
- *   XfMat_Nnz                BAD_PARAM / STALE_HANDLE                           保持原值
- *   XfMat_Solve              BAD_PARAM / STALE_HANDLE / LINALG_SHAPE /          x 保持原值
- *                            LINALG_ILL_COND / LINALG_SINGULAR /                report 回填
- *                            LINALG_FILL_EXCEED / INVALID_DATA / OOM /          status
- *                            LINALG_NO_CONVERGE / LINALG_NO_BACKEND /
- *                            LINALG_BACKEND_CAP / NOT_IMPLEMENTED
- *   XfMat_Factorize          BAD_PARAM / STALE_HANDLE / LINALG_ILL_COND /       report 回填
- *                            LINALG_SINGULAR / LINALG_FILL_EXCEED /             status
- *                            INVALID_DATA / OOM / LINALG_NO_BACKEND /
- *                            LINALG_BACKEND_CAP / NOT_IMPLEMENTED
- *   ------------------------ -------------------------------------------------- --------
+ *   入口                       失败状态码                                                  出参
+ *   ------------------------ ----------------------------------------------------- --------
+ *   XfMat_CreatePattern      XF_BAD_PARAM / XF_OOM                                  保持原值
+ *   XfMat_Data               XF_BAD_PARAM / XF_STALE_HANDLE                         保持原值
+ *   XfMat_Assemble           XF_BAD_PARAM / XF_STALE_HANDLE                         保持原值
+ *   XfMat_Zero               XF_STALE_HANDLE                                        保持原值
+ *   XfMat_Nnz                XF_BAD_PARAM / XF_STALE_HANDLE                         保持原值
+ *   XfMat_Solve              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /     x 保持原值
+ *                            XF_LINALG_ILL_COND / XF_LINALG_SINGULAR /              report 回填
+ *                            XF_LINALG_FILL_EXCEED / XF_INVALID_DATA / XF_OOM /     status
+ *                            XF_LINALG_NO_CONVERGE / XF_LINALG_NO_BACKEND /
+ *                            XF_LINALG_BACKEND_CAP / XF_NOT_IMPLEMENTED
+ *   XfMat_Factorize          XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_ILL_COND /  report 回填
+ *                            XF_LINALG_SINGULAR / XF_LINALG_FILL_EXCEED /           status
+ *                            XF_INVALID_DATA / XF_OOM / XF_LINALG_NO_BACKEND /
+ *                            XF_LINALG_BACKEND_CAP / XF_NOT_IMPLEMENTED
+ *   ------------------------ ----------------------------------------------------- --------
  *
  *  共同纪律（对全表成立）：
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；

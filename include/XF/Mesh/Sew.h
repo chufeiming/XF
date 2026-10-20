@@ -57,6 +57,17 @@
  *                           `Linalg/Sparse.h` 的矩阵块同款；
  *                        ④ **只新增、不改既有内容**：本 rev 未改任何既有
  *                           `@return` 正文（矩阵与散文逐条一致 ⇒ 无需双层补写）。
+ *      2026-10-20  rev3  **失败矩阵块的码名统一为全名**（D-10 裁定 37 ①；纯注释，
+ *                        接口/结构体字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① **rev2 ③ 的「短码名写法」作废**：该口径出自误写的
+ *                           派工 brief（负责人已认账，登记为 D-10 裁定 44）⇒
+ *                           码列一律改用**登记表全名**（`BAD_PARAM` ⇒
+ *                           `XF_BAD_PARAM`、`MESH_NOT_SEWN` ⇒
+ *                           `XF_MESH_NOT_SEWN`），与 `Core/Status.h` 逐字对得上；
+ *                        ② **只改写法、不改内容**：每行的码集合与先后顺序逐条
+ *                           不变（仅名字变全名）；
+ *                        ③ 码列变宽 ⇒ 该表的码列与分隔线同步重排（宽度可变，
+ *                           表边界仍由全 `-` 的分隔线标识）。
  *============================================================================*/
 #ifndef XF_MESH_SEW_H
 #define XF_MESH_SEW_H
@@ -268,18 +279,18 @@ XfStatus XfMesh_AskBrokenFaces(XfMesh mesh, const XfFaceBreak** breaks,
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块）
  *
- *   入口                      失败状态码                                           出参
- *   ------------------------ -------------------------------------------------- --------
- *   XfSew_Defaults            BAD_PARAM / NOT_IMPLEMENTED                         保持原值
- *   XfMesh_Sew                BAD_PARAM / NOT_IMPLEMENTED / MESH_NON_MANIFOLD /   保持原值
- *                             MESH_NOT_CONFORMING / MESH_BAD_ORIENTATION /
- *                             MESH_DEGENERATE / OOM
- *   XfMesh_AskSewReport       BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
- *   XfMesh_AskBoundaryFaces   BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
- *   XfMesh_AskFreeEdges       BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
- *   XfMesh_AskFaceOrientation BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
- *   XfMesh_AskBrokenFaces     BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
- *   ------------------------ -------------------------------------------------- --------
+ *   入口                        失败状态码                                                       出参
+ *   ------------------------- ---------------------------------------------------------- --------
+ *   XfSew_Defaults            XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_Sew                XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NON_MANIFOLD /  保持原值
+ *                             XF_MESH_NOT_CONFORMING / XF_MESH_BAD_ORIENTATION /
+ *                             XF_MESH_DEGENERATE / XF_OOM
+ *   XfMesh_AskSewReport       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
+ *   XfMesh_AskBoundaryFaces   XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
+ *   XfMesh_AskFreeEdges       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
+ *   XfMesh_AskFaceOrientation XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
+ *   XfMesh_AskBrokenFaces     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_SEWN        保持原值
+ *   ------------------------- ---------------------------------------------------------- --------
  *
  *  共同纪律（对全表成立）：
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：本头
