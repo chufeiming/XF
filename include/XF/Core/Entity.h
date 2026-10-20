@@ -108,6 +108,9 @@ typedef XfHandle XfStep;
 typedef XfHandle XfAnalysis;
 
 /// 求解后端句柄（**不透明**：注册于 `Solver/`；用于替换直解/迭代实现）
+/// ⚠ **勿与 `Solver/LayerCtx.h` 的 `XfSolverCtx` 混用**：那是**层内上下文**
+///   （每分析一个、由 `XfAnalysis` 持有），本句柄是**可插拔求解后端**的注册句柄
+///   ⇒ 二者语义无关（`D-10` 裁定 60 的命名规定）。
 typedef XfHandle XfSolver;
 /// 重叠网格域句柄（**不透明**：创建于 `Solver/Coupled.h`）
 typedef XfHandle XfOverset;

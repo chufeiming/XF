@@ -1560,3 +1560,39 @@
 
 **关联章节**：`include/XF/Solver/{Fatigue,Coupled}.h` · `include/XF/Form/Load.h` · `include/XF/IO/{ResultIO,Stream}.h` · `include/XF/Post/Derived.h` · `include/XF/Runtime/Domain.h`；`src/Core/Service/Field.cpp` · `src/Linalg/Dense/DenseQr.cpp`；`txt/XF/{00,13,14}_*.md`；`CMakeLists.txt:39`；`docs/BACKLOG/queue.json`。
 裁定 52、裁定 55、裁定 57。
+
+---
+
+## 裁定 60：L8 层内上下文的**公共来源**（采纳「乙的契约底座 + 丙的归属模型」）· 登记 A 订正为**九族 / 31 入口**
+
+- **报出来源**：`L8-CTX-SOURCE-DESIGN` 设计报告（`docs/DEFECTS/evidence/l8_ctx_source_design.md`，**545 行** · 纯只读调研 · 明写「裁定权归负责人，本报告不代裁」）。
+- **负责人独立复现**（组员主张必须用独立 oracle 复现）：逐条核了 6 条关键事实，**全部成立** ——
+  ① `Optimization.h:155/165/179/195/211` 确有 **5** 个 ctx 首参入口（头注 `:34`「优化上下文 ctx-confined」）⇒ **九族 / 31 个族入口**。⚠ **我上一轮写进登记 A 的「八族」是错的**（我的 grep 前缀写成了 `XfOptimization_`，而实际前缀是 `XfOpt_` / `XfSurrogate_`）⇒ **认账并订正**。
+  ② `Core/Entity.h:111` `typedef XfHandle XfSolver;`（**求解后端句柄**，语义不同 ⇒ 命名约束）。
+  ③ `09 篇:1234` 头注「ctx-confined（**每 Analysis 一个驱动上下文**）」⇒ **设计资料早已倾向「Analysis 派生」**（与推荐方案一致，且是设计资料侧的支持证据）。
+  ④ `MaterialModel.h:353` `XfMatlCtx`（**调用方分配的求值上下文**）⇒「…Ctx」命名位已被占用且**语义不同**。
+  ⑤ `Coupled.h:124` 回调 `typedef int32_t (*XfBlockSolveFn)(void* ctx, …)` ⇒ 回调返回值**不是 `XfStatus`** ⇒ 回调边界**无 verdict 出参位置**。
+  ⑥ `Coupled.h:174/240` `XfOverset_Create(XfArena*, …)` / `XfOverset_Destroy` ⇒ 同层 Create/Destroy 先例。
+- **裁定（承载体形态）**：
+  1. **新建公共头 `include/XF/Solver/LayerCtx.h`**，定义**唯一**的层内上下文类型 `XfSolverCtx`：
+     - **首字段必须是 `XfFaultCtx fault;`** ⇒ 裁定 55⑥④ 的硬约定**首次有可验证的承载物**（此前**悬空**：`Fault.h:56` 写「层内上下文的首字段」却无 ctx 类型可承载）。
+     - 公开结构体**只放真正必需的通用字段**；**族私有状态不进公共结构体**（承担反向风险①）。
+     - 另设**一个**内核私有族状态表的挂载点（`void*`，宿主**不得解引用**；布局由 `src/Solver/` 私有头定义）。
+  2. **唯一实例由 `XfAnalysis` 持有** ⇒ 生命周期单点、随 `XfAnalysis_Destroy` 连带释放 ⇒ **零遗忘风险**。
+  3. **新增借用入口** `XfAnalysis_AskSolverCtx(XfAnalysis* ana, XfSolverCtx** ctx)` ⇒ 出借**借用视图**（视图随 Analysis 销毁失效，**契约必须写明**）。
+  4. **九族公共入口签名一字不改**（仍是 `void* ctx`）⇒ 满足 `XF.h:41-43`「本 minor 内只增不改」。
+  5. **否决甲**（各族各配 `Create`/`Destroy`）：它**无法兑现裁定 52②③ 的「`XfSolver_AskFault(analysis)` 保留为只读转发」**（多实例 ⇒ analysis→ctx 无唯一映射）⇒ 选它等于**重开**该承诺。
+  6. **留门而不先开**：`XfSolverCtx_Create/Destroy` 列为**预留位**（将来纯新增、不破前向兼容）⇒ 承担反向风险③（宿主暂不能脱离 Analysis 单独试算一族）。
+  7. **不得改 `XfAnalysisSpec`**（冻结结构体）⇒「族的选择」走**惰性创建**（首次借用时建该族状态）⇒ 契约须写明 `AskSolverCtx` **可能返 `XF_OOM`**。
+- **命名与术语的强制规定**（防同类缺口复发）：
+  - 新类型名 **`XfSolverCtx`**，与设计资料伪码 `xf::SolverCtx`（`09 篇:318`/`:1240`）**同名**便于对齐；但头注**必须**声明：它与 `Core/Entity.h:111` 的 `XfSolver`（**求解后端句柄**）**语义无关**（负责人已在 `Entity.h:110-114` 加防混用注记）、与 `MaterialModel.h:142` 的 `XfMatlCtx`（**每次求值传一份的求值上下文**）**语义不同**。
+  - **术语**：`ctx-confined` 在仓内**双义**（语义 A =「句柄的使用受限于某上下文/线程」（`Analysis.h:35`）· 语义 B =「层内上下文这个对象」（九族头注））⇒ 新公共头**显式定义**「层内上下文（layer-internal context）」并声明本处取义 B；并**点名排除** `Coupled.h:128` 的回调期 ctx 与 `Core/Mem.h:60/65` 的宿主分配器 ctx。
+  - **实体句柄纪律的例外**：`Entity.h:9-32`「实体句柄一律不透明」⇒ `XfSolverCtx` 是**唯一例外**（公开布局），理由是「首字段 = `XfFaultCtx`」必须**公共面可验证** ⇒ **显式登记**例外，不默默破例。
+- **落地顺序**（新增第 **0.5** 步与第 **5.5** 步）：`0.5 裁定 ctx 来源（本裁定）→ 5.5 ctx 公共面落地（组员；族头零改动）→ 3′ L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参 → 4 撤 6 处承诺`。⚠ **4 严禁提前到 3′ 之前**（⇒ 伪成功，裁定 52⑥）。
+- **本裁定同时解锁**：`SOLVER-FAULT-PURE` 的第三个入口 `XfSolver_AskFault(analysis)` 只读转发真实化（裁定 55③ 依赖项）。
+- **组员核出的 11 条其它缺口 —— 逐条处置**：
+  ① 计入本裁定（九族 / 31 入口）。② **`09 篇 §15.2` 缺口表补一行（G-7）** + ③ **`09 篇 §1.2` 责任分配表补 ctx 归属** ⇒ 与 5.5 **同批**回写（否则设计资料不会自我修复）⇒ 列入落地顺序第 7 步。④ 术语歧义 ⇒ 本裁定已规定。⑤ `Fault.h` 首字段约定悬空 ⇒ 本裁定后**不再悬空**。⑥ 设计资料倾向 Analysis 派生 ⇒ **采信为证据**。⑦ `xf::SolverCtx` 作用域未定义 ⇒ 由本裁定的公共契约**取代**。⑧ `XfSolver` 名字占用 ⇒ 命名规定已处置。⑨ `XfMatlCtx` 命名位占用 ⇒ 命名规定已处置。⑩ `XfBlockSolveFn` 第二种 ctx 语义 ⇒ 头注**点名排除**。⑪ **回调侧无 fault 出口**（`Coupled.h:124` 返回 `int32_t`）⇒ **不在本裁定范围**（改回调签名是破坏性变更）⇒ **登记为独立待裁项** `SOLVER-FAULT-CALLBACK`（先出方案对比，不代裁）。
+- **承担的反向风险**（采纳建议即承担其 9 条）：其中 ①（公开结构体的 `structSize` 冻结负担）、④（惰性创建 ⇒ `XF_OOM`）、⑥（ctx 与分析步的关系）、⑦（扇出未实测）**在落地前必须有契约兜底或实测**。
+
+**关联章节**：`docs/DEFECTS/evidence/l8_ctx_source_design.md`（545 行）· `include/XF/Core/Entity.h:110-114`（防混用注记）· `include/XF/Solver/Fault.h`（首字段约定的承载物）· `include/XF/Solver/{Analysis,Convergence}.h` · `include/XF/Solver/Coupled.h:124/128/174/240` · `include/XF/Material/MaterialModel.h:142/353` · `txt/XF/09_非线性与线性求解设计.md:318/1234/1240/1404-1418`。
+裁定 51、裁定 52、裁定 55、裁定 59、登记 A。

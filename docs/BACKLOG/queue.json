@@ -2821,7 +2821,7 @@
     {
       "id": "L8-CTX-SOURCE-DESIGN",
       "title": "L8 八族 void* ctx 无公共创建入口 ⇒ 出方案对比与波及面（**不代裁**）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-ctxdesign",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 登记 A",
       "priority": 1,
@@ -2839,7 +2839,7 @@
         "python3 tools/plancheck.py --root ."
       ],
       "acceptCriteria": "产出 **docs/DEFECTS/evidence/l8_ctx_source_design.md**：① **方案对比 ≥ 3 个**（各族各配 Create/Destroy · 统一层内上下文公共头 + 各族扩展 · 由 Analysis 派生并可取用），每个方案给出**公共面改动清单**、**ABI 影响**、**生命周期/线程口径**、**对裁定 52（ctx 级 fault 通道 + 强制 verdict）的前置满足情况**；② **明确回答**：八个族（Fatigue/Fluid/Coupled/Explicit/Heat/Transient/Spectral/Nonlinear）的 ctx 在方案下**由谁分配、谁释放、宿主怎么拿到句柄**；③ 给出**推荐方案 + 理由 + 反向风险**，但**不代裁**（裁定权归负责人）；④ **只出设计报告**：include/** 与 src/** 一个字节都不许改。",
-      "notes": "负责人亲自核对的事实：八族公共入口一律以 **void* ctx** 为第一参数，但全仓 21 个 Create/Init 入口**没有一个产出层内上下文**（唯一 Create 产出的是 XfAnalysis*）⇒ 宿主**无从取得合法 ctx** ⇒ 这八族在**接口层面即不可用**。设计资料侧同样空白（09 篇仅在两处伪码里出现内部类型 xf::SolverCtx，**未定义任何 ctx 的公共创建契约**）⇒ 属**设计资料本身的缺口**。与 L8 故障通道**合并为一项裁定**（不拆成两个半成品）。"
+      "notes": "**已关闭（2026-10-20，负责人裁定 60）**：产出 docs/DEFECTS/evidence/l8_ctx_source_design.md（545 行 · 只读调研 · 明写不代裁）。**负责人独立复现 6 条关键事实全部成立**（含纠正本人一处错误：不是八族而是**九族 / 31 入口**，漏的是 Optimization 的 5 个 —— 我上轮 grep 前缀写错成 XfOptimization_）。**裁定 60 采纳「乙的契约底座 + 丙的归属模型」**：新建公共头 Solver/LayerCtx.h 定义唯一 XfSolverCtx（首字段 XfFaultCtx）；唯一实例由 XfAnalysis 持有；新增借用入口；**九族入口签名一字不改**；**否决甲**（多实例 ⇒ 兑现不了裁定 52②③ 的只读转发）。同时规定命名（XfSolverCtx ≠ Entity.h 的 XfSolver ≠ MaterialModel.h 的 XfMatlCtx）、术语（ctx-confined 双义须显式定义）、以及「实体句柄一律不透明」的唯一例外。"
     },
     {
       "id": "SOLVER-FAULT-PURE",
@@ -2888,6 +2888,61 @@
       ],
       "acceptCriteria": "新建 **tools/enccheck.py**（**只改这一个文件**；`tests/CMakeLists.txt` 的 ctest 接线由**负责人**做）：① 扫描全仓**文本类**文件（.h/.cpp/.hpp/.c/.md/.py/.txt/.json/.cmake/.yml/.yaml/.sh）（**排除** build/ · .git/ · __pycache__/）；② 报出**两类**：**U+FFFD 替换字符**（含行号与上下文）与**非 UTF-8 文件**（解码失败）；③ **退出码语义**：有命中 ⇒ 非 0；无命中 ⇒ 0；④ **有牙齿**：须自带 **--selftest**（临时落系统临时目录，**不进仓库**）——造一个含 U+FFFD 的样本文件 ⇒ 断言**报出**；造一个非 UTF-8 样本 ⇒ 断言**报出**；断言干净目录 ⇒ **不报**；⑤ 报告格式与既有门禁一致（`enccheck: 扫描 N 个文件，发现 M 处`）；⑥ **零第三方依赖**（只用标准库）；⑦ **不得**改动 `include/` `src/` `tests/` `docs/` 任何文件。⚠ 当前全仓有 **17 处**已知 U+FFFD ⇒ 门禁上线时**必然判红** ⇒ 这是**预期**（消音不消迹）；负责人会先修完那 17 处再接线。**不要**为了让门禁变绿而删检测逻辑或加豁免。",
       "notes": "**已关闭（2026-10-20，负责人自建）**：本项原派给组员，负责人**直接实现**了门禁（已有扫描器原型，改造成本低于派工成本）。`tools/enccheck.py`：① 扫描全仓文本类文件（排除 build/·.git/·__pycache__/）② 报出 **U+FFFD 替换字符**（含行号与上下文）与 **非 UTF-8 文件**③ 命中即红（退出码非 0）·**不设豁免机制**（引入豁免则损坏会重新堆积）④ 自带 `--selftest`（样本落系统临时目录，不进仓库）⑤ **已接入 ctest**（用例 `gate_enccheck`，第 37 个 · 3.95 s 通过）⑥ 零第三方依赖（仅标准库）。⚠ **自指陷阱已避开**：工具自身用 `chr(0xFFFD)` 构造常量、文档举例一律用**码位/字节描述**（U+FFFD / EF BF BD）⇒ 门禁不会命中自身或文档。**有牙齿的对照实测**：改前（干净目录）rc=0 / 改后（注入替换字符）rc=1 / 删行即恢复 rc=0（`build/enccheck_ab.py`）。"
+    },
+    {
+      "id": "L8-CTX-IMPL",
+      "title": "L8 层内上下文公共面落地（裁定 60 第 5.5 步）：新建 Solver/LayerCtx.h + XfSolverCtx + Analysis 借用入口",
+      "status": "ready",
+      "owner": "worker-ctximpl",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 60",
+      "priority": 1,
+      "owns": [
+        "include/XF/Solver/LayerCtx.h",
+        "src/Solver/LayerCtx/LayerCtx.cpp",
+        "tests/Unit/Solver/TestLayerCtx.cpp",
+        "docs/DEFECTS/evidence/l8_ctx_impl.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Core/Status.h",
+        "include/XF/Core/Mem.h",
+        "include/XF/Core/Entity.h",
+        "docs/DEFECTS/evidence/l8_ctx_source_design.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "**新建公共头 `include/XF/Solver/LayerCtx.h`**（盒式头规范：文件/模块/职责/版权/依赖/导出/不变量/线程 **8 项必须落在前 46 行内**；行宽 ≤ 120；第 5~40 行注释 ≤ 100）：① **公开结构体 `XfSolverCtx`**：`structSize`（首字段，须 == sizeof）· **`XfFaultCtx fault;` 必须是本结构体的**首个数据成员**（裁定 55⑥④ 的硬约定，本次**首次有可验证承载物**）· 再加**一个**内核私有族状态表的挂载点（`void*`，**宿主不得解引用**；布局由 src/Solver/ 私有头定义）；**族私有状态不得进公共结构体**。② **借用入口**（与 ctx 类型**同头**，故 Analysis.h 零改动）：`XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx);`—— 语义、生命周期（**借用视图，随 Analysis 销毁失效**）、**惰性创建可能返 XF_OOM** 三点必须写进契约。③ **初始化入口** `XfStatus XfSolverCtx_Init(XfSolverCtx* ctx);`（零分配）。④ **头注必须逐条写明**（裁定 60 的强制规定）：「`XfSolverCtx` **≠** `Core/Entity.h` 的 `XfSolver`（求解后端句柄）**≠** `MaterialModel.h` 的 `XfMatlCtx`（每次求值传一份的求值上下文）」；「层内上下文（layer-internal context）」的**显式定义**与本处 `ctx-confined` 取义 B；**点名排除** `Coupled.h:128` 的回调期 ctx 与 `Core/Mem.h` 的宿主分配器 ctx；「本结构体是『实体句柄一律不透明』纪律的**唯一例外**，理由是首字段约定必须公共面可验证」。⑤ **实现** `src/Solver/LayerCtx/LayerCtx.cpp`（真实实现，不是桩；零分配、禁异常/禁 RTTI/禁裸 new/delete、走 XfArena）。⑥ **单测** `tests/Unit/Solver/TestLayerCtx.cpp`：至少覆盖「`fault` 确为首个数据成员（静态断言 `offsetof`）」「`structSize` 语义」「`AskCtx(NULL,…)` ⇒ XF_BAD_PARAM 且不写出参」「`AskCtx` 两次调用返回**同一** ctx」「ctx 的 `fault` 槽可经 `XfSolver_ReportVerdict` 写入并经 `XfSolver_AskVerdict` 读回（与 Fault.h 联动）」「`AskCtx` 对**未启用族**返回什么（按惰性创建口径写明并断言）」。⑦ **接线由负责人做** —— **你不要改 `src/CMakeLists.txt` 与 `tests/CMakeLists.txt`**（另有人在飞时同样受此约束）；请用**独立编译命令**自证：`g++ -std=c++20 -Wall -Wextra -Werror -Iinclude -Isrc -c src/Solver/LayerCtx/LayerCtx.cpp -o <tmp>/lc.o` 与 `g++ -std=c++20 -Wall -Wextra -Iinclude -Itests -Itests/Framework -c tests/Unit/Solver/TestLayerCtx.cpp -o <tmp>/tlc.o` （临时产物落 **系统临时目录**，不进仓库）。⑧ **公共面只增不改**：**不改** `include/XF/Solver/{Analysis,Convergence,Fault}.h` 的任何既有声明；ABI 预计**纯新增**（由负责人重基线快照）。⑨ **不得 commit / 不得 git add / 不得 push**。",
+      "notes": "**裁定 60 第 5.5 步**（关键路径 `0.5 → 5.5 → 3′ → 4`）。⚠ **4（撤 L8 那 6 处承诺）严禁提前到 3′ 之前**（⇒ 伪成功，裁定 52⑥）。**族头零改动**是本裁定的关键收益（扇出风险自然消解）。**不做**：`XfSolverCtx_Create/Destroy`（裁定 60 留门而不先开）；`XfSolver_AskFault(analysis)` 的只读转发真实化（另项）；**九族实现**（全是桩，另项）。**设计资料回写**（`09 篇` §1.2 责任分配表 + §15.2 缺口表 G-7）**同批另派**，不在本项。"
+    },
+    {
+      "id": "SOLVER-FAULT-CALLBACK",
+      "title": "耦合族回调边界无 fault 出口（`Coupled.h:124` 回调返回 int32_t）⇒ 出方案对比（**不代裁**）",
+      "status": "ready",
+      "owner": "worker-cbfault",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 60 缺口⑪",
+      "priority": 2,
+      "owns": [
+        "docs/DEFECTS/evidence/callback_fault_outlet.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Coupled.h",
+        "include/XF/Solver/Fault.h",
+        "include/XF/Solver/Convergence.h",
+        "docs/DEFECTS/evidence/l8_ctx_source_design.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root ."
+      ],
+      "acceptCriteria": "产出 **docs/DEFECTS/evidence/callback_fault_outlet.md**（**只出设计报告**，不改任何公共头/实现/测试/工具）：① **事实**：逐条列出耦合族在**回调边界**上「不收敛 ⇒ 如何表达」现状（`Coupled.h:124` `typedef int32_t (*XfBlockSolveFn)(void* ctx, XfField* fields, XfField* out)` 承诺「子问题不收敛返回 `XF_MATH_NO_CONVERGE`（**原样透传**）」，且该回调返回值**不是 `XfStatus`** ⇒ 没有「强制 verdict 出参」的位置）；② **方案对比 ≥ 3 个**（如：回调签名加 verdict 出参 / 回调 ctx 内嵌 fault 槽并由 `XfCoupled_Solve` 代为上报 / 保留 int32_t 但把码改到 LINALG 段 / 其它），每个给出**公共面改动清单**、**ABI 影响**、**是否破坏已发布签名**、**对裁定 51①甲「撤 6 处承诺」清单的影响**、**反向风险**；③ **明确回答**：若选「加 verdict 出参」⇒ 改 `XfBlockSolveFn` 是**破坏性变更**（已发布签名），本 minor 内如何处置（新建回调 typedef + 旧签名保留为过渡 / 其它）；④ 给出**推荐方案 + 理由 + 反向风险**，**明确写「裁定权归负责人，本报告不代裁」**；⑤ readScope 偏差声明（如读了范围外文件）。",
+      "notes": "裁定 60 缺口⑪：`Coupled.h:124` 的回调返回值是 `int32_t` ⇒ **「状态码 vs 判定」的段语义问题在回调签名上更尖锐**，且该承诺在裁定 51①甲 的「撤 6 处承诺」清单内（`Coupled.h:124/168/198/213`）⇒ **回调侧的 fault 出口不解决，耦合族的通道在边界上仍是断的**。⚠ 改已发布回调签名 = 破坏性变更 ⇒ **必须先出方案对比，不许直接实现**。"
     }
   ]
 }
