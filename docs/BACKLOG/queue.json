@@ -3892,7 +3892,7 @@
     {
       "id": "DOC-SOLVER-SEG-TABLE",
       "title": "设计资料订正：09 篇 §7.6 的 SOLVER 段码表与 Core/Status.h 的序号冲突",
-      "status": "in-flight",
+      "status": "done",
       "priority": 3,
       "owner": "worker-solver-seg",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 96（组员实测的文档↔实现冲突）",
@@ -3940,7 +3940,7 @@
     {
       "id": "DOC-CONTRACT-5-RESIDUAL",
       "title": "契约 5 措辞的**残留互斥表述**补正（09 篇 3 处 + 00 篇 1 处限定语）—— 裁定 98 立",
-      "status": "blocked",
+      "status": "ready",
       "priority": 3,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 98（组员如实报出的 3 处字面互斥）",
@@ -3959,10 +3959,7 @@
         "python3 tools/enccheck.py --root ."
       ],
       "acceptCriteria": "**只**补 6 处（全部是**加限定**，不是改口径）：① `09 篇:66`（§1.3 分析级输入输出契约表）「数值失败时：状态码 XfStatus（XF_SEG_SOLVER 段，§7.6）」⇒ 与新表述互斥 ⇒ 改为与「编排级一律返 XF_OK + result.outcome 体现」一致（⚠ SOLVER 段对数值失败是**制度性留空**）；② `09 篇:1344-1345`（步级驱动伪码头注）「没有任何一个路径会『以错误表示不收敛』」⇒ 精确化（区分**族级**可返段语义正确的码 vs **编排级**不产生数值失败状态码）；③ `09 篇:1497`（ADR-2）「状态码不承载（不收敛）」⇒ 精确化；④ `00 篇:18` 附近（不变式 3 行）⇒ **加一句限定**（**不改该行本身**）：族级**也**可返段语义正确的码 ⇒ 该行只对**编排级**成立；⑤ `09 篇:1066` ⇒ **必须加限定**：把 MATH 码**无条件**称作「段语义错误」是**编排层语境**的判断（裁定 78 类甲）⇒ 在 L1 数学层 MATH 段是**本分**（`Status.h:120` 段注释含「牛顿」）⇒ 须限定为「**在编排层语境下**」；⑥ `00 篇:71` ⇒ 同 ⑤ 同一处限定。⚠ ⑤⑥ 的依据：`docs/DEFECTS/evidence/contract5_l1_review.md`（413 行 · L1 口径复核）⇒ **L1 与 L8 不冲突、差异是层语义使然** ⇒ ⚠ **不得**把 L8 措辞照抄成「L1 的 MATH 段用法也是错的」。⚠ **不得**做无关润色；⚠ **不得**改标题 / 不变式编号 / ADR 编号；⚠ 保持 UTF-8 / LF / 无 BOM / U+FFFD 0；⚠ 4 处「措辞绝对但实质不冲突」的其余 3 处（09:383 / 00:29 / 00:277）**不逐字改**（登记）；⚠ 改完把「原表述 → 新表述」逐条对照交我复核。",
-      "notes": "裁定 98 立。⚠ 与 `DOC-SOLVER-SEG-TABLE`（09 篇同文件）**串行**（二者都改 09 篇）⇒ 派工前确认另一个不在飞。⚠ `DOC-CONTRACT-5-L1`（03 篇 L1 口径）**另立**且**不得照抄** L8 口径。⚠ 4 处「措辞绝对但实质不冲突」的其余 3 处（09:383 / 00:29 / 00:277）**不逐字改**（登记）。",
-      "blockedBy": [
-        "DOC-SOLVER-SEG-TABLE"
-      ]
+      "notes": "裁定 98 立。⚠ 与 `DOC-SOLVER-SEG-TABLE`（09 篇同文件）**串行**（二者都改 09 篇）⇒ 派工前确认另一个不在飞。⚠ `DOC-CONTRACT-5-L1`（03 篇 L1 口径）**另立**且**不得照抄** L8 口径。⚠ 4 处「措辞绝对但实质不冲突」的其余 3 处（09:383 / 00:29 / 00:277）**不逐字改**（登记）。"
     },
     {
       "id": "DOC-CONTRACT-5-L1",
@@ -4032,6 +4029,33 @@
       "blockedBy": [
         "DOC-L1-CODE-SCOPE"
       ]
+    },
+    {
+      "id": "GATE-SOLVER-CODE-PROMOTION",
+      "title": "SOLVER 段的 8 个「拟增码」最终去向：登记进 Status.h 还是作废（先出方案对比，不代裁）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 104（8 个拟增码的最终去向属公共面变更 ⇒ 登记待裁）",
+      "owns": [
+        "docs/DEFECTS/evidence/solver_code_promotion.md"
+      ],
+      "readScope": [
+        "include/XF/Core/Status.h（只读 · 段内码表 · 权威）",
+        "src/Core/Service/Status.cpp（只读 · 严重级映射）",
+        "tests/Unit/TestCore.cpp（只读 · 钉住权威编号的断言）",
+        "tools/failmatrix.py（只读 · 预留码台账）",
+        "txt/XF/09_非线性与线性求解设计.md（只读 · §7.6 拟增表 + :1417 伪码）",
+        "txt/XF/12_*.md（只读）",
+        "txt/XF/13_*.md（只读）",
+        "docs/DEFECTS/evidence/solver_seg_table_reconcile.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 96 / 104 段"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "为 09 篇 §7.6 的 **8 个「拟增码」**（`XF_SOLVER_NO_STEP` / `SPEC_MISMATCH` / `TANGENT_SINGULAR` / `CUTBACK_EXHAUSTED` / `ARCLEN_FAILED` / `DAMPING_INVALID` / `ARCLEN_DISABLED` / `LINALG_FALLBACK`）给出**方案对比**（**不代裁**）：① **逐码**给：语义、严重级、**它与既有的 5 个已登记码是否重复/可合并**、**哪些族头（Solver 族）今天真的需要它**（用 grep 取证）、**若登记 ⇒ 序号怎么排**（`Status.h` 的 SOLVER 段现 5 个 ⇒ 新增从 6 起）与**联动面**（`Core/Status.h` 段表 + `tools/failmatrix.py` 预留码台账 + 各族头失败矩阵行 + `09 篇` 拟增表 + `12/13 篇` 的引用）；② **两条路径**（全部登记 / 全部作废 / **按需登记**）各自的代价与**误用风险**（如 `TANGENT_SINGULAR` 与 `XfConvergeFault` 报告重复 ⇒ 两个通道表达同一件事 ⇒ 诊断分叉）；③ **必须先裁的决策点清单**（逐条：问题 / 读法 / 后果 / 倾向）；④ **12/13 篇的悬空引用**逐处列出（引用了哪个不存在的码）+ 处置建议；⑤ ⚠ **不得**代裁、**不得**改任何文件（**只出报告**）。⚠ 引用码名**逐字核实存在**（MATH/LINALG/SOLVER 段的码数与名字都先 grep 确认）。",
+      "notes": "裁定 104 登记。⚠ 8 个拟增码的最终去向 = **公共面变更**（Status.h 段表 + 预留码台账 + 族头矩阵联动）⇒ 须走接口评审。⚠ 12/13 篇的悬空引用**随本项一并处置**（勿另开项）。⚠ 与 `DOC-CONTRACT-5-RESIDUAL`（改 09 篇散文）**不冲突**（本项只读 09 篇）⇒ 可并行。"
     }
   ]
 }

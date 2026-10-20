@@ -2548,3 +2548,21 @@
 
 **关联章节**：`docs/DEFECTS/evidence/faulttext_status_design.md`（491 行）· `include/XF/Solver/Convergence.h`（`XfSolver_FaultText`）· `include/XF/Solver/Fault.h` · `include/XF/Core/{Status,Diag}.h`（`XfDiag_FillText` 先例）· `src/Solver/Convergence/Convergence.cpp` · `tools/{abi,abi_ptr,matrix_geom,prose_matrix_check,typedef_prose,failmatrix,gen_stub,ghostapi,depscan,lint,plancheck}.py` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 69 / 裁定 80 / 裁定 83。
 裁定 69、裁定 80、裁定 83。
+
+---
+
+## 裁定 104：SOLVER 段码表对账（`DOC-SOLVER-SEG-TABLE`）验收通过 —— **认账裁定 96 的方向写反** + 09 篇的表**拆成两部**（已登记权威 / 拟增作废）处理 + 8 个「拟增码」的最终去向**登记待裁** + 12/13 篇的悬空引用登记
+
+- **报出来源**：`DOC-SOLVER-SEG-TABLE` 组员交稿（**新建** `docs/DEFECTS/evidence/solver_seg_table_reconcile.md` 241 行 · **改** `txt/XF/09_非线性与线性求解设计.md` §7.6 的 SOLVER 段码表 · diff **32+/2−** · 净 +30 行（1575 → 1605）· **未改** `Core/Status.h`）。
+- **⚠ 认账我裁定 96 与派工 brief 的**方向写反**：我写「`XF_SOLVER_SNAPBACK` 在 **09 篇写 3**、在 `Status.h` 写 **6**」⇒ ⇒ **实测方向相反**：**09 篇 = 6、`Status.h` = 3** ⇒ ⇒ **冲突本身成立、方向写反** ⇒ **认账**（教训：转述他人报告里的具体数字时，**方向与归属**也要核实，不能只核对「有没有这个冲突」）。
+- **对账结果（采信，实测）**：权威侧 `include/XF/Core/Status.h:215-220` 的 **SOLVER 段 = 5 个码** ⇒ 对账表 **5 行 = 码数，无遗漏** ⇒ 判定分布：**一致 0** · **序号错 1** · **名字错（09 篇缺行）4** · **语义差异 0**（另有 1 处语义**细节缺失**，已登记）⇒ **反向**（09 篇独有、权威侧无）：**8 个码** ⇒ 判定均为「名字错 / 未登记」。
+- **⚠ 表的处置（采信组员的「拆两部」方案 —— 这是本条的价值所在）**：**只改 SNAPBACK 的号会与 `XF_SOLVER_TANGENT_SINGULAR` 撞号**；**删掉 8 个拟增码**又会让 `09:1417`（§12 伪码）变成**悬空引用**、而该行**不在其路权内** ⇒ ⇒ **裁定：拆成两部** ——
+  - **「已登记（权威：`include/XF/Core/Status.h`）」** = 5 行，**序号 / 宏名 / 语义 / 严重级**逐字对齐权威侧（`NO_CONVERGE` 1 / `STEP_CUTBACK_MAX` 2 / `SNAPBACK` 3 / `ENERGY_DIVERGE` 4 / `COUPLE_NOT_CONV` 5 ⇒ **全 SERIOUS**）；
+  - **「拟增（未登记进 `Core/Status.h` · 设计稿 · 拟用序号作废）」** = 8 行（`NO_STEP` / `SPEC_MISMATCH` / `TANGENT_SINGULAR` / `CUTBACK_EXHAUSTED` / `ARCLEN_FAILED` / `DAMPING_INVALID` / `ARCLEN_DISABLED`（MILD）/ `LINALG_FALLBACK`（MILD））⇒ **显式标注「拟用序号作废」** ⇒ 既**不冒充已登记**、**也不丢失设计意图** ⇒ ⇒ **这是「只增不改 + 保留可追溯性」的正解**。
+- **⚠ 8 个「拟增码」的最终去向 ⇒ 登记待裁（公共面变更，组员未代裁 —— 正确）**：把它们**登记进 `Core/Status.h` 的 SOLVER 段**（⇒ 公共面 + 预留码台账 + 族头矩阵行联动）**还是作废**（⇒ 则 09 篇的拟增表要清掉、`09:1417` 的悬空引用要改）⇒ ⇒ **属我的裁定范围** ⇒ ⇒ **登记为 `GATE-SOLVER-CODE-PROMOTION`**（**先出方案对比，不代裁**）。
+- **⚠ 12 篇 / 13 篇另引两个不存在的 SOLVER 码**（组员如实报出，**未改**）⇒ ⇒ **登记**（**跨篇悬空引用**，须在 SOLVER 码定案后一并处理）⇒ 与 `GATE-SOLVER-CODE-PROMOTION` 联动。
+- **验收（负责人复核）**：门禁 `enccheck` **0 处**（325 文件）· `lint` **0 处**（198）· `plancheck` **0 处**（173）⇒ 编码 UTF-8 / LF（CR 0）/ 无 BOM / U+FFFD 0；⚠ 组员确认 **`09:66` / `09:1066` / `09:1344-1345` / `09:1497` 四处未被碰**（diff 无相关行）⇒ ⇒ 与 `DOC-CONTRACT-5-RESIDUAL`（**被本项串行阻塞**）**不冲突** ⇒ 本项完成后该阻塞**解除**。
+- **⚠ 顺带解除的串行阻塞**：`DOC-CONTRACT-5-RESIDUAL`（改 `09 篇` 4 处 + `00 篇` 2 处）**blockedBy = 本项** ⇒ ⇒ 本项交稿 ⇒ ⇒ **可派工**（其范围与本项**不重叠**）。
+
+**关联章节**：`docs/DEFECTS/evidence/solver_seg_table_reconcile.md`（241 行）· `txt/XF/09_非线性与线性求解设计.md`（§7.6 SOLVER 段码表 · 1575→1605）· `include/XF/Core/Status.h:215-220`（**权威**）· `src/Core/Service/Status.cpp`（严重级映射）· `tests/Unit/TestCore.cpp`（钉住权威编号的断言）· `tools/failmatrix.py`（预留码台账）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 96。
+裁定 96。
