@@ -2375,7 +2375,7 @@
     {
       "id": "GATE-CODENAME-PROSE",
       "title": "码名全名化的散文侧收口（共同纪律段 + 当前契约散文）+ 8 头表内几何对齐（裁定 57①）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 61",
@@ -2407,7 +2407,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**8 个头**（owns 字段为权威清单）：① **共同纪律段的裸短码名全名化**：`Mesh/Sew.h` 纪律段仍有 9 处裸码（MESH_NOT_SEWN / MESH_NOT_FOUND / MESH_NON_MANIFOLD / MESH_NOT_CONFORMING / MESH_BAD_ORIENTATION / MESH_DEGENERATE / OOM / STALE_HANDLE）⇒ 全名化；**先查 `Core/Status.h` 登记表取唯一全名**（机械加 XF_ 前缀会造出登记表不存在的码 ⇒ F001 判红）。② **当前契约散文**的裸短码全名化：`Solver/Convergence.h:154` 的 `@warning`（「NOT_IMPLEMENTED 是正常的」）；⚠ **变更记录里对历史事实的复述不改**（改它等于改史）——例 `Linalg/Iter.h:48`、`Linalg/Precond.h:88` ⇒ 这两处**明确保持原样**。③ **表内几何对齐（裁定 57①「表内自洽」）**：负责人普查发现 **7 个头**的表头标签与分隔线不齐平，全部对齐到「表头「失败状态码」标签 = 分隔线第二组起点 = 数据行首码列 = 续行首码列」与「表头「出参」标签 = 分隔线第三组起点 = 数据行出参列」：`Linalg/Precond.h:466`（差 2 / 差 7）· `Solver/Fault.h:126`（差 −1 / 差 −6）· `Solver/Fatigue.h:217`（差 1 / 差 1）· `Linalg/Sparse.h:456`（出参差 1）· `Mesh/Sew.h:282`（差 1）· `Mesh/Topology.h:290`（差 −1）· `Field/DofReorder.h:418`（差 1）。**允许为对齐而移动表头标签与分隔线**（纯注释、纯空白）；**不得**删字、不得改码集合。④ **行宽 ≤ 120**；对齐后若某行超宽 ⇒ **不得自行截断**，在该头写 `// TODO` 并在报告里列明。⑤ **变更记录**：每个改动的头补一条 rev（2026-10-20），措辞用「**失败矩阵块**」（**不得**写「入口失败矩阵」六字 —— 门禁按全文首次出现锚定块 ⇒ 会假绿）；行号引用必须与**当前 rev 的实际位置**一致（裁定 57）。⑥ **纯注释**：剥掉 C 注释后代码须与 HEAD **逐字节相同** ⇒ 负责人会独立复现这一条。⑦ **只改 owns 里的 8 个头**；`src/**` `tests/**` `tools/**` `docs/**` `txt/**` 一个字节都不许改。⑧ **不要 commit / 不要 git add / 不要 push**。**验收门禁**：`lint 0` · `plancheck 0` · `abi --check 快照一致（0.1.0，2536 条）` · `failmatrix 违规 0 / W003 1 / 登记 11` · `prose_matrix_check PM001 0 / PM002 14 / PM003 1 / PM004 314`（**逐项不得变**）· `enccheck 0`。**自证**：写一个临时自检脚本断言「共同纪律段与当前契约散文里 0 个裸短码名」与「8 头表头标签与分隔线四者齐平」，并在临时副本上做「改前 0 报 / 改后 1 报」的反例对照。",
-      "notes": "**裁定 61 归口项**。原范围是 4 个头的「共同纪律」散文全名化 ⇒ 扩到 **8 个头**，并加两类内容：当前契约散文的裸码、7 个头的表内几何不齐平。**已解冻**（GATE-CODENAME-TABLE 已 done）。⚠ **表头标签与分隔线的对齐会动到矩阵块的表头行与两条分隔线** ⇒ 这是本项唯一的排版改动，**不得**顺手改码集合。⚠ **变更记录里的历史复述保持原样**（裁定 61 边界制度第 4 条）。",
+      "notes": "**裁定 61 归口项**。原范围是 4 个头的「共同纪律」散文全名化 ⇒ 扩到 **8 个头**，并加两类内容：当前契约散文的裸码、7 个头的表内几何不齐平。**已解冻**（GATE-CODENAME-TABLE 已 done）。⚠ **表头标签与分隔线的对齐会动到矩阵块的表头行与两条分隔线** ⇒ 这是本项唯一的排版改动，**不得**顺手改码集合。⚠ **变更记录里的历史复述保持原样**（裁定 61 边界制度第 4 条）。\n\n已验收（2026-10-20 负责人独立复现，D-10 裁定 65）。8 头剥注释后 token 序列与 HEAD 逐条相同（自写剥离器，471/480/327/339/289/400/394/142 token）⇒ 纯注释零风险；8 头矩阵块四者齐平（字符下标口径）实测全过；Sew.h 8 个全名在 Core/Status.h 登记表逐个命中且唯一；Fatigue.h 入口名最长 23 字符（XfFatigue_RegisterCurve）复现。**认账组员普查数字与我的实测不一致**（组员 42 块/字符下标 34/显示宽度 1 ⇒ 我实测 42 块/字符下标 39/显示宽度 0）⇒ 裁定 65② 定字符下标口径为项目惯例、**显示宽度口径全仓 0 齐平**（含组员点名的 Precond.h）⇒ CJK 标签右偏 2 列是全仓性既存现象，另立裁定。**组员漏改 2 处真裸码已由负责人补正**（Sparse.h 的 ILL_COND / NO_CONVERGE）。",
       "blockedBy": [
         "GATE-CODENAME-TABLE"
       ]
@@ -2805,7 +2805,7 @@
     {
       "id": "AMG-QUALITY-3",
       "title": "AMG 返工：恢复方向线聚合 + 保留稳健插值（各向异性不得劣于 BASE · 各向同性 M2 ≤ 0.2）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-amg3",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 59",
       "priority": 1,
@@ -2824,7 +2824,7 @@
         "bash build/amg_q2/sweep.sh"
       ],
       "acceptCriteria": "用 **build/amg_q2/ 既有探针**（同一套协议 · 独立 oracle，**不得另写**）实测：① **各向异性不得劣于 BASE**（M1 与 M2 均不高于 BASE；粗校正 D2 不高于 BASE×1.05）—— **这是硬前置**，当前版本在此项上退化；② 各向同性 20²/32²/40²/48² 的 M2 **≤ 0.2**（16²/24² 现状为「持平未改善」，须达标或给出可复现的未达标理由）；③ **公共面零变化**（不改 include/XF/Linalg/Precond.h 的任何契约）；④ **清空全部调试打印**（[DBG] / TEMP-DEBUG / printf 一律不留）；⑤ 更新 docs/DEFECTS/evidence/amg_quality_baseline.md（基线 + 逐配置新表 + 判定）并**给出最终结论段**；⑥ 既有断言一条未删未放宽，ctest 全绿。",
-      "notes": "由 **AMG-QUALITY-2 验收不通过**转来（D-10 裁定 59）。**保留其可用部分**：稳健插值（修正经典插值 + 粗层算子健康门 + 分片常数回退）修对了根因（粗层插值退化）⇒ 不要丢弃。**必须恢复**：方向线聚合（BASE 的 2 成员多米诺 · 密度 0.5 是既有形态），各向异性下不得退化为各向同性 4 成员箱。"
+      "notes": "由 **AMG-QUALITY-2 验收不通过**转来（D-10 裁定 59）。**保留其可用部分**：稳健插值（修正经典插值 + 粗层算子健康门 + 分片常数回退）修对了根因（粗层插值退化）⇒ 不要丢弃。**必须恢复**：方向线聚合（BASE 的 2 成员多米诺 · 密度 0.5 是既有形态），各向异性下不得退化为各向同性 4 成员箱。\n\n已验收通过（2026-10-20 负责人独立复现，D-10 裁定 66）。BASE 从 git HEAD 重抽（逐字节一致）⇒ 与组员数字逐条相同。各向异性硬前置达成：y弱 20²/32²/48² M2 0.2228=0.2228 / 0.4327→0.4299 / 0.5922→0.5814；x弱 0.2235=0.2235 / 0.4330→0.4302 / 0.5922→0.5814 ⇒ **逐条不劣于 BASE**。各向同性 M2 12²..48² = 0.1768/0.1590/0.1458/0.1354/0.1199/0.1087/0.1770 ⇒ 全线 ≤0.2。粗校正 D2 各向异性 0.1825=0.1825（未退化）。**裁定 66 附两项强制登记**：① 粗化比上限 4 是标定值非定理（未做阈值扫描）⇒ 登记 AMG-RATIO-SWEEP；② 层级变浅是当前粗层算子质量下的取舍（深层实测负收益）⇒ 若日后粗层几何改善须重评该上限。"
     },
     {
       "id": "L8-CTX-SOURCE-DESIGN",
@@ -2981,7 +2981,7 @@
     {
       "id": "CONVERGENCE-HDR-CONTRACT",
       "title": "Solver/Convergence.h 头契约补正（G8 失败矩阵行 · G11 NONE 不写 action · G12 hint 容量口径）",
-      "status": "blocked",
+      "status": "ready",
       "owner": "worker-convheader",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 62",
       "priority": 2,
@@ -2996,9 +2996,6 @@
         "docs/DEFECTS/evidence/convergence_pure_impl.md",
         "docs/DEFECTS/D-10-dense-rulings.md"
       ],
-      "blockedBy": [
-        "GATE-CODENAME-PROSE"
-      ],
       "acceptance": [
         "python3 tools/failmatrix.py --root .",
         "python3 tools/prose_matrix_check.py --root .",
@@ -3007,7 +3004,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**只改 `include/XF/Solver/Convergence.h`**（**唯一可写文件**）：① **G8（真实契约缺陷）**：`XfSolver_FaultText` 返回类型是 `int32_t`（字符数）⇒ **无法表达状态码**，而失败矩阵给它列了 `XF_BAD_PARAM` 等码 ⇒ **该矩阵行必须改成「返回 0，buf 保持原值」**（诊断路径不返状态码；入参非法时以 **0 + 不写出参**表达）⇒ 该行只保留 `XF_BAD_PARAM`。⚠ **只改 `XfSolver_FaultText` 这一行**：`XfSolver_NextAction` 返回 `XfStatus` ⇒ 其行合法。② **G11**：头注写明「`XF_CONV_F_NONE` ⇒ **不写** `*action`（出参保持原值），文本说明『无故障』」。③ **G12**：头注补 `hint` 出参的**容量要求**（实现按 `XF_DIAG_TEXT_MAX`=96 封顶 ⇒ 头注须写明该上限与「缓冲区不足 ⇒ 截断且返回值 = 实际写入字符数」的口径）。④ **G9 口径 α（裁定 64）**：`XfConvergeFault::action` **由生产方写**（**不新增写入口** —— `XfSolver_ReportVerdict` 已整结构体拷贝，缺的只是**语义定义**）；它**不承诺**等于规则表结果；**规则表的权威建议是 `XfSolver_NextAction` 的返回值** ⇒ 该口径须写进头注（**纯注释 · 零 ABI**）。⑤ **纯注释**（只改散文与矩阵块）⇒ **ABI 零漂移**（`abi --check` 快照一致 2536 条）；⑥ 失败矩阵块与散文**同批改**（裁定 51③）；⑦ 变更记录补 rev（2026-10-20），措辞用「**失败矩阵块**」（**不得**写「入口失败矩阵」六字）；行号引用与当前 rev 一致；⑦ `failmatrix` 违规 **0** / W003 **1**（既有）/ 登记 **11**；`prose_matrix_check` **PM001 0 / PM002 14 / PM003 1 / PM004 314**（逐项不得变）；`lint 0` / `plancheck 0`；`abi --check` **快照一致（0.1.0，2541 条）**。⚠ **不要 commit / 不要 git add / 不要 push**。",
-      "notes": "裁定 62 + 裁定 64 的归口项（G8/G11/G12 + **G9 口径 α**）。**blockedBy GATE-CODENAME-PROSE** ⇒ **同一个头 ⇒ 必须串行**。**G8 的紧迫性**：失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 诊断路径存在**伪成功**观感风险。"
+      "notes": "裁定 62 + 裁定 64 的归口项（G8/G11/G12 + **G9 口径 α**）。**blockedBy GATE-CODENAME-PROSE** ⇒ **同一个头 ⇒ 必须串行**。**G8 的紧迫性**：失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 诊断路径存在**伪成功**观感风险。\n\n**已解锁（2026-10-20）**：GATE-CODENAME-PROSE 已 done ⇒ 本项可开工。⚠ **新增约束（裁定 67③）**：本项**不得改任何公共签名/字段/枚举成员**（ABI 纪律）⇒ G8（XfSolver_FaultText 返回 int32_t 表达不了状态码）本轮**只出影响面分析 + 方案对比交负责人裁定**，**不许直接改签名**。⚠ 头注「15 条」须改为「20 条」并与 09 篇 §7.4 的措辞一致（裁定 64 G9 口径 α）。"
     },
     {
       "id": "CONVERGENCE-RULE-GAPS",
@@ -3062,7 +3059,7 @@
     {
       "id": "L8-ANALYSIS-IMPL",
       "title": "L8 Analysis 族最小真实化（Create/Destroy/AddStep/RunStep/AskStep + ctx 成员）⇒ 解锁 3′",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-analysis",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 63",
       "priority": 1,
@@ -3088,12 +3085,12 @@
         "python3 tools/plancheck.py --root ."
       ],
       "acceptCriteria": "**Analysis 族的最小真实形态**（`src/Solver/Analysis/Analysis.cpp`，**新文件**；`src/Solver/Analysis/Stub.cpp` 的摘桩与 CMake 接线**由负责人做**）：① `XfAnalysis_Create/Destroy`：**真实**的分析对象（**持有 `XfSolverCtx` 作为成员** —— 这正是裁定 63 登记的**迁移义务**：Analysis 真实化时必须把过渡绑定表删掉、改为分析对象成员）；② `XfAnalysis_AddStep/AskStep`：步的登记与查询（**只读视图**，随分析销毁失效 ⇒ 契约须写明）；③ `XfAnalysis_RunStep`：**最小可跑**（能取到该分析的 ctx 并把步驱动起来；**不要求**本项实现任何求解算法）；④ **不得**改 `include/XF/Solver/Analysis.h` 的**既有声明**（公共面只增不改 ⇒ 若发现契约缺口**只报告不修改**）；⑤ **零第三方依赖、禁异常/禁 RTTI/禁裸 new/delete**（走 `XfArena`）；⑥ **确定性纪律**（禁 RNG、禁哈希序遍历、归约按下标升序串行折叠）；⑦ 单测 `tests/Unit/Solver/TestAnalysis.cpp`（与既有 `TestSolverFault.cpp` 同风格）至少覆盖：Create/Destroy 生命周期 · 两次 AskSolverCtx 返回**同一** ctx（**替代绑定表**）· 不同分析不同 ctx · Destroy 后视图失效 · AddStep/AskStep 往返；⑧ **CMake 接线与桩同步由负责人做**（你**不要**改 `src/CMakeLists.txt` / `tests/CMakeLists.txt` / `tools/gen_stub.py`）⇒ 请用**独立编译**自证：`g++ -std=c++20 -Wall -Wextra -Werror -Iinclude -Isrc -c src/Solver/Analysis/Analysis.cpp -o <tmp>/an.o`；⑨ **不得 commit / 不得 git add / 不得 push**。",
-      "notes": "**裁定 60 关键路径的下一步**：5.5（ctx 公共面）已完成 ⇒ 本项（Analysis 真实化）⇒ 之后才轮到 **3′**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）⇒ 之后才轮到 **4**（撤那 6 处承诺）。⚠ **顺序不得颠倒**（裁定 52⑥）：4 严禁提前到 3′ 之前（⇒ 伪成功）。⚠ 本项**同时**销掉 `L8-CTX-BINDING-MIGRATE` 的迁移义务（过渡绑定表必须在此换成分析对象成员）。"
+      "notes": "**裁定 60 关键路径的下一步**：5.5（ctx 公共面）已完成 ⇒ 本项（Analysis 真实化）⇒ 之后才轮到 **3′**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）⇒ 之后才轮到 **4**（撤那 6 处承诺）。⚠ **顺序不得颠倒**（裁定 52⑥）：4 严禁提前到 3′ 之前（⇒ 伪成功）。⚠ 本项**同时**销掉 `L8-CTX-BINDING-MIGRATE` 的迁移义务（过渡绑定表必须在此换成分析对象成员）。\n\n**已验收（2026-10-20 负责人，D-10 裁定 68）**：9 入口真实化 · ctx 作为 AnalysisImpl 内嵌定长成员（零堆分配）· 步记录与 ramp 表深拷贝同在 Arena · 公共面零改动 · 组员自证 asserts=178 failed=0 + ASan/UBSan 零报告 + 两次运行 stdout 逐字节相同 + 3 处变异对照全部有报。**G-1 冻结头契约缺陷（`XfAnalysis**` 与 `typedef XfHandle` 冲突）经负责人独立核实确认为真，但裁定不改冻结头**（理由见裁定 68）⇒ 改用 `XfAnalysis* ana = XF_HANDLE_NULL;` 调用范式，**须在 Analysis.h 散文写清**（负责人补，零 ABI）。**接线待迁移项交稿后由负责人一次性完成**（Analysis.cpp 接线必须与 LayerCtx.cpp 同名定义清除同批，否则链接失败）⇒ 3′ 的闸门尚未解除（顺序 5.5 → 迁移/接线 → 3′ → 4 不得颠倒）。"
     },
     {
       "id": "L8-CTX-BINDING-MIGRATE",
       "title": "过渡绑定表 → 分析对象成员（删表改成员）· 强制迁移义务",
-      "status": "blocked",
+      "status": "ready",
       "owner": "worker-migrate",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 63",
       "priority": 2,
@@ -3108,21 +3105,18 @@
         "src/Solver/Analysis/Analysis.cpp",
         "docs/DEFECTS/D-10-dense-rulings.md"
       ],
-      "blockedBy": [
-        "L8-ANALYSIS-IMPL"
-      ],
       "acceptance": [
         "python3 tools/lint.py --root .",
         "python3 tools/plancheck.py --root .",
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**在 `L8-ANALYSIS-IMPL` 落地之后**执行：把 `src/Solver/LayerCtx/LayerCtx.cpp` 里的**过渡绑定表**（固定容量 32 · 函数内 static · `std::atomic_flag` 自旋锁）**整体删除**，改为**从分析对象取用 ctx**（分析对象持有 `XfSolverCtx` 成员）⇒ ① 全仓**不再存在**任何模块级可变状态（`grep -c 'static.*Binding\\|static.*table' src/Solver/LayerCtx/LayerCtx.cpp` 须为 0）；② `XfSolver_AskCtx` 的语义**不变**（借用视图 · 随分析销毁失效 · 惰性创建可能 `XF_OOM`）⇒ **公共面零变化**（`include/XF/Solver/LayerCtx.h` 不许改）；③ 单测仍全绿（`asserts=110 failed=0`），且**新增一条**：「分析销毁后再借用 ⇒ 失败且不写出参」；④ **报告**须写明：绑定表删除后，**上限 32** 的限制与 `XF_OOM`（FATAL）路径如何变化（分析对象自有 ctx ⇒ 惰性创建**不再**因表满而 OOM ⇒ 契约口径是否需要同步修订，**只报告不擅自改**）；⑤ `abi --check` 快照一致（0.1.0，2541 条）· `lint 0` · `plancheck 0`；⑥ **不要 commit / 不要 git add / 不要 push**。",
-      "notes": "裁定 63 登记的**强制迁移义务**：`XfAnalysis` 真实化时**必须**删掉过渡绑定表、改为分析对象成员。⚠ 这是**临时形态**，不是终态 —— 绑定表是本仓**唯一的模块级可变状态**，虽在函数内 static（不落文件作用域）且有自旋锁（并发安全），但它**有固定容量上限**，且与「一分析一 ctx」的真实归属模型重复 ⇒ Analysis 层落地后**必须**清掉。"
+      "notes": "裁定 63 登记的**强制迁移义务**：`XfAnalysis` 真实化时**必须**删掉过渡绑定表、改为分析对象成员。⚠ 这是**临时形态**，不是终态 —— 绑定表是本仓**唯一的模块级可变状态**，虽在函数内 static（不落文件作用域）且有自旋锁（并发安全），但它**有固定容量上限**，且与「一分析一 ctx」的真实归属模型重复 ⇒ Analysis 层落地后**必须**清掉。\n\n**已解锁并派工（2026-10-20）**：Analysis 真实化已完成（裁定 68）⇒ 过渡表必须清。⚠ **改写既有冻结测试 `TestLayerCtx.cpp` 已获负责人授权**，但须逐条列出断言改动与理由交负责人复核。⚠ 两段式迁移的中间态（Analysis.o 与 layerctx.o 的 `XfSolver_AskCtx` 重复符号）**不是缺陷**；⚠ **CMake 接线与桩手术仍由负责人统一做**，组员不得改 CMakeLists。"
     },
     {
       "id": "CONVERGENCE-RULE-FIX",
       "title": "改 09 篇 §7.4：补 5 类未覆盖规则 + 登记 5 条代理边界 + 写明 G7 收紧 1（命中面须逐条核验）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-rulefix",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 64",
       "priority": 2,
@@ -3143,7 +3137,124 @@
         "python3 tools/enccheck.py --root ."
       ],
       "acceptCriteria": "**只改 `txt/XF/09_非线性与线性求解设计.md`**（**唯一可写文件**；它是**唯一设计事实源**，公共头只引用不复制 ⇒ **禁止**把规则表复制进公共头）：① **§7.4 补 5 类规则**（裁定 64 采信的方向）：`DISP_CORRECTION`→步长族（与力残差分开）· `ENERGY`→步长族且**明确排除「放宽容差」** · `CONTACT_STATE`→接触族且**不得与规则 4/12 重叠** · `ARCLEN`→弧长参数族且**与规则 9/10 方向相反**（最需独立规则）· `ITER_LIMIT`→症状类兜底且**与规则 14 显式区分**。⚠ **专属规则必须插在规则 13 之前**（规则 13/14 **不看 `code`**）⇒ **这会改变既有命中面** ⇒ 改后**必须逐条核验**命中面（用 `docs/DEFECTS/evidence/convergence_pure_impl.md` 的 15 条映射表 + `src/Solver/Convergence/Convergence.cpp` 的现行实现逐条对账，**列出改动前后的命中面差异表**）。② **§15.2 缺口表补登记 5 条代理边界**（G2 不可判定偏宽 · G3 语义错位双向不可判定 · G4 偏保守但随宿主配置漂移 · G5 偏宽且建议不可执行 · G6 代理偏粗且口径与文案不一）⇒ **消音不消迹**；⚠ **不得**因此删掉实现侧代理。③ **写明 G7「收紧 1」**（裁定 64 采纳）：代理层加可判排除（**接触类失败不给「开线搜索」**）⇒ 须在 §7.4 旁**同步登记该收紧**，否则代理与规则文本的偏差继续扩大。④ **G9 口径 α 的设计侧落点**：`action` 由生产方写、**不承诺**等于规则表结果、**规则表的权威建议是 `XfSolver_NextAction` 的返回值** ⇒ 在 §7.4 写明这条（公共头侧由 `CONVERGENCE-HDR-CONTRACT` 并行处理）。⑤ **不得**改公共头/实现/测试/工具；**不得**新建顶层目录。⑥ 门禁：`lint 0` · `plancheck 0` · `enccheck 0`（新文件里**不得**出现 U+FFFD 替换字符）。⚠ **不要 commit / 不要 git add / 不要 push**。",
-      "notes": "裁定 64 的落地项（**只改设计资料**）。⚠ 本项会**改变规则表的命中面** ⇒ **必须**给出改动前后的逐条命中面对照，**不得**凭感觉改写。⚠ 引用公共头时**以符号名为主、行号为辅**（行号会随在飞改动漂移 —— 本轮已因此失准两处）。**依赖**：本项与 `CONVERGENCE-HDR-CONTRACT`（头侧 G9 口径）是**同一件事的两面** ⇒ 两边措辞须一致（头侧由该批次写、设计侧由本项写）。"
+      "notes": "裁定 64 的落地项（**只改设计资料**）。⚠ 本项会**改变规则表的命中面** ⇒ **必须**给出改动前后的逐条命中面对照，**不得**凭感觉改写。⚠ 引用公共头时**以符号名为主、行号为辅**（行号会随在飞改动漂移 —— 本轮已因此失准两处）。**依赖**：本项与 `CONVERGENCE-HDR-CONTRACT`（头侧 G9 口径）是**同一件事的两面** ⇒ 两边措辞须一致（头侧由该批次写、设计侧由本项写）。\n\n已验收（2026-10-20 负责人，D-10 裁定 67）。09 篇 §7.4 由 15 条扩为 20 条（新增 13 DISP_CORRECTION / 14 ENERGY / 15 CONTACT_STATE / 16 ARCLEN / 17 ITER_LIMIT，**插在旧规则 13 之前** ⇒ 旧 13/14/15 顺延为 18/19/20），逐条命中面对照表已写入，§15.2 新增 P-1~P-5 五条代理边界登记 + G-n/P-n 编号族说明。**实现侧尚未对齐**（kRules 仍 15 条、收紧 1 未落地）⇒ 裁定 67 强制派生 CONVERGENCE-RULES-IMPL（实现侧对齐），**不因设计先行而放任实现漂移**。"
+    },
+    {
+      "id": "CONVERGENCE-RULES-IMPL",
+      "title": "收敛规则表实现侧对齐：kRules 15 条 ⇒ 20 条 + 收紧 1 落地（裁定 67 派生）",
+      "status": "ready",
+      "owner": "worker-conv-rules",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 67",
+      "priority": 1,
+      "owns": [
+        "src/Solver/Convergence/Convergence.cpp",
+        "tests/Unit/Solver/TestConvergence.cpp"
+      ],
+      "readScope": [
+        "txt/XF/09_非线性与线性求解设计.md §7.4（20 条规则表 + 命中面对照表）",
+        "txt/XF/09_非线性与线性求解设计.md §15.2（P-1~P-5 代理边界）",
+        "include/XF/Solver/Convergence.h（冻结公共头，只读）",
+        "src/Solver/Convergence/Convergence.cpp（本次唯一实现改动面）",
+        "docs/DEFECTS/evidence/convergence_rule_gaps.md",
+        "docs/DEFECTS/evidence/convergence_pure_impl.md"
+      ],
+      "acceptance": [
+        "cmake --build build/dev -j",
+        "ctest --preset dev",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "kRules 由 15 条扩为 20 条且**与 09 篇 §7.4 逐条同源**（规则号/条件/动作一致）；收紧 1（接触类失败不给 ENABLE_LINE_SEARCH）在实现侧可判定落地；**公共面零变化**（abi 快照条数与内容不变）；既有 136 条断言全部仍通过；新增测试覆盖新增 5 类 code 与收紧 1 的命中面；确定性（两次运行 stdout 逐字节相同）",
+      "notes": "裁定 67 的落地项。⚠ **只改 src 与 tests，不改公共头**（公共头的『15 条 ⇒ 20 条』措辞归 CONVERGENCE-HDR-CONTRACT）⇒ 两项**文件不重叠**可并行，但措辞须一致。⚠ 09 篇 §7.4 是**权威规则表**（设计侧已就位），实现须照抄语义，**不得自行另造规则**。⚠ 新规则须插在旧规则 13 之前 ⇒ 旧 13/14/15 顺延为 18/19/20 ⇒ **命中面改变是预期的**，必须用测试锁住改前改后差异。⚠ P-1~P-5 的代理边界：实现侧代理**不得删**（裁定 64 ②），只可标注偏差方向。⚠ 引用公共头以符号名为主、行号为辅。"
+    },
+    {
+      "id": "AMG-RATIO-SWEEP",
+      "title": "AMG 粗化比上限标定（当前值 4 是标定值非定理 ⇒ 给出阈值—质量曲线）",
+      "status": "ready",
+      "owner": "worker-amg-sweep",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 66 强制登记 ②",
+      "owns": [
+        "docs/DEFECTS/evidence/amg_ratio_sweep.md",
+        "build/amg_sweep/**"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp（只读）",
+        "build/amg_q2/（负责人独立探针，可复用）",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 66"
+      ],
+      "acceptance": [
+        "bash build/amg_sweep/ 下的扫描脚本"
+      ],
+      "acceptCriteria": "给出**阈值—质量曲线**：粗化比上限取 3/4/5/6/8 时，各向同性 16²..48² 的 M2 与各向异性 20²/32²/48² 的 M2 逐档实测；标出「质量开始退化」的阈值；⚠ **只出报告不改实现**（src 归已验收的 AMG-QUALITY-3，改动须另立项）",
+      "notes": "裁定 66 强制登记 ②：**上限 4 无标定依据**（依据只是『深层实测粗化比 5.6–6.3 必停』）。⚠ 判据只许变严：不得为保住现有数字而建议放宽上限。⚠ 临时副本/探针落 build/（已 gitignored），**不改 src/**。⚠ 若结论是应改上限，另立实现项交负责人裁定。"
+    },
+    {
+      "id": "AMG-COARSE-QUALITY",
+      "title": "AMG 粗层算子质量改进（当前深层是负收益 ⇒ 深度受限是取舍而非终态）",
+      "status": "ready",
+      "owner": "worker-amg-coarse",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 66 强制登记 ①",
+      "owns": [
+        "docs/DEFECTS/evidence/amg_coarse_quality.md"
+      ],
+      "readScope": [
+        "src/Linalg/Precond/Precond.cpp（只读）",
+        "docs/DEFECTS/evidence/amg_quality_baseline.md",
+        "docs/DEFECTS/evidence/amg_ratio_sweep.md（若已完成）"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针"
+      ],
+      "acceptCriteria": "给出粗层算子质量的**根因分析**：为何深层是负收益（实测 40² 同实现只改停止条件 0.5838→0.1767）；列出可行的改进方向（粗层几何结构 / 插值规则 / 粗化算子构造）及其对**各向异性不退化**这一硬前置的约束；**只出设计与实测报告，不改实现**",
+      "notes": "裁定 66 强制登记 ①：各向同性达标**主要由砍层级取得**（40² 只剩 2 层）⇒ 多网格深度这一 AMG 本质被削弱 ⇒ **深度受限是当前实现的取舍，不是终态**。⚠ 任何改进方向**不得**牺牲各向异性硬前置（裁定 59/66）。⚠ 报告须写明若粗层几何改善，**必须重评粗化比上限 4**。"
+    },
+    {
+      "id": "GATE-CODENAME-FAMILY",
+      "title": "枚举成员（族名）在散文里的引用口径待裁：全名 / 简称 / 分场景",
+      "status": "ready",
+      "owner": "worker-codename-family",
+      "priority": 3,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 65",
+      "owns": [
+        "docs/DEFECTS/evidence/codename_family_policy.md"
+      ],
+      "readScope": [
+        "include/XF/**（只读）",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 61 / 65"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "给出**全仓普查**：枚举成员在散文里的简称/全名/连字符三种形态各出现多少次、在哪些头；给出至少两条可选口径（统一全名 / 允许分场景简称 / 增设独立门禁）各自的代价与**误报风险**；**只出方案对比交负责人裁定，不许自行统一改写**",
+      "notes": "裁定 65 的登记项：裁定 61 的码名全名化制度**只针对状态码**（`Core/Status.h` 登记表）⇒ 族名简称（`SA_AMG` / `HM_AMG` / `NONE` / `JACOBI` / `IC`）**不是漏改**。但同头两种写法并存确属一致性缺口（例：`Precond.h` 行 195/196 用 `XF_PRECOND_SA_AMG`，行 105/180/186/294/334 用 `SA_AMG`）⇒ 需统一口径。⚠ **登记 ≠ 豁免**：本项在队列中可见可派工。"
+    },
+    {
+      "id": "GATE-ANALYSIS-CONTRACT",
+      "title": "整数句柄族的 Create 出参口径待裁（`XfAnalysis**` vs 单指针）—— 须 minor 提升批次",
+      "status": "ready",
+      "owner": "worker-analysis-contract",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 68（G-1）",
+      "owns": [
+        "docs/DEFECTS/evidence/analysis_handle_contract.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Analysis.h（只读）",
+        "include/XF/Core/Handle.h（只读）",
+        "include/XF/Core/Mem.h（只读，对照 XfArena**）",
+        "include/XF/Core/Thread.h（只读，对照 XfPool**）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 68"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "**全仓普查**：区分「不透明结构体句柄」（出参 `T**` 正确）与「整数句柄 typedef」（出参应为 `T*`）两类，给出每类公共头的清单与**当前是否有错配**；评估「统一整数句柄族为单指针」的 ABI 影响面（条目数、是否需 minor 提升）；**只出影响面分析交负责人裁定，不许改公共头**",
+      "notes": "裁定 68 的 G-1 登记项。⚠ `XfHandle` = `uint64_t`（整数句柄）；`XfArena`/`XfPool` 是**不透明结构体** ⇒ 其 `T**` 出参**正确** ⇒ 「全仓皆单指针」的说法**不准**；真正的错配只在整数句柄族。⚠ 改签名 = 破坏性变更 ⇒ 须独立批次 + minor 提升 ⇒ 本轮**只出分析**。"
     }
   ]
 }
