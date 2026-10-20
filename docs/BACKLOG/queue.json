@@ -185,7 +185,7 @@
     {
       "id": "GATE-UNI",
       "title": "L2 一致性门禁：稀疏直解 vs 稠密直解对账",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-gate-uni",
       "source": "txt/XF/04 篇 §内存模型；20 篇 R-01",
       "priority": 8,
@@ -203,7 +203,7 @@
       "blockedBy": [
         "L2-ADOPT"
       ],
-      "notes": "R-01（零依赖自研线性代数）的核心对账证据。依赖 L2 稀疏直解落地，故随 L2-ADOPT 顺延。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。"
+      "notes": "R-01（零依赖自研线性代数）的核心对账证据。依赖 L2 稀疏直解落地，故随 L2-ADOPT 顺延。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 ⚠ **acceptance 已修正（2026-10-20，负责人）**：原 acceptance 是 `bash tools/verify/hdrcheck.sh` —— 它**只查头语法、不跑测试** ⇒ 判据不可执行。⇒ 改为「跑 ctest 的 `unit_linalg_solve` 项 + hdrcheck」。⚠ 依赖：判据②需要 L2-SOLVE-IMPL 落地。 **【已关闭 2026-10-20，负责人集成验证】** tests/Numeric/TestSolverAgreement.cpp **已交付并注册**（ctest 名 numeric_solveragreement）。**asserts=181 failed=0**，**6 种构建变体全绿**（关键判据行逐字相同 ⇒ 判据未钉死实现相关量）；ASan 变体用**全量插桩**（预编译库无稠密族 ⇒ 组员把 xf_core/xf_math/xf_linalg 一并用 sanitizer 重编）。· 跨族解一致：DS-A 稀疏 LDLᵀ vs 稠密 LDLᵀ 相对解差 **5.898124e-16**、稀疏 LU vs 稠密 LU **3.932083e-16**；DS-B 两者 **0.000000e+00**（逐位相同）。容差 = 2·κ₂·γ_n·ρ（Trefethen–Bau §9.3），**不**用实测残差反推（避免实现给自己打分）。· **cond₂ 先独立验**（谱闭式 + 解析残差 + 自写长双精度幂迭代三路交叉）。· **码义分叉首次有实测支撑**：零首主元但可逆的 [[0,1],[1,0]] ⇒ 稀疏 LU **SINGULAR**（无 pivot）而稠密 LU **XF_OK** 且解正确 ⇒ 实证「稀疏 SINGULAR=遇零主元 / 稠密 LU SINGULAR=真奇异」。· **反误读对照**：稠密侧只填下三角 ⇒ 差 8.715071e-01 ⇒ 判据非恒真假绿。⚠ 组员自验中抓出并修掉 1 个真缺陷（比对辅助函数按矩阵索引比解向量 ⇒ 越界读）。"
     },
     {
       "id": "PRECOND-ILU",

@@ -362,6 +362,37 @@ foreach(_pair "analytic;TestNumericAnalytic" "convergence;TestNumericConvergence
     set_tests_properties(numeric_${_s} PROPERTIES TIMEOUT 120)
 endforeach()
 
+# ── T2 数值验证：稀疏直解 vs 稠密直解**跨族对账** ──────────────────────────
+# ✅ 2026-10-20 接线（负责人集成验证，GATE-UNI）：稠密族落地 LU/LDLᵀ 后，
+#   **跨族对账第一次成为可能**（此前稠密族只有头 ⇒ 无法对账）。
+#   判据实测（组员自验 + 负责人复验）：**asserts=181 failed=0**，**6 种构建变体全绿**
+#   （`-O0/-O1/-O2/-O3/-O3 -mfma/ASan+UBSan`，**关键判据行逐字相同** ⇒ 判据未钉死
+#   实现相关量）；ASan 变体用**全量插桩**（`build/asan` 预编译库是旧件无稠密族
+#   ⇒ 组员把 xf_core/xf_math/xf_linalg 一并用 sanitizer 重编）。
+#   · **跨族解一致**：DS-A（5 点 Laplacian 6×6, n=36）稀疏 LDLᵀ vs 稠密 LDLᵀ
+#     相对解差 **5.898124e-16**、稀疏 LU vs 稠密 LU **3.932083e-16**；DS-B 两者
+#     **0.000000e+00**（逐位相同）。容差 = `2·κ₂·γ_n·ρ`（Trefethen–Bau §9.3），
+#     **不**用实测残差反推（避免实现给自己打分）。
+#   · **cond₂ 先独立验**：谱闭式 + 解析特征向量残差 + **自写长双精度幂迭代**
+#     三路交叉 ⇒ 未借用被测分解。
+#   · **奇阵**：真奇异 4×4 ⇒ 稀疏侧 `XfMat_Solve`/`Factorize` 与稠密侧
+#     `LdltFactor`/`LuFactor` **均返 `XF_LINALG_SINGULAR`** 且不产生因子、x 保持哨兵。
+#   · **码义分叉实证**：零首主元但可逆的 `[[0,1],[1,0]]` ⇒ 稀疏 LU **SINGULAR**
+#     （无 pivot）而稠密 LU **XF_OK** 且解正确 ⇒ **实证「稀疏 SINGULAR = 遇零主元 /
+#     稠密 LU SINGULAR = 真奇异」**（`Dense.h` 头注的码义分叉首次有实测支撑）。
+#   · **反误读对照**：稠密侧若只填下三角 ⇒ 与稀疏 LU 差 8.715071e-01 ⇒
+#     「整填且逐元素对称」是**承重**纪律 ⇒ 判据非恒真假绿。
+# ⚠ 与同目录另两个目标不同：**本目标必须链接 XF 库**（稀疏 `XfMat_Solve` + 稠密
+#   `XfDense_Lu/LdltFactor/Solve`）——另两个是**不链接**任何库的分析解基准。
+add_executable(xf_tests_numeric_solveragreement Numeric/TestSolverAgreement.cpp)
+target_link_libraries(xf_tests_numeric_solveragreement PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_numeric_solveragreement PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/Numeric)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_numeric_solveragreement CACHE INTERNAL "" FORCE)
+
+add_test(NAME numeric_solveragreement COMMAND xf_tests_numeric_solveragreement)
+set_tests_properties(numeric_solveragreement PROPERTIES TIMEOUT 120)
+
 
 
 
