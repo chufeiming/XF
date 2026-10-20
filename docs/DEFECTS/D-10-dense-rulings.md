@@ -2448,3 +2448,23 @@
 
 **关联章节**：`txt/XF/09_非线性与线性求解设计.md`（+29 · 开篇纪律 ① / `§7.6` 表下注）· `txt/XF/00_总纲与架构设计.md`（+19 · `§1.1`）· `txt/XF/03_数学与数值内核设计.md`（L1 口径 · 另立）· `include/XF/Solver/Convergence.h`（`XfConvergeFault` / `XfStepOutcome`）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `src/Solver/Analysis/Analysis.cpp`（`IsNumericFailureCode`）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 94 / 裁定 95。
 裁定 94、裁定 95。
+
+---
+
+## 裁定 99：**版本提升 `0.1.0` → `0.2.0`**（本仓**第一个有记录的破坏性变更**批次）+ 整数句柄族 **8 处出参归一**（`T**` → `T*`）验收通过 + 4 份基线全部重生成 + 认账我 brief 的**错误示例** + 登记**同文件多写者的串行纪律缺口**（我的 brief 缺陷）
+
+- **报出来源**：`HANDLE-UNIFY` 组员交稿（**6 个公共头 8 处签名 + 散文范式 + 变更记录** · `src/Solver/Analysis/Analysis.cpp` 3 签名 + 3 写句柄 · **5 个 `Stub.cpp` 由 `tools/gen_stub.py` 重生成**（各 1 行）· **4 个测试文件 46 处调用点** · `docs/DEFECTS/evidence/handle_unify_migration.md` 193 行）。
+- **验收（负责人独立复跑）**：`ctest --preset dev` ⇒ **51 用例 / 50 通过 / 1 失败（仅 `gate_abi` = 预期中间态）**；**32 个 C++ 测试二进制实跑 `asserts=20,026,186 · failed=0`**（相关 4 套件 309 / 174 / 177 / 974）⇒ ⇒ **断言期望值零改动**（只改调用范式）。门禁：`lint` 0（196 文件）· `plancheck` 0（173 · 归属见下）· `prose_matrix_check` **PM001 0**（288 入口 / 320 差异）· `failmatrix` 违规 0（W003 1 · 登记 11）· `matrix_geom` **0 违规** · `deadopts` **违规 0**（登记 12）· `abi_ptr` 140 槽位一致 · `typedef_prose` 0 · `family_name` FN001-004 全 0 · `gen_stub` 桩同步 0。
+- **ABI 判红摘要（预期中间态）**：`tools/abi.py --check` exit 1 ⇒ **8 删 8 增**，逐条正是那 8 个入口 ⇒ **条目总数 2541 → 2541 不变**（`SIG_RE` 抓整条原型文本 ⇒ 形参类型变更是**同条目替换**，不是增删）⇒ ⇒ 与裁定 91 的预判**逐字吻合**。
+- **⚠ 负责人亲自做的收口（公共面 + ABI = 负责人的路权）**：
+  1. **版本提升**：`include/XF/XF.h` 的 `XF_VERSION_MINOR` **1 → 2**（`XF_VERSION_MAJOR` 0 · `XF_VERSION_PATCH` 0 不变）⇒ `XF_ABI_VERSION` 随之变为 `0x00020000` ⇒ 并在 `XF.h` 的版本段**写明**：「0.2.0 是本仓**第一个有记录的破坏性变更**批次（裁定 91 丙路径）· 旧调用方（`T* out = &ana; Create(&spec,&out);`）**必须**改为『**声明句柄变量 + 传其地址**』⇒ 契约缺口 **G-1 关闭**· **本 minor 起恢复「只增不改」**」。
+  2. **4 份基线全部重生成**（路径由版本宏派生 ⇒ 必须一起改名）：`docs/ABI/XF_0.2.0-abi.txt`（**2541 条**）· `XF_0.2.0-abi-ptr.txt`（**140 槽位 / 48 结构体**）· `XF_0.2.0-typedef-prose.txt`（**55 typedef / 39 有承诺 / 72 码**）· `XF_0.2.0-family-name.txt`（**87 族 / 471 成员 / 400 简称 / 9 条消歧登记**）⇒ 全部用各工具自己的 `--accept` 生成（**不手写**）⇒ 复核：四道门禁 `--check` 与 `--strict` **全 0**。
+  3. **旧 `0.1.0` 的 4 份基线移出工作树**（`git rm`）⇒ **git 历史保留**（0.1.0 的冻结证据仍可查）⇒ ⇒ 工作树**不留**会被误改的过期基线（清保留名遗留物）。
+- **⚠ 认账我 brief 的错误示例（组员纠正）**：我的 brief 给的调用范式示例 `XfAnalysis* ana = XF_HANDLE_NULL; …(&ana);` 其实是**改前**形态 ⇒ 在 `T*` 形参下 `&ana` 是 `T**` ⇒ **编译不过**，且传进去的是**指针副本**、**无法回写**调用方的句柄变量 ⇒ 正确目标范式是「**声明句柄变量 + 传其地址**」（`XfAnalysis ana; XfAnalysis_Create(&spec, &ana);`）—— 这正是仓内 `Analysis.cpp` 的 **G-1 注释**与交稿报告所写的形态（仓内另有 **25 个**已统一为 `T*` 的整数句柄族入口可作范本）⇒ ⇒ **组员按仓库事实执行并如实报出与 brief 的出入** ⇒ **认账我的 brief 错**（教训：派工 brief 的示例必须**先核实是改后形态**，不能照抄改前）。
+- **⚠ 登记纪律缺口（我的 brief 缺陷 · 两处）**：`HANDLE-UNIFY` 与 `L8-FAM-HEAT-VERDICT` **同时**需要 `src/Solver/Analysis/Analysis.cpp` 与 `src/Solver/SolverInternal.h`（**Heat 族的私有槽惰性创建结构上必须在 Analysis 层** —— 只有它拿得到 `impl`）⇒ ⇒ 我在**两份 brief 的 `owns` 里都没把这两个文件列给对方** ⇒ ⇒ `tools/dispatch.py --check` **没能抓住**（它只查 `owns` 的字面重叠）⇒ ⇒ **串行纪律在此被打破**。
+  - **处置（我裁定）**：① 本次提交**一并**含 Heat 组员对这两个文件的 hunk（**自洽且可编译**：枚举 + 惰性创建调用 ⇒ **Heat 族未进 SOURCES** ⇒ **无行为变化**）⇒ ⇒ **不构成**「在飞实现进构建」（`src/Solver/Heat/Heat.cpp` 仍未入 `xf_solver` 的 SOURCES）⇒ ② **登记**该缺口并**补正两份队列项的 `owns`**（今后凡需 `Analysis.cpp` / `SolverInternal.h` 的项**必须串行**）⇒ ③ **我的 brief 缺陷认账**。
+  - ⚠ **交稿时的 `plancheck` 2 处红（`src/Solver/Heat/Heat.cpp` 与 `src/Solver/SolverInternal.h` 的盒式头字段）与一次 `gate_deadopts` 红 ⇒ 均为在飞 Heat 组员的在途状态**（其 `owns` 含这两个文件）⇒ 复核时 `deadopts` 已回 **违规 0**、`plancheck` 剩 2 处 ⇒ **不构成本批回归**。
+- **⚠ 登记（不假装覆盖）**：① `include/XF/Core/Handle.h` 与 `include/XF/Core/Entity.h` 的**总口径散文**（整数句柄族的新范式）**未加**（组员如实报出「可加」）⇒ 登记为后续项（跨头的总口径散落在两个 L0 头里 ⇒ 宜与「句柄族总说」一并落）；② `GATE-HANDLE-OUTDEPTH`（裁定 91 立的新门禁）**现在可以派了**（迁移已完成 ⇒ 8 处 `T**` 全部消失 ⇒ 门禁将绿）⇒ **次序约束已解除**；③ 0.1.0 → 0.2.0 的**破坏性变更公告**（宿主侧迁移说明）**尚未写** ⇒ 登记（`01 篇 §2` 的批次台账 + `22 篇` 的接口先行计划）。
+
+**关联章节**：`include/XF/XF.h`（版本段）· `include/XF/{Form/Assembly,Form/Constraint,Form/Contact,Form/Load,Material/MaterialModel,Solver/Analysis}.h`（8 处签名 + 范式散文）· `src/Solver/Analysis/Analysis.cpp`（3 签名 + `*x = ...` 写句柄）· `src/{Form,Material}/*/Stub.cpp`（5 份由生成器重生）· `tests/Unit/Solver/{TestAnalysis,TestLayerCtx,TestSpectral,TestTransient}.cpp`（46 调用点）· `docs/ABI/XF_0.2.0-{abi,abi-ptr,typedef-prose,family-name}.txt`（4 份新基线）· `docs/DEFECTS/evidence/handle_unify_migration.md`（193 行）· `tools/{abi,abi_ptr,typedef_prose,family_name}.py`（`--accept` 重生成）。
+裁定 68、裁定 91。

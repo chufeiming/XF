@@ -3775,7 +3775,7 @@
         "python3 tests/Unit/Gate/TestHandleOutdepth.py"
       ],
       "acceptCriteria": "整数句柄族（22 个 typedef XfHandle）出参**深度必须 = 1**（零白名单）⇒ 现状有 **8 处** `T**`（XfAssembly_Create / XfConstraint_Create / XfContact_Create / XfLoad_Create / XfMatl_Create / XfAnalysis_Create / XfAnalysis_AddStep / XfAnalysis_AskStep）⇒ ⚠ **本门禁必须晚于 HANDLE-UNIFY 迁移落地**，否则一落地即红 ⇒ 派工前先确认迁移已完成。⚠ **真指针族不动**（不透明结构体的 T** 是既有正确惯例：XfArena/XfPool/XfThread/XfDenseLu/XfDenseLdlt/XfDenseQr）⇒ 判据必须**只作用于整数句柄族**；⚠ **槽位地址惯例单列**（XfEigen_Create / XfOrder_Create / XfPrecond_Create）⇒ 登记不判。",
-      "notes": "裁定 91 的新门禁提案。⚠ **次序不得颠倒**：先 HANDLE-UNIFY 迁移（整数句柄族 T** → T*，8 处/6 头/1 次 minor + abi.py --accept，条目数不变）⇒ 再落本门禁。⚠ 随迁移**同批**写「结构体字段类型无门禁兜底」的登记（abi.py 的 FIELD_RE 只记字段名 ⇒ 字段类型漂移 G5 判绿，裁定 91 实测）。"
+      "notes": "裁定 91 的新门禁提案。⚠ **次序不得颠倒**：先 HANDLE-UNIFY 迁移（整数句柄族 T** → T*，8 处/6 头/1 次 minor + abi.py --accept，条目数不变）⇒ 再落本门禁。⚠ 随迁移**同批**写「结构体字段类型无门禁兜底」的登记（abi.py 的 FIELD_RE 只记字段名 ⇒ 字段类型漂移 G5 判绿，裁定 91 实测）。 ✅ **裁定 99：次序约束已解除**（`HANDLE-UNIFY` 迁移已完成 · 8 处 `T**` 全部消失 · 版本已提升到 0.2.0）⇒ **现在可以派工**。"
     },
     {
       "id": "DOC-AMG-DENSE-CAP",
@@ -3825,7 +3825,7 @@
     {
       "id": "HANDLE-UNIFY",
       "title": "整数句柄族出参统一为单指针（8 处 / 6 头 / 1 次 minor）—— 改既有冻结头 + 46 个调用点",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owner": "worker-handle-unify",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 91（走丙 + 明写「只增不改」的例外口径 + 同头同批）",
@@ -3837,7 +3837,9 @@
         "include/XF/Material/MaterialModel.h",
         "include/XF/Solver/Analysis.h",
         "tests/",
-        "docs/DEFECTS/evidence/handle_unify_migration.md"
+        "docs/DEFECTS/evidence/handle_unify_migration.md",
+        "src/Solver/Analysis/Analysis.cpp",
+        "src/Solver/SolverInternal.h"
       ],
       "readScope": [
         "include/XF/Core/Handle.h（只读）",
@@ -3865,7 +3867,9 @@
       "owns": [
         "src/Solver/Heat/Heat.cpp",
         "include/XF/Solver/Heat.h",
-        "tests/Unit/Solver/TestHeat.cpp"
+        "tests/Unit/Solver/TestHeat.cpp",
+        "src/Solver/Analysis/Analysis.cpp",
+        "src/Solver/SolverInternal.h"
       ],
       "readScope": [
         "include/XF/Solver/Fault.h（只读）",
@@ -3883,7 +3887,7 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 96：① Heat 族**必须**走 fault 通道（族每次返 XF_OK 都写判定；不收敛 ⇒ 写非 CONVERGED 判定 + code=XF_CONV_F_ITER_LIMIT 或对应类别 + **action=XF_ACT_FIX_MODEL**（该枚举**已存在**，不需要新增））；② **修「时间步降到下限仍不收敛 ⇒ XF_BAD_PARAM」的段语义不符** ⇒ 改为「返 XF_OK + 写判定与故障」（Heat **没有**段语义正确的数值失败码可返 ⇒ **不得**照抄 Spectral 的双通道形态）；③ **不新增段内状态码**（「模型病态」用 XF_ACT_FIX_MODEL 表达 ⇒ 新增码 = 公共面变更 ⇒ 另立裁定）；④ 与 XF_SOLVER_ENERGY_DIVERGE **无关**（该码归属 Nonlinear 族）；⑤ 私有状态：走 src/Solver/SolverInternal.h 的 **XF_FAMILY_HEAT 槽**（**可追加**，不得改既有成员；由**分析层**分配，族只填不分配）；⑥ 失败矩阵块与散文**逐条对齐**（PM001 0）且**几何对齐**（matrix_geom 0 违规）；⑦ **单测须配隔离变异**（≥3 组）并报实测数字；⑧ 前提失效的可机械检查条件（裁定 96）**必须**写进族头散文（迭代语义 / XF_CONV_F_* / 族级 XfStepOutcome 承诺出现 ⇒ 结论必改）；⑨ **桩手术与 CMake 接线由负责人统一做**。",
-      "notes": "裁定 96 新立。⚠ 族落地顺序修订为：Transient → Spectral → **Heat** → 真 3' 三族。⚠ Heat 的判据是**物理/数值病态**（XF_ACT_FIX_MODEL）⇒ **不得**照抄 Transient 的「步长可行性」判据、**不得**照抄 Spectral 的双通道形态。⚠ 本族当前实现**仅桩**（唯一真返 XF_NOT_IMPLEMENTED）⇒ 落地即从零实现。"
+      "notes": "裁定 96 新立。⚠ 族落地顺序修订为：Transient → Spectral → **Heat** → 真 3' 三族。⚠ Heat 的判据是**物理/数值病态**（XF_ACT_FIX_MODEL）⇒ **不得**照抄 Transient 的「步长可行性」判据、**不得**照抄 Spectral 的双通道形态。⚠ 本族当前实现**仅桩**（唯一真返 XF_NOT_IMPLEMENTED）⇒ 落地即从零实现。 ⚠ **裁定 99 登记的纪律缺口**：本项与 `HANDLE-UNIFY` **同时**需要 `src/Solver/Analysis/Analysis.cpp` 与 `src/Solver/SolverInternal.h`（Heat 族的私有槽惰性创建**结构上必须在 Analysis 层**）⇒ 我在两份 brief 的 `owns` 里都没把这两个文件列给对方 ⇒ `dispatch --check` 未能抓住 ⇒ 串行纪律被打破 ⇒ **今后凡需这两个文件的项必须串行**（已补正本项 `owns`）。"
     },
     {
       "id": "DOC-SOLVER-SEG-TABLE",
