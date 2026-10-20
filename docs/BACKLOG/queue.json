@@ -3236,7 +3236,7 @@
     {
       "id": "GATE-ANALYSIS-CONTRACT",
       "title": "整数句柄族的 Create 出参口径待裁（`XfAnalysis**` vs 单指针）—— 须 minor 提升批次",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-analysis-contract",
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 68（G-1）",
@@ -3698,7 +3698,7 @@
     {
       "id": "GATE-FAMILY-NAME",
       "title": "族名引用口径门禁（裁定 87 立：独立新门禁 · 符号语境判别 · 登记≠豁免）—— 须先落「族名简称清单」",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-family-name",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 87（①~⑥ 裁定 + 负责人 resolve_code 机制实测）",
@@ -3750,6 +3750,32 @@
       ],
       "acceptCriteria": "按裁定 78 的族落地顺序（Transient → Spectral → 真 3' 三族）与裁定 88 已定的范式：① 族**每次返回 XF_OK 都写一次判定**（收敛写 XF_STEP_CONVERGED + 故障为空；不收敛写非 CONVERGED + code != XF_CONV_F_NONE 的故障）⇒ 走公开入口 XfSolver_ReportVerdict；② **双通道**（裁定 73① 已定）：状态码（**LINALG 段** XF_LINALG_NO_CONVERGE，段语义正确 ⇒ **保留**）**同时**写 ctx fault 槽 ⇒ 两通道并存、互不替代；③ 私有状态走既有内核私有头 src/Solver/SolverInternal.h 的族槽（**族只填自己的槽，不分配不释放**）；④ 宿主侧可读回：XfSolver_AskFault（按 Analysis 句柄的只读转发）读到判定非空 + fault.code != XF_CONV_F_NONE；⑤ **矩阵块与散文逐条对齐**（PM001 0）且**几何对齐**（matrix_geom 0 违规：码列起点 == 分隔线第二组 · 出参单元格起点 == 第三组）；⑥ 死选项：要么真实读取、要么按范式登记（理由 + 消零条件 + 责任项，登记 ≠ 豁免）；⑦ 单测须配**隔离变异**（≥3 组：族不写判定 / 故障 code 改 NONE / 去掉步首复位）⇒ 逐组证明变红、撤销后变绿；⑧ **桩手术与 CMake 接线由负责人统一做**（组员不提交、不改 CMakeLists）。",
       "notes": "3' 子项② 的第 2 族。⚠ **复用 Transient 的范式**（裁定 88 已落地并验收）⇒ 私有表机制**不再新造**。⚠ **双通道**是裁定 73① 给 Spectral 的特别口径：它的 XF_LINALG_NO_CONVERGE 是**段语义正确**的码 ⇒ 保留；与 6 处待撤的 MATH 段码**不同类**。⚠ 注意 `src/Solver/SolverInternal.h` 已被 Transient 落地 ⇒ 本项**只读**该私有头、只填自己的族槽 ⇒ 若需改私有头布局，先报负责人。"
+    },
+    {
+      "id": "GATE-HANDLE-OUTDEPTH",
+      "title": "整数句柄族出参深度门禁（必须 = 1）—— **须晚于 HANDLE-UNIFY 迁移落地**，否则一落地即红",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 91（走丙 + 新门禁提案 + 次序硬约束）",
+      "owns": [
+        "tools/handle_outdepth.py",
+        "tests/Unit/Gate/TestHandleOutdepth.py",
+        "docs/ABI/XF_0.1.0-handle-outdepth.txt"
+      ],
+      "readScope": [
+        "include/XF/**（只读）",
+        "include/XF/Core/Handle.h（只读）",
+        "tools/abi.py（只读 · SIG_RE 口径）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 68 / 91 段",
+        "docs/DEFECTS/evidence/analysis_handle_contract.md"
+      ],
+      "acceptance": [
+        "python3 tools/handle_outdepth.py --check --root .",
+        "python3 tests/Unit/Gate/TestHandleOutdepth.py"
+      ],
+      "acceptCriteria": "整数句柄族（22 个 typedef XfHandle）出参**深度必须 = 1**（零白名单）⇒ 现状有 **8 处** `T**`（XfAssembly_Create / XfConstraint_Create / XfContact_Create / XfLoad_Create / XfMatl_Create / XfAnalysis_Create / XfAnalysis_AddStep / XfAnalysis_AskStep）⇒ ⚠ **本门禁必须晚于 HANDLE-UNIFY 迁移落地**，否则一落地即红 ⇒ 派工前先确认迁移已完成。⚠ **真指针族不动**（不透明结构体的 T** 是既有正确惯例：XfArena/XfPool/XfThread/XfDenseLu/XfDenseLdlt/XfDenseQr）⇒ 判据必须**只作用于整数句柄族**；⚠ **槽位地址惯例单列**（XfEigen_Create / XfOrder_Create / XfPrecond_Create）⇒ 登记不判。",
+      "notes": "裁定 91 的新门禁提案。⚠ **次序不得颠倒**：先 HANDLE-UNIFY 迁移（整数句柄族 T** → T*，8 处/6 头/1 次 minor + abi.py --accept，条目数不变）⇒ 再落本门禁。⚠ 随迁移**同批**写「结构体字段类型无门禁兜底」的登记（abi.py 的 FIELD_RE 只记字段名 ⇒ 字段类型漂移 G5 判绿，裁定 91 实测）。"
     }
   ]
 }

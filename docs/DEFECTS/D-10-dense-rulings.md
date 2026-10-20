@@ -2282,3 +2282,46 @@
 
 **关联章节**：`docs/DEFECTS/evidence/coupled_partial_field.md`（461 行）· `include/XF/Solver/Coupled.h`（`XfBlockSolveFn`）· `include/XF/Material/MaterialModel.h`（`XfMatlRollbackFn` 的回滚先例）· `include/XF/Solver/Fault.h`（步级槽）· `include/XF/Solver/LayerCtx.h` · `docs/ABI/XF_0.1.0-typedef-prose.txt`（P 行契约级冻结）· `tools/{prose_matrix_check,matrix_geom,failmatrix,typedef_prose}.py` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（D5/D8）· 裁定 79（D3）· 裁定 83 · 裁定 86（D5）。
 裁定 78、裁定 79、裁定 83、裁定 86。
+
+---
+
+## 裁定 91：`GATE-ANALYSIS-CONTRACT` 验收（整数句柄族 Create 出参口径）—— **走丙**（整数句柄族**全部改单指针** + 真指针族**不动** + 槽位地址**单列**）+ **明写「只增不改」的例外口径** + **⚠ 负责人实测：改形参类型 G5 判红、改字段类型 G5 判绿**
+
+- **报出来源**：`GATE-ANALYSIS-CONTRACT` 组员交稿（`docs/DEFECTS/evidence/analysis_handle_contract.md`，523 行 · 只出方案不代裁 · ABI 实测全程在副本上做）。
+- **⚠ 负责人独立复现（ABI 行为，副本实测）**：**改**形参**类型**（`XfAnalysis**` → `XfAnalysis*`）⇒ **`tools/abi.py --check` 判红**（exit 1 · 报「删除：FN …／新增：FN …」）⇒ ⇒ **G5 能守住形参漂移**（`SIG_RE` 抓**整条原型文本** ⇒ 条目总数仍 2541，不增不减）；**对照组：改结构体字段类型**（`int32_t` → `int64_t`）⇒ **判绿**（exit 0）⇒ ⇒ **`abi.py` 的 `FIELD_RE` 只记字段名、不记类型** ⇒ **标量字段的类型漂移是 G5 的盲区**（裁定 75 已登记该已知缺口）⇒ **登记**：结构体字段类型**无门禁兜底**。
+- **采信的三类形态普查（全公共面 63 头）**：
+  - **整数句柄族**（**22 个** `typedef XfHandle`）的**创建型入口 = 32 个**：`T**` **7 个**（`XfAssembly_Create` / `XfConstraint_Create` / `XfContact_Create` / `XfLoad_Create` / `XfMatl_Create` / `XfAnalysis_Create` / `XfAnalysis_AddStep` · 跨 **6 个头**）+ `T*` **25 个**；另 `XfAnalysis_AskStep`（`XfStep**` 只读视图）⇒ **全公共面整数句柄族的 `T**` 出参共 8 处**。
+  - **真指针**（**9 个不透明结构体**）的创建型入口 = **9 个**：`T**` **6 个**（`XfArena**` / `XfPool**` / `XfThread**` / `XfDenseLu**` / `XfDenseLdlt**` / `XfDenseQr**` · **惯例正确**）+ `T*` **3 个**（`XfEigen_Create` / `XfOrder_Create` / `XfPrecond_Create` = **第三种惯例：槽位地址**，`src/Linalg/Solve/Solve.cpp` 注释记有「实测崩」）。
+  - **调用点**：8 处 `T**` 的真实调用点 = **46**（`src/` **0** · `tests/` **46**）⇒ **迁移面几乎全在测试层**（⚠ 该数是**移动靶快照**，并行开发会使其漂移 ⇒ 实施前须重测）。
+- **候选路径裁定 ⇒ 走丙**：
+  - **甲**（整数句柄族全改单指针）：**采纳**（丙的组成部分）—— 8 处 / 6 头 / **1 次 minor**；代价 = **46 个测试调用点**。
+  - **乙**（全改双指针）：**否** ⇒ 会把整数句柄的语义**改错**（与裁定 68 的订正相反）⇒ 且 25 个头的调用点**未逐族实测**。
+  - **丙**（按实体语义分治）= **甲 + 真指针族不动 + 槽位地址单列** ⇒ **裁定采纳丙**。理由：① **真指针族的 `T**` 是「不透明结构体」的既有正确惯例**（裁定 68 已订正过一次「全仓皆单指针」的说法）⇒ **不可与整数句柄族混为一谈**；② **「按可变性分」在本仓退化为「全部单指针」**（`uint64_t` 是**不可变标量** ⇒ 无可变性之分）⇒ **没有中间路线**；③ 真指针族与槽位地址惯例**不动** ⇒ **改动面最小、语义最清**。
+  - **丁**（零公共面改动只立规则与门禁）：**否**（它保留已知反 C 惯例、且 G5 判不了该规则）⇒ **降级为「与丙并列的补充」**：规则与门禁**仍要立**（见下）。
+- **⚠ 与「已发布契约只增不改」纪律的关系 —— 明写例外口径（我作为负责人的裁定）**：`include/XF/Solver/Analysis.h` 的 `XfAnalysis_Create` 已被**真实实现兑现**（`src/Solver/Analysis/Analysis.cpp`）⇒ 属「**已有调用方的破坏性变更**」⇒ ⇒ **允许**改形参类型，但**必须**同时满足：① **提升 minor + 接口评审**；② `tools/abi.py --accept` 重基线（**条目数不变** ⇒ 形参类型变更是**同条目替换**）；③ **同头多入口同批**（否则该头在一段时间内形态不一致）；④ 迁移清单逐条列出（头 · 入口 · 当前形参 · 目标形参 · 是否破坏性）。
+- **⚠ 单列登记（不混进本裁定的主体）**：① **入参口径**（**63 处**指针载整数句柄 ⇒ 与出参**不同一问题**）⇒ 登记；② **槽位地址惯例**（`XfEigen_Create` / `XfOrder_Create` / `XfPrecond_Create`）⇒ 登记，**不动**；③ **两套调用方变量形态**（`Analysis.h` 与 `Convergence.cpp` 各自规定了一套**互不兼容**的形态）⇒ 登记 ⇒ ⚠ **不得**与在飞项撞车。
+- **⚠ 新门禁提案（落地次序有硬约束）**：**整数句柄族出参深度必须 = 1**（零白名单）⇒ **必须晚于迁移落地**，否则**一落地即红**（当前 8 处 `T**` 全部会被判红）⇒ 立 `GATE-HANDLE-OUTDEPTH`（**登记待派**，**次序不得颠倒**）。
+- **⚠ 登记（不假装覆盖）**：① D 类（`XfEigen_Create` / `XfOrder_Create` / `XfPrecond_Create`）的真实调用点数**未实测** ⇒ 报告已留空 ⇒ **不得引用**；② 46 个调用点是**移动靶快照**；③ **结构体字段类型**无门禁兜底（上文实测）。
+
+**关联章节**：`docs/DEFECTS/evidence/analysis_handle_contract.md`（523 行）· `include/XF/Solver/Analysis.h`（冻结头）· `include/XF/Core/Handle.h`（`XfHandle` = 22 个族的基类）· `include/XF/Core/{Mem,Thread}.h`（真指针族）· `src/Linalg/Solve/Solve.cpp`（槽位地址惯例的「实测崩」记注）· `tools/abi.py`（`SIG_RE` / `FIELD_RE`）· `tools/abi_ptr.py` · `docs/ABI/XF_0.1.0-abi.txt`（2541 条）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 68 / 裁定 75。
+裁定 68、裁定 75。
+
+---
+
+## 裁定 92：`GATE-FAMILY-NAME` 验收通过（族名引用口径门禁 + **族名简称清单**）—— 接线由负责人完成（ctest 48 → **50**）+ 登记与「删登记行即恢复判红」的范式落地 + 清单漂移的重生成流程
+
+- **报出来源**：`GATE-FAMILY-NAME` 组员交稿（`docs/DEFECTS/evidence/family_name_list.md` 836 行 · `tools/family_name.py` · `tests/Unit/Gate/TestFamilyName.py` · `docs/ABI/XF_0.1.0-family-name.txt`（含 9 条消歧登记）· **零改动既有文件**）。
+- **验收（负责人独立复跑）**：`--check` ⇒ **exit 0**（**FN001 0 · FN002 0 · FN003 0 · FN004 0 · 判红 0 · 提示 0**）；`--strict` ⇒ **exit 0**；自测 ⇒ **asserts=39 failed=0 · 变异组 = 7**；两次运行输出**逐字节相同**（确定性 ✓）。
+- **采信的实测统计**：**63 头 / 87 族**（按裁定 87⑤ 排除 `Core/Status.h` 的枚举）/ **471 成员**（466 个不同成员名 + **5 个同名成员**）/ **400 简称**（多词 **99** · 单词 **301**）/ **34 个歧义 tail** / **9 个两表撞名 tail**。
+- **采信的判据设计（三条，都与裁定 87 一致）**：
+  1. **分场景**（裁定 87②）：**表内不动** · **表外散文用全名** ⇒ 判据能区分（实测：散文记号 858 ⇒ 符号语境 565 = **表外 489** + 变更段 76 + **表内 0**）⇒ ⇒ **表内简称永不判红**（实测变异 M3 = 0→0 ✓）。
+  2. **不用裸 token**（裁定 87③ 的直接落实）：含 `_` 的多词记号**恒**为符号引用；单词记号须有证据（反引号内 / 紧邻符号分隔符 / 紧邻另一 ALLCAPS 记号）⇒ 且 **单词 tail 只报不判**（与英文词不可区分 ⇒ 判红必误报）⇒ 实测变异 M4（歧义词进散文）= **0→0** ✓ ⇒ ⇒ **272 处可证误报被机制性地挡在门外**（不是靠名单）。
+  3. **同头并存收口**（裁定 87①）：凡用简称处，其所属清单的**全名**须在**同一头**某处出现一次 ⇒ 实测变异 M1（删全名锚）= **1→0** ✓。
+- **消歧方案（裁定 87⑥ 的落地）**：9 个撞名 tail **逐条登记域判定**（`FAMILY-DOMAIN` / `CODE-DOMAIN` / `BOTH`）⇒ 域由**树内引用证据机械推出**（全有族锚无码锚 ⇒ 族域；全有码锚无族锚 ⇒ 码域；其余 ⇒ 并集）⇒ **未登记 ⇒ FN004**（`--strict` 判红）⇒ ⇒ **删登记行 ⇒ 改回族域 ⇒ 族锚缺失即 FN001 判红**（实测变异 M6 = **1→0** ✓）⇒ **「登记 ≠ 豁免」范式在第 3 道门禁上再次落地**。
+- **⚠ 门禁不可用的两条路径也判红**（实测 M5 清单缺失 ⇒ **exit 2** · M5b 基线缺失 ⇒ **exit 2**）⇒ **「扫了 0 个却显示通过」这种最恶劣的假绿被堵住** ✓ ⇒ 与 `abi_ptr` / `typedef_prose` 的退出码语义**三门一致**。
+- **接线（负责人亲自做 —— 纪律「接线由负责人统一做」）**：`tests/CMakeLists.txt` 注册 `gate_family_name`（跑 `tools/family_name.py --check`）与 `gate_family_name_selftest` ⇒ 并入 300 秒超时组 ⇒ **ctest 48 → 50 用例**。
+- **⚠ 流程纪律（清单漂移的重生成）**：清单与公共头的**族表**若漂移 ⇒ **FN002 判红** ⇒ 须用工具自带的 `--emit-family-table` **重生成清单**并 `--accept` 重基线 ⇒ ⇒ **公共头新增族枚举 ⇒ 必须同批重生成清单**，否则该门禁会因「清单过期」而红（**这不是缺陷，是清单该被维护**）⇒ 登记为**流程义务**。
+- **⚠ 已知边界（登记，不假装覆盖）**：① **单词 tail 的「同头并存」未被机械覆盖**（清单 §3 已标为诚实边界）—— 因为单词 tail 与英文词不可区分 ⇒ 只能靠多词记号与全名锚机制收口 ⇒ **该缺口是设计取舍，不是遗漏**；② **5 个同名成员**（两个头声明同名族成员）**不是「门禁不可用」**（已按「候选族并集判定 + 提示披露」处理）⇒ 登记；③ 清单数字绑定**落地时的工作区** ⇒ 并行新增公共头枚举会使 FN002 转红（见上条流程义务）；④ **组员自报 plancheck 2 处在他人未跟踪的在飞文件**（`src/Solver/SolverInternal.h` / `src/Solver/Spectral/Spectral.cpp`）⇒ **非本项**，归属 `L8-FAM-SPECTRAL-VERDICT`（其验收判据含 plancheck 0）。
+
+**关联章节**：`tools/family_name.py` · `tests/Unit/Gate/TestFamilyName.py` · `docs/DEFECTS/evidence/family_name_list.md`（836 行）· `docs/ABI/XF_0.1.0-family-name.txt`（含 9 条 R 行登记）· `tools/prose_matrix_check.py`（G15 · **不得**并入）· `tools/failmatrix.py`（`ALIASES` 范式 · `resolve_code` 的后缀匹配）· `include/XF/**`（63 头）· `tests/CMakeLists.txt` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 87。
+裁定 87。
