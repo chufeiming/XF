@@ -632,9 +632,24 @@ if(Python3_FOUND)
                      --check --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_abi_ptr_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestAbiPtr.py)
+    # 失败矩阵块**几何**门禁（`tools/matrix_geom.py`）：码列起点 == 分隔线第二组起点 ·
+    # 出参**单元格**起点 == 分隔线第三组起点（裁定 76 定案的锚点口径）。⚠ 与 G15
+    # （`tools/prose_matrix_check.py`）**互补**：G15 对账「散文承诺 vs 矩阵列码」，
+    # 本门禁只管**列位几何** ⇒ 两者正交。⚠ **零白名单 / 零豁免**：无 `--strict`
+    # （无可升级项）；退出码 0/1/2 对齐 `abi_ptr`（2 = 门禁不可用 ⇒ 用例红，绝不静默通过）。
+    # ⚠ **不判入口列**（全仓 15 头的数据行是 3 空格前缀 ⇒ 入口名@3 而分隔线 G1@5 ⇒ 判必假红）
+    # · **不判标签行**（CJK 显示宽度分叉）· **不判行宽**（5 块顶满 120 列）。
+    # 自证见 `tests/Unit/Gate/TestMatrixGeom.py`（7 组变异：码列左移 / 出参右移 / 分隔线组数 /
+    # 行前缀形态 / 空块与无块头 / 溢出余量 / 续行出参）。
+    add_test(NAME gate_matrix_geom
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/matrix_geom.py
+                     --check --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_matrix_geom_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestMatrixGeom.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
+                         gate_matrix_geom gate_matrix_geom_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
