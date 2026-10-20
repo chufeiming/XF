@@ -113,6 +113,16 @@
  *                        三处写句柄处由 `**x = ...` 改为 `*x = ...`（写**句柄值**）
  *                        ⇒ **契约缺口 G-1 关闭**（旧的双指针绕行写法废止）。
  *                        ⚠ **公共面之外零变化**（纯实现内）· ABI 由负责人重基线。
+ *      2026-10-21  rev9  **新增层内核内接缝 `XfSolver_AskFamilyState`**
+ *                        （D-10 裁定 115 丙-3 · `L8-FAM-FATIGUE-CURVE-IMPL`）：
+ *                        ① 打开「句柄 → 分析私有数据」的**层内**通道（族私有状态块
+ *                        的**分配点唯一仍在本层** ⇒ 族只填槽、不分配、不释放）；
+ *                        ② **世代号判别**：本层能区分「句柄形态非法」（⇒
+ *                        XF_BAD_PARAM）与「世代号不匹配 / 分析已销毁」（⇒
+ *                        XF_STALE_HANDLE）——**公共入口做不到这个区分**（一律
+ *                        XF_BAD_PARAM）⇒ 疲劳曲线的分析级入口据此兑现冻结头的
+ *                        XF_STALE_HANDLE 承诺。
+ *                        ⚠ **公共面之外零变化**（私有头 + 内部符号）⇒ ABI 零贡献。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 
@@ -1093,6 +1103,43 @@ XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx)
         return XF_BAD_PARAM;               // 句柄非法/悬空/已销毁 ⇒ 借用不成立
     }
     *ctx = &impl->ctx;                    // 借出**借用视图**（内嵌成员 ⇒ 零堆分配）
+    return XF_OK;
+}
+
+// ── 族私有状态槽的借用入口（**层内核内接缝**：声明在 src/Solver/SolverInternal.h）──
+//   **为什么在分析层**：族私有状态块的**分配点唯一**在分析层（裁定 78 的 D2/D6：
+//   从**分析自己的 Arena** 分配 ⇒ 随分析销毁整体释放；**族只填槽、不分配、不
+//   释放**）⇒ 族侧取不到分析对象 ⇒ 由本层代为打开「句柄 → 分析私有数据」的通道。
+//   ⚠ **世代号判别在此处**：本层是唯一持有分析登记表的地方 ⇒ 能区分「句柄形态
+//     非法」（参数本身非法 ⇒ XF_BAD_PARAM）与「世代号不匹配」（分析已销毁 ⇒ 句柄
+//     悬空 ⇒ XF_STALE_HANDLE）——这两者在公共入口上**不可区分**（公共入口一律
+//     XF_BAD_PARAM）。
+XfStatus XfSolver_AskFamilyState(XfAnalysis* ana, XfFamilyId fam, int32_t create,
+                                  void** out)
+{
+    if (ana == nullptr || out == nullptr) {
+        return XF_BAD_PARAM;               // 参数非法 ⇒ **不写出参**
+    }
+    const int32_t f = static_cast<int32_t>(fam);
+    if (f < 0 || f >= static_cast<int32_t>(XF_FAMILY_COUNT)) {
+        return XF_BAD_PARAM;               // 族标识越界（内部误用）
+    }
+    if (XF_HANDLE_VALID(*ana) != XF_OK) {
+        return XF_BAD_PARAM;               // 句柄**形态**非法 ⇒ 参数本身非法
+    }
+    AnalysisImpl* impl = ResolveAnalysis(*ana);
+    if (impl == nullptr) {
+        return XF_STALE_HANDLE;            // 世代号不匹配 ⇒ 分析已销毁 ⇒ 句柄悬空
+    }
+    if (create != 0) {
+        const XfStatus st = EnsureFamilyState(impl, fam);   // ★ 分配点唯一在本层
+        if (st != XF_OK) {
+            return st;                     // XF_OOM（**失败不写出参**）
+        }
+    }
+    XfFamilyTable* table = impl->familyTable;
+    *out = (table == nullptr) ? nullptr
+                               : table->slots[static_cast<size_t>(f)].state;
     return XF_OK;
 }
 

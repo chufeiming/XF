@@ -226,10 +226,11 @@ xf_add_library(xf_solver SOURCES
     Solver/Fault/Fault.cpp
     Solver/FaultText/FaultText.cpp
     Solver/Fatigue/Stub.cpp
-    # ✅ `Solver/FatigueCurve/Stub.cpp` **已接线**（2026-10-21，负责人冻结 `FatigueCurve.h`）：
-    #   疲劳曲线的分析级登记与回读（裁定 115 丙-3）**尚无实现** ⇒ 2 个入口由生成桩
-    #   承接（恒返 `XF_NOT_IMPLEMENTED`）⇒ 实现批次 = `L8-FAM-FATIGUE-CURVE-IMPL`。
-    Solver/FatigueCurve/Stub.cpp
+    # ✅ `Solver/FatigueCurve/FatigueCurve.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 130）：
+    #   疲劳曲线的**分析级**登记与回读落地（裁定 115 丙-3）⇒ **`Solver/FatigueCurve/Stub.cpp`
+    #   已同批摘除**（桩与实现同批切换）。曲线表住在**族私有状态槽**
+    #   `XF_FAMILY_FATIGUE`（分配点唯一在分析层 ⇒ 随分析 Arena 释放）。
+    Solver/FatigueCurve/FatigueCurve.cpp
     Solver/Fluid/Fluid.cpp
     Solver/Heat/Heat.cpp
     Solver/LayerCtx/LayerCtx.cpp

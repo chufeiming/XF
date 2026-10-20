@@ -4748,7 +4748,7 @@
     {
       "id": "L8-FAM-FATIGUE-CURVE-IMPL",
       "title": "疲劳曲线分析级登记与回读的**实现批次**（裁定 115 丙-3 · `FatigueCurve.h` 已冻结）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-fatiguecurve",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 115（丙-3）+ 裁定 127（公共头已冻结 · ABI 2582 条）",
@@ -4771,7 +4771,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "按冻结头 `include/XF/Solver/FatigueCurve.h` 实现两个入口（**不得**改冻结头的一字）：① `XfFatigueCurve_Register` = **分析级登记**（曲线表住在**分析自己的 Arena** ⇒ 随分析存活与释放；**深拷贝**曲线数据 ⇒ 宿主可在返回后释放自己的副本；**同名即失败、不静默覆盖** ⇒ `XF_BAD_PARAM`）；② `XfFatigueCurve_Ask` = **借用只读视图**（语义**必须**与旧入口 `XfFatigue_AskCurve` 一致 —— 那边是**借用只读视图**（`Fatigue.h` 原文：「全量拷贝反而让每次评估多一次无关访存」）⇒ **不要**改成拷贝）；③ 失败码逐条照冻结头失败矩阵块（`XF_BAD_PARAM` / `XF_STALE_HANDLE` / `XF_OOM` / `XF_NOT_IMPLEMENTED`）⇒ **失败不出参**；④ **零进程级状态**（曲线表随分析分配与释放 ⇒ 族私有状态槽走 `EnsureFamilyState`，**族只填槽、不分配不释放**）；⑤ **禁止文件作用域静态可变状态**；⑥ **桩与实现必须同批切换** ⇒ **不得**删 `src/Solver/FatigueCurve/Stub.cpp`（**接线与摘桩由负责人做**）⇒ 在报告里明确写「请负责人摘桩」；⑦ **不得**改 `include/`、CMakeLists、队列、裁定文档；**不得** git add/commit/push。",
-      "notes": "裁定 127 后解锁。⚠ **旧入口 `XfFatigue_RegisterCurve` 是进程级、无注销入口、同名跨分析共用** ⇒ 它登记的曲线**对族侧不可见**（族只查分析级表）⇒ 本批**只做分析级**路径，**不改**旧入口语义。⚠ 组员不得改 CMakeLists ⇒ 新单测**未进 ctest**（接线由负责人做）⇒ 须用自建脚本证明可编译可跑。\n⚠ **路权提醒（裁定 128 登记的过程缺陷）**：在飞组员**动了路权外的文件** `src/Solver/SolverInternal.h`（族私有状态槽落位）—— 该文件**不在任何在途项的 `owns` 里** ⇒ 既是路权外写入、又是**两名组员同写一文件**（改动交错的风险）⇒ ⇒ **只许写你独占的那两个文件**，其余一律**先报我** ⇒ 交付时请**列出**你改过的每一个文件（含路权外的）并说明改了什么。⚠ 该文件的盒式头目前**缺「线程」字段** ⇒ `plancheck` P004 判红 ⇒ 集成时由我修（不抢写）。"
+      "notes": "裁定 127 后解锁。⚠ **旧入口 `XfFatigue_RegisterCurve` 是进程级、无注销入口、同名跨分析共用** ⇒ 它登记的曲线**对族侧不可见**（族只查分析级表）⇒ 本批**只做分析级**路径，**不改**旧入口语义。⚠ 组员不得改 CMakeLists ⇒ 新单测**未进 ctest**（接线由负责人做）⇒ 须用自建脚本证明可编译可跑。\n⚠ **路权提醒（裁定 128 登记的过程缺陷）**：在飞组员**动了路权外的文件** `src/Solver/SolverInternal.h`（族私有状态槽落位）—— 该文件**不在任何在途项的 `owns` 里** ⇒ 既是路权外写入、又是**两名组员同写一文件**（改动交错的风险）⇒ ⇒ **只许写你独占的那两个文件**，其余一律**先报我** ⇒ 交付时请**列出**你改过的每一个文件（含路权外的）并说明改了什么。⚠ 该文件的盒式头目前**缺「线程」字段** ⇒ `plancheck` P004 判红 ⇒ 集成时由我修（不抢写）。\n【裁定 130 验收通过】负责人复核：分析级归属（族私有状态槽 `XF_FAMILY_FATIGUE` · 由分析层从分析 Arena 分配）· 逐字段深拷贝 · 同名即失败且原条目逐字未变 · 跨分析同名互不影响 · 回读=借用只读视图 · 单测 **asserts=78 failed=0** · 7 组变异全红 · 5 个既有套件回归全绿 ⇒ 接线后 **ctest 59/59 全绿**。\n⚠ **组员撞出并修了 Core（L0）的 Arena 增长缺陷**（新块定尺漏算 64 B 块头 ⇒ **触发增长的那次分配必然假 XF_OOM**）⇒ 负责人**独立复核 + 自做反向验证**（退回旧定尺 ⇒ 探针返 `XF_OOM`）⇒ 接受该 2 行修复（公共面零变化）。\n⚠ **组员改了 3 个路权外的文件**（`SolverInternal.h` / `Analysis.cpp` / `Core/Service/Mem.cpp`）⇒ 已复核接受，但**须记**：路权外写入仍是纪律问题 ⇒ 已记入裁定 130。\n⇒ 组员自定的三条边界由负责人裁定：① 「非升序」按 `stress[]` 严格升序解释 ⇒ 采信（`logN[]` 不校验**待补公共面散文**）；② **定容**（名字 ≤63 / 每分析 ≤32 条）⇒ **写进契约**（`FatigueCurve.h` rev2）；③ `XF_OOM` 实际语义 = 「表满」⇒ **契约措辞三处对齐**。"
     },
     {
       "id": "SOLVER-FAMILY-SLOT-MIGRATION",
@@ -4799,9 +4799,38 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "按裁定 129 裁定②执行（**负责人亲自做 · 串行**）：① `src/Solver/SolverInternal.h` 的族私有状态表新增 **`XF_FAMILY_COUPLED` 槽**（与疲劳族的槽**同表** ⇒ 一处统一）⇒ 耦合族的报告存储迁入该槽 ⇒ 随分析 Arena 释放 ⇒ **L1**（挂载点被占用 ⇒ 数值失败路径返 BAD_PARAM = 整族不可用）与 **L2**（状态块不释放 ⇒ 泄漏）**同时消除**；② **补 P004**：`SolverInternal.h` 盒式头**缺「线程」字段**（在飞组员的改动引入 ⇒ 由我修）⇒ ⚠ **逐行审该文件**（两名在飞组员都动过它 ⇒ 改动可能交错）；③ **摘桩 + 接线**：`src/Solver/CoupledFault/Stub.cpp`（2 入口）与 `src/Solver/FatigueCurve/Stub.cpp`（2 入口）**同批摘除**（桩与实现同批切换 ⇒ 不留链接期重复符号）· `src/CMakeLists.txt` 接 `Solver/Coupled/CoupledFault.cpp` 与 `Solver/FatigueCurve/FatigueCurve.cpp` · `tests/CMakeLists.txt` 注册 `unit_coupled_fault` 与 `unit_fatigue_curve`；④ **重建 + ctest 全量** ⇒ 测试清单 58 → **60** 项 ⇒ **必须全绿**；⑤ **不得**改 `include/` 下任何文件（冻结头；缺陷 ⇒ 报告给我）。",
-      "notes": "裁定 129 判定的集成项。⚠ **阻塞原因**：`src/Solver/SolverInternal.h` **正被在飞组员 `L8-FAM-FATIGUE-CURVE-IMPL` 修改** ⇒ **同文件多写者必须串行** ⇒ 等其交稿后再做。⚠ 该文件**不在任何在途项的 `owns` 里** ⇒ 组员路权外写入 ⇒ 本项的 `owns` 由**我**收口。",
+      "notes": "裁定 129 判定的集成项。⚠ **阻塞原因**：`src/Solver/SolverInternal.h` **正被在飞组员 `L8-FAM-FATIGUE-CURVE-IMPL` 修改** ⇒ **同文件多写者必须串行** ⇒ 等其交稿后再做。⚠ 该文件**不在任何在途项的 `owns` 里** ⇒ 组员路权外写入 ⇒ 本项的 `owns` 由**我**收口。\n【裁定 130 后范围收窄】疲劳族的族槽与接线**已由组员完成并验收**（`XF_FAMILY_FATIGUE` 槽 + `XfSolver_AskFamilyState` 接缝）⇒ **本项只剩「耦合族那一半」**：新增 `XF_FAMILY_COUPLED` 槽 + 把耦合族的报告存储从「私有 `XfMem_Alloc` 块」迁进族槽（消 **L1** 挂载点争用 ⇒ 整族不可用 与 **L2** 状态块泄漏）⇒ 然后摘 `src/Solver/CoupledFault/Stub.cpp` + 接线 + 注册 `unit_coupled_fault` ⇒ **ctest 59 → 60**。⚠ `SolverInternal.h` 的写入权**在我**（组员曾路权外写入）⇒ 本项**必须由我执行**。",
       "blockedBy": [
         "L8-FAM-FATIGUE-CURVE-IMPL"
+      ]
+    },
+    {
+      "id": "COUPLED-ALGO-ITERATION",
+      "title": "耦合族**算法侧**落地：新入口须真消费 `cfg` 的算法参数（`subIter`/`relaxFactor`/`convResid`）⇒ 消掉 `deadopts` 的 8 条 DO01 契约缺口",
+      "status": "blocked",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 130（deadopts 8 条 DO01 = 契约缺口 · 旧入口 `XfCoupled_Solve` 至今是桩 ⇒ 新入口是唯一耦合求解器）",
+      "owns": [
+        "src/Solver/Coupled/CoupledFault.cpp",
+        "tests/Unit/Solver/TestCoupledFault.cpp",
+        "tools/deadopts.py"
+      ],
+      "readScope": [
+        "include/XF/Solver/CoupledFault.h（只读 · **冻结头 rev3**）",
+        "include/XF/Solver/Coupled.h（只读 · 旧入口与 `XfCoupledConfig` 的字段承诺）",
+        "include/XF/Solver/Convergence.h（只读 · 收敛判据口径）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 79 / 129 / 130 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/deadopts.py --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "按裁定 130 消掉 **8 条 DO01 契约缺口**：① `XfCoupled_SolveFault` 必须**真消费** `cfg->subIter` / `cfg->relaxFactor` / `cfg->convResid`（迭代次数 / 松弛因子 / 收敛判据）⇒ 「求解一个耦合增量」这句冻结头承诺**兑现**；② `cfg->overset*` / `cfg->cosi*` / `cfg->linalgOpts` 属**其它子域** ⇒ **二择一**：要么本批一并消费，要么**在冻结头里明写「本入口不消费」**（⇒ 那时它们是「契约已声明不生效」⇒ **不是**死选项 ⇒ 门禁需相应调整登记理由）；③ **本批次落地后必须删除 `tools/deadopts.py` 里那 8 条登记**（登记 ≠ 豁免 ⇒ 消零条件达成即删）；④ **不得**改 `include/` 下任何文件（冻结头 rev3；缺陷 ⇒ 报告给负责人）；⑤ 收敛判据须与 `Solver/Convergence.h` 的口径一致（数值失败走**判定 + 结构化故障**，**不是**状态码）。",
+      "notes": "裁定 130 派工。⚠ **依赖 `SOLVER-FAMILY-SLOT-MIGRATION`**（耦合族的报告存储要迁进族槽）⇒ 两者串行。⚠ **旧入口 `XfCoupled_Solve` 至今是桩** ⇒ 本入口是唯一耦合求解器 ⇒ 「不消费算法参数」等于「这个族没有算法」⇒ 缺口必须补齐而不是登记了事。",
+      "blockedBy": [
+        "SOLVER-FAMILY-SLOT-MIGRATION"
       ]
     }
   ]

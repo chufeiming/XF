@@ -37,10 +37,10 @@
  *      形态（判据：引用者在 `src/` 下，且该 basename 在 `src/` 下确实存在）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status（XfStatus）、solver/layerctx（XfSolverCtx · 挂载点）、
- *          solver/{transient,spectral,heat}（XfEnergyBalance · XfSpectralReport ·
- *          XfHeatScheme · XfPhaseKind）
- *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、
- *          XfSpectralState、XfHeatState、XfFluidState、XfFamilyStateSize
+ *          solver/{transient,spectral,heat,fatigue}（XfEnergyBalance ·
+ *          XfSpectralReport · XfHeatScheme · XfPhaseKind · XfFatigueCurve）
+ *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、XfSpectralState、
+ *          XfHeatState、XfFluidState、XfFatigueCurveEntry、XfFatigueState、XfFamilyStateSize、XfSolver_AskFamilyState
  *  不变量: 表的 structSize == sizeof(XfFamilyTable)；未创建的族槽 state 为空；
  *          族只写自己的槽；诊断不入本表；表随分析存活
  *  线程:   ctx-confined（表随分析存活；同一分析内不并发写）
@@ -79,11 +79,24 @@
  *                        **不新增公共面**；⚠ **网格取值通道未开放** ⇒ 本批
  *                        **尚不**含控制体缓冲（诚实边界，见族头散文）。
  *                        ⚠ **本头是内核私有头** ⇒ 公共面零变化。
+ *      2026-10-21  rev5  **追加疲劳族的槽与「族私有状态槽」接缝**
+ *                        （D-10 裁定 115 丙-3 · `L8-FAM-FATIGUE-CURVE-IMPL`）：
+ *                        ① `XfFamilyId` 追加 `XF_FAMILY_FATIGUE`（**追加，不改既有
+ *                        成员的值与顺序** ⇒ 瞬态/谱/热/流四族的槽号不变 ⇒ 表布局
+ *                        只**增长**）；`XF_FAMILY_COUNT` 随之 +1；② 新增
+ *                        `XfFatigueState`（**分析级**：疲劳曲线的**分析级表**——
+ *                        曲线随分析存活、随分析销毁释放；**定容**：条数与名字长度
+ *                        有上限，超限明确失败）；③ 新增**层内核内接缝**
+ *                        `XfSolver_AskFamilyState`（取本分析某族的私有状态槽；**分
+ *                        配点唯一仍在分析层** ⇒ 族只填槽、不分配、不释放）——它同
+ *                        时提供**世代号不匹配 ⇒ `XF_STALE_HANDLE`** 的判别。
+ *                        ⚠ **本头是内核私有头** ⇒ 公共面零变化 ⇒ **ABI 快照零漂移**。
  *============================================================================*/
 #ifndef XF_SOLVER_SOLVERINTERNAL_H
 #define XF_SOLVER_SOLVERINTERNAL_H
 
 #include "XF/Core/Status.h"
+#include "XF/Solver/Fatigue.h"
 #include "XF/Solver/Heat.h"
 #include "XF/Solver/LayerCtx.h"
 #include "XF/Solver/Spectral.h"
@@ -97,7 +110,8 @@ typedef enum XfFamilyId {
     XF_FAMILY_SPECTRAL  = 1,  ///< 谱分析族（`Solver/Spectral.h`）
     XF_FAMILY_HEAT      = 2,  ///< 瞬态热族（`Solver/Heat.h`）
     XF_FAMILY_FLUID     = 3,  ///< 流体族（`Solver/Fluid.h`）
-    XF_FAMILY_COUNT      = 4  ///< 族总数（= 表内槽数）
+    XF_FAMILY_FATIGUE   = 4,  ///< 疲劳族（`Solver/Fatigue.h` · **分析级曲线表的宿主**）
+    XF_FAMILY_COUNT      = 5  ///< 族总数（= 表内槽数）
 } XfFamilyId;
 
 /// 族私有状态槽（**未创建的族：`state` 为空** ⇒ 未启用）
@@ -183,6 +197,34 @@ typedef struct XfFluidState {
     int32_t  _pad0;           ///< 显式填充至 8 字节对齐
 } XfFluidState;
 
+/// **疲劳曲线名**的容量（含 NUL；**定容**：族私有状态块是**一次分配**的定长块）
+#define XF_FATIGUE_CURVE_NAME_CAP 64
+/// **每分析可登记的曲线条数**上限（**定容**：同上 ⇒ 超限明确失败，不静默截断）
+#define XF_FATIGUE_CURVE_CAP 32
+
+/// 疲劳族私有状态里的一条曲线（**分析级**：随分析存活、随分析销毁释放 —— 裁定 115 丙-3）
+///
+/// ⚠ **深拷贝**：曲线名与曲线数据都由**内核**拷贝进本块 ⇒ 宿主可在登记返回后
+///   释放自己的副本（沿用 `Fatigue.h` 的既有承诺）。
+typedef struct XfFatigueCurveEntry {
+    char           name[XF_FATIGUE_CURVE_NAME_CAP]; ///< 曲线名（深拷贝；NUL 结尾）
+    XfFatigueCurve curve;                          ///< 曲线数据（深拷贝；不持宿主指针）
+} XfFatigueCurveEntry;
+
+/// 疲劳族的私有状态（**分析级**：跨步累积、**不随步清** —— 裁定 78 的 D5②）
+///
+/// ⚠ **诚实边界（定容）**：族私有状态块由**分析层**从**分析自己的 Arena** 一次
+///   分配（裁定 78 的 D2/D6：分配点唯一、族只填槽不分配不释放）⇒ 块的大小是
+///   **编译期常量** ⇒ 曲线**条数**与**名字长度**都有上限（超限 ⇒ 明确失败：
+///   条数满 ⇒ `XF_OOM`；名字超长 ⇒ `XF_BAD_PARAM`）。
+/// ⚠ 本块只放**族内工作面**（曲线表），**不放诊断**（诊断在 ctx 的公共故障槽
+///   —— 裁定 78 的 D8 ⇒ 不出现第二份诊断事实源）。
+typedef struct XfFatigueState {
+    int32_t              count;                          ///< 已登记曲线数
+    int32_t              _pad0;                          ///< 显式填充至 8 字节对齐
+    XfFatigueCurveEntry  entries[XF_FATIGUE_CURVE_CAP];   ///< 曲线表（按下标升序扫描）
+} XfFatigueState;
+
 /// 族私有状态表（**单表**；表内按族分槽 —— 裁定 78 的 D1）
 ///
 /// ⚠ **挂载点是 `void*`**（裁定 78 的 D7：改成具体类型 = 改已冻结头 ⇒
@@ -208,9 +250,39 @@ inline size_t XfFamilyStateSize(XfFamilyId fam)
         return sizeof(XfHeatState);
     case XF_FAMILY_FLUID:
         return sizeof(XfFluidState);
+    case XF_FAMILY_FATIGUE:
+        return sizeof(XfFatigueState);
     default:
         return 0u;
     }
 }
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// 取本分析某族的**私有状态槽**（**层内核内接缝**；内核私有，不进公共面）
+///
+/// ⚠ **为什么需要这条接缝**：族私有状态块的**分配点唯一**在**分析层**（裁定 78
+///   的 D2/D6：分析层从**分析自己的 Arena** 分配 ⇒ 随分析销毁整体释放；**族只
+///   填自己的槽，不分配、不释放**）⇒ 族侧**取不到**分析对象 ⇒ 需要这条**层内**
+///   接缝把「句柄 → 分析私有数据」的通道打开（先例：`XfSolver_AskCtx` 声明在
+///   `LayerCtx.h`、实现于 `src/Solver/Analysis/Analysis.cpp`）。
+/// @param[in]  ana   分析句柄。
+/// @param[in]  fam   族标识。
+/// @param[in]  create 0 = **只查不建**（槽未创建 ⇒ 出参为空）；非 0 = **惰性创建**
+///                     （分配点仍在分析层）。
+/// @param[out] out   出参：该族私有状态块指针（该族**无私有状态**或未创建 ⇒ 空）。
+/// @return XF_OK；参数非法（句柄形态非法 / 族标识越界）返回 XF_BAD_PARAM；
+///         **句柄世代号不匹配（分析已销毁）返回 XF_STALE_HANDLE**；分配失败返回
+///         XF_OOM。
+/// @note **失败不写出参**（`00 篇 §1.3`）。
+/// @see XfSolver_AskCtx()
+XfStatus XfSolver_AskFamilyState(XfAnalysis* ana, XfFamilyId fam, int32_t create,
+                                  void** out);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif  // XF_SOLVER_SOLVERINTERNAL_H

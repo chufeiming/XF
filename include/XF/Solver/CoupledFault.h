@@ -47,6 +47,17 @@
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 79 走乙：新头 + 新回调 + 新入口）
  *      2026-10-21  rev2  **冻结后缺陷订正**（D-10 裁定 129；**纯散文** ⇒ 接口/字段/枚
+ *      2026-10-21  rev3  **冻结后缺陷订正**（D-10 裁定 130；**纯散文** ⇒ 接口/字段/枚
+ *                        举/宏**一字未动** ⇒ ABI 条目逐字不动）：① **诚实写明本入口
+ *                        「不消费」哪些 `cfg` 字段**（`subIter` / `relaxFactor` /
+ *                        `convResid` / `overset` / `cosi` / `linalgOpts`）—— 门禁
+ *                        `deadopts` 实测报出 **8 条 DO01**（这些字段「收了从不读」）
+ *                        ⇒ ⚠ **不是豁免，是契约缺口**：旧入口 `XfCoupled_Solve` 至今
+ *                        是桩 ⇒ 本入口是**唯一**耦合求解器 ⇒ 缺口已登记并派工
+ *                        （队列 `COUPLED-ALGO-ITERATION`）⇒ 宿主**别设了却以为生效**
+ *                        这件事必须写在契约里；② 报告的 `status` / `subProblemId`
+ *                        是**给宿主读**的（经只读视图）⇒ 属**门禁覆盖盲区** ⇒ 同样
+ *                        登记（非实现缺口）。
  *                        举/宏**一字未动** ⇒ ABI 条目逐字不动）：① **回调 `ctx` 的
  *                        语义订正**：原注称回调拿到的是「**子问题上下文**（**不是层内
  *                        上下文**）」⇒ 但本入口**没有独立的子问题上下文通道** ⇒
@@ -93,8 +104,8 @@ extern "C" {
  */
 typedef struct XfCoupledFaultReport {
     int32_t             structSize;   ///< **首字段，必须 == sizeof(XfCoupledFaultReport)**
-    int32_t             subProblemId; ///< 子问题号（**本次报告来自哪个子问题**；父层调用回调时经同名形参告知 ⇒ 回调原样回填）
-    XfStatus            status;       ///< **回调返回的确切码**（白名单码原样；见文件头）
+    int32_t             subProblemId; ///< 子问题号（**本次报告来自哪个子问题**；父层告知 ⇒ 回调回填）**宿主读**（经只读视图）
+    XfStatus            status;       ///< **回调返回的确切码**（白名单码原样；见文件头）**宿主读**（经只读视图）
     XfConvergeFaultCode code;         ///< 失败准则类别（**生产方给**；父层不臆断）
     XfConvergeAction    action;       ///< 建议动作（**生产方的现场自判值**）
     int32_t             iterNums;     ///< 末次尝试的迭代数
@@ -139,7 +150,12 @@ typedef XfStatus (*XfCoupledBlockFn)(void* ctx, const XfField* fields,
 /**
  * @brief 求解一个耦合增量（**带故障带出**）。**[STABLE]**
  * @param[in]     ctx   层内上下文（**首字段是 XfFaultCtx**；父层据此写故障槽）。
- * @param[in]     cfg   耦合配置（structSize 须等于 sizeof(XfCoupledConfig)）。
+ * @param[in]     cfg   耦合配置（structSize 须等于 sizeof(XfCoupledConfig)；⚠
+ *         **裁定 130 订正**：本入口**只消费** `structSize` 与 `fieldNums`；
+ *         **算法参数**（`subIter` / `relaxFactor` / `convResid`）与**其它子域**
+ *         （`overset` / `cosi` / `linalgOpts`）**本入口当前不消费** ⇒ ⚠ **别设了
+ *         却以为生效** ⇒ 该缺口已登记（队列 `COUPLED-ALGO-ITERATION`）⇒ **消零**：
+ *         该批次落地后本句改写为「本入口消费哪些字段」的准确清单）。
  * @param[in]     solve 子问题求解回调（每个子问题调用一次；**同步、同线程**）。
  * @param[in,out] fields 场数组（长度 = `cfg->fieldNums`；**上限 64** ⇒ 超出返回
  *         XF_BAD_PARAM**（父层求解路径**零分配** ⇒ 暂存走栈上缓冲）；就地更新）。

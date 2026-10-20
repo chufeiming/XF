@@ -3223,3 +3223,31 @@
 
 **关联章节**：`src/Solver/Coupled/CoupledFault.cpp`（274 行 · **暂未接线**）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=119 · **暂未注册**）· `include/XF/Solver/CoupledFault.h`（**rev2** · 纯散文订正）· `src/Solver/SolverInternal.h`（族私有状态表 · **待迁移**）· `build/coupledfault_worker/`（组员自建脚本与日志）。
 裁定 52、裁定 79、裁定 127。
+
+---
+
+## 裁定 130：疲劳曲线**分析级**登记与回读**实现验收通过**（裁定 115 丙-3）—— ⚠⚠ 组员在实现中**撞出并修了 Core（L0）的 Arena 增长缺陷**（负责人独立复核 + 自做反向验证）· 冻结头 `FatigueCurve.h` **rev2**（定容写进契约）· `deadopts` **10 条 DO01** 独立复现并裁定（**8 条是契约缺口** ⇒ 派工 + 契约明写「不消费」；**2 条是门禁盲区**）⇒ `CoupledFault.h` **rev3**
+
+- **报出来来源**：`L8-FAM-FATIGUE-CURVE-IMPL` 组员交稿（`src/Solver/FatigueCurve/FatigueCurve.cpp` + `tests/Unit/Solver/TestFatigueCurve.cpp`（**asserts=78 failed=0**）· 探针落 `build/fatiguecurve_worker/`；**未** git add/commit/push）。
+- **⚠⚠ 头条：组员在实现中撞出并修了 Core（L0）的 `XfArena` 增长缺陷 —— 我独立复核并自做反向验证**：
+  - **机制（我读源码确认）**：`ArenaGrow` 里新块的 `capacity = cap`（**含块头**）而 `used = kBlockHeaderPad`（载荷起点在**块头之后**）⇒ **可用载荷 = cap − 块头**；而旧定尺是 `cap = RoundUp(need)` ⇒ ⇒ **触发增长的那次分配必然装不下** ⇒ **假 `XF_OOM`**（且**重试一次就会成功**——届时块尺寸已按 1.5 倍长过 ⇒ 这是典型的「偶发、难查」型缺陷）。
+  - **影响面**：**任何**「需求 > 当前块尺寸」的分配 ⇒ 即所有 Arena 用户的**大额分配** ⇒ 族私有状态块（约 19 KB ≫ 分析 Arena 首块）**根本分配不出来** ⇒ ⇒ **不修则裁定 115 丙-3 在实现层做不出来**。
+  - **修法（2 行）**：`cap = RoundUp(need + kBlockHeaderPad)` ⇒ 载荷恒装得下 ⇒ **公共面零变化**（纯实现内）⇒ **ABI 零贡献**（`abi --check` 仍 **2582 条**）。
+  - **✅ 负责人自做反向验证（不采信组员自述）**：`build/arena_probe.cpp` ⇒ ① 已修：`alloc 4096` / `alloc 100000` ⇒ **0 / 0**；② **只退回那 2 行旧定尺** ⇒ ⇒ **2 / 2**（`XF_OOM`）⇒ **缺陷坐实**；③ 还原 ⇒ **0 / 0** ✓。
+  - **跨层改动的处置**：组员**主动交底**「改了 3 个路权外的文件」并建议转派 Core 负责人 ⇒ **我复核后接受**（改动仅 2 行 + 注释 + `Mem.cpp` 的 rev2 记录）⇒ ⇒ **登记（待办）**：**L0 Arena 缺一条「大额分配必须一次成功」的常驻用例**（本缺陷能溜过 ⇒ 说明这条路径无护栏）⇒ **本轮不做**（本批已大 ⇒ 另立项）。
+- **✅ 采信的落点**：曲线表 = **族私有状态槽** `XF_FAMILY_FATIGUE`（**由分析层从分析自己的 Arena 分配** ⇒ 随 `XfAnalysis_Destroy` 整体释放 ⇒ **无进程级注册表**）· **逐字段深拷贝**（名字 + 曲线数据 ⇒ 宿主可在返回后释放自己的副本）· 同名即失败且**原条目逐字未变** · 跨分析同名互不影响 · 回读 = **借用只读视图**（落在 Arena 内 ⇒ 随分析销毁失效；**与旧入口 `XfFatigue_AskCurve` 同型**）· 失败码逐条对上失败矩阵块且**失败不写出参** · 无裸 `new/delete` · 无异常/RTTI · **无文件作用域静态** · 查找按下标**升序串行**。
+- **✅ 组员自定的三条边界 —— 我逐条裁定**：
+  | # | 边界 | 裁定 |
+  |---|---|---|
+  | ① | 「数据非升序」按 **`stress[]` 严格升序**解释（`logN[]` 不校验） | ✅ **采信**（依 `Fatigue.h` 的既有承诺：stress 升序）⇒ 并**登记**：`logN[]` 不校验这一点**须写进公共面散文**（若 `Fatigue.h` 未明写 ⇒ 下版补一句） |
+  | ② | **定容**：名字 ≤ **63** 字符（超 ⇒ `XF_BAD_PARAM`）、每分析 ≤ **32** 条（满 ⇒ `XF_OOM`）—— **冻结头没写** | ✅ **写进契约**（`FatigueCurve.h` **rev2**）⇒ **调用方无从预知的限制不该只活在实现里**（**与耦合族 C7 同一处置**） |
+  | ③ | `XF_OOM` 的可达路径是**表满**而非真实分配器 OOM | ✅ **订正契约措辞**（rev2 · `@return` / 共同纪律 / 失败矩阵块**三处对齐**）⇒ **码集合不动** ⇒ 无契约变动 |
+- **✅ 冻结头 `FatigueCurve.h` **rev2**（纯散文 ⇒ ABI 条目**逐字不动** ⇒ `abi --check` 仍 **2582 条**）** + **接线（负责人）**：摘 `src/Solver/FatigueCurve/Stub.cpp`（桩与实现**同批切换**）· `src/CMakeLists.txt` 接 `Solver/FatigueCurve/FatigueCurve.cpp` · `tests/CMakeLists.txt` 注册 `unit_solver_fatiguecurve` ⇒ **`ctest -N` = 59 项**（原 58）⇒ 新测试 **asserts=78 failed=0** ⇒ **ctest 59/59 全绿**。
+- **⚠ `deadopts` 的 10 条 DO01 —— 我独立复现并裁定（组员称「既有」，与我在裁定 128 实测的「0 违规」**矛盾** ⇒ 以我的测量为准）**：
+  - **8 条 = `XfCoupledConfig` 的算法参数**（`subIter` / `relaxFactor` / `convResid` / `overset` / `oversetOn` / `cosiOn` / `cosi` / `linalgOpts`）⇒ **契约缺口，不是豁免**：冻结头承诺新入口「**求解一个耦合增量**」，而**旧入口 `XfCoupled_Solve` 至今是桩** ⇒ 新入口是**唯一**耦合求解器 ⇒ 这些字段**必须**被消费 ⇒ ⇒ **登记 + 派工**（队列项 `COUPLED-ALGO-ITERATION`）⇒ 并在 `CoupledFault.h` **rev3** **诚实写明「本入口当前不消费哪些字段」**（⇒ **别设了却以为生效**这件事必须写在契约里）⇒ **消零条件**：该批次落地 ⇒ **届时删除本登记**。
+  - **2 条 = 报告的 `status` / `subProblemId`** ⇒ **不是死字段**：二者是**给宿主读**的（经 `XfCoupled_AskFaultReport` 的**只读视图**）⇒ 本门禁**只扫 `src/`** ⇒ **看不到宿主侧读取** ⇒ **工具覆盖盲区**（非实现缺口）⇒ **登记**（消零条件：门禁能识别「公开只读视图的宿主侧读取」时）。
+  - ⇒ 门禁恢复：**`deadopts` 违规 0 处**（已登记 **21** 条）· 其余 14 道全绿。
+- **⚠ 登记（组员自曝的三条，如实收下）**：① **族侧未接线**：`src/Solver/Fatigue/Fatigue.cpp` **不存在**（族仍是桩）⇒ 「族只查分析级表」这半边**无事实**；旧入口今天恒返 `XF_NOT_IMPLEMENTED` ⇒ 「旧入口登记 ⇒ 分析级查不到」这半断言**由桩本身保证**（组员只断言了「两张表互不可见」这一**语义** ⇒ 将来旧入口落地后仍成立）⇒ **族侧接线**列入待办；② 视图「随分析销毁失效」只能**间接**验证（销毁后句柄变 `XF_STALE_HANDLE`）⇒ **无 ASan 悬空读断言** ⇒ **待办**（ASan 构型）；③ 组员改动的 `src/Solver/SolverInternal.h`（族槽 + 层内接缝 `XfSolver_AskFamilyState`）与 `src/Solver/Analysis/Analysis.cpp`（接缝实现，含**世代号判别** ⇒ 兑现冻结头的 `XF_STALE_HANDLE` 承诺）⇒ **我复核后接受**（公共面零变化 ⇒ ABI 零贡献；接缝的必要性成立：族私有块的**分配点唯一**在分析层 ⇒ 族侧取不到分析对象）。
+
+**关联章节**：`src/Solver/FatigueCurve/FatigueCurve.cpp` · `tests/Unit/Solver/TestFatigueCurve.cpp`（asserts=78）· `include/XF/Solver/FatigueCurve.h`（**rev2**）· `src/Core/Service/Mem.cpp`（**rev2** · Arena 增长定尺修复）· `src/Solver/SolverInternal.h`（rev5 · `XF_FAMILY_FATIGUE` 槽 + `XfSolver_AskFamilyState`）· `src/Solver/Analysis/Analysis.cpp`（rev9 · 接缝实现）· `tools/deadopts.py`（**10 条新登记**）· `include/XF/Solver/CoupledFault.h`（**rev3**）· `build/arena_probe.cpp` + `build/arena_mutate.sh`（负责人反向验证）。
+裁定 78、裁定 115、裁定 129。

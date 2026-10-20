@@ -253,6 +253,22 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigengeneral CACHE INTERNAL "" FORC
 add_test(NAME unit_linalg_eigengeneral COMMAND xf_tests_linalg_eigengeneral)
 set_tests_properties(unit_linalg_eigengeneral PROPERTIES TIMEOUT 900)
 
+# ── L8 疲劳曲线**分析级**登记与回读单测（裁定 115 丙-3 · 裁定 130 验收）───────
+# ✅ 2026-10-21 接线（负责人集成验证）：`Solver/FatigueCurve/FatigueCurve.cpp` 真实实现 ⇒
+#   **`Solver/FatigueCurve/Stub.cpp` 已同批摘除**（桩与实现同批切换）。
+#   判据核心：登记后**释放宿主副本**仍可回读（**深拷贝**）· 同分析**同名即失败**且原条目
+#   逐字未变 · 跨分析同名互不影响 · 回读是**借用只读视图**（落在分析 Arena 内）·
+#   查不到 ⇒ `XF_NOT_IMPLEMENTED` 且不写出参 · 分析销毁后 ⇒ `XF_STALE_HANDLE`。
+add_executable(xf_tests_solver_fatiguecurve Unit/Solver/TestFatigueCurve.cpp)
+target_link_libraries(xf_tests_solver_fatiguecurve PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_fatiguecurve PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fatiguecurve CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_fatiguecurve COMMAND xf_tests_solver_fatiguecurve)
+set_tests_properties(unit_solver_fatiguecurve PROPERTIES TIMEOUT 900)
+
 # ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
 # ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
 #   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/
