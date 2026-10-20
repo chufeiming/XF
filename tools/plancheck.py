@@ -45,8 +45,22 @@ DECL_START = re.compile(
 )
 
 # 公共头的函数声明（用于校验「导出」清单）
+#
+# ⚠ **2026-10-21 修一处误报**（D-10 裁定 125 · 负责人）：原正则会把**函数指针
+#   typedef 的返回类型**当成被声明的符号 —— `typedef XfStatus (*XfCb)(...)` 这行
+#   里 `XfStatus` 后面紧跟 `(` ⇒ 被捕获 ⇒ 报「`XfStatus` 有声明但未列入『导出』
+#   清单」。但 `XfStatus` 是**别个头**（`Core/Status.h`）的类型，**本头并未声明
+#   它** ⇒ 该判红**是假的**（真实触发点：`include/XF/Solver/CoupledFault.h` 的
+#   `typedef XfStatus (*XfCoupledBlockFn)(...)`）。
+#   ⇒ **修法 = 排除 `typedef` 行**：本正则的职责是找**函数声明**，而**函数声明
+#   永远不以 `typedef` 开头** ⇒ 排除它**不损失任何真阳性**；而 typedef 的符号
+#   由本文件**另两条专用正则**覆盖（函数指针 `\(\s*\*\s*(\w+)\s*\)` /
+#   `typedef ... (\w+);` / `^\}\s*(\w+)\s*;`）⇒ **覆盖面不变**。
+#   ⇒ ⚠ **这不是放宽判据**（判据只许变严）：改的是**检测器的误报**，不是它要
+#   检测的东西 —— 真实的「有声明未列入」**一条仍判红**（正控见
+#   `build/planctl_positive_control.sh`）。
 FUNC_DECL = re.compile(
-    r"^[A-Za-z_][\w \t\*]*\b(Xf[A-Za-z0-9_]+)\s*\(", re.M
+    r"^(?!\s*typedef\b)[A-Za-z_][\w \t\*]*\b(Xf[A-Za-z0-9_]+)\s*\(", re.M
 )
 
 
