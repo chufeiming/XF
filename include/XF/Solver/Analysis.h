@@ -169,7 +169,8 @@ XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis* ana);
  *        调用方须声明**指针变量** `XfStep* p = &step;` 再传 `&p`
  *        （双指针绕行）；改后直接传 `&step` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；选项组合非法（如已启用弧长又指定
- *         位移控制）返回 XF_BAD_PARAM；步时间不连续返回 XF_BAD_PARAM。
+ *         位移控制）返回 XF_BAD_PARAM；步时间不连续返回 XF_BAD_PARAM；步序号不连续
+ *         或引用未定义步返回 XF_SOLVER_NO_STEP。
  * @note ⚠ **出参形态**：`XfStep` 是 `XfHandle`（`Core/Handle.h` 的
  *       64 位无符号整数）⇒ 本出参只写**句柄值**（**只读视图**的句柄，随
  *       分析销毁而失效）；句柄变量须**预先初始化为 `XF_HANDLE_NULL`**
@@ -271,7 +272,7 @@ void XfAnalysis_Destroy(XfAnalysis* ana);
  *   入口                    失败状态码                                                               出参
  *   --------------------- ------------------------------------------------------------------- --------
  *   XfAnalysis_Create     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_OOM            保持原值
- *   XfAnalysis_AddStep    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
+ *   XfAnalysis_AddStep    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_SOLVER_NO_STEP 保持原值
  *   XfAnalysis_RunStep    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值
  *   XfAnalysis_AskStep    XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_MESH_NOT_FOUND 保持原值
  *   XfStep_AskSpec        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                     保持原值

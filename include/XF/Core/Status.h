@@ -218,6 +218,8 @@ typedef enum XfSeverity {
 #define XF_SOLVER_SNAPBACK           XF_MAKE_STATUS(XF_SEG_SOLVER, 3) ///< 弧长法检测到 snap-back（需换弧长参数化）
 #define XF_SOLVER_ENERGY_DIVERGE     XF_MAKE_STATUS(XF_SEG_SOLVER, 4) ///< 能量平衡发散（数值结果不可信）
 #define XF_SOLVER_COUPLE_NOT_CONV    XF_MAKE_STATUS(XF_SEG_SOLVER, 5) ///< 耦合不收敛（位移-力相对变化或相位差超限）
+#define XF_SOLVER_NO_STEP            XF_MAKE_STATUS(XF_SEG_SOLVER, 6) ///< 步序非法（步序号不连续 / 引用未定义步；非数值失败·模型/输入非法）
+#define XF_SOLVER_COSI_MODEL_FAIL    XF_MAKE_STATUS(XF_SEG_SOLVER, 7) ///< 外部模型本次交换失败（第三方 FMU 失败，XF 只转述；非数值失败·外部模型侧失败）
 
 /* ───────────────────────────────────────────────────────────────────────────
  * 材料段（L6）

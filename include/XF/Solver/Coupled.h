@@ -195,7 +195,8 @@ XfStatus XfCosi_Create(const XfCosiCfg* cfg, XfCosiLink* link);
  * @param[in]  xfOut XF 的输出变量（长度 = exchangeOut；可空）。
  * @param[out] xfIn  XF 的输入变量（长度 = exchangeIn；由外部模型填写）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；外部模型不收敛返回
- *         XF_MATH_NO_CONVERGE（**原样透传，让上层决定是否切步**）。
+ *         XF_MATH_NO_CONVERGE（**原样透传，让上层决定是否切步**）；外部模型本次交换
+ *         失败返回 XF_SOLVER_COSI_MODEL_FAIL（第三方 FMU 失败，XF 只转述）。
  * @note **XF 不反向控制外部模型**：外部模型的步进策略由其自身或外部主控决定。
  * @warning 时间不单调时返回 XF_BAD_PARAM：FMI 2.0 的事件迭代要求时间单调。
  * @see XfCosi_Create()

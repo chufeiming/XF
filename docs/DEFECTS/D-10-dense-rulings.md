@@ -2641,3 +2641,18 @@
 
 **关联章节**：`include/XF/Solver/Fluid.h`（`XfFluid_Solve` · `XfFluid_BuildCells`）· `src/Solver/Analysis/Analysis.cpp`（`CallSolveBackend` 的 FLUID 分派注释）· `include/XF/Solver/LayerCtx.h`（族私有状态挂载点）· `docs/DEFECTS/evidence/l8_fam_write_scope.md` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（D8）· 裁定 96。
 裁定 78、裁定 96。
+
+---
+
+## 裁定 109：SOLVER 段 2 码登记（裁定 107 的实施批次）验收通过 —— **认账「登记栏 12 ≠ 13」的互斥** + **Coupled.h 无矩阵块的诚实边界** + **⚠ 登记运行期码表缺口（新码在运行期文本映射里缺 ⇒ 退 `XF_UNKNOWN`）**
+
+- **报出来来源**：`SOLVER-CODE-REGISTER` 组员交稿（**5 文件** +25/−11：`include/XF/Core/Status.h` +2 · `include/XF/Solver/Analysis.h` +3/−2 · `include/XF/Solver/Coupled.h` +2/−1 · `tools/failmatrix.py` **+16（只加台账行，未动判据）** · `txt/XF/09_非线性与线性求解设计.md` +2/−8）。
+- **验收（负责人复核 · 组员用「HEAD ＋ 只打我的 patch」的隔离树取可归因数字）**：`failmatrix` **登记表 62 码**（60+2）· 违规 **0** · 告警 1（W003 · 基线即有）· 登记 **12** · `prose_matrix_check` 差异 **320**（与基线逐项相同）· **PM001 0** · **PM002 12（未增）** · `abi` **快照一致 2541 条（未变）** ✔ · `enccheck` **0** ✔ · `lint`/`plancheck` 的 1~2 处红**全在他人文件**（`tools/verify/demo/demo_solver.cpp` · `tests/Unit/Solver/TestFluid.cpp`）⇒ **我 5 文件 0 处**。
+- **⚠ 认账「登记栏 12 ≠ 13」的互斥（我裁定 107 写「登记 13」是错的）**：`tools/failmatrix.py` 的登记栏**只统计「在登记表且未被任何矩阵引用」的码** ⇒ `XF_SOLVER_NO_STEP` 按裁定 107 要求进了 `XfAnalysis_AddStep` 的**矩阵行** ⇒ 工具即判该登记行「**已失效（该码已被矩阵引用）⇒ 建议删掉该登记行**」⇒ **不计登记栏** ⇒ ⇒ **「13」与「NO_STEP 进矩阵行」互斥** ⇒ 组员**两处都做了并如实报 12** ⇒ ⇒ **裁定 107 的「登记 13」数字订正为 12**（**登记 ≠ 豁免**：那行仍在基线里、照常打印、`--strict` 可判红、删行即恢复判红）⇒ ⇒ **裁定 107 相应数字订正**（**我认账**）。
+- **⚠ `Coupled.h` 的诚实边界（采信）**：该头**今天没有失败矩阵块** ⇒ 组员**不自行新建**（新建属 `COUPLED-CALLBACK-NEWCTX` 批次）⇒ `XF_SOLVER_COSI_MODEL_FAIL` 的承诺**只落在散文侧** ⇒ `failmatrix` 的 W002 仍触发（台账已登记）⇒ ⚠ `prose_matrix_check` **明写不覆盖无块头** ⇒ ⇒ **该承诺目前无自动对账** ⇒ **登记**（与台账消零条件一致：块建成时即消零）。
+- **⚠⚠ 真实缺口（组员如实报出 · 我认定为必须补的）**：**新登记的两个码在**运行期**的码文本映射里没有** ⇒ `src/Core/Service/Status.cpp` 的文本表与 `tests/Unit/TestCore.cpp` 的断言**未含新码** ⇒ ⇒ **运行期遇到这两个码会退化成 `XF_UNKNOWN`** ⇒ ⇒ 这**不是**「可选的补齐」，而是「**登记了码却没有文本**」的**半成品** ⇒ ⇒ 立 `SOLVER-CODE-RUNTIME`（**同批**补：`Status.cpp` 文本表 + `TestCore.cpp` 的断言 + `include/XF/Solver/Analysis.h` 的 `AskStep` 那条**已过期**的注记 —— 它写着「新增专用码需在 `Status.h` 的 SOLVER 段追加」⇒ **现已追加 ⇒ 注记须改成「已追加 `XF_SOLVER_NO_STEP`」**）。
+- **⚠ 文档侧同步（归 `DOC-SOLVER-DANGLING-REF`，本项**按裁定 107 的「只改两表」未动**）**：① 09 篇的「已登记（权威）」部**只列 6 个**，而 `Status.h` 的 SOLVER 段**已有 7 个** ⇒ **不同步**（缺 `COSI_MODEL_FAIL`）② 09 篇 `:1069` 与 `:1457` **仍引已作废的 `XF_SOLVER_CUTBACK_EXHAUSTED`** ③ 09 篇表下注仍写「**5 个 / 8 个**」的旧计数 ⇒ ⇒ **这 3 处归 `DOC-SOLVER-DANGLING-REF` 一并订正**（不与本项混批）。
+- **⚠ 交稿时的并发（组员如实报出 · 我核实成立）**：施工中他人改 `Fluid.h` / `SolverInternal.h` 并新增 3 个文件、提交 3 个 commit（**HEAD 前移**）⇒ 组员用**隔离树**取可归因数字 ⇒ ⇒ **这是正确做法**（验收数字必须落在「改动后的产物」上）⇒ **采纳**。
+
+**关联章节**：`include/XF/Core/Status.h`（SOLVER 段 **7 码**：1–5 既有 + `NO_STEP` 6 + `COSI_MODEL_FAIL` 7）· `include/XF/Solver/Analysis.h`（`AddStep` 矩阵行 + `@return` 同批）· `include/XF/Solver/Coupled.h`（散文侧承诺）· `tools/failmatrix.py`（`RESERVED` +2 行）· `src/Core/Service/Status.cpp`（**运行期码文本表 · 缺口**）· `tests/Unit/TestCore.cpp`（**缺口**）· `txt/XF/09_非线性与线性求解设计.md`（拟增表删 6 行）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 107（**数字订正：登记 13 → 12**）· 裁定 90。
+裁定 90、裁定 107。

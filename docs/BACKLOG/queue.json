@@ -4180,7 +4180,7 @@
     {
       "id": "SOLVER-CODE-REGISTER",
       "title": "登记 2 个非数值失败类 SOLVER 码（XF_SOLVER_NO_STEP=6 · XF_SOLVER_COSI_MODEL_FAIL=7）+ 删 09 篇拟增表的 6 个重复码 + 同批在族头矩阵行列码",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 107（SOLVER 段制度性留空 ⇒ 只登记非数值失败类）",
@@ -4236,6 +4236,33 @@
       "blockedBy": [
         "SOLVER-CODE-REGISTER"
       ]
+    },
+    {
+      "id": "SOLVER-CODE-RUNTIME",
+      "title": "补运行期码文本映射：SOLVER 段新登记的 2 码（NO_STEP / COSI_MODEL_FAIL）在 Status.cpp 文本表与 TestCore.cpp 断言里缺 ⇒ 运行期退 XF_UNKNOWN",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 109（组员如实报出的真实缺口）",
+      "owns": [
+        "src/Core/Service/Status.cpp",
+        "tests/Unit/TestCore.cpp",
+        "include/XF/Solver/Analysis.h"
+      ],
+      "readScope": [
+        "include/XF/Core/Status.h（只读 · SOLVER 段 7 码的权威）",
+        "src/Core/Service/Status.cpp（**本项获授权改**）",
+        "tests/Unit/TestCore.cpp（**本项获授权改**）",
+        "include/XF/Solver/Analysis.h（**本项获授权改**：只改那条已过期的注记）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 107 / 109 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 109 补**运行期**缺口（**必须同批**）：① `src/Core/Service/Status.cpp` 的**码文本映射表**补 `XF_SOLVER_NO_STEP` 与 `XF_SOLVER_COSI_MODEL_FAIL` 两条（**逐字核对 `Core/Status.h` 的段注释语义**）⇒ ⇒ 运行期遇到这两个码**不再退化成 `XF_UNKNOWN`**；② `tests/Unit/TestCore.cpp` 补对应断言（**逐码**断言文本映射**非** `XF_UNKNOWN` 且**逐字等于**期望文本）⇒ **断言期望值必须来自 `Status.h` 的段注释**（不得自造措辞）；③ `include/XF/Solver/Analysis.h` 的 `AskStep` 那条**已过期**的注记（写着「新增专用码需在 `Status.h` 的 SOLVER 段追加」⇒ **现已追加**）⇒ 改为「**已追加 `XF_SOLVER_NO_STEP`**」⇒ ⚠ **只改这一条注记**（**不得**改该头的矩阵行 —— 那是裁定 107 批次已定并**已被 `failmatrix` 判为「登记失效」** ⇒ 改了会让计数再变）④ 门禁：`lint` 0 · `plancheck` 0 · `abi --check` **2541 条不变**（⚠ `#define` 与文本表都**不进** ABI 快照）· `ctest` 全绿。",
+      "notes": "裁定 109 登记。⚠ **不是可选补齐**：登记了码却没有运行期文本 ⇒ 属**半成品** ⇒ 必须同批补。⚠ 与 `DOC-SOLVER-DANGLING-REF`（09 篇 / 12 篇 / 13 篇的散文侧）**不同项**。⚠ `Analysis.h` 的矩阵行**已被 `failmatrix` 判为「登记失效」** ⇒ 本项**不得**再动它。"
     }
   ]
 }
