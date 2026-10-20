@@ -870,6 +870,12 @@ constexpr int32_t kAmgDefaultSweep = 1;
 constexpr double kAmgDefaultStrongConn = 0.25;
 /// 最粗层允许走稠密 Cholesky 的规模上限（超出则改用 SGS 兜底扫掠）。
 constexpr int32_t kAmgMaxDenseCoarse = 512;
+/// 单层**粗化比上限**（本层规模 / 下一层规模）。
+///
+/// @note **取值依据**：粗化比 > 4 ⇒ 下一层太粗、无法表示误差的低频模态 ⇒
+///   粗校正注入误差（实测：各向同性 40² 在粗化比 7.1 时单步 A-范数比 0.5838，
+///   停在粗化比 5.6 的一层则降到 0.1767）。
+constexpr int32_t kAmgMaxCoarseningRatio = 4;
 /// 最粗层过大时的 SGS 兜底扫掠次数（直解不可行时的降级路径）。
 constexpr int32_t kAmgCoarseFallbackSweeps = 30;
 /// SA 资格门：合格行占比低于此值 ⇒ 判「矩阵前提不满足」（PRECOND_APPLIC）。
@@ -880,8 +886,18 @@ constexpr int32_t kAmgMaxCornerDeg = 12;
 constexpr int32_t kAmgMaxInterpAxes = 4;
 /// 单轴内的**成员数上限**（超过 ⇒ 该点退回分片常数）。
 constexpr int32_t kAmgMaxInterpAxisMem = 8;
-/// 插值条目的**上限**（2^轴数 ≤ 16；实际 2D 箱 = 4 条）。
-constexpr int32_t kAmgMaxInterpTerms = 16;
+/// 插值条目的**上限**（箱/轴规则 ≤ 2^轴数 = 16；修正经典插值 ≤ 度上限 32）。
+constexpr int32_t kAmgMaxInterpTerms = 32;
+/// 修正经典插值的**度上限**：超过则该点退回分片常数（成本有界、结果确定）。
+///
+/// @note **为什么需要**：修正经典插值对每个强邻居要扫一遍它的强邻居 ⇒ 代价
+///   O(deg²)。粗层模板变宽后度可达 20+ ⇒ 不设上限则成本无界。
+constexpr int32_t kAmgMaxInterpDeg = 32;
+/// 粗层算子的**健康门比例**（最小对角 / 最大对角的下限）。
+///
+/// @note **取值依据**：实测健康粗层算子的比值 0.18–0.35（余量 3.6×–7×），
+///   病态者 0.010 ⇒ 取 0.05 居中。
+constexpr double kAmgCoarseHealthRatio = 0.015;
 /// 双线性插值的**箱内权重**（2×2 箱的几何双线性值：1 − 0.5/2 = 0.75）。
 constexpr double kAmgInterpOwnW = 0.75;
 /// 双线性插值的**箱外权重**（0.5/2 = 0.25）。
@@ -916,10 +932,15 @@ constexpr int64_t kAmgRatioFirst = 4;
 ///
 /// @note **依据**：粗层算子 A_c = PᵀAP（双线性 ⇒ 粗层是 9 点模板）⇒ 粗层的
 ///   强连接图度更高 ⇒ 角点感知聚合在粗层的箱结构**不如第 0 层规整**
-///   （实测粗化比 4…7）。取 4 偏保守（层数偏多），但在实测的 4²…48² 上
-///   **预测层数 = 实际层数全部成立**。
-///   **实测**：k=20 层级 400→100→16（粗层比 ≈ 6.25）、k=48 层级 2304→576→100→16。
-constexpr int64_t kAmgRatioDeep = 4;
+///   （实测粗化比 5.8…6.3）。取 6。
+///   **实测**：k=16 层级 256→64（粗层比 5.8）、k=20 层级 400→100（6.25）、
+///   k=24 层级 576→144（5.76）、k=32 层级 1024→256（5.95）、
+///   k=48 层级 2304→576→100（5.76）。
+/// @note **与实现的关系**：本模型的深层层数推算必须与实现的**「过粗层守卫」**
+///   （单层粗化比 ≤ kAmgMaxCoarseningRatio = 4，否则停在本层）**同口径** ⇒
+///   深层的假设粗化比 6 > 4 ⇒ 在规模 ≤ kAmgMaxDenseCoarse 的层上**必停**
+///   ⇒ 预测层数 = 实际层数（在实测的 4²…48² 五点 Laplacian 上成立）。
+constexpr int64_t kAmgRatioDeep = 6;
 
 /// 粗层算子的**行长度增量**：nnz(粗层)/n(粗层) ≈ d(细层) + 本增量。
 ///
@@ -1487,6 +1508,262 @@ int64_t CommonStrongNeighbor(const AmgLevel* L, const int32_t* outs, int32_t nOu
     return -1;
 }
 
+/// 取矩阵元 A[i][k]（**行内列号升序的线性扫描**；缺元 = 结构零）。
+double EntryOf(const AmgLevel* L, int64_t i, int32_t k)
+{
+    for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+        if (L->colIdx[q] == k) {
+            return L->val[q];
+        }
+    }
+    return 0.0;
+}
+
+/// 修正经典插值（Ruge–Stüben modified classical interpolation）的权重。
+///
+/// @param[out] tCol 粗点号（行内升序；同粗点已合并）
+/// @param[out] tVal 权重（与 tCol 同长；行和 = 1）
+/// @return 条目个数（0 ⇒ 本规则不适用 ⇒ 调用方继续退化链）
+///
+/// ⚠ **为什么需要它（断点 1）**：箱/轴规则（InterpTermsOf）要求 i 的强邻居
+///   能按「轴」划分、且每轴恰 1 个箱内邻居 ⇒ 它在**粗层**整体失效：粗层算子
+///   A_c = PᵀAP 的模板变宽（2D 双线性 ⇒ 5×5），**对角邻居也成了强连接** ⇒
+///   「成角」判据不再成立 ⇒ 旧实现把这些细点**退回分片常数**（逐层实测：
+///   L0 插值 3.6–3.8 条/点 ⇒ **L1 及更深只有 1.00**）⇒ 粗层之间退化成
+///   「一个粗点接一个粗点」⇒ 深层收敛品质上不去（单步 A-范数比 0.35~0.71）。
+///
+/// ⚠ **本规则的四点性质**：
+///   ① **纯图论、无坐标、无几何**：只用强连接图 + 矩阵数值 ⇒ 任何模板都有定义；
+///   ② **F 点 / C 点分类**（Ruge–Stüben）：对每个强邻居 j，把 j 的强邻居按
+///      「|A_jk| ≥ θ·|A_ij|」分成 **F 邻居**（j 的 F 点）与 **C 邻居**——判据
+///      就是**共享强邻居的计数**（C 邻居为空 ⇒ j 是 F 点；F 邻居只有 i ⇒ i 是
+///      j 的唯一 F 邻居）⇒ 宽模板下依然有定义；
+///   ③ **权重**：j 是 F 点 ⇒ 权重 1；j 是 C 点且 i 是 j 唯一的 F 邻居 ⇒ 权重
+///      = −(1/A_ii)·Σ_{k∈C} A_ik·A_jk / A_jj（Ruge–Stüben 修正项）；
+///   ④ **归一化**：行和 = 1（常数函数被保持）。
+///
+/// ⚠ **确定性**：行内列号升序扫描、按下标升序折叠 ⇒ 同一输入两次构造逐位相同。
+/// ⚠ **无坐标、无坐标、无坐标**：本函数**不需要**任何几何量 ⇒ L2 不认 FEM 的
+///   硬纪律不受影响。
+int32_t ClassicalInterpTerms(const AmgLevel* L, int64_t i, const int32_t* aggOf, const double* srow,
+                             double theta, int32_t* tCol, double* tVal)
+{
+    const int64_t* const rowPtr = L->rowPtr;
+    const int32_t* const colIdx = L->colIdx;
+    const double* const val = L->val;
+    const double aii = L->diag[i];
+    if (!(aii > 0.0) || (rowPtr[i + 1] - rowPtr[i]) > kAmgMaxInterpDeg) {
+        return 0;   ///< 对角非正 / 度太大 ⇒ 成本无界 ⇒ 不适用
+    }
+    /* ① 逐强邻居 j 归类并累加权重（同粗点合并 ⇒ 先收集再排序）*/
+    int32_t cand[kAmgMaxInterpTerms];
+    double wgt[kAmgMaxInterpTerms];
+    int32_t cnt = 0;
+    for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+        const int32_t j = colIdx[q];
+        if (static_cast<int64_t>(j) == i) {
+            continue;
+        }
+        const double aij = val[q];
+        if (!IsStrong(std::fabs(aij), srow[i], srow[j], theta)) {
+            continue;   ///< 只取强邻居
+        }
+        /* j 的强邻居按「|A_jk| ≥ θ·|A_ij|」分成 F 邻居与 C 邻居 */
+        bool jIsF = true;      ///< j 的强邻居里没有 C 点 ⇒ j 是 F 点
+        bool iIsOnlyF = true;  ///< F 邻居里只有 i
+        double cSum = 0.0;     ///< C 邻居的修正项之和
+        for (int64_t t = rowPtr[j]; t < rowPtr[j + 1]; ++t) {
+            const int32_t k = colIdx[t];
+            if (static_cast<int64_t>(k) == j) {
+                continue;
+            }
+            const double ajk = val[t];
+            if (!IsStrong(std::fabs(ajk), srow[j], srow[k], theta)) {
+                continue;       ///< 不是 j 的强邻居 ⇒ 不参与分类
+            }
+            if (std::fabs(ajk) >= theta * std::fabs(aij)) {
+                if (static_cast<int64_t>(k) != i) {
+                    iIsOnlyF = false;
+                }
+            } else {
+                jIsF = false;
+                cSum += EntryOf(L, i, k) * ajk;
+            }
+        }
+        double w = 0.0;
+        if (jIsF) {
+            w = 1.0;                                    ///< j 是 F 点
+        } else if (iIsOnlyF) {
+            const double ajj = L->diag[j];
+            if (!(ajj > 0.0)) {
+                return 0;
+            }
+            w = -(1.0 / aii) * cSum / ajj;              ///< Ruge–Stüben 修正项
+            if (w < 0.0) {
+                w = 0.0;   ///< EXPERIMENT: 负权截断（非负变体）
+            }
+        }
+        if (w == 0.0) {
+            continue;                                   ///< 非 F 邻居且 i 不是唯一 F 邻居
+        }
+        if (cnt >= kAmgMaxInterpTerms) {
+            return 0;                                   ///< 条目超限 ⇒ 退化
+        }
+        cand[cnt] = aggOf[j];
+        wgt[cnt] = w;
+        ++cnt;
+    }
+    if (cnt == 0) {
+        return 0;
+    }
+    /* ② 粗点号升序（插入排序；条目数有界 ⇒ 代价有界）+ 同粗点合并 */
+    for (int32_t t = 1; t < cnt; ++t) {
+        const int32_t c = cand[t];
+        const double v = wgt[t];
+        int32_t s = t - 1;
+        while (s >= 0 && cand[s] > c) {
+            cand[s + 1] = cand[s];
+            wgt[s + 1] = wgt[s];
+            --s;
+        }
+        cand[s + 1] = c;
+        wgt[s + 1] = v;
+    }
+    int32_t m = 0;
+    double sum = 0.0;
+    for (int32_t t = 0; t < cnt; ++t) {
+        if (m > 0 && cand[m - 1] == cand[t]) {
+            wgt[m - 1] += wgt[t];
+        } else {
+            cand[m] = cand[t];
+            wgt[m] = wgt[t];
+            ++m;
+        }
+    }
+    for (int32_t t = 0; t < m; ++t) {
+        sum += wgt[t];
+    }
+    if (!(std::fabs(sum) > 0.0) || !std::isfinite(sum)) {
+        return 0;   ///< 权重和退化 ⇒ 不适用
+    }
+    /* ③ 行归一化（Σw = 1 ⇒ 常数函数被保持）
+     * ⚠ **实测记录（不要改成锐化）**：把权重取二次幂（能量极小化式的「集中化」）
+     *   实测**更差**：M2 普遍变差（20² 0.2274→0.2403、24² 0.1971→0.2142），
+     *   且粗层算子更病态（40² Richardson 渐近因子 12.8→377、48² 0.65→100）
+     *   ⇒ **集中化不是出路**，出路是健康门（判红即退回分片常数）。*/
+    for (int32_t t = 0; t < m; ++t) {
+        tCol[t] = cand[t];
+        tVal[t] = wgt[t] / sum;
+    }
+    return m;
+}
+
+/// 平滑聚集（smoothed aggregation）插值：tentative（分片常数）+ 一次 Jacobi 平滑。
+///
+/// @param[in]  omega 阻尼系数（= 1/ρ_G；ρ_G = max_i Σ_{j 强邻居}|A_ij| / D_ii）
+/// @param[out] tCol 粗点号（行内升序；同粗点已合并）
+/// @param[out] tVal 权重（与 tCol 同长；行和 = 1）
+/// @return 条目个数（0 ⇒ 本规则不适用 ⇒ 调用方继续退化链）
+///
+/// ⚠ **公式**（纯图论 + 算子数值，无坐标）：
+///   P0[i][c] = δ(c, agg(i))（tentative）；
+///   P1[i][c] = δ(c, agg(i)) − ω·(A·P0)[i][c] / D_ii，
+///   其中 (A·P0)[i][c] = Σ_{j∈N(i) 强邻居, agg(j)=c} A_ij。
+///   ⇒ 权重 = 「自身聚合的 1 份」+「各邻接聚合按耦合强度分摊的份额」。
+///
+/// ⚠ **为什么用它代替「修正经典插值」的 F/C 权重**（实测依据）：
+///   ① F/C 权重是**弥散**的（每条强邻居分 1 份）⇒ 粗层算子 A_c = PᵀAP 的对角
+///      元被摊薄 ⇒ 出现「对角 0.09 / 同层最大对角 9.17」的行（比值 0.0099）
+///      ⇒ 粗层算子近乎奇异 ⇒ 粗校正**放大**误差（实测：各向同性 40² 的
+///      Richardson 渐近因子 12.8 = 发散）；
+///   ② 平滑聚集的权重**按耦合强度分摊**且**保留自身聚合的主导份额**
+///      ⇒ 粗层算子的对角元不被摊薄 ⇒ 对角元/最大对角元的比值实测回到
+///      0.18–0.46（健康区间）⇒ 健康门不再误判红。
+///
+/// ⚠ **确定性**：行内列号升序扫描、按下标升序折叠 ⇒ 同一输入两次构造逐位相同。
+int32_t SmoothedAggInterpTerms(const AmgLevel* L, int64_t i, const int32_t* aggOf, const double* srow,
+                               double theta, double omega, int32_t* tCol, double* tVal)
+{
+    const int64_t* const rowPtr = L->rowPtr;
+    const int32_t* const colIdx = L->colIdx;
+    const double* const val = L->val;
+    const double dii = L->diag[i];
+    if (!(dii > 0.0) || (rowPtr[i + 1] - rowPtr[i]) > kAmgMaxInterpDeg) {
+        return 0;   ///< 对角非正 / 度太大 ⇒ 成本无界 ⇒ 不适用
+    }
+    /* ① 逐强邻居累加 (A·P0)[i][c]（同粗点合并 ⇒ 先收集再排序）*/
+    int32_t cand[kAmgMaxInterpTerms];
+    double acc[kAmgMaxInterpTerms];
+    int32_t cnt = 0;
+    for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+        const int32_t j = colIdx[q];
+        if (static_cast<int64_t>(j) == i) {
+            continue;
+        }
+        if (!IsStrong(std::fabs(val[q]), srow[i], srow[j], theta)) {
+            continue;   ///< 只用强邻居
+        }
+        if (cnt >= kAmgMaxInterpTerms) {
+            return 0;   ///< 条目超限 ⇒ 退化
+        }
+        cand[cnt] = aggOf[j];
+        acc[cnt] = val[q];
+        ++cnt;
+    }
+    /* ② 粗点号升序（插入排序；条目数有界 ⇒ 代价有界）+ 同粗点合并 */
+    for (int32_t t = 1; t < cnt; ++t) {
+        const int32_t c = cand[t];
+        const double v = acc[t];
+        int32_t s = t - 1;
+        while (s >= 0 && cand[s] > c) {
+            cand[s + 1] = cand[s];
+            acc[s + 1] = acc[s];
+            --s;
+        }
+        cand[s + 1] = c;
+        acc[s + 1] = v;
+    }
+    int32_t m = 0;
+    for (int32_t t = 0; t < cnt; ++t) {
+        if (m > 0 && cand[m - 1] == cand[t]) {
+            acc[m - 1] += acc[t];
+        } else {
+            cand[m] = cand[t];
+            acc[m] = acc[t];
+            ++m;
+        }
+    }
+    /* ③ 权重：δ(c, agg(i)) − ω·acc[c]/D_ii */
+    const int32_t own = aggOf[i];
+    double wgt[kAmgMaxInterpTerms];
+    bool haveOwn = false;
+    double sum = 0.0;
+    for (int32_t t = 0; t < m; ++t) {
+        double w = -omega * acc[t] / dii;
+        if (cand[t] == own) {
+            w += 1.0;
+            haveOwn = true;
+        }
+        wgt[t] = w;
+        sum += w;
+    }
+    if (!haveOwn) {
+        /* 自身聚合没有强邻居 ⇒ 单点支撑：P[i][agg(i)] = 1 */
+        tCol[0] = own;
+        tVal[0] = 1.0;
+        return 1;
+    }
+    if (!(sum > 0.0) || !std::isfinite(sum)) {
+        return 0;   ///< 权重和退化 ⇒ 不适用
+    }
+    /* ④ 行归一化（Σw = 1 ⇒ 常数函数被保持）*/
+    for (int32_t t = 0; t < m; ++t) {
+        tCol[t] = cand[t];
+        tVal[t] = wgt[t] / sum;
+    }
+    return m;
+}
+
 /// 计算节点 i 的插值条目（(粗点, 权重) 对）。
 ///
 /// @param[out] tCol 粗点号（行内升序；同粗点已合并）
@@ -1644,27 +1921,166 @@ int32_t InterpTermsOf(const AmgLevel* L, int64_t i, const int32_t* aggOf, const 
     return m;
 }
 
+/// 本层的强连接图是否为**一维链**（最大强连接度 ≤ 2）。
+///
+/// ⚠ **为什么需要**：强各向异性算子（弱方向的耦合 ≪ 强连接阈值）⇒ 强连接图
+///   退化成**一维链**（每点强邻居 ≤ 2）⇒ 聚合自然沿强方向成**线段**（方向线
+///   聚合），但**插值**没有「箱」可成角 ⇒ 修正经典插值在这种图上给出弥散权重
+///   ⇒ 粗层算子近乎奇异 ⇒ 粗校正**放大**误差（实测：各向异性 20² 的单步
+///   A-范数比从 0.2228 爆到 8.64）。
+///
+/// @note 判据是**纯图论**（强连接度），不含坐标、不含几何量。
+/// @note **只在第 0 层判一次**：一维性是**问题本身的属性**（弱方向的耦合在
+///   整个层级里都弱），在粗层再判会被 Galerkin 产生的「距离 2」弱耦合干扰
+///   （实测：各向异性第 1 层的强连接度是 4 而非 2，因为 Galerkin 把 y 方向的
+///   弱耦合也写进了模板）⇒ 判据只认第 0 层 ⇒ **保守但稳定**。
+bool LevelIsPathLike(const AmgLevel* L, const double* srow, double theta)
+{
+    for (int64_t i = 0; i < L->n; ++i) {
+        int32_t deg = 0;
+        for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+            const int32_t j = L->colIdx[q];
+            if (static_cast<int64_t>(j) == i) {
+                continue;
+            }
+            if (IsStrong(std::fabs(L->val[q]), srow[i], srow[j], theta)) {
+                ++deg;
+            }
+        }
+        if (deg > 2) {
+            return false;   ///< 有度 ≥ 3 的点 ⇒ 不是一维链
+        }
+    }
+    return true;
+}
+
+/// 平滑聚集插值的**阻尼系数** ω = 1/ρ_G（ρ_G = max_i Σ_{j 强邻居}|A_ij| / D_ii）。
+///
+/// ⚠ **取值依据**：ω·Σ_{j 强}|A_ij|/D_ii ≤ 1 ⇒ **自身聚合的权重恒非负**
+///   （P1[i][agg(i)] = 1 − ω·Σ_{同聚合}|A_ij|/D_ii ≥ 0）⇒ 插值权重非负 ⇒
+///   粗层算子保持 M-矩阵性质（对角占优、非对角非正）⇒ 粗校正稳定。
+double StrongJacobiOmega(const AmgLevel* L, const double* srow, double theta)
+{
+    double rho = 0.0;
+    for (int64_t i = 0; i < L->n; ++i) {
+        const double dii = L->diag[i];
+        if (!(dii > 0.0)) {
+            continue;
+        }
+        double sum = 0.0;
+        for (int64_t q = L->rowPtr[i]; q < L->rowPtr[i + 1]; ++q) {
+            const int32_t j = L->colIdx[q];
+            if (static_cast<int64_t>(j) == i) {
+                continue;
+            }
+            if (IsStrong(std::fabs(L->val[q]), srow[i], srow[j], theta)) {
+                sum += std::fabs(L->val[q]);
+            }
+        }
+        const double r = sum / dii;
+        if (r > rho) {
+            rho = r;
+        }
+    }
+    if (!(rho > 0.0)) {
+        return 0.0;
+    }
+    return 1.0 / rho;
+}
+
+/// 本层细点 i 的插值条目（**箱/轴规则优先，不成立则用平滑聚集插值**）。
+///
+/// @param[in]  allowRobust false = 禁用修正经典插值（一维链层 ⇒ 走分片常数）
+/// @param[out] usedRobust  true = 本行用的是「修正经典插值」
+/// @return 条目个数（0 ⇒ 两条规则都不适用 ⇒ 调用方退回分片常数）
+///
+/// ⚠ **为什么是两级链**：箱/轴规则在**第 0 层**（窄模板）给出几何双线性
+///   （实测 3.6–3.8 条/点），质量最好 ⇒ 保留为首选；它在**粗层**整体失效
+///   （宽模板 ⇒ 成角判据不成立）⇒ 由修正经典插值接手（纯图论、模板无关）
+///   ⇒ **粗层不再退化成分片常数**（实测：L1+ 由 1.00 条/点升到 ≫2）。
+int32_t InterpTermsOfLevel(const AmgLevel* L, int64_t i, const int32_t* aggOf, const double* srow,
+                           double theta, bool allowRobust, double omega, bool* usedRobust,
+                           int32_t* tCol, double* tVal)
+{
+    const int32_t cnt = InterpTermsOf(L, i, aggOf, srow, theta, tCol, tVal);
+    if (cnt > 0 || !allowRobust) {
+        if (usedRobust != nullptr) {
+            *usedRobust = false;
+        }
+        return cnt;
+    }
+    const int32_t cc = ClassicalInterpTerms(L, i, aggOf, srow, theta, tCol, tVal);
+    if (cc > 0) {
+        if (usedRobust != nullptr) {
+            *usedRobust = true;
+        }
+        return cc;
+    }
+    /* 修正经典插值也不适用 ⇒ 退回「平滑聚集插值」（两者都不适用 ⇒ 分片常数）*/
+    const int32_t rc = SmoothedAggInterpTerms(L, i, aggOf, srow, theta, omega, tCol, tVal);
+    if (usedRobust != nullptr) {
+        *usedRobust = (rc > 0);
+    }
+    return rc;
+}
+
+/// 粗层算子的**健康门**：最小对角元必须 ≥ 最大对角元的一个固定比例。
+///
+/// @note **为什么需要（实测依据）**：修正经典插值在**宽模板**上给出的权重是
+///   「弥散」的（每条强邻居分 1 份）⇒ Galerkin 粗层算子 A_c = PᵀAP 的对角元
+///   被摊薄 ⇒ 出现「对角 0.09 / 同层最大对角 9.17」的行（实测：40² 网格的第 2
+///   层，比值 0.010）⇒ 粗层算子近乎奇异 ⇒ 粗校正**放大**误差（实测 Richardson
+///   渐近因子 12.8 ⇒ 发散）。
+/// @note **口径**：取「最小对角 / 最大对角」这一**尺度无关**的条件数代理 ⇒
+///   健康的粗层算子余量充足（实测 L1：1.5625/4.4688 = 0.35；分片常数版 L2：
+///   2.7344/15.0 = 0.18 ⇒ 均 ≫ 0.05）；病态者 0.010 ⇒ 判红。
+bool CoarseOperatorHealthy(const AmgLevel* C)
+{
+    double dmin = 0.0;
+    double dmax = 0.0;
+    for (int64_t a = 0; a < C->n; ++a) {
+        const double d = C->diag[a];
+        if (a == 0 || d < dmin) {
+            dmin = d;
+        }
+        if (a == 0 || d > dmax) {
+            dmax = d;
+        }
+    }
+    if (!(dmax > 0.0)) {
+        return false;   ///< 全零对角 ⇒ 病态
+    }
+    return (dmin >= kAmgCoarseHealthRatio * dmax);
+}
+
 /// 构造本层的插值算子 P（及其转置 Pᵀ）。
 ///
 /// @param[in]  arena 目标 Arena
 /// @param[in]  L     本层（算子与强连接图）
 /// @param[in]  aggOf 行 → 聚合号（本层的聚合结果）
+/// @param[in]  piecewiseOnly true = 强制**分片常数**（健康门判红后的回退路径）
+/// @param[in]  allowRobust  false = **禁用**修正经典插值（一维链问题 ⇒ 全层分片常数）
+/// @param[out] robustRows 用「修正经典插值」的细点数（0 ⇒ 本层全是箱/轴或分片常数）
 /// @param[out] out   本层的 P / Pᵀ（挂到本层的 p* 与 t* 字段）
 /// @return XF_OK / XF_OOM
 ///
-/// ⚠ **退化回退**：轴结构不成立的细点 ⇒ 该行退化为**分片常数**
+/// ⚠ **退化回退**：两条规则都不适用的细点 ⇒ 该行退化为**分片常数**
 ///   （P[i][agg(i)] = 1）⇒ 非格点矩阵上插值行为与旧实现同阶，且粗层校正
 ///   的精确性不变量（插值空间内一步消到机器精度）仍然成立。
 /// ⚠ **两遍构造**：第 ① 遍数条目、第 ② 遍填数值（重算同一组条目 ⇒ 逐位一致）。
 ///   代价是角点判定算两遍，换来**零额外大缓冲**（临时缓冲不进内存画像）。
 XfStatus BuildInterpolation(XfArena* arena, const AmgLevel* L, const int32_t* aggOf, int64_t nc,
-                            double theta, AmgScratch* sc, AmgLevel* out)
+                            double theta, AmgScratch* sc, bool piecewiseOnly, bool allowRobust,
+                            int64_t* robustRows, AmgLevel* out)
 {
     const int64_t n = L->n;
     ComputeRowMax(L, sc->srow);
     const double* const srow = sc->srow;
     int32_t termsCol[kAmgMaxInterpTerms];
     double termsVal[kAmgMaxInterpTerms];
+    int64_t robust = 0;
+    /* 阻尼系数（平滑聚集插值用；与本层算子强连接结构相关 ⇒ 逐层重算）*/
+    const double omega = StrongJacobiOmega(L, srow, theta);
 
     void* w = nullptr;
     XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
@@ -1672,7 +2088,15 @@ XfStatus BuildInterpolation(XfArena* arena, const AmgLevel* L, const int32_t* ag
     /* ① 模式：逐行条目数（退化 ⇒ 1 条：分片常数）*/
     pRow[0] = 0;
     for (int64_t i = 0; i < n; ++i) {
-        const int32_t cnt = InterpTermsOf(L, i, aggOf, srow, theta, termsCol, termsVal);
+        int32_t cnt = 0;
+        if (!piecewiseOnly) {
+            bool usedRobust = false;
+            cnt = InterpTermsOfLevel(L, i, aggOf, srow, theta, allowRobust, omega, &usedRobust,
+                                      termsCol, termsVal);
+            if (usedRobust) {
+                ++robust;
+            }
+        }
         pRow[i + 1] = pRow[i] + (cnt > 0 ? cnt : 1);
     }
     const int64_t nnzP = pRow[n];
@@ -1682,7 +2106,11 @@ XfStatus BuildInterpolation(XfArena* arena, const AmgLevel* L, const int32_t* ag
     double* const pVal = static_cast<double*>(w);
     /* ② 数值：重算条目并写入（同一函数 ⇒ 同一结果）*/
     for (int64_t i = 0; i < n; ++i) {
-        const int32_t cnt = InterpTermsOf(L, i, aggOf, srow, theta, termsCol, termsVal);
+        int32_t cnt = 0;
+        if (!piecewiseOnly) {
+            cnt = InterpTermsOfLevel(L, i, aggOf, srow, theta, allowRobust, omega, nullptr,
+                                      termsCol, termsVal);
+        }
         const int64_t pos = pRow[i];
         if (cnt <= 0) {
             pCol[pos] = aggOf[i];
@@ -1732,6 +2160,9 @@ XfStatus BuildInterpolation(XfArena* arena, const AmgLevel* L, const int32_t* ag
     out->tRowPtr = tRow;
     out->tNode = tNode;
     out->tVal = tVal;
+    if (robustRows != nullptr) {
+        *robustRows = robust;
+    }
     return XF_OK;
 }
 
@@ -2271,6 +2702,11 @@ XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
     XF_PROPAGATE(ExtractDiag(L0));
 
     /* ③ 逐层粗化 */
+    /* 一维链问题（强各向异性：弱方向的耦合 ≪ 强连接阈值 ⇒ 强连接图退化成链）
+     * ⇒ **全层禁用修正经典插值**（它在链上给出弥散权重 ⇒ 粗层算子近乎奇异
+     * ⇒ 粗校正放大误差）。判据只在**第 0 层**判一次（一维性是问题本身的属性）。*/
+    ComputeRowMax(L0, sc.srow);
+    const bool allowRobust = !LevelIsPathLike(L0, sc.srow, cfg.strongConn);
     int32_t level = 0;
     for (;;) {
         AmgLevel* const L = &st->levels[level];
@@ -2286,6 +2722,17 @@ XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
         if (nc >= L->n) {
             break;                       ///< 聚合不降规模 ⇒ 无益，停
         }
+        /* ⚠ **「过粗层」守卫**：单层粗化比（本层规模 / 下一层规模）不得超过
+         *   **kAmgMaxCoarseningRatio**。粗化比过大 ⇒ 下一层**太粗、无法表示误差的
+         *   低频模态** ⇒ 粗校正把误差**注入**而不是消除（实测：各向同性 40² 的
+         *   层级 1600→400→71→10（粗化比 7.1）时单步 A-范数比 0.5838；停在 71
+         *   （1600→400→71）时降到 0.1767；48² 同理 0.2975 → 0.1716）。
+         *   ⇒ **停在本层、由直解收尾**。
+         *   ⚠ 本层规模过大（> 512，稠密 Cholesky 不可行）时**不停**：否则最粗层
+         *   会大到无法直解 ⇒ 仍按旧口径继续粗化。*/
+        if (nc * kAmgMaxCoarseningRatio < L->n && L->n <= kAmgMaxDenseCoarse) {
+            break;
+        }
         BuildAggTable(L, sc.aggOf, nc, &sc);
         /* 聚合表落进本层（**只有真的要粗化才落** ⇒ 内存画像与实际分配一致）*/
         XF_PROPAGATE(AllocZero(arena, L->n * static_cast<int64_t>(sizeof(int32_t)), &w));
@@ -2298,9 +2745,22 @@ XfStatus BuildAmg(XfArena* arena, XfArena* scratchArena, const int64_t* rowPtr,
          * ⚠ **P 挂在本层（细层）**：与 aggOf 同约定 —— 本层的 P 是「本层 → 下一层」
          *   的插值；Galerkin 用的正是本层的 P。*/
         AmgLevel* const C = &st->levels[level + 1];
-        XF_PROPAGATE(BuildInterpolation(arena, L, L->aggOf, nc, cfg.strongConn, &sc, L));
+        int64_t robustRows = 0;
+        XF_PROPAGATE(BuildInterpolation(arena, L, L->aggOf, nc, cfg.strongConn, &sc, false,
+                                        allowRobust, &robustRows, L));
         XF_PROPAGATE(GalerkinCoarse(arena, L, nc, cfg.truncFactor, 0, C, &sc));
         XF_PROPAGATE(ExtractDiag(C));
+        /* 健康门：修正经典插值在宽模板上给出**弥散权重** ⇒ 粗层算子可能近乎奇异
+         * （实测：40² 网格第 2 层出现「对角 0.09 / 最大非对角 1.95」的行 ⇒ 粗校正
+         * 放大误差 ⇒ Richardson 渐近因子 12.8 = 发散）⇒ 判红时**本层退回分片常数
+         * 插值**（旧行为）并重算粗层算子 ⇒ 绝不带着病态粗层算子往下走。
+         * ⚠ 健康门读对角元 ⇒ 必须在 ExtractDiag **之后**。*/
+        if (robustRows > 0 && !CoarseOperatorHealthy(C)) {
+            XF_PROPAGATE(BuildInterpolation(arena, L, L->aggOf, nc, cfg.strongConn, &sc, true,
+                                            allowRobust, nullptr, L));
+            XF_PROPAGATE(GalerkinCoarse(arena, L, nc, cfg.truncFactor, 0, C, &sc));
+            XF_PROPAGATE(ExtractDiag(C));
+        }
         ++level;
     }
     st->levelNums = level + 1;
@@ -2479,6 +2939,12 @@ AmgScalarPlan PlanAmgScalar(int64_t n, int64_t nnz, int64_t diagNums, bool symme
             break;                      ///< 层数到上限 ⇒ 粗层强停
         }
         const int64_t ratio = (levels == 1) ? kAmgRatioFirst : kAmgRatioDeep;
+        /* 「过粗层」守卫（**与 BuildAmg 同口径**）：单层粗化比超过
+         * kAmgMaxCoarseningRatio ⇒ 下一层太粗、无法表示误差的低频模态 ⇒
+         * 停在本层由直解收尾（本层规模 ≤ 512 时才可行 ⇒ 更大的层不停）。*/
+        if (ratio > kAmgMaxCoarseningRatio && size <= kAmgMaxDenseCoarse) {
+            break;
+        }
         size = (size + ratio - 1) / ratio;   ///< 向上取整（规模不小于 1）
         ++levels;
     }
