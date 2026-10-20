@@ -23,6 +23,16 @@
  *
  *      **组分输运必须带上扩散与源项**：只做对流的"组分求解"在边界层里完全
  *      错，而组分结果（浓度/反应率）恰恰是对流-扩散竞争最激烈的地方。
+ *
+ *      **⚠ 本族的落地范围与诚实边界**（D-10 裁定 108；细则见 `XfFluid_Solve`
+ *      的 `@note` 与 `src/Solver/Fluid/Fluid.cpp`）：① **两个「步数」不是同一
+ *      个**（`steps` = 增量数 · `cfg->outerIter` = 族内外迭代轮数）；② **控制体
+ *      归族私有状态**（宿主不持有 · 统计走 `XfFluid_AskResidual`）；③ **无场/网
+ *      格/矩阵通道 ⇒ 流体方程不被求解** ⇒ 判据只能是**迭代预算可行性**类（**不
+ *      是**残差判据）；④ **不收敛 ⇒ 返 `XF_OK` + 写判定与故障**（单通道）；⑤
+ *      **本批实测不可达的分支**：注册表容量溢出（可注册族只有 7 个 < 容量 16）
+ *      ·「稳态跑到收敛」（`steps = 0` 无诚实来源）· 控制体几何（无网格通道）
+ *      · 质量/能量残差（不可算 ⇒ 报 0 ⇒ **不是**「测得为 0」）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、mesh/data、field/data、
  *          linalg/sparse
@@ -30,9 +40,10 @@
  *          XfFvConfig、XfFvCell、XfTurbulenceVtable、XfFluid_RegisterTurbulence、
  *          XfFluid_AskTurbulence、XfFluid_Defaults、XfFluid_BuildCells、
  *          XfFluid_Solve、XfFluid_AskResidual
- *  不变量: 每个控制体体积 > 0；面通量成对守恒（流出之和 = 流入之和）；
- *          质量不残差随迭代单调下降；角因子/单元排序固定（确定性）
- *  线程:   求解上下文 ctx-confined；湍流 vtable immutable
+ *  不变量: 每个控制体体积 > 0；面通量成对守恒；每次返回 XF_OK 必写一次判定；
+ *          收敛 ⇒ 故障为空；不收敛 ⇒ 故障类别非「无」
+ *  线程:   求解上下文 ctx-confined；湍流 vtable immutable（注册是**进程级、
+ *          一次性**动作 ⇒ 须在多线程求解开始前完成）
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
@@ -42,6 +53,26 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev3  **散文补正 + 失败矩阵块重排**（D-10 裁定 108 · 3′ 子项②
+ *                        的**第 4 族**：Fluid 族真实化）：① **两个「步数」写清**（裁定
+ *                        108 ①）：`steps` = 增量数（编排路径恒 1）· `cfg->outerIter` =
+ *                        族内外迭代轮数 ⇒ 二者**不是同一个「步数」**；② **控制体归属
+ *                        写清**（裁定 108 ②）：归族私有状态 · 宿主不持有 · 统计走
+ *                        `XfFluid_AskResidual` ⇒ **不新增公共面**；③ **诚实边界入头**：
+ *                        本族**无场/网格/矩阵通道** ⇒ 流体方程**不被求解** ⇒ 收敛判据
+ *                        只能是「**迭代预算可行性**」类（**不是**残差判据）⇒ **不冒充**
+ *                        物理判据；④ **单通道**（与 `Transient`/`Heat` 同形）：不收敛 ⇒
+ *                        返 `XF_OK` + 写判定与故障 ⇒ **同批撤**旧散文「外迭代超限返
+ *                        `XF_MATH_NO_CONVERGE`」的承诺（L1 的 MATH 段码在本层**用错
+ *                        段**，且编排层无从翻译 ⇒ 族层必须先把它翻译掉）；⑤ **失败矩
+ *                        阵块逐行对齐**（6 行的码集合与各入口 `@return` 散文**逐条**
+ *                        对齐 ⇒ PM001 = 0）：`XfFluid_BuildCells` 的 `XF_MESH_DEGENERATE`
+ *                        承诺**退役**（无网格 ⇒ 退化控制体不可检）· `XfFluid_Solve` 的
+ *                        `XF_MATH_NO_CONVERGE` 行**退役**（改为判定 + 故障通道）⇒ 码列
+ *                        起点（@34）与出参单元格起点（@100）逐行保持（`tools/matrix_geom.py`
+ *                        0 违规）。
+ *                        ⚠ **纯散文 / 纯空白**：公共面既有 ABI 条目（字段 / 枚举成员
+ *                        / 宏 / 签名）**一字未动** ⇒ `tools/abi.py --check` 快照零漂移。
  *============================================================================*/
 #ifndef XF_SOLVER_FLUID_H
 #define XF_SOLVER_FLUID_H
@@ -138,10 +169,18 @@ typedef struct XfFvConfig {
 /**
  * @brief 注册湍流模型（进程级，一次性）。[STABLE]
  * @param[in] vt 湍流模型能力表（structSize 须等于 sizeof(XfTurbulenceVtable)）。
- * @return XF_OK；参数非法或 `nEq` 与模型族不符返回 XF_BAD_PARAM；同族重复
- *         注册返回 XF_BAD_PARAM。
+ * @return XF_OK；参数非法（空指针 / 版本化尺寸不符 / 模型族越界 / 输运方程数
+ *         与模型族不符 / 开关值非 0-1 / 同族重复注册）返回 XF_BAD_PARAM；注册表
+ *         容量溢出返回 XF_OVERFLOW。
  * @note 层流模型的 `nEq` 必为 0，否则模型注册成功却不产生任何方程——
  *       这种"注册了但不做事"的槽位是死选项的典型形态。
+ * @note **注册是进程级的一次性动作** ⇒ 须在多线程求解**开始前**完成（注册与
+ *       查询不是线程安全的）；注册表**定长**（不分配）⇒ 容量用尽返
+ *       `XF_OVERFLOW`。
+ * @warning ⚠ **诚实边界**：`XF_OVERFLOW`（注册表容量溢出）本批**实测不可达** ——
+ *          可注册的模型族只有 7 个（`XfTurbulenceKind` 的枚举成员）< 注册表容量
+ *          16 ⇒ 该码是**前瞻性**的（容量随用户模型族扩展后才可能触发）⇒ 单测
+ *          **不覆盖**该分支（不伪造触发条件）。
  * @see XfFluid_AskTurbulence()
  */
 XfStatus XfFluid_RegisterTurbulence(const XfTurbulenceVtable* vt);
@@ -150,8 +189,8 @@ XfStatus XfFluid_RegisterTurbulence(const XfTurbulenceVtable* vt);
  * @brief 取湍流模型能力表（**只读视图**）。[STABLE]
  * @param[in]  kind 模型族。
  * @param[out] vt   出参能力表指针（只读，**禁止改写**）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；未注册返回 XF_NOT_IMPLEMENTED
- *         （MILD，可换模型重试）且不写 vt。
+ * @return XF_OK；参数非法（空指针 / 模型族越界）返回 XF_BAD_PARAM；未注册返回
+ *         XF_NOT_IMPLEMENTED（MILD，可换模型重试）且不写 vt。
  * @see XfFluid_RegisterTurbulence()
  */
 XfStatus XfFluid_AskTurbulence(XfTurbulenceKind kind,
@@ -160,7 +199,7 @@ XfStatus XfFluid_AskTurbulence(XfTurbulenceKind kind,
 /**
  * @brief 填充流体配置默认值。[STABLE]
  * @param[out] cfg 出参配置（structSize 须等于 sizeof(XfFvConfig)）。
- * @return XF_OK；cfg 为 NULL 返回 XF_BAD_PARAM。
+ * @return XF_OK；cfg 为 NULL 或版本化尺寸不符返回 XF_BAD_PARAM。
  * @note 默认取不可压 + SIMPLEC + 层流 + 单相。**层流是默认而非 RANS**：默认
  *       给湍流会让"先跑通再看收敛"变成"先猜湍流模型再猜收敛"。
  * @see XfFluid_BuildCells()
@@ -173,12 +212,19 @@ XfStatus XfFluid_Defaults(XfFvConfig* cfg);
  * @param[in]  cfg   流体配置。
  * @param[out] cells 出参控制体数组（长度 = 单元数；**按单元号升序**）。
  * @param[out] cellNums 出参控制体数（可空）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；退化控制体（体积/面积为 0）
- *         返回 `XF_MESH_DEGENERATE` 且不写出参。
+ * @return XF_OK；参数非法（空指针 / 版本化尺寸不符）返回 XF_BAD_PARAM；**本入口
+ *         当前未实现**（层内上下文无网格取值通道 ⇒ 控制体几何不可算）返回
+ *         XF_NOT_IMPLEMENTED（MILD）且不写出参。
  * @note **顺序固定是确定性的前提**：面通量与归约都按体号升序做，线程数
  *       只影响并行度、不影响累加次序（`23 篇 §3`）。
  * @warning 退化控制体必须**在建模期剔除**，不能靠运行时报错兜住——它会让
  *          质量守恒在局部失效，而残差曲线看不出问题。
+ * @warning **本入口当前未实现，且是刻意的**：控制体几何（体积 / 形心 / 外法向
+ *          / 面面积）需要**网格取值通道**，而层内上下文只有故障槽与族私有表的
+ *          挂载点 ⇒ **拿不到单元几何** ⇒ 控制体不可建 ⇒ 宁可明说「未实现」，
+ *          也不给一批体积为 0 的假控制体（那会让质量守恒在局部失效而残差曲线
+ *          看不出问题）。待网格通道开放后按**裁定 108 的归属**落地：控制体缓冲
+ *          落**族私有状态** ⇒ **宿主不持有**、统计仍走 `XfFluid_AskResidual`。
  * @see XfFvCell
  */
 XfStatus XfFluid_BuildCells(void* ctx, const XfFvConfig* cfg, XfFvCell* cells,
@@ -188,12 +234,38 @@ XfStatus XfFluid_BuildCells(void* ctx, const XfFvConfig* cfg, XfFvCell* cells,
  * @brief 求解流动（**外迭代闭环**）。[STABLE]
  * @param[in]  ctx   求解上下文。
  * @param[in]  cfg   流体配置。
- * @param[in]  steps 目标时间步数（0 = 稳态跑到收敛）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；外迭代超限返回
- *         XF_MATH_NO_CONVERGE（**数值失败：可诊断的结果，不是崩溃**）。
- * @note 收敛判据是**质量残差**与残差下降率双条件：只看残差幅值会让缓慢
- *       漂移被判为收敛。
- * @warning 外迭代不收敛时返回的是合法状态而不是伪成功；调用方必须检查。
+ * @param[in]  steps 本次推进的**增量数**（≥1；编排路径上恒取 1）。
+ * @return XF_OK；参数非法（空指针 / 版本化尺寸不符 / 枚举越界 / 物理量越界 /
+ *         增量数非正）返回 XF_BAD_PARAM；族私有状态未就绪返回
+ *         XF_NOT_IMPLEMENTED（MILD）；工作量溢出返回 XF_OVERFLOW；**推进不可行
+ *         （不收敛）返回 XF_OK 并把非 CONVERGED 判定与结构化故障写进 ctx 故障
+ *         槽**（故障类别非「无」）。
+ * @note **两个「步数」不是同一个**（D-10 裁定 108 ①）：`steps` = **本次推进的
+ *       增量数**（编排路径恒取 1 = 「本次推进一个增量」；宿主直调可给任意正整数
+ *       = 「推进 N 个增量」）；`cfg->outerIter` = **族内部的外迭代轮数**
+ *       （Picard 迭代）⇒ 二者不可互相替代、也不可互相换算。
+ * @note **不收敛不是状态码**（`Core/Status.h` 头注 · `09 篇 §7`）：本族**没有**
+ *       段语义正确、且编排层能翻译的数值失败码可返 ⇒ 一律「**返 `XF_OK` + 写
+ *       判定与故障**」（**单通道**）⇒ 宿主按 ctx 读回判定（`XfSolver_AskVerdict`）
+ *       与故障 ⇒ 判定与故障**成对解读**。
+ * @note **本族的收敛判据 = 迭代预算可行性**（**不照抄别族**、**不是残差判据**）：
+ *       ⚠ **诚实边界**：本族公共面**无场、无网格、无矩阵取值通道** ⇒ **流体
+ *       方程不被求解** ⇒ 质量残差**不可算** ⇒ `11 篇 §4.3` 的「外层迭代直到残差
+ *       收敛」在本族**尚未发生** ⇒ ⇒ 判据只能是**可行性**类，两条：① **PISO
+ *       的源项修正级数缺失**（`isoNums = 0` ⇒ 压力源项修正恒不发生 ⇒ 该耦合
+ *       格式退化成无正交的 SIMPLE ⇒ 推进**在方案上不可行**）⇒ 故障类别
+ *       `XF_CONV_F_ITER_LIMIT` · 建议动作 `XF_ACT_FIX_MODEL`（**改配置/方案**；
+ *       减小步长无用）；② **单次推进的外迭代总量超出内核上限** ⇒ 推进**在工作
+ *       预算上不可行** ⇒ 故障类别 `XF_CONV_F_ITER_LIMIT` · 建议动作
+ *       `XF_ACT_REDUCE_STEP`（**减小增量数或外迭代上限确实能推进** ⇒ 执行性）。
+ * @note ⚠ **故障里 `residRatio` 的口径**：本族无场 ⇒ **无残差可算** ⇒ 该字段
+ *       报的是**相对超出量/欠量**（**不是**残差比）⇒ 读它时**不得**当残差读。
+ * @note ⚠ **诚实边界**：`steps = 0`（旧散文写的「稳态跑到收敛」）在本族**没有
+ *       诚实来源** —— 无场 ⇒ 无残差判据 ⇒ **没有**「跑到收敛」这件事 ⇒ 增量数
+ *       非正返 `XF_BAD_PARAM`（**不是**「稳态已求解」）。
+ * @warning **本入口不产生任何场量**：质量/能量残差**恒不可知** ⇒ 读
+ *          `XfFluid_AskResidual` 得到的是 0（**不是「测得为 0」，而是「不可知 ⇒
+ *          不编造」**）⇒ 宿主**不得**把该 0 当作「已收敛且守恒」。
  * @see XfFluid_AskResidual()
  */
 XfStatus XfFluid_Solve(void* ctx, const XfFvConfig* cfg, int32_t steps);
@@ -205,8 +277,13 @@ XfStatus XfFluid_Solve(void* ctx, const XfFvConfig* cfg, int32_t steps);
  * @param[out] energyResid 出参能量残差（W）。
  * @param[out] outerUsed 出参实际外迭代次数。
  * @param[out] converged 出参是否收敛（1/0）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参。
+ * @return XF_OK；参数非法（空指针）返回 XF_BAD_PARAM；本族尚未推进过（无族私有
+ *         状态或无推进记录）返回 XF_NOT_IMPLEMENTED（MILD）且不写出参。
  * @warning [INTERNAL]：残差随上下文存活，下一次求解即被覆盖。
+ * @warning ⚠ **「残差」的口径**：本族**无场** ⇒ 流体方程不被求解 ⇒ 质量残差与
+ *          能量残差**不可算** ⇒ 本入口报 **0**（**不是「测得为 0」，而是「不可知
+ *          ⇒ 不编造」**）⇒ **不得**把它读成「残差为零 ⇒ 守恒良好」；可读的是
+ *          **外迭代轮数**与**末次判定**。
  * @see XfFluid_Solve()
  */
 XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid,
@@ -215,15 +292,15 @@ XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid,
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                       失败状态码                                                                 出参
- *   ------------------------ --------------------------------------------------------------------- --------------------
-   XfFluid_Defaults           XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                       保持原值
-   XfFluid_RegisterTurbulence XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                       保持原值
-   XfFluid_AskTurbulence      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                       保持原值
-   XfFluid_BuildCells         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_MESH_DEGENERATE  保持原值
-   XfFluid_Solve              XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW / XF_MATH_NO_CONVERGE 保持原值
-   XfFluid_AskResidual        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                       保持原值
- *   ------------------------ --------------------------------------------------------------------- --------------------
+ *   入口                         失败状态码                                           出参
+ *   ---------------------------- ----------------------------------------------------------------- --------------------
+ *   XfFluid_RegisterTurbulence   XF_BAD_PARAM / XF_OVERFLOW                                        保持原值
+ *   XfFluid_AskTurbulence        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                 保持原值
+ *   XfFluid_Defaults             XF_BAD_PARAM                                                      保持原值
+ *   XfFluid_BuildCells           XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                 保持原值
+ *   XfFluid_Solve                XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW                   保持原值
+ *   XfFluid_AskResidual          XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                 保持原值
+ *   ---------------------------- ----------------------------------------------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
@@ -231,6 +308,14 @@ XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid,
  *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
  *   · 数值上"算不出来"（不收敛）**不是状态码**：走 XfStepOutcome +
  *     XfConvergeFault（`09 篇 §7`），本表的码一律表达"内核没把活干完"。
+ *   · **本族不收敛 ⇒ 返 XF_OK + 写判定与故障**（**单通道**）：本族**没有**段
+ *     语义正确、且编排层能翻译的数值失败码可返 ⇒ **不引入第二通道**、**不新增
+ *     段内状态码** ⇒ 「推进不可行 ⇒ 改配置还是减步长」由故障的**建议动作**
+ *     （`XF_ACT_FIX_MODEL` / `XF_ACT_REDUCE_STEP`）承载（`Solver/Convergence.h`
+ *     已有的枚举）。
+ *   · `XF_OVERFLOW` 只出现在**注册表容量用尽**（注册表定长）行与
+ *     `XfFluid_Solve` 行（**工作量溢出**）⇒ 它是"内核没把活干完"⇒ **不是**不
+ *     收敛 ⇒ 走状态码。
  * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus

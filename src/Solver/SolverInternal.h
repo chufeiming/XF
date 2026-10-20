@@ -40,7 +40,7 @@
  *          solver/{transient,spectral,heat}（XfEnergyBalance · XfSpectralReport ·
  *          XfHeatScheme · XfPhaseKind）
  *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、
- *          XfSpectralState、XfHeatState、XfFamilyStateSize
+ *          XfSpectralState、XfHeatState、XfFluidState、XfFamilyStateSize
  *  不变量: 表的 structSize == sizeof(XfFamilyTable)；未创建的族槽 state 为空；
  *          族只写自己的槽；诊断不入本表；表随分析存活
  *  线程:   ctx-confined（表随分析存活；同一分析内不并发写）
@@ -66,6 +66,19 @@
  *                        `XfHeatState`（**分析级**：跨步累积、不随步清 ——
  *                        裁定 78 的 D5②）；③ `XfFamilyStateSize` 增一条 case。
  *                        ⚠ **本头是内核私有头** ⇒ 公共面零变化。
+ *      2026-10-20  rev4  **追加流体族的槽**（3′ 子项② 的**第 4 族**：
+ *                        `L8-FAM-FLUID-VERDICT` · D-10 裁定 108）：① `XfFamilyId`
+ *                        追加 `XF_FAMILY_FLUID`（**追加，不改既有成员的值与
+ *                        顺序** ⇒ 瞬态/谱/热三族的槽号不变 ⇒ 表布局只**增长**；
+ *                        `XF_FAMILY_COUNT` 随之 +1 ⇒ 表内槽数增长）；② 新增
+ *                        `XfFluidState`（**分析级**：跨步累积、不随步清 ——
+ *                        裁定 78 的 D5②）；③ `XfFamilyStateSize` 增一条 case。
+ *                        ⚠ **控制体的归属**（裁定 108 ②）已按「族私有工作面」
+ *                        口径预留：控制体**归本族的槽**（**宿主不持有**；宿主
+ *                        读统计走 `Fluid.h` 已有的 `XfFluid_AskResidual`）⇒
+ *                        **不新增公共面**；⚠ **网格取值通道未开放** ⇒ 本批
+ *                        **尚不**含控制体缓冲（诚实边界，见族头散文）。
+ *                        ⚠ **本头是内核私有头** ⇒ 公共面零变化。
  *============================================================================*/
 #ifndef XF_SOLVER_SOLVERINTERNAL_H
 #define XF_SOLVER_SOLVERINTERNAL_H
@@ -83,7 +96,8 @@ typedef enum XfFamilyId {
     XF_FAMILY_TRANSIENT = 0,  ///< 瞬态族（`Solver/Transient.h`）
     XF_FAMILY_SPECTRAL  = 1,  ///< 谱分析族（`Solver/Spectral.h`）
     XF_FAMILY_HEAT      = 2,  ///< 瞬态热族（`Solver/Heat.h`）
-    XF_FAMILY_COUNT      = 3  ///< 族总数（= 表内槽数）
+    XF_FAMILY_FLUID     = 3,  ///< 流体族（`Solver/Fluid.h`）
+    XF_FAMILY_COUNT      = 4  ///< 族总数（= 表内槽数）
 } XfFamilyId;
 
 /// 族私有状态槽（**未创建的族：`state` 为空** ⇒ 未启用）
@@ -147,6 +161,28 @@ typedef struct XfHeatState {
     int32_t  _pad0;          ///< 显式填充至 8 字节对齐
 } XfHeatState;
 
+/// 流体族的私有状态（**分析级**：跨步累积，**不随步清** —— 裁定 78 的 D5②）
+///
+/// ⚠ **诚实边界**：本族公共面**无场/网格/矩阵取值通道** ⇒ 流体方程**不被
+///   求解** ⇒ 本结构只放**族内工作面**（增量与迭代的记账、末次判定、末次
+///   修正级数），**不放诊断**（诊断在 ctx 的公共故障槽 —— 裁定 78 的 D8 ⇒
+///   不出现第二份诊断事实源）。
+/// ⚠ **控制体的归属**（D-10 裁定 108 ②）：控制体是**族的内部工作面** ⇒ 归
+///   **族私有状态**（**宿主不持有**；宿主读统计走 `Fluid.h` 已有的
+///   `XfFluid_AskResidual` 读出口）⇒ **不新增公共面**；⚠ **网格取值通道未
+///   开放** ⇒ 控制体几何**不可算** ⇒ 本批**尚不**含控制体缓冲（待网格通道
+///   开放后按该归属追加 ⇒ 表布局仍只**增长**）。
+typedef struct XfFluidState {
+    int64_t  incTotal;        ///< 已完成增量数（累计）
+    int64_t  iterTotal;       ///< 累计外迭代轮数
+    int64_t  corrTotal;       ///< 累计源项修正级数
+    int64_t  tryTotal;        ///< 累计尝试次数（含失败）
+    int64_t  failTotal;       ///< 累计失败次数
+    int32_t  lastOutcome;     ///< 末次判定（`XfStepOutcome` 取值）
+    int32_t  lastOuterUsed;   ///< 末次外迭代轮数
+    int32_t  _pad0;           ///< 显式填充至 8 字节对齐
+} XfFluidState;
+
 /// 族私有状态表（**单表**；表内按族分槽 —— 裁定 78 的 D1）
 ///
 /// ⚠ **挂载点是 `void*`**（裁定 78 的 D7：改成具体类型 = 改已冻结头 ⇒
@@ -170,6 +206,8 @@ inline size_t XfFamilyStateSize(XfFamilyId fam)
         return sizeof(XfSpectralState);
     case XF_FAMILY_HEAT:
         return sizeof(XfHeatState);
+    case XF_FAMILY_FLUID:
+        return sizeof(XfFluidState);
     default:
         return 0u;
     }

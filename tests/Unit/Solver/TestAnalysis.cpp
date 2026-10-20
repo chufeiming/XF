@@ -616,8 +616,10 @@ void CaseRunStepAllKinds()
 {
     const XfAnalysisSpec spec = MakeSpec(1);
 
-    // ── ① 已接入的族：TRANSIENT（裁定 88）· MODAL（裁定 94）· HEAT（裁定 96）──
-    const XfStepKind wiredKinds[] = {XF_STEPKIND_TRANSIENT, XF_STEPKIND_MODAL, XF_STEPKIND_HEAT};
+    // ── ① 已接入的族：TRANSIENT（裁定 88）· MODAL（裁定 94）· HEAT（裁定 96）
+    //      · FLUID（裁定 108）──────────────────────────────────────────────
+    const XfStepKind wiredKinds[] = {XF_STEPKIND_TRANSIENT, XF_STEPKIND_MODAL,
+                                     XF_STEPKIND_HEAT, XF_STEPKIND_FLUID};
     const size_t wiredNums = sizeof(wiredKinds) / sizeof(wiredKinds[0]);
     for (size_t w = 0; w < wiredNums; w += 1) {
         XfAnalysis ana = XF_HANDLE_NULL;
@@ -656,10 +658,10 @@ void CaseRunStepAllKinds()
         XfAnalysis_Destroy(&ana);
     }
 
-    // ── ② 未接入的族：其余 5 类仍走「后端未接入」的明确失败路径 ──────────────
+    // ── ② 未接入的族：其余 4 类仍走「后端未接入」的明确失败路径 ──────────────
     const XfStepKind kinds[] = {
         XF_STEPKIND_STATIC,
-        XF_STEPKIND_FLUID, XF_STEPKIND_COUPLED, XF_STEPKIND_OPTIMIZE, XF_STEPKIND_FATIGUE};
+        XF_STEPKIND_COUPLED, XF_STEPKIND_OPTIMIZE, XF_STEPKIND_FATIGUE};
     const size_t kindNums = sizeof(kinds) / sizeof(kinds[0]);
     for (size_t i = 0; i < kindNums; i += 1) {
         XfAnalysis ana = XF_HANDLE_NULL;

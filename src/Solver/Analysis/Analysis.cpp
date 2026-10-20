@@ -121,6 +121,7 @@
 #include "XF/Solver/Fault.h"
 #include "XF/Solver/LayerCtx.h"
 #include "XF/Solver/Heat.h"
+#include "XF/Solver/Fluid.h"
 #include "XF/Solver/Optimization.h"
 #include "XF/Solver/Spectral.h"
 #include "XF/Solver/Transient.h"
@@ -595,14 +596,30 @@ XfStatus CallSolveBackend(AnalysisImpl* impl, const XfStepSpec* sp, double time)
         std::memset(&result, 0, sizeof(result));
         return XfOpt_Solve(ctx, &cfg, &result);
     }
+    case XF_STEPKIND_FLUID: {
+        // ★ 首次分派本族**之前**：惰性创建本族的私有状态槽（裁定 78 的 D4）
+        //   ⇒ 分配失败（XF_OOM）在本层**明确失败**，不写出参。
+        const XfStatus es = EnsureFamilyState(impl, XF_FAMILY_FLUID);
+        if (es != XF_OK) {
+            return es;
+        }
+        XfFvConfig cfg{};
+        std::memset(&cfg, 0, sizeof(cfg));
+        const XfStatus ds = XfFluid_Defaults(&cfg);
+        if (ds != XF_OK) {
+            return ds;
+        }
+        // ⚠ **`steps` 在编排路径上恒取 1**（裁定 108①）：编排层每次只推进**一个增量**
+        //   ⇒ 「本次推进一个增量」是 `steps` 的**唯一诚实来源**；族**内部**的外迭代 /
+        //   Picard 迭代由 `cfg` 控制 ⇒ **两个「步数」是不同概念**（裁定 108 的散文要求）。
+        return XfFluid_Solve(ctx, &cfg, 1);
+    }
     case XF_STEPKIND_STATIC:
-    case XF_STEPKIND_FLUID:
     case XF_STEPKIND_COUPLED:
     case XF_STEPKIND_FATIGUE:
     default:
         // ⚠ 本批**不接线**的族：其入口另需**无诚实来源**的参数
         //   · STATIC  → `XfNewton_Solve`   需**场**（分析对象不持有场）
-        //   · FLUID   → `XfFluid_Solve`    需**外迭代步数**（本层每次只推进一个增量）
         //   · COUPLED → `XfCoupled_Solve` 需**子问题回调**与**场**
         //   · FATIGUE → `XfFatigue_Life`   需**曲线名**
         //   ⇒ 用假参数凑 ⇒ 族会返回 `XF_BAD_PARAM`（把「未接入」伪装成

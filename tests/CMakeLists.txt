@@ -518,6 +518,25 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_heat CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_heat COMMAND xf_tests_solver_heat)
 set_tests_properties(unit_solver_heat PROPERTIES TIMEOUT 120)
 
+# ── L8 Fluid 族单元测试（D-10 裁定 108 · 3′ 子项② 的**第 4 族**）────────────────
+# ⚠ 覆盖：族**每次返回 XF_OK 都写一次判定**（D9 契约）—— 收敛写 XF_STEP_CONVERGED
+#   且故障为空 · 不收敛写 XF_STEP_TERM_NOSOLUTION + 结构化故障（code=XF_CONV_F_ITER_LIMIT
+#   / action=FIX_MODEL 或 REDUCE_STEP）· 宿主侧经 XfSolver_AskFault 读到同一份判定与故障 ·
+#   **跨步不串台** · **跨分析隔离** · 私有状态填 XF_FAMILY_FLUID 槽（分析层分配）。
+# ⚠ **诚实边界**：本族公共面**无场/网格/矩阵通道** ⇒ 流体方程**不被求解** ⇒
+#   残差**不可算**（报 0，**不是**「测得 0」）⇒ 收敛判据是**迭代/工作可行性**，
+#   **不是残差**；控制体几何不可算 ⇒ `XfFluid_BuildCells` 返 XF_NOT_IMPLEMENTED。
+# ⚠ 桩手术与接线由负责人统一做：Solver/Fluid/Stub.cpp 在**同批**删除。
+add_executable(xf_tests_solver_fluid Unit/Solver/TestFluid.cpp)
+target_link_libraries(xf_tests_solver_fluid PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_fluid PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fluid CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_fluid COMMAND xf_tests_solver_fluid)
+set_tests_properties(unit_solver_fluid PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露
