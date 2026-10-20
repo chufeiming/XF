@@ -3618,9 +3618,9 @@
     {
       "id": "COUPLED-CALLBACK-NEWCTX",
       "title": "耦合回调新契约落地（新头 + 新回调 typedef + 新入口）—— **须负责人先起草新公共头**",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 1,
-      "owner": null,
+      "owner": "worker-coupledfault",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（走乙 + D0/D2/D5/D6/D7/D10）",
       "owns": [
         "include/XF/Solver/CoupledFault.h",
@@ -4747,9 +4747,9 @@
     {
       "id": "L8-FAM-FATIGUE-CURVE-IMPL",
       "title": "疲劳曲线分析级登记与回读的**实现批次**（裁定 115 丙-3 · `FatigueCurve.h` 已冻结）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-fatiguecurve",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 115（丙-3）+ 裁定 127（公共头已冻结 · ABI 2582 条）",
       "owns": [
         "src/Solver/FatigueCurve/FatigueCurve.cpp",
