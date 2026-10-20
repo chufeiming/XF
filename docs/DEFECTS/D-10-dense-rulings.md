@@ -2713,7 +2713,7 @@
 - **背景**：`L8-FAM-FATIGUE-VERDICT` 的验收清单要求「**诚实来源先解**，未解清不得开工」⇒ 其「诚实来源」是 `XfFatigue_Life` 需要的**曲线名** ⇒ ⇒ **这属我的裁定范围**（组员与项目都无权自决）。
 - **裁定的依据**：① `include/XF/Solver/Fatigue.h` 的 `XfFatigue_RegisterCurve` 是**进程级注册表**（曲线由**宿主**注册）⇒ ⇒ **曲线名是宿主给的标识**；② `src/Solver/Analysis/Analysis.cpp` 的 `CallSolveBackend` 每次只推进**一个增量**、**只持有分析对象**（`impl`），而 `XfAnalysisSpec` / `XfStepSpec` **都没有任何「曲线」字段** ⇒ ⇒ 编排层**手里没有**曲线名 ⇒ ⇒ 无论族侧怎么写，编排路径**都拿不到诚实来源**。
 - **裁定 ⇒ Fatigue 族在编排路径上**保持未接线**（`XF_STEPKIND_FATIGUE` 继续走「后端未接入」的明确失败路径）**，理由**不是**「还没找到来源」，而是：
-  - ⇒ **来源在宿主那边**（材料曲线库是**宿主的资产**）⇒ ⇒ **内核不得自造**（自造 = 造一个假曲线名 = 运行时找不到曲线 = **伪成功/伪失败**）⇒ ⇒ 「族侧写槽」这���**必须知道要算哪条曲线**⇒ ⇒ 编排层**无从得知** ⇒ ⇒ **接线的前提在公共面，不在族侧**。
+  - ⇒ **来源在宿主那边**（材料曲线库是**宿主的资产**）⇒ ⇒ **内核不得自造**（自造 = 造一个假曲线名 = 运行时找不到曲线 = **伪成功/伪失败**）⇒ ⇒ 「族侧写槽」这一步**必须知道要算哪条曲线**⇒ ⇒ 编排层**无从得知** ⇒ ⇒ **接线的前提在公共面，不在族侧**。
 - **⚠ 接线的前提（公共面变更 ⇒ 须走接口评审 + minor 提升）**：把「宿主持有的曲线」交给内核，**只有三条路**（**由我裁定方向，不替组员实现**）：
   1. **加到 `XfAnalysisSpec`**（分析级曲线：整条分析用同一族曲线）⇒ **改冻结头** ⇒ 破坏性变更；
   2. **加到 `XfStepSpec`**（步级曲线：每步可换曲线）⇒ **改冻结头** ⇒ 破坏性变更；
@@ -2725,3 +2725,68 @@
 
 **关联章节**：`include/XF/Solver/Fatigue.h`（`XfFatigue_RegisterCurve` · `XfFatigue_Life`）· `include/XF/Solver/Analysis.h`（`XfAnalysisSpec` / `XfStepSpec` —— **均无曲线字段**）· `src/Solver/Analysis/Analysis.cpp`（`CallSolveBackend`）· `docs/DEFECTS/evidence/l8_fam_write_scope.md` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（九族分类 · 诚实来源登记）· 裁定 108（Fluid 的两处口径，对照）。
 裁定 78、裁定 108。
+
+---
+
+## 裁定 114：`FAULT-TEXT-STATUS` 公共头**冻结**（`include/XF/Solver/FaultText.h`）—— **驳回草稿的「截断不报错」**（与总纲 `00 篇 §1.3` 冲突）⇒ 码集合改三码 + ABI +2 + **我自己的 U+FFFD 缺陷已订正**
+
+- **报出来源**：`GATE-FAULT-TEXT-DRAFT` 组员交稿（`include/XF/Solver/FaultText.h` 草稿 · 102 行 · 只出草稿不落地实现）。
+- **负责人独立复跑（15 门禁 + 构建 + ctest）**：草稿态下 `lint` 0(202) · `plancheck` 0(177) · `matrix_geom` 0 违规（44 块 / 346 码行 / 293 单元格）· `prose_matrix_check` 309 差异（PM001 0 / PM002 12 / PM003 1 / PM004 296，与基线逐字相同）· `failmatrix` 0 违规（W003 1 · 登记 12）· `abi_ptr` 140 槽位 / `typedef_prose` 55 typedef / `family_name` 0 判红 / `handle_outdepth` 0 / `deadopts` 违规 0 / `depscan` 违规 0 · `dispatch` 164 项通过；`abi --check` **判红，明细恰 +2**（`# include/XF/Solver/FaultText.h` + `FN XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf, int32_t cap, int32_t* written);`）⇒ **与组员自报一致**；`gen_stub --check` 桩同步 **2 处**（新头无实现 ⇒ 需生成桩并接线）⇒ 均为「新头未落地」的**预期红**，非实现缺陷。
+- **⚠ 驳回草稿的「截断不报错」（我裁）**：草稿写「文本按 `cap` 封顶截断，本入口**不因容量不足而失败**（仍返回 XF_OK）」⇒ **与总纲 `00 篇 §1.3` 的容量通则直接冲突**：该节明写「`XF_OVERFLOW`（容量不足）⇒ 计数出参**必须写入需求数**」+「其余一切失败 ⇒ 计数出参**必须不**写」⇒ 草稿形态会让「缓冲不足」既不报错也不给需求数 ⇒ **调用方无从知道要扩容到多大** ⇒ 违反「失败即『没有这个结果』」与「扩容是调用方的唯一下一步」两条 ⇒ **驳回**。
+  ⇒ **裁定：码集合取 `{XF_BAD_PARAM, XF_NOT_IMPLEMENTED, XF_OVERFLOW}` 三码**（采信设计报告 `faulttext_status_design.md` §5-D3 的**倾向**；`XF_NOT_IMPLEMENTED` 另由裁定 44⑥「每行前瞻性列码」强制在列）；**容量不足 ⇒ 报 `XF_OVERFLOW` + `written` 写需求数（不含 NUL 的完整字符数）+ `buf` 不写**（调用方按 `written + 1` 分配后重试）⇒ `written` 的含义**统一为「字符数（不含 NUL）」**（成功 = 实际写入数 / 溢出 = 需求数）。
+- **⚠ 两条可观察契约补进散文（设计报告 D4 的倾向，采信）**：① **与旧入口在「截断」上口径不同**（旧入口返 `int32_t` 字符数 ⇒ 表达不了状态码 ⇒ 容量不足**不报错**、只返 `cap−1`；本入口**明确报 `XF_OVERFLOW`**）⇒ **同一场景两个信号** ⇒ 头内明写「要『与旧入口同语义』用旧入口，要『明确知道被截断并扩容』用本入口」；② **文本与旧入口逐字节相同**（两通道共用同一渲染 ⇒ 实现批次据此写断言）。
+- **冻结动作（负责人做）**：`tools/gen_stub.py` 生成 `src/Solver/FaultText/Stub.cpp`（1 入口）⇒ **同批**接入 `src/CMakeLists.txt` 的 `xf_solver` 源清单（与 `Solver/Fault/Fault.cpp` 之间，字典序 `Fault/` < `FaultText/` < `Fatigue/`）⇒ `gen_stub --check` **桩同步 0**；4 份 ABI 基线**同批重生成**（`abi` 2541 → **2543（+2）** · `abi_ptr` 140 槽位 · `typedef_prose` 55 typedef / 72 承诺码 · `family_name` 9 条消歧登记）⇒ `--check` 与 `--strict` 全绿。
+- **构建与测试**：`cmake --preset dev` + `cmake --build build/dev -j` ⇒ **ok**；`ctest --preset dev` ⇒ **55/55 全绿**（107.03 s）。
+- **⚠ 认账：我自己的缺陷（组员报出、其自报与我的基线矛盾 ⇒ 以复核为准）**：组员报 `enccheck` 有 1 处 U+FFFD 在 `docs/DEFECTS/D-10-dense-rulings.md:2716`，并指「HEAD 版已含 3 处 U+FFFD」⇒ 我复核**成立**：那是**我上一轮（裁定 113）写入时**的中文截断痕迹（「族侧写槽」这▯▯▯**必须知道要算哪条曲线**」⇒ 还原为「这一步」）⇒ **我的 20:48 基线跑在裁定 113 提交之前，所以没看见** ⇒ **已订正**，`enccheck` 复跑 **0 处（336 文件）**。
+  ⇒ **教训（与 agent memory 同源，写进台账）**：**基线必须在提交之后跑**；「我跑过是绿的」不等于「当前树是绿的」——本次是**组员的读数推翻了我的基线**。
+- **登记待办**：① `GATE-FAULT-TEXT-STATUS` 实现批次**现已解锁**（头已冻结 ⇒ 入口可实现）；② `xf_solver` 公共头的**安装/导出清单**在本仓**不存在**（实测 `grep` 全仓 CMakeLists：公共头**不进**安装清单，只有源文件进 `xf_add_library`）⇒ 登记为「本仓无公共头安装面」的事实（非缺陷）。
+
+**关联章节**：`include/XF/Solver/FaultText.h`（rev2 · 已冻结）· `src/Solver/FaultText/Stub.cpp`（骨架期桩）· `docs/DEFECTS/evidence/faulttext_status_design.md` · `docs/ABI/XF_0.2.0-{abi,abi-ptr,typedef-prose,family-name}.txt` · `docs/BACKLOG/queue.json`。
+裁定 44、裁定 52、裁定 69、裁定 103。
+
+---
+
+## 裁定 115：Fatigue 族的公共面方案 ⇒ **走丙-3**（新增携带归属的入口 · 旧入口一字不动）—— **甲/乙 否决**（只解决「算哪条曲线」，不解决「曲线归谁」）+ **订正裁定 113 的一句**（装配顺序自相矛盾）
+
+- **报出来源**：`L8-FAM-FATIGUE-SCOPE` 组员交稿（`docs/DEFECTS/evidence/fatigue_curve_ownership.md`，389 行 · 出方案不代裁 · **ABI 五变体全部在副本上实测**）。
+- **采信的实测事实（负责人复核方向一致）**：`XfFatigue_RegisterCurve(const char*, const XfFatigueCurve*)`（`include/XF/Solver/Fatigue.h:151`）**无归属参数** ⇒ 「注册表改分析级」在「签名不动」前提下**不可直接实现**（唯一物理解法要进程级待绑定池 = **静态可变全局状态** ⇒ 违反内核纪律）；`XfAnalysisSpec` / `XfStepSpec` 均**无曲线字段** ⇒ 甲/乙 都要**改已发布结构体**。
+- **⚠ 甲/乙 否决（我裁）**：甲（`XfAnalysisSpec` 加 `curveName`）/ 乙（`XfStepSpec` 加 `curveName`）只解决「**算哪条曲线**」，**不解决「曲线归谁」** ⇒ 曲线数据仍在**进程级**注册表 ⇒ 裁定 113 登记①（同名曲线跨分析共用）与「随分析销毁释放」**均未满足** ⇒ 且进程级注册表**无任何注销入口**（`Fatigue.h` 6 入口中无注销项）⇒ **甲/乙 都不达裁定 113 的目标**。
+- **⚠ 丙-3 采纳为唯一形态**：**新增携带归属的入口、旧入口一字不动** ⇒ 同时满足「旧签名不动」+「曲线随分析销毁释放」+「对既有宿主零破坏」⇒ **ABI 纯新增零删除**（实测 `abi.py` **2541 → 2544（+2 FN +1 头标记）**、`abi_ptr` 绿、`sizeof` 不变）⇒ **非破坏性**。⚠ **丙-2（改既有签名）否决**：实测**条目数 2541 一字不动但 `abi.py` 照样判红（−1/+1 FN）** ⇒ 且符号名不变 ⇒ 旧二进制仍能调用 ⇒ **可能静默错参** ⇒ 风险高于丙-3。
+- **⚠ 订正裁定 113 的一句（组员实测推翻）**：裁定 113 写「宿主在 `XfAnalysis_Create` **之前**注册」⇒ **与「注册表分析级」互斥**（分析级注册**先要有分析**）⇒ **装配顺序只能是** `XfAnalysis_Create` → 曲线注册 → `XfAnalysis_AddStep` → `XfAnalysis_RunStep` ⇒ 裁定 113 该句**作废**，以本条为准。
+- **⚠ 认账口径（写进台账，防再犯）**：「**ABI 条目数不变 ≠ ABI 零变化**」⇒ 台账凡写「条目数不变 ⇒ 非破坏性」的表述**一律订正**为「**须以 `tools/abi.py --check` 判绿为准**」（丙-2 实测：2541 条不动，G5 判红）。
+- **族侧（族仍是生成桩 `src/Solver/Fatigue/Stub.cpp` ⇒ 族侧判据仍无任何事实）**：裁定 113 登记②成立；组员另给 **F1–F7 判据候选与取证要求**，并**新发现三个缺口**：**F4/F5**（`XfFatigueResult` **既无网格尺寸字段、也无曲线名字段**，却有对应散文承诺；且该结构体**无 `structSize`** ⇒ 加字段**无版本护栏**，风险高于改版本化结构体）· **F7**（`XfFatigue_Life` 要的「循环历程」公共面**无载体** ⇒ 与「曲线名」同类的**第二个诚实来源缺口**）⇒ 三项**登记待办**，不进本条裁决范围。
+- **落地批次（裁定）**：**F0 公共面裁定（本条）→ F1 公共面一次性落地（**新公共头 + 新入口 + 分析级表**）→ F2 族侧判据取证 → F3 族侧实现 + 接线 → F4 撤承诺（末步；裁定 52⑥ 硬约束）** ⇒ **F4 必须最后**（承诺与实现分离 ⇒ 先落地再撤）。
+- **⚠ 新公共头的形态（负责人定，与 ADR-0016 一致）**：新增入口 ⇒ **新建头** `include/XF/Solver/FatigueCurve.h`（守卫 `XF_SOLVER_FATIGUECURVE_H`），承载「**分析级曲线登记**」：新入口形如 `XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);` ⇒ 旧 `XfFatigue_RegisterCurve` **保留但冻结为非规范**（裁定 79 D5 的同款处置：保留 ABI 兼容、**不再允许表达规范语义**）⇒ 曲线数据随分析存活、随分析销毁释放（分析级表 ⇒ 落族私有状态槽，裁定 78 D2/D6）。
+
+**关联章节**：`docs/DEFECTS/evidence/fatigue_curve_ownership.md`（389 行）· `include/XF/Solver/{Fatigue.h,Analysis.h}`（只读）· `src/Solver/Fatigue/Stub.cpp` · `docs/BACKLOG/queue.json`。
+裁定 52、裁定 78、裁定 113。
+
+---
+
+## 裁定 116：`howMany` 与 Krylov 维数的口径耦合 ⇒ **候选 A 成立但不是「改倍数」**（**预算与请求解耦 + 收敛驱动停止**）+ **收敛标志分层**（治本，非绕过）+ **候选 B/C/D 否决**
+
+- **报出来源**：`GATE-EIGEN-HOWMANY` 组员交稿（`docs/DEFECTS/evidence/eigen_howmany.md`，1127 行 · 30 处引用逐行核验 + 34 个数字与原始输出交叉核对 · 探针落 `build/`）。
+- **⚠ 采信的根因（逐字取自源码，非转述）**：`src/Linalg/Eigen/Eigen.cpp:702-718`（块路径 `:1213-1229` **逐字相同**）：`mTarget = 2 * o.howMany;` / `mFloor = o.howMany + 8;` / `if (mTarget < mFloor) mTarget = mFloor;` / `mCap64 = (o.maxIter > 0) ? o.maxIter : kDefaultMaxIter;` / `if (mCap64 > n) mCap64 = n;` / `if (mTarget > mCap64) mTarget = mCap64;` ⇒ `mCap = min(max(2·howMany, howMany+8), maxIter, n)` ⇒ `howMany` 另有三处耦合（选谱 `SelectPicks` · `report.requested` · 块宽 `ceil(howMany/8)`）。
+- **⚠ 采信的机制修正（推翻「算不准」的直觉）**：实测（5 点 Laplacian，tol=1e-10）k=24 howMany=6 ⇒ `mCap=14`、前 6 阶相对误差 **1.707000e+01**、`XF_LINALG_NO_CONVERGE`（0/6 收敛）；k=24 howMany=300 ⇒ `mCap=576`、误差 **1.249570e-13**、`XF_OK`；k=48 howMany=300 ⇒ `mCap=600`、误差 **1.943322e-13**、**收敛标志覆盖全部 300 个请求对**（converged=66/300，但**前 6 阶逐个达 tol**）⇒ ⇒ 误差来自「**重数副本缺失造成的『位置错位』**」⇒ **不是精度问题、逐对残差判据查不出**（⇒ 任何以「残差达标」为判据的修法都修不了它）。
+- **⚠ 附带查明（实测推翻一个「硬上限」判断）**：k=48 `mCap=n` 在 Arena hint=16 MiB ⇒ `XF_OOM`，hint=512 MiB ⇒ `XF_OK`（**733.7 s**）⇒ 该 OOM 是 **Arena 分块策略的产物**，**不是**硬上限 ⇒ 登记为「Arena 分块策略 ⇒ 大请求下 `XF_OOM`」的既有行为（**不伪称上限**）。
+- **D1 语义先定（我裁）**：`howMany` = 「**需要的特征对个数（含重数）**」⇒ 与 `Eigen.h` 现有字段注「需要特征对个数（对称 = 最小阶数；非对称 = 每侧）」**一致** ⇒ **冻结头的语义不动** ⇒ **候选 B（把语义改成『至少』）否决**：它与既有字段注冲突且是破坏性变更（须提 minor + 接口评审），**代价远大于收益**。
+- **候选逐条处置（我裁）**：
+  | 候选 | 处置 | 依据 |
+  |---|---|---|
+  | **A 改 `mCap` 口径** | **采纳，但**不是「改倍数」 | 根因是**耦合**；单纯把倍数调大只把「请求 300」的门槛抬高，**耦合仍在** |
+  | **B `howMany` 改「至少」** | **否决** | 与既有字段注冲突 + 破坏性变更（D1 已定语义不动） |
+  | **C 新增并列入口** | **否决** | 绕开而非解决；且新增公共面 ⇒ 与 A 重复 |
+  | **D 保持现状 + 写明** | **否决** | 实测「零成本但**静默错 17 倍**」⇒ 不可接受（宿主无从察觉） |
+  | **E 收敛标志分层** | **降级为「不单独立项」**（**修正组员的提法**） | `report.converged` 的现有语义「收敛的特征对数（可能 < requested）」**本就正确** ⇒ k=48 的误报是耦合的**症状**、不是独立缺陷 ⇒ 随 A 一并消解 |
+- **⚠ 采纳的 A 的具体形态（不可简化成「调倍数」）**：**两件事必须同批**——
+  ① **预算与请求解耦**：`mCap` 的**下限**不再由 `howMany` 的倍数/加法绑定（`2·howMany` / `howMany+8` 这两个耦合点去掉），改为**按需增长**：`howMany` 只决定「**何时可以停**」，**不决定预算**；`maxIter` 与 `n` 仍是**硬上限**（不变）。
+  ② **收敛驱动停止**：求解**凑够 `howMany` 个已收敛特征对即停** ⇒ 「要 6 个」不再需要请求 300 个 ⇒ 宿主**按真实需要填 `howMany`** 即可。
+- **⚠ 收敛标志分层（E）⇒ 降级为「不单独立项」（修正组员的提法）**：`Eigen.h` 的 `report.converged` 字段注**本就写着**「收敛的特征对数（**可能 < requested**）」⇒ 该字段语义**正确、无需改动** ⇒ k=48 返 `NO_CONVERGE` 是「宿主把 `howMany` 填成 300 却只想要 6 个」的**症状**，**不是**独立缺陷 ⇒ ⇒ **不单独立项**：修好 A（预算解耦 + 收敛驱动停止）后，宿主填 `howMany=6` ⇒ `converged` 自然为 6、`requested` 为 6 ⇒ **返 `XF_OK`** ⇒ 症状自动消解 ⇒ ⇒ **不引入任何字段语义变更**（不为「看起来更整齐」而动冻结契约）。
+- **⚠ 块路径必须同批（组员实测指出两处口径逐字相同）**：块路径（`:1213-1229`）与向量路径**同改** ⇒ 否则两路径口径分叉（**同一族两套语义** = 最坏的公共面形态）。
+- **⚠ 行为变更登记（非 ABI 变更，但**逐位结果会变**）**：收敛驱动停止 ⇒ **提前停 ⇒ Krylov 空间更小 ⇒ Ritz 值逐位不同** ⇒ 「同一输入逐位相同」的不变量**仍成立**（同输入仍同输出），但**与旧版本的结果不同** ⇒ ⇒ **必须**：① 在 `Eigen.h` 的变更记录里登记**行为变更**；② **重跑 demo 两段**并更新 `tools/verify/demo/README.md` 的实测数字（判据只许变严）；③ 登记「旧口径的调用点须复核」（`tests/Unit/Linalg/TestEigen.cpp` 判据⑥ + `tools/verify/demo/demo_linalg.cpp`）。
+- **⚠ 授权改既有冻结测试（先例：裁定 89 / 102）**：`tests/Unit/Linalg/TestEigen.cpp` 判据⑥ **获授权改**，但**只许加严、不许放宽**（新增「`howMany=6` ⇒ 前 6 阶逐个达 tol 且 `report.converged == 6`」这类**针对新口径的判据**；**既有断言的期望值不得改松**）。
+- **⚠ 决策点清单（组员列 D1–D8 ⇒ 本裁已处置的：D1 语义（不动）· D2 前 N 阶含不含重数（含重数，与 `Eigen.h` 现有口径一致）· D3 收敛粒度（**不单独立项**，随 A 消解）· D4 冻结头（不动）· D5 新面形态（**否决新增入口 ⇒ 无新面**）· D6 `mCap` 上限归谁（`maxIter`/`n` 不变）· D8 块路径（同批））**；**仍待裁**：D7 可接受量级（**随实现批次实测再裁，判据只许变严**）。
+- **登记**：Arena 分块策略导致大请求下 `XF_OOM`（hint=16 MiB ⇒ 失败 / 512 MiB ⇒ 成功）⇒ 登记为既有行为，**不伪称硬上限**。
+
+**关联章节**：`docs/DEFECTS/evidence/eigen_howmany.md`（1127 行）· `src/Linalg/Eigen/Eigen.cpp`（`:702-718` 向量路径 · `:1213-1229` 块路径）· `include/XF/Linalg/Eigen.h`（`howMany` 字段注）· `tests/Unit/Linalg/TestEigen.cpp` · `tools/verify/demo/demo_linalg.cpp`。
+裁定 89、裁定 102、裁定 111。

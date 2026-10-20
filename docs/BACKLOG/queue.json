@@ -3287,25 +3287,27 @@
       "status": "ready",
       "owner": "worker-faulttext-status",
       "priority": 2,
-      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 69",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 114（公共头已冻结 ⇒ 实现解锁）",
       "owns": [
-        "include/XF/Solver/FaultText.h",
-        "src/Solver/Convergence/FaultText.cpp",
+        "src/Solver/FaultText/FaultText.cpp",
         "tests/Unit/Solver/TestFaultText.cpp"
       ],
       "readScope": [
-        "docs/DEFECTS/evidence/convergence_pure_impl.md",
-        "docs/DEFECTS/D-10-dense-rulings.md 裁定 62/69",
-        "include/XF/Core/Diag.h",
-        "include/XF/Core/Status.h"
+        "include/XF/Solver/FaultText.h（只读 · **已冻结** · 契约的唯一来源）",
+        "include/XF/Solver/Convergence.h（只读 · 旧字符数通道 `XfSolver_FaultText`）",
+        "src/Solver/Convergence/Convergence.cpp（只读 · 旧入口的渲染实现）",
+        "include/XF/Core/{Status,Diag}.h（只读）",
+        "tests/Unit/Solver/ 下同类测试（只读 · 只作范式参考）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 103 / 114 段"
       ],
       "acceptance": [
         "cmake --build build/dev -j",
         "ctest --preset dev",
         "python3 tools/abi.py --check --root ."
       ],
-      "acceptCriteria": "新增 XfSolver_FaultTextStatus(const XfConvergeFault*, char*, int32_t, XfStatus*)（**纯新增**，旧入口零改动）；失败矩阵块**新增一行**并按表内几何对齐；ABI 快照 +1 FN（**属本 minor 内只增不改**）；旧入口的「0 = 未写入」语义不变；新测试覆盖成功/失败/截断三路径",
-      "notes": "裁定 69 路线丁。⚠ 旧入口 XfSolver_FaultText 的矩阵行**码列已清空**（裁定 69 落地）⇒ 本项只加并列入口，**不改旧入口语义**。⚠ 公共头新增声明 ⇒ 由负责人审定冻结；⚠ 接线与桩手术由负责人统一做（组员不得改 CMakeLists）。 ⚠ **裁定 103 已定形态**（负责人起草头的输入）：头名 `include/XF/Solver/FaultText.h`（守卫 `XF_SOLVER_FAULTTEXT_H`）· 符号 `XfSolver_FaultTextStatus` · 签名 `XfStatus XfSolver_FaultTextStatus(const XfConvergeFault*, char*, int32_t, int32_t* written)` · **走返回**（与全仓「返回 XfStatus」范式一致）· 与 `XfSolver_FaultText`（字符数通道）**并存双通道** · `written` 出参写实际字符数（失败保持原值）· 实现落位 `src/Solver/FaultText/FaultText.cpp`（**镜像头目录** ⇒ G11 才认；**不**放 `src/Solver/Convergence/`）· ⚠ **ABI 增量为 +2 条**（`#` 头行 + `FN` 行）⇒ 2541 → 2543 ⇒ 须 `abi.py --accept`。 ⇒ **组员开工前必须先有负责人起草的头**。"
+      "acceptCriteria": "按**已冻结**的 `include/XF/Solver/FaultText.h`（rev2）实现 `XfSolver_FaultTextStatus`：① **容量不足 ⇒ 返 `XF_OVERFLOW` + `written` 写需求数（不含 NUL 的完整字符数）+ `buf` 不写**（`00 篇 §1.3`）；② 参数非法 ⇒ `XF_BAD_PARAM` + 两个出参都不写；③ 成功 ⇒ `XF_OK` + `written` = 实际写入字符数 + `buf` 写文本并NUL 收尾；④ **文本与旧入口 `XfSolver_FaultText` 逐字节相同**（共用同一渲染 ⇒ 不得另写一份渲染逻辑）；⑤ `XF_NOT_IMPLEMENTED` 按冻结头的语义处理（无内容可写）。⚠ **不得**改任何公共头（已冻结）；⚠ **不得**改 `src/CMakeLists.txt` / `tests/CMakeLists.txt`（接线由负责人做）⚠ **不得**改 `src/Solver/FaultText/Stub.cpp`（摘桩由负责人做）；⚠ 单测须覆盖：正常路径 / 容量不足（需求数正确 + buf 未写）/ 参数非法（三个出参契约）/ **与旧入口文本逐字节相同** / **截断边界**（cap 恰好等于需求 / 少 1）。",
+      "notes": "裁定 114 解锁。⚠ 冻结头的语义已被负责人**改过一次**（草稿的「截断不报错」被驳回）⇒ 实现须以**当前 rev2 的散文**为准。⚠ 实现落 `src/Solver/FaultText/FaultText.cpp`（镜像头目录），**接线与摘桩由负责人做**。",
+      "blockedBy": []
     },
     {
       "id": "GATE-MATRIX-OUTCOL",
@@ -3616,7 +3618,7 @@
     {
       "id": "COUPLED-CALLBACK-NEWCTX",
       "title": "耦合回调新契约落地（新头 + 新回调 typedef + 新入口）—— **须负责人先起草新公共头**",
-      "status": "ready",
+      "status": "blocked",
       "priority": 1,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（走乙 + D0/D2/D5/D6/D7/D10）",
@@ -3636,12 +3638,15 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 79 走**乙**：新建公共头承载新回调 typedef（回调**带出**故障，父层只转发）+ 新耦合求解入口；旧 `XfBlockSolveFn` 冻结为「非规范」（保留 ABI 兼容但不再允许表达 fault）。⚠ **新公共头由负责人起草**（ADR-0016）⇒ 组员先不动笔，等负责人给出头草案后开工。",
-      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。 ⚠ **裁定 90 追加的强制前置**：回调 typedef 的 `@return` 被 `docs/ABI/XF_0.1.0-typedef-prose.txt` 以 **P 行（契约级）**冻结 ⇒ 抽 `XF_MATH_NO_CONVERGE`（裁定 79 D0）会触发 **TP002 判红** ⇒ **必须同批 `--accept` 重基线该基线**（而 `prose_matrix_check` 对回调 typedef 完全失明 ⇒ 「PM001 仍 0」不是契约未漂移的证据）。 ⚠ 另：失败矩阵块 + 段内码 + 散文 **必须同批**（裁定 90 四态实测）。"
+      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。 ⚠ **裁定 90 追加的强制前置**：回调 typedef 的 `@return` 被 `docs/ABI/XF_0.1.0-typedef-prose.txt` 以 **P 行（契约级）**冻结 ⇒ 抽 `XF_MATH_NO_CONVERGE`（裁定 79 D0）会触发 **TP002 判红** ⇒ **必须同批 `--accept` 重基线该基线**（而 `prose_matrix_check` 对回调 typedef 完全失明 ⇒ 「PM001 仍 0」不是契约未漂移的证据）。 ⚠ 另：失败矩阵块 + 段内码 + 散文 **必须同批**（裁定 90 四态实测）。",
+      "blockedBy": [
+        "COUPLED-FAULT-HEADER"
+      ]
     },
     {
       "id": "EIGEN-GENERAL-IMPL",
       "title": "广义特征值实现批次（R1 归约 + XF_DIRECT_LDLT 分解 B）—— **须先核 cond(B) 阈值来源与 LDLT 可用性，再由负责人起草 EigenGeneral.h**",
-      "status": "ready",
+      "status": "blocked",
       "priority": 1,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 82（D1 只支持 SPD · D2 复用 XF_LINALG_ILL_COND · D5 走 R1+LDLT）",
@@ -3664,7 +3669,11 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 82 落地：① 公共头 include/XF/Linalg/EigenGeneral.h **由负责人起草**（ADR-0016）⇒ 组员在头草案给出前**不得开工**；② 广义路径 = 分解 B（XF_DIRECT_LDLT）后归约为标准问题；③ **B 非 SPD 或病态 ⇒ XF_LINALG_ILL_COND（FATAL）**，**不得**退化、**不得**静默当标准问题（退化代价实测 = 100.0% 误差）；④ **只支持 SPD**（半正定/不定明确不支持）；⑤ 失败矩阵块在 EigenGeneral.h **自带**；Eigen.h 的 XfEigen_Solve 行**保持不变**；⑥ **cond(B) 拒绝阈值必须带来源**（组员实测取 1e8 但未给来源 ⇒ 落地前必须写清依据）；⑦ **B 的 LDLT 对用户提供的 B 的可用性**须在实现批次里实测核实；⑧ **不得**新增段内状态码（复用 XF_LINALG_ILL_COND）。",
-      "notes": "裁定 82 的实施批次。⚠ 前置未闭合两项：cond(B) 阈值来源 · LDLT 可用性 ⇒ **负责人起草头之前不得开工**。⚠ 非对称广义（D9）不在本批。"
+      "notes": "裁定 82 的实施批次。⚠ 前置未闭合两项：cond(B) 阈值来源 · LDLT 可用性 ⇒ **负责人起草头之前不得开工**。⚠ 非对称广义（D9）不在本批。",
+      "blockedBy": [
+        "EIGEN-GENERAL-PRECHECK",
+        "EIGEN-GENERAL-HEADER"
+      ]
     },
     {
       "id": "AMG-DENSE-THRESHOLD",
@@ -4115,7 +4124,7 @@
       "acceptCriteria": "按裁定 78/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfFatigue_Life` 需要的**曲线名**由**宿主语义**给定（`XfFatigue_RegisterCurve` 是**进程级**注册表 ⇒ 曲线名不是内核能自造的）⇒ 须先定它怎么进来（宿主传名？句柄？）⇒ **未解清不得开工**；③ 私有状态走 XF_FAMILY_FATIGUE 槽 ④ 宿主侧可读回成对判定与故障 ⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐 ⑥ 单测须配隔离变异（≥3 组）⑦ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
       "notes": "3' 子项② 的第 5 族。⚠ 与其他两族**串行**。⚠ **曲线名属宿主语义** ⇒ 是真 3' 三族里「诚实来源」最硬的一个。⚠ **Fatigue 族今天的 `XF_MATH_NO_CONVERGE` 承诺是「撤 6 处」的第 1 处** ⇒ 撤它必须**同批**完成（裁定 90：三者同批）。 ⚠ **裁定 113**：Fatigue 的「诚实来源」（**曲线名**）**属宿主语义** ⇒ 内核**无权自造** ⇒ 编排路径**保持未接线**（**不是「缺来源」，是「来源在宿主那边」**）⇒ 接线前提**在公共面**（宿主怎么把曲线交给内核）⇒ **被 `L8-FAM-FATIGUE-SCOPE` 阻塞** ⇒ 该项做完前**不得开工**。",
       "blockedBy": [
-        "L8-FAM-FATIGUE-SCOPE"
+        "L8-FAM-FATIGUE-CURVE-PUBLIC"
       ]
     },
     {
@@ -4270,9 +4279,9 @@
     {
       "id": "GATE-EIGEN-HOWMANY",
       "title": "`howMany` 与实现侧 Krylov 维数的口径耦合（要 6 个特征值被迫请求 300 个）—— 出方案对比，不代裁",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-howmany",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 111（demo 暴露的接口口径缺陷）",
       "owns": [
         "docs/DEFECTS/evidence/eigen_howmany.md"
@@ -4289,14 +4298,14 @@
         "python3 tools/prose_matrix_check.py --root ."
       ],
       "acceptCriteria": "按裁定 111 出**方案对比**（**不代裁**）：① **精确刻画**实现侧的 Krylov 维数口径（`mCap = min(max(2·howMany, howMany+8), maxIter, n)` ⇒ **要 6 个特征值被迫请求 howMany=300**，否则 `mCap=14` ⇒ 前 6 阶相对误差 **1.7e+01**）—— 逐字取自 `src/Linalg/Eigen/Eigen.cpp`，**不得凭记忆转述**；② **候选方案**逐条给：**改 `mCap` 口径**（动实现 ⇒ 影响收敛性与内存）· **把 `howMany` 语义改为「至少要几个」**（动**冻结头** ⇒ 破坏性变更 ⇒ 须走 minor + 接口评审）· **新增并列入口**（如 `XfEigen_SolveN` 取前 N 个 ⇒ 新增公共面）· **保持现状并写明「调用方须请求 maxIter/n 量级」**（零改动，但把负担推给调用方）—— 逐条给：公共面影响 · 实现影响 · **对「收敛标志覆盖全部请求对」这一行为的连带影响**（实测：k=48 返 `XF_LINALG_NO_CONVERGE` 的根因）· 误用风险 · 可验证判据；③ **必须先裁的决策点清单**（逐条：问题 / 读法 / 后果 / 倾向）；④ 给出**每条方案的最小复现算例**（k 与 howMany 的取值）与**期望数字**（供实现批次验收）。⚠ 引用码名/符号**逐字核实**；⚠ **不得**改任何源文件/头文件/测试（**只出报告**）。",
-      "notes": "裁定 111 登记。⚠ 根因是「**接口参数与内部维数口径耦合**」⇒ 宿主**无法只取 6 个** ⇒ 属**真实接口缺陷**（不是 demo 的问题）⇒ 但**修法**要么动实现、要么动冻结头 ⇒ **由负责人裁定**。"
+      "notes": "裁定 111 登记。⚠ 根因是「**接口参数与内部维数口径耦合**」⇒ 宿主**无法只取 6 个** ⇒ 属**真实接口缺陷**（不是 demo 的问题）⇒ 但**修法**要么动实现、要么动冻结头 ⇒ **由负责人裁定**。\n已关闭（2026-10-20，裁定 116）。组员交 1127 行报告：根因 `mCap = min(max(2·howMany, howMany+8), maxIter, n)` 逐字定位（向量路径 `:702-718` / 块路径 `:1213-1229`）⇒ 裁定采纳**候选 A**（预算与请求解耦 + 收敛驱动停止）· 否决 B/C/D · **E 降级**（`report.converged` 现有语义本就正确）。"
     },
     {
       "id": "L8-FAM-FATIGUE-SCOPE",
       "title": "Fatigue 族接线前的公共面方案：「宿主怎么把曲线交给内核」（曲线注册表改分析级 / 加到 AnalysisSpec / 加到 StepSpec）",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-fatigue",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 113（归属裁定 · 方向已钉到「注册表改分析级」但形态待定）",
       "owns": [
         "docs/DEFECTS/evidence/fatigue_curve_ownership.md"
@@ -4313,7 +4322,172 @@
         "python3 tools/prose_matrix_check.py --root ."
       ],
       "acceptCriteria": "按裁定 113 出**方案对比 + 公共面影响评估**（**不代裁**）：① **三条路**逐条给：**(甲)** 曲线加到 `XfAnalysisSpec`（分析级）· **(乙)** 曲线加到 `XfStepSpec`（步级）· **(丙)** **曲线注册表从进程级改为分析级**（随分析销毁释放；宿主在 `XfAnalysis_Create` 之前注册）—— 每条给：**公共面影响**（改哪个冻结头的哪个字段 / 改现有入口的什么语义 ⇒ **ABI 条目数**会不会变 ⇒ **破坏性变更**判定）· **装配顺序**（宿主必须先做什么）· **生命周期**（曲线何时释放）· **并发语义**（多分析各自的曲线集）· **误用风险**（宿主漏注册 / 名字写错 ⇒ 运行时怎么表现）· **可验证判据**；② 逐条**评估**「ABI 条目数变化」⇒ 用 `tools/abi.py` 在**副本**上实测（⚠ 不得改仓库的 `docs/ABI/*`）；③ 逐条评估**族侧**还需解决什么（⚠ 裁定 113 已登记：**族侧的寿命评估「不收敛」判据至今无任何事实** ⇒ 即使公共面定了，族侧仍需先立判据）⇒ 给出族侧判据的**候选与取证要求**；④ **必须先裁的决策点清单**（逐条：问题 / 读法 / 后果 / 倾向）；⑤ 给出**推荐形态的落地批次划分**（哪一步动公共面、哪一步动族侧、顺序与闸门）。⚠ **只出报告**：不改任何源文件/头文件/测试/CMake/队列/裁定文档。",
-      "notes": "裁定 113 立的公共面前置项。⚠ 方向已钉到「注册表改分析级」（**签名不动 ⇒ ABI 条目数不变**）但**具体形态待定**（注册入口要不要加「归属哪个分析」的参数 ⇒ 那样又回到甲/乙）⇒ **由组员出方案、我裁**。⚠ 与 `L8-FAM-FATIGUE-VERDICT` **串行**（后者被本项阻塞）。"
+      "notes": "裁定 113 立的公共面前置项。⚠ 方向已钉到「注册表改分析级」（**签名不动 ⇒ ABI 条目数不变**）但**具体形态待定**（注册入口要不要加「归属哪个分析」的参数 ⇒ 那样又回到甲/乙）⇒ **由组员出方案、我裁**。⚠ 与 `L8-FAM-FATIGUE-VERDICT` **串行**（后者被本项阻塞）。\n已关闭（2026-10-20，裁定 115）。组员交 389 行报告 + ABI 五变体副本实测 ⇒ 裁定**走丙-3**（新增携带归属的入口 · 旧入口一字不动）· 甲/乙 否决（只解决「算哪条曲线」）· **订正裁定 113 的装配顺序**（Create → 注册 → AddStep → RunStep）。"
+    },
+    {
+      "id": "GATE-FAULT-TEXT-DRAFT",
+      "title": "FaultText 新公共头草稿（裁定 103 形态定案后起草草稿，交负责人复核冻结）",
+      "status": "done",
+      "priority": 2,
+      "owner": "worker-faulttext",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 103（FaultText 新公共头形态定案）",
+      "owns": [
+        "include/XF/Solver/FaultText.h"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读 · 同族范式）",
+        "include/XF/Solver/Convergence.h（只读 · 失败矩阵块 + FaultText 入口范式）",
+        "include/XF/Solver/LayerCtx.h（只读 · 盒式头字段范式）",
+        "include/XF/Core/Status.h（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 103 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/matrix_geom.py --check --root ."
+      ],
+      "acceptCriteria": "草稿须**逐字符合裁定 103 定案的形态**：头 `include/XF/Solver/FaultText.h` · 守卫 `XF_SOLVER_FAULTTEXT_H` · 符号 `XfSolver_FaultTextStatus` · 签名 `XfStatus XfSolver_FaultTextStatus(const XfConvergeFault*, char*, int32_t, int32_t* written)` · **走返回**（不靠出参判成败）· 与字符数通道**并存双通道**；盒式头 8 字段（文件/模块/职责/版权/依赖/导出/不变量/线程）须落在**前 46 行内**、行宽 ≤ 120、**第 5–40 行注释 ≤ 100**；失败矩阵块须带「失败矩阵块」锚定记号且几何合规（码列起点 == 第二组起点 · 出参单元格起点 == 第三组起点）。⚠ **只出草稿不落地实现**（`src/Solver/FaultText/FaultText.cpp` 与测试由实现批次做）；⚠ **不得**改任何既有文件；⚠ 草稿交稿后由**负责人**复核并冻结 ⇒ 冻结动作（含 ABI 基线重生成）**不在本项范围**。",
+      "notes": "裁定 103 定案形态。⚠ 公共头**冻结是负责人职责** ⇒ 本项只交草稿 ⇒ 冻结时须**同批**重生成 `docs/ABI/XF_0.2.0-{abi,abi-ptr,typedef-prose}.txt`（裁定 90/99 的纪律：公共头一变 ⇒ 基线必须同批重基线）。⚠ 已实测的两条坑：① 数据行须用 **3 空格前缀**（表头/分隔线行用 5 字符 ` * ` 前缀 ⇒ 基准不同）；② 「入口失败矩阵」六字记号**禁止**出现在变更记录里（门禁按全文首次出现锚定 ⇒ 整块漏解析 ⇒ 假绿）⇒ 统一写「失败矩阵块」。\n已关闭（2026-10-20，裁定 114）。组员交 102 行草稿；负责人复核**驳回其「截断不报错」**（与 `00 篇 §1.3` 容量通则冲突）⇒ 码集合改 `{XF_BAD_PARAM, XF_NOT_IMPLEMENTED, XF_OVERFLOW}` 三码 + 补两条可观察契约 ⇒ **rev2 已冻结**（ABI +2 · 4 份基线同批重生成 · gen_stub 桩同步 0 · ctest 55/55）。"
+    },
+    {
+      "id": "COUPLED-FAULT-HEADER",
+      "title": "负责人起草 include/XF/Solver/CoupledFault.h（裁定 79 走乙：新头 + 新回调 typedef + 新入口）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（回调 fault 出口走乙 · 新公共头由负责人起草/复核）",
+      "owns": [
+        "include/XF/Solver/CoupledFault.h"
+      ],
+      "readScope": [
+        "include/XF/Solver/Coupled.h（只读 · 冻结头 · 现有 `XfBlockSolveFn` 与旧入口）",
+        "include/XF/Solver/LayerCtx.h（只读 · 点名排除段）",
+        "include/XF/Solver/Fault.h（只读 · 故障槽与判定）",
+        "include/XF/Solver/Convergence.h（只读 · `XfConvergeFault` 冻结契约）",
+        "include/XF/Core/Status.h（只读 · 段内码表）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 79 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/typedef_prose.py --check --root .",
+        "python3 tools/matrix_geom.py --check --root ."
+      ],
+      "acceptCriteria": "起草 `include/XF/Solver/CoupledFault.h`（**只出草稿，交负责人复核冻结**；**不得**写实现、**不得**改任何既有文件）：① **逐字落实裁定 79 的 D0–D10**（D2 回调带出不写 ctx · D3 **失败后 `fields` 保持半更新、头散文必须写明「失败后 `fields` 不可信」、不就地回滚 · D4 同线程 · D5 旧路径冻结为**非规范** · D6 故障类别**由生产方给** · D7 只认**白名单码**、未知码判**内核失败**路径（返状态码、**不写槽**）· D8 新头**自带**失败矩阵块 · D10 回调须能交出「是哪个子问题」）；② 新回调 typedef 的`@return` 散文承诺码**必须**在 `Core/Status.h` 的登记表内（`tools/typedef_prose.py` 判红即不合格）；③ 盒式头 8 字段落**前 46 行**、行宽 ≤ 120、**第 5–40 行注释 ≤ 100**；④ 失败矩阵块几何合规（码列起点 == 第二组起点 · 出参单元格起点 == 第三组起点）；⑤ **不得**改 `Coupled.h`（已冻结）。",
+      "notes": "裁定 79 走乙。⚠ 组员只交草稿 ⇒ **冻结是负责人职责** ⇒ 冻结时须**同批**重生成 4 份 ABI 基线。⚠ 与 `Coupled.h` 既有 `XfBlockSolveFn` **并存**（旧路径非规范但 ABI 保留）。⚠ 已实测的两条坑：数据行用 **3 空格前缀**；「入口失败矩阵」六字记号**禁止**出现在变更记录里（统一写「失败矩阵块」）。",
+      "blockedBy": []
+    },
+    {
+      "id": "EIGEN-GENERAL-PRECHECK",
+      "title": "广义特征值落地前置核实：① cond(B) 拒绝阈值的来源 ② 用户提供的 B 在 XF_DIRECT_LDLT 上的可用性（裁定 82 登记的前置核实项）",
+      "status": "in-flight",
+      "priority": 2,
+      "owner": "worker-eigenpre",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 82（落地顺序：先核 ①② → 再起草 EigenGeneral.h → 才允许实现）",
+      "owns": [
+        "docs/DEFECTS/evidence/eigen_general_precheck.md"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Sparse.h（只读 · XfSolverKind 的 XF_DIRECT_LDLT · XfMat_Factorize）",
+        "include/XF/Linalg/Eigen.h（只读 · 冻结头）",
+        "src/Linalg/Sparse/Sparse.cpp（只读 · 只查 LDLT 路径与 cond 估计）",
+        "src/Linalg/Eigen/Eigen.cpp（只读 · 只查显式拒绝分支）",
+        "include/XF/Core/Status.h（只读 · LINALG 段码表）",
+        "docs/DEFECTS/evidence/eigen_general_design.md（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 82 段"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "按裁定 82 落地的**顺序前置**核实两项（**只出报告不代裁**）：① **`cond(B)` 拒绝阈值的来源** —— 裁定 82 明写组员实测取 `1e8` 但**「尚未给出来源」**、且**「不得直接照抄 1e8」** ⇒ 本项须给出**可引用的来源**（理论界 / 数值实验 / 保守裕度三选一，并写清推导链）⇒ 若给不出，**如实写「无来源」并给候选与各自代价**，不得自造一个数字当结论；② **用户提供的 B 在 `XF_DIRECT_LDLT` 上的可用性** —— 实测 `XfMat_Factorize` 对「调用方给的 B」的既有路径行为（能否分解 · 非 SPD 时返什么码 · 是否支持只给稀疏矩阵不分解）⇒ **逐条实测**并贴出输出 ⇒ 明确回答「R1 归约法所依赖的 LDLT 对外部 B 是否可直接复用」。⚠ **只出报告**（不改任何源/头/测试）⇒ 探针落 `build/`；⚠ 引用码名/符号/行号**逐字核实**，不得凭记忆转述；⚠ 若发现裁定 82 的某条事实与源码不符，**如实指出**（并给出你的实测证据），不要顺着裁定写。",
+      "notes": "裁定 82 的落地顺序是硬前置：**先核 ①② → 再由负责人起草 `include/XF/Linalg/EigenGeneral.h` → 才允许实现**。本项只做①② ⇒ 头由负责人另行起草（见队列项 EIGEN-GENERAL-HEADER）。⚠ 实测探针**不得**改被测实现（副本树做）。"
+    },
+    {
+      "id": "EIGEN-GENERAL-HEADER",
+      "title": "负责人起草 include/XF/Linalg/EigenGeneral.h（裁定 82 D3 新头命名 · 广义特征值专用入口）",
+      "status": "in-flight",
+      "priority": 2,
+      "owner": "负责人",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 82（D3 新头命名）",
+      "owns": [
+        "include/XF/Linalg/EigenGeneral.h"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Eigen.h（只读 · 冻结头 · 范式）",
+        "include/XF/Linalg/Sparse.h（只读 · XfMat / XfSolverKind）",
+        "include/XF/Core/Status.h（只读 · LINALG 段码表）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 82 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/matrix_geom.py --check --root ."
+      ],
+      "acceptCriteria": "新头须逐字落实裁定 82 的 D1/D2/D4/D7/D8/D9/D10：① **只支持 SPD 的 B**（半正定与不定**明确不支持**）⇒ 失败语义复用既有 `XF_LINALG_ILL_COND`（**不新增段内码**）② 归一口径用 `normalize`（**不新增 `XfMassNorm`**）③ **D8：既有 `Eigen.h` 的 `XfEigen_Solve` 显式拒绝行为保留且不得改**（那是防「静默退化」的护栏 ⇒ 实测退化代价 = 每个广义特征值放大 2 倍 / 相对误差 100.0%）④ **D10：新旧两头的失败矩阵各自独立**（新头自带块；`Eigen.h` 的行**一字不动**）⑤ 盒式头 8 字段落前 46 行、行宽 ≤ 120、第 5–40 行注释 ≤ 100 ⑥ 新头**自带**失败矩阵块且几何合规 ⑦ 公共头冻结后**同批**重生成 4 份 ABI 基线并**如实报出** ABI 条目数变化。",
+      "notes": "⚠ **本项须等 `EIGEN-GENERAL-PRECHECK` 的①②核实结论**（尤其 cond(B) 阈值来源）⇒ 阈值不得凭空写。⚠ 非对称广义（D9）**登记待裁** ⇒ 本头**不含**非对称。"
+    },
+    {
+      "id": "EIGEN-HOWMANY-REFACTOR",
+      "title": "howMany 与 Krylov 维数解耦（裁定 116 候选 A：预算与请求解耦 + 收敛驱动停止 + 块路径同批）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 116（demo 暴露的真实接口缺陷）",
+      "owns": [
+        "src/Linalg/Eigen/Eigen.cpp",
+        "tests/Unit/Linalg/TestEigen.cpp",
+        "include/XF/Linalg/Eigen.h"
+      ],
+      "readScope": [
+        "src/Linalg/Eigen/Eigen.cpp（**获授权改** · 只改 mCap 口径与收敛停止逻辑）",
+        "include/XF/Linalg/Eigen.h（**获授权改**：**只许改注释**——变更记录 + 与新行为冲突的字段注；接口/字段/枚举成员**一字不动** ⇒ ABI 零变化）",
+        "tests/Unit/Linalg/TestEigen.cpp（**获授权改**：只许加严）",
+        "tests/Unit/Linalg/TestEigenShift.cpp（只读 · 判据参照）",
+        "docs/DEFECTS/evidence/eigen_howmany.md（只读 · 1127 行 · 根因与复现数字）",
+        "tools/verify/demo/demo_linalg.cpp（只读 · 判据参照）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 111 / 116 段"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/prose_matrix_check.py --root .",
+        "bash tools/verify/demo/run_demo_linalg.sh",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 116 落**两件事 + 一处同步**：① **预算与请求解耦**：`mCap` 的**下限**不再由 `howMany` 的 `2·howMany` / `howMany+8` 绑定 ⇒ `howMany` 只决定「**何时可以停**」、**不决定预算** ⇒ `maxIter` 与 `n` 仍是**硬上限**（不变）；② **收敛驱动停止**：求解**凑够 `howMany` 个已收敛特征对即停** ⇒ 宿主填 `howMany=6` 即可拿到 6 个（**不得**再被迫填 300）；③ **块路径同批改**（`:1213-1229` 与向量路径口径逐字相同 ⇒ 必须同步，否则同族两套语义）。⚠ **必测的最小复现（取自组员实测）**：k=24 `howMany=6` ⇒ 前 6 阶相对误差 **≤ 1e-8** 且 `report.converged == 6` 且返 `XF_OK`（**旧实现此处是 1.707000e+01 且 `XF_LINALG_NO_CONVERGE`**）；k=48 `howMany=6` ⇒ 前 6 阶相对误差 **≤ 1e-10** 且 `XF_OK`（旧实现被迫 `howMany=300` 才达 1.943322e-13）。⚠ **判据只许变严**：既有断言的期望值**不得改松**；新口径的判据**必须新增**。⚠ **行为变更必须登记**：提前停 ⇒ Krylov 空间更小 ⇒ **Ritz 值逐位会变** ⇒ 须在 `Eigen.h` 的变更记录里明写（**行为变更，非 ABI 变更**）⇒ 并**重跑 demo** 更新 `tools/verify/demo/README.md` 的实测数字（README 由负责人改，组员只报数）。⚠ `report.converged` 的**字段语义不得改**（现有注「收敛的特征对数（可能 < requested）」本就正确）。",
+      "notes": "裁定 116。⚠ 这是一处**已验证实现**（demo 判据 18/18）上的口径改造 ⇒ **先重建、后比对**；⚠ **不得**为达标而放宽判据；⚠ 成本实测必须报出（收敛驱动停止会改变耗时与内存 ⇒ 报实测数字，不报目标值）；⚠ 若实现受阻，**如实报不收敛**，不得用「请求 300 个」绕回旧口径。"
+    },
+    {
+      "id": "L8-FAM-FATIGUE-CURVE-PUBLIC",
+      "title": "Fatigue 族公共面落地（裁定 115 丙-3）：新建 include/XF/Solver/FatigueCurve.h（分析级曲线登记）+ 新入口 + 分析级表",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 115（丙-3 · 族侧 F1 批次）",
+      "owns": [
+        "include/XF/Solver/FatigueCurve.h"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fatigue.h（只读 · 冻结头 · `XfFatigueCurve` / 旧注册入口）",
+        "include/XF/Solver/Analysis.h（只读 · 分析句柄与私有状态归属）",
+        "src/Solver/Analysis/Analysis.cpp（只读）",
+        "src/Solver/SolverInternal.h（只读 · 内核私有头 · 族私有状态表落点）",
+        "include/XF/Core/{Status,Mem,Handle}.h（只读）",
+        "docs/DEFECTS/evidence/fatigue_curve_ownership.md（只读 · 389 行 · 方案对比）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 115 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/typedef_prose.py --check --root .",
+        "python3 tools/matrix_geom.py --check --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "起草 `include/XF/Solver/FatigueCurve.h`（**只出草稿，交负责人复核冻结**；**不得**写实现、**不得**改任何既有文件）：① **分析级曲线登记**：新入口形如 `XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);` ⇒ 曲线数据**随分析存活、随分析销毁释放**；② 旧入口 `XfFatigue_RegisterCurve` **保留但冻结为非规范**（ABI 兼容、**不再允许表达规范语义**）⇒ 头内明写；③ **装配顺序**=`XfAnalysis_Create` → 曲线注册 → `XfAnalysis_AddStep` → `XfAnalysis_RunStep`（**裁定 113 原句「Create 之前注册」已作废**，以裁定 115 为准）⇒ 头内明写；④ 曲线数据**深拷贝**（沿用 `Fatigue.h` 既有承诺）；⑤ 盒式头 8 字段落前 46 行 · 行宽 ≤ 120 · 第 5–40 行注释 ≤ 100；⑥ 自带失败矩阵块且几何合规；⑦ **不得**引入进程级可变全局状态（曲线表随分析 ⇒ 落族私有状态槽）。",
+      "notes": "裁定 115 · F1 批次。⚠ 须**先经负责人冻结该头**才允许实现 ⇒ 本项交稿后由负责人复核 ⇒ 实现另立批次。⚠ `L8-FAM-FATIGUE-VERDICT`（族侧）**继续阻塞**（裁定 115 裁定：F0 公共面 → F1 公共面落地 → F2 族侧判据取证 → F3 族侧实现 → F4 撤承诺）。"
     }
   ]
 }
