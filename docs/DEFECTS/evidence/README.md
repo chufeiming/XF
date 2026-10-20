@@ -28,8 +28,9 @@ L2 稀疏的实现在 `build/wip-linalg/` 下迭代（`build/` 被 gitignore）�
 | `l2_directsolve_spec.md` | L2 直解器（Krylov / 直接法）落地前的契约调研与用例设计：7 条契约缺口 + 13 条用例 | `D-05` 裁定 1~6 | 其中 `CS-02` 阻塞 `GATE-UNI` |
 | `iter_contract_cases.md` | Krylov 族（`Linalg/Iter.h`）契约细则与用例设计 **v1**：33 条用例 / 9 类独立 oracle / 1 入口 × 8 失败码矩阵 | `D-05` 裁定 1 / 4 / 5 / 6 | v1 **原样保留作历史**，未被 v2 改写 |
 | `iter_contract_cases_v2.md` | 迭代法契约用例设计 **v2**（`Iter.h` 的回写体例） | `D-07` 裁定 0~8 + `D-08` 裁定 1~16 | `D-08` 裁定 20~26 即据此定案 |
-| `ilu_symmetry.md` | ILU 族对称性证据：PCG 路径上 ILU 的 `M⁻¹` **非对称** ⇒ ILU 族不可用于对称问题的依据 | `D-08` 裁定 1 / 7 / 16 / 20~26；**处置：裁定 27**（方案 B） | 探针实测残差：ILU 族 `1.467e-02`、IC `5.737e-17`、SA_AMG `2.188e-16` |
+| `ilu_symmetry.md` | ILU 族对称性证据：PCG 路径上 ILU 的 `M⁻¹` **非对称** ⇒ ILU 族不可用于对称问题的依据 | `D-08` 裁定 1 / 7 / 16 / 20~26；**处置：裁定 27**（方案 B） | 探针实测残差（**证据件自带构造**：6×6 二维五点 Laplacian / **下三角读法** / `TestPrecondAmg.cpp` 判据 1c 口径）：ILU 族 `2.500000e-01`、IC `7.699913e-17`、SA_AMG `2.404490e-16`。⚠ 原引 `1.467e-02` 经 `D-08` **负责人数字更正**判为**不采信**（同一 Laplacian 族下未复现） |
 | `ilu_negpivot.md` | ILU 族**负主元**的定性与契约提案（"只查零主元、不查负主元"的边界） | `D-08` 裁定 27 / 28；定性见 **裁定 33** | 探针 + 精确有理数（`Fraction`）oracle，3 次连跑 md5 全等 |
+| `amg_quality_baseline.md` | AMG 收敛品质：登记值 **0.85** 的基线复现、断点定位（**粗空间**，非权重/非 oracle）与改造实测（2×2 箱聚合 + 代数双线性 + W 循环） | —（队列项 `AMG-QUALITY`，尚无裁定；AMG 诚实边界见 `D-08` 裁定 1~40 段） | 探针 + **同一份源码编出「改造前/后」两个二进制**对账；**判据②「≤0.2」未全域达成**（未达成区与根因已逐层量化） |
 | `ordering_symgraph_fix.md` | ORDER-SYMGRAPH 修复证据：压缩趟「改了偏移却不搬数据」的根因与修复 | `D-08` 裁定 18 | 独立复核组员 + 修复组员**两路复现** |
 | `determinism_selftest.md` | **G8 确定性门禁**自证证据（`tools/determinism.py`）：每条规则的"新增即红"承诺都配一条能触发它的反例 | —（门禁 **G8**；文末 §9 登记了**待负责人裁定**的问题） | rev2：基数为 0 的退出码由 1 改为 2 |
 | `ghostapi_selftest.md` | **G9 幽灵 API 门禁**自证证据（`tools/ghostapi.py`）：公共头有声明、实现无实现者 | —（门禁 **G9**；依据 ADR-0016 / ADR-0025 / ADR-0029） | 判红 5 处；已登记待裁定 2 处（`--strict` 可令其判红） |
@@ -67,11 +68,13 @@ L2 稀疏的实现在 `build/wip-linalg/` 下迭代（`build/` 被 gitignore）�
 - `tests/Unit/Linalg/TestSparse.cpp` —— **受管副本**（入 git），与
   `TestSparse.symfix.cpp` 内容一致；**已接回构建**（队列项 `L2-ADOPT` 于
   2026-10-20 关闭，ctest 项 `unit_linalg_sparse`，1103 断言 / 0 失败）。
-- `src/Linalg/{Sparse,Oper,Ordering,Precond,Eigen,Iter,Dense}/*.cpp` —— **已接回构建**
+- `src/Linalg/{Sparse,Oper,Ordering,Precond,Eigen,Iter,Solve,Dense}/*.cpp` —— **已接回构建**
   （`01 篇 §8`「实现未达标就不进构建」已满足：各自先过了自己的测试）。
-  ⚠ 稠密族**分批落地**：`DenseBlas.cpp` / `DenseCheck.cpp` / `DenseFactor.cpp` / `DenseQr.cpp`
-  已接线（**14/19 入口**），余 5 个（`Gemv`/`Gemm`/`Syrk`/`Trsv`/`Trsm`）**仍由
-  `Dense/Stub.cpp` 承担** ⇒ 恒返 `XF_NOT_IMPLEMENTED`（**不伪装成功**）。
+  ✅ 稠密族**已全量落地**：`DenseBlas.cpp` / `DenseCheck.cpp` / `DenseFactor.cpp` / `DenseQr.cpp` /
+  `DenseTrans.cpp` 五个实现文件已接线 ⇒ **19/19 入口全部由真实实现承担**，
+  `src/Linalg/Dense/Stub.cpp` **已整文件删除**（稠密族不再需要任何桩）。
+  ⚠ **仍在构建里的桩**：`src/Linalg/Backend/Stub.cpp` —— **后端槽**（`Backend.h` 的
+  9 个公共入口恒返 `XF_NOT_IMPLEMENTED`、不写出参）⇒ **不假装已接回**。
 - `src/Linalg/Eigen/Eigen.cpp` —— **已接回构建**（7 个公共入口由真实实现承担）；
   ⚠ 仍恒返 `XF_NOT_IMPLEMENTED` 的是 4 个 **kind**（`LOBPCG`/`ARNOLDI`/`KRYLOV_SCHUR`/
   `INVERSE_ITER`）⇒ **入口已通、非对称能力未到**。
@@ -92,3 +95,6 @@ L2 稀疏的实现在 `build/wip-linalg/` 下迭代（`build/` 被 gitignore）�
   **不得**凭印象写编号。
 - 证据件里若含"**未实测**"，索引的「状态」列也要如实写「未实测」——
   索引本身不得比证据件更乐观。
+- **实测数字同样必须能追到证据件的构造**（数据 + 选项 + 口径）——证据件标
+  「**不可采信 / 不采信**」的数字**一律不采**（例：ILU 族旧基线 `1.467e-02`，
+  `D-08` 裁定 26 判其未复现 ⇒ 已改用 `ilu_symmetry.md` 自带构造的 `2.500000e-01`）。

@@ -55,6 +55,26 @@
 #      ⇒ 今后矩阵里若再出现 `NOT_IMPL`，本门禁按**悬空码 F001 判红**（不再有
 #      任何登记把它吞掉）—— 这正是「消零」要买到的效果。
 #
+#      **段内预留码登记（`RESERVED` 表）——让「有意保留」与「待处理」分开**：
+#        W002（段内码未被任何矩阵引用）里有一部分是**有意保留的段内预留码**
+#        （为未来能力预留的序号），**不是缺陷**；但它们与「真该补矩阵」的告警
+#        混在同一堆里 ⇒ 每次刷屏后被整体忽略（裁定 37 ⑥：「告警不落档 =
+#        没人管」）。`RESERVED` 表把这类码**显式登记**成「有意保留」⇒ 纪律
+#        与本文件 `ALIASES` 同款：
+#          · **照常打印**（登记 ≠ 豁免 ⇒ 不许静默放过）；
+#          · 汇总里**单列计数**（`登记 N 处（别名 A 项、预留 R 项）`）；
+#          · `--strict` **判红**（登记项不得被吞掉）；
+#          · **删掉登记行 ⇒ 该码立即退回 W002 告警**（`--strict` 下即判红 ⇒
+#            原判红行为一字恢复）—— 判据在表里，不在代码里。
+#        ⚠ **只登记、不改判据**：W002 的判定条件**一字未动**（该码仍按 W002
+#          出发现），本表只决定它**落在汇总的哪一栏**（告警栏 vs 登记栏）。
+#        ⚠ **与 `ALIASES` 的分工**：`ALIASES` 服务「公共面上**不存在**的短名」
+#          （F001 悬空码的登记）；本表服务「**真实存在**于登记表、但**有意不被
+#          任何矩阵引用**的段内预留码」（W002 的登记）⇒ 两表键形态不重叠，
+#          登记一条不会误吞另一条规则的发现。
+#        立法依据：D-10 篇 **裁定 37 ④**；C 类 11 条的清单与消零条件见
+#        `docs/DEFECTS/evidence/g14_warning_ledger.md` §3.3。
+#
 #      **已知覆盖缺口（宁可承认，不假装覆盖）**：
 #        ① **只查「有失败矩阵块」的头**：没有矩阵块的头（当前 61 个公共头里
 #           28 个）本门禁**不覆盖** —— 没有表就没有"表与码表对不上"这回事。
@@ -80,6 +100,7 @@
 #          ③ 公共头基数为 0 或找不到状态码登记表 ⇒ 退出码 2（绝不报「通过」）
 #          ④ 登记项每次运行照常打印（登记 ≠ 豁免 ⇒ 不许静默放过）
 #          ⑤ 自测样本只落系统临时目录（绝不写进仓库）
+#          ⑥ 预留码登记项照常打印且**单列计数**（与「待处理」告警分开）
 #  线程:   immutable（纯读，无共享可变状态）
 #------------------------------------------------------------------------------
 #  变更:
@@ -93,6 +114,12 @@
 #                          干净状态运行（输出不再被 156 行登记淹没）。
 #                          登记**机制**保留（自测改为运行时现造自测专用短名）
 #                          ⇒ `NOT_IMPL` 若再现即按悬空码 F001 判红
+#      2026-10-20  rev3  **新增 `RESERVED` 表**（段内预留码登记，C 类 11 条）——
+#                          纪律照 `ALIASES`：照常打印 / 单列计数 / `--strict`
+#                          判红 / 删行即恢复原判红行为；**判据一字未改**（W002
+#                          的判定条件、`resolve_code`、退出码语义全部原样）⇒
+#                          11 条 C 类从「告警」栏移入「登记」栏，输出上与真
+#                          缺陷分开。立法依据：D-10 篇 裁定 37 ④。
 #==============================================================================
 from __future__ import annotations
 
@@ -155,6 +182,105 @@ ALIASES: dict = {
 # ⇒ 登记机制（照常打印 / 默认不判红 / `--strict` 判红）始终有反例覆盖，
 #   而真实的登记表保持 0 项（消零后的干净状态）。
 SELFTEST_ALIAS = "SELFTEST_ALIAS"
+
+# =============================================================================
+# 段内预留码登记（**待项目负责人裁定**，不是已批准的豁免）
+# -----------------------------------------------------------------------------
+# 纪律（与本文件 `ALIASES` / `tools/deadopts.py` 的 `REGISTERED` 同款）：
+#   · 登记项**每次运行照常打印**（不静默放过），汇总里**单列计数**；
+#   · `--strict` 让登记项一并判红（负责人一键看清全量问题）；
+#   · **删掉本表中的一行 ⇒ 该码立即退回 W002 告警**（`--strict` 下即判红 ⇒
+#     原判红行为一字恢复）—— 判据在表里，不在代码里；
+#   · 登记理由必须写清「为什么现在不是缺陷」与「什么时候必须消零」两件事
+#     （裁定 6 纪律 ③：登记项**必须写明消零条件与责任项**）。
+# 键的形态：**码全名**（带 `XF_` 前缀）→ 登记理由（含**消零条件**与**责任项**）。
+# ⚠ **与 `ALIASES` 的分工**：`ALIASES` 服务「公共面上**不存在**的短名」
+#   （F001 悬空码的登记）；本表服务「**真实存在**于登记表、但**有意不被任何
+#   矩阵引用**的段内预留码」（W002 的登记）⇒ 两表键形态不重叠，登记一条不会
+#   误吞另一条规则的发现。
+# ⚠ **只登记、不改判据**：W002 的判定条件一字未动（登记项仍按 W002 出发现）
+#   ⇒ 本表只决定它**落在汇总的哪一栏**（告警栏 vs 登记栏）。
+# ⚠ 登记理由**不引用行号**（裁定 6 纪律 ①：行号是移动靶 ⇒ 理由会失效 ⇒ 变成
+#   「过期的假登记」）⇒ 只引用**稳定路径**与**文档条款**。
+# ⚠ **键写错不会藏住任何东西**：W002 只对「登记表里的码」出发现 ⇒ 表外（写错
+#   的）键**无处可藏**，只是多一行死登记 ⇒ 汇总里的「预留 N 项」= **本表当前
+#   起作用的条目数**（命中数）⇒ 与表行数对不上时，那几行即死行。
+# ⚠ **失效行会被点出来**：登记码一旦被矩阵引用（⇒ 消零条件已达成），本次运行
+#   单列提示「已失效 ⇒ 建议删行」（只提示，不改判红状态）。
+# 立法依据：D-10 篇 **裁定 37 ④**；C 类 11 条的逐条清单、消零条件与责任项见
+#   `docs/DEFECTS/evidence/g14_warning_ledger.md` §3.3。
+# =============================================================================
+RESERVED: dict = {
+    # ── L7 约束域（FORM 1-2）：无任何公共头承诺 ⇒ 纯预留 ───────────────────
+    "XF_CONSTRAINT_RANK_DEFICIENT":
+        "**段内预留码（FORM 1，约束秩亏）**：L7 约束域无任何公共头承诺它 —— "
+        "`Form/Constraint.h` 有失败矩阵块但码列里没有它，实现侧 "
+        "`src/Form/Constraint/Stub.cpp` 恒返 `XF_NOT_IMPLEMENTED` ⇒ 纯预留，"
+        "不是缺陷。**消零条件**：约束秩亏判据落地（该入口能真返此码）且 "
+        "`Form/Constraint.h` 把它列进失败矩阵。**责任项**：G14-C-RESERVED",
+    "XF_CONSTRAINT_CONFLICT":
+        "**段内预留码（FORM 2，约束相互矛盾）**：同上（SPC 与 Dirichlet 异值并存"
+        "这一语义无任何公共头承诺）⇒ 纯预留，不是缺陷。**消零条件**：同上"
+        "（约束矛盾判据落地且 `Form/Constraint.h` 把它列进失败矩阵）。"
+        "**责任项**：G14-C-RESERVED",
+    # ── L7 接触域（FORM 3-5）：码列与散文都没有 ⇒ 纯预留 ───────────────────
+    "XF_CONTACT_PENETRATION":
+        "**段内预留码（FORM 3，接触穿透）**：L7 接触域无任何公共头承诺它 —— "
+        "`Form/Contact.h` 的码列与散文都没有它，实现侧 "
+        "`src/Form/Contact/Stub.cpp` 恒返 `XF_NOT_IMPLEMENTED` ⇒ 纯预留，"
+        "不是缺陷。**消零条件**：穿透判据落地（该入口能真返此码）且 "
+        "`Form/Contact.h` 把它列进失败矩阵。**责任项**：G14-C-RESERVED",
+    "XF_CONTACT_CHATTER":
+        "**段内预留码（FORM 4，接触状态抖动）**：同上（`Form/Contact.h` 的码列"
+        "与散文都没有它）⇒ 纯预留，不是缺陷。**消零条件**：同上（抖动判据落地"
+        "且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED",
+    "XF_CONTACT_FRICTION_STATE":
+        "**段内预留码（FORM 5，摩擦状态振荡）**：同上（`Form/Contact.h` 的码列"
+        "与散文都没有它）⇒ 纯预留，不是缺陷。**消零条件**：同上（摩擦状态判据"
+        "落地且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED",
+    # ── 网格段（MESH 10）：连「承诺」都还没有 ⇒ 纯预留 ─────────────────────
+    "XF_MESH_SYMMETRY_BROKEN":
+        "**段内预留码（MESH 10，对称性五项校验不通过）**：`Core/Status.h` 的"
+        "MESH 段自述「详见 `Symmetry.h`」，但 `Mesh/Symmetry.h` 的散文只提 "
+        "`XF_MESH_DEGENERATE`，从未提它 ⇒ 纯预留（连「承诺」都还没有）。"
+        "**消零条件**：对称性五项校验落地且 `Mesh/Symmetry.h` 把它列进失败"
+        "矩阵。**责任项**：G14-C-RESERVED",
+    # ── 求解段（SOLVER 1）：制度性留空 ⇒ 登记不是「暂缓」 ───────────────────
+    "XF_SOLVER_NO_CONVERGE":
+        "**段内预留码（SOLVER 1，迭代达上限仍未满足准则）——制度性留空**："
+        "`Core/Status.h` 的 SOLVER 段自述「迭代达上限仍未满足准则（数值结果，"
+        "非内核失败）…细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`）」"
+        "⇒ XF「数值失败与状态码严格分离」的总纲**要求**它不被使用 ⇒ 本条"
+        "不是「暂缓」，是**制度性留空**，不是缺陷。**消零条件**：制度变更"
+        "（`00 篇 §1.1` / `09 篇 §7` 改口径）才可能启用 ⇒ **不消零**。"
+        "**责任项**：G14-C-RESERVED",
+    # ── 求解段（SOLVER 2-5）：判据尚未落地 ⇒ 纯预留 ───────────────────────
+    "XF_SOLVER_STEP_CUTBACK_MAX":
+        "**段内预留码（SOLVER 2，步长二分达上限）**：步长二分上限判据尚未落地"
+        "（L8 非线性/弧长族未实现，实现为 Stub）⇒ 纯预留，不是缺陷。"
+        "**消零条件**：非线性步长控制落地且 `Solver/Nonlinear.h` 把它列进失败"
+        "矩阵。**责任项**：G14-C-RESERVED",
+    "XF_SOLVER_SNAPBACK":
+        "**段内预留码（SOLVER 3，弧长法 snap-back）**：同上（弧长法 snap-back "
+        "判据尚未落地，L8 非线性/弧长族未实现）⇒ 纯预留，不是缺陷。"
+        "**消零条件**：同上（弧长族落地且 `Solver/Nonlinear.h` 把它列进失败"
+        "矩阵）。**责任项**：G14-C-RESERVED",
+    "XF_SOLVER_ENERGY_DIVERGE":
+        "**段内预留码（SOLVER 4，能量平衡发散）**：同上（能量平衡发散判据尚未"
+        "落地）⇒ 纯预留，不是缺陷。**消零条件**：同上（非线性族落地且 "
+        "`Solver/Nonlinear.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED",
+    "XF_SOLVER_COUPLE_NOT_CONV":
+        "**段内预留码（SOLVER 5，耦合不收敛）**：耦合不收敛判据尚未落地"
+        "（`Solver/Coupled.h` 无失败矩阵块，散文只复用 `XF_MATH_NO_CONVERGE`）"
+        "⇒ 纯预留，不是缺陷。**消零条件**：耦合判据落地且 "
+        "`Solver/Coupled.h` 把它列进失败矩阵。**责任项**：G14-C-RESERVED",
+}
+
+# 自测专用的**样本**段内码（**不写进上面的登记表**）：自测在运行时临时登记它，
+# 跑完即撤 ⇒ 登记机制（照常打印 / 单列计数 / 默认不判红 / `--strict` 判红 /
+# 删行即恢复）始终有**反例**覆盖，哪怕将来上表的 11 条全被消零。
+# ⚠ 该码取自**自测样本**的登记表（`SAMPLE_STATUS`），不是真实仓库的码。
+SELFTEST_RESERVED = "XF_LINALG_SINGULAR"
 
 
 # =============================================================================
@@ -453,6 +579,7 @@ def analyze(root: pathlib.Path) -> dict:
     referenced: set = set()
     matrix_heads = 0
     alias_hits: dict = {}
+    reserved_hits: dict = {}
 
     for h in headers:
         rel = _rel(root, h)
@@ -513,15 +640,44 @@ def analyze(root: pathlib.Path) -> dict:
                         "warn"))
 
     # ── 反向对账（W002）：段内码未被任何矩阵引用 ─────────────────────────
+    # ⚠ **W002 的判定条件一字未动**：每个未被任何矩阵引用的段内码都**照旧**
+    #   出发现。`RESERVED` 表只决定它**落在汇总的哪一栏**（登记栏 = 有意保留）
+    #   ⇒ 判据在表里，不在代码里；删掉登记行即恢复原样。
     for name in sorted(reg.codes):
         if name == "XF_OK" or name in referenced:
             continue
         _seg, _num, line = reg.codes[name]
+        reason = RESERVED.get(name)
+        if reason is not None:
+            reserved_hits[name] = (line, reason)
+            registered.append(Finding(
+                _rel(root, status), line, "已登记",
+                f"段内码 `{name}` 未被任何入口失败矩阵引用"
+                f"（**登记为有意保留的预留码** ⇒ 不是缺陷；消零条件见下方登记行）",
+                "registered"))
+            continue
         warnings.append(Finding(
             _rel(root, status), line, ADV_UNUSED,
             f"段内码 `{name}` 未被任何入口失败矩阵引用"
             f"（可能是为未来能力预留的段内码，不是缺陷）",
             "warn"))
+
+    # 登记行是否已失效（该码**在本树的登记表里**，却已被矩阵引用 ⇒ 消零条件
+    # 已达成 ⇒ 登记行成死代码，应当删掉）。
+    # ⚠ **只提示、不改判红状态**（登记行的存废由负责人裁定）。
+    # ⚠ **不在本树登记表里的键不提示**：W002 只对「登记表里的码」出发现 ⇒ 表外
+    #   的键**无处可藏**（写错键名只是多一行死登记，不会藏住任何东西）⇒ 无须
+    #   报警。（自测的样本树登记表里本就没有真实仓库的码 ⇒ 不提示才不噪音。）
+    reserved_stale: list = []
+    for name in sorted(RESERVED):
+        if name in reserved_hits:
+            continue
+        if name == "XF_OK":
+            continue         # `XF_OK` 被 W002 循环显式排除（它不是失败码）⇒
+                              # 不是「已失效」，而是**根本不是候选** ⇒ 不提示
+                              # （否则提示语会误导：「已被矩阵引用」是假话）。
+        if name in reg.codes:
+            reserved_stale.append(name)
 
     # ── 头与实现的落差（W003，只告警）────────────────────────────────────
     src = root / "src"
@@ -597,6 +753,8 @@ def analyze(root: pathlib.Path) -> dict:
         "impl_scanned": impl_scanned,
         "registry": len(reg.codes),
         "alias_hits": alias_hits,
+        "reserved_hits": reserved_hits,
+        "reserved_stale": reserved_stale,
     }
 
 
@@ -626,12 +784,18 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
           f"实现文件 {res['impl_scanned']} 个")
     print(f"failmatrix: 发现 {len(violations)} 处违规（{tally(violations)}）；"
           f"告警 {len(warnings)} 处（{tally(warnings)}）；"
-          f"登记 {len(registered)} 处（别名 {len(res['alias_hits'])} 项）")
+          f"登记 {len(registered)} 处（别名 {len(res['alias_hits'])} 项、"
+          f"预留 {len(res['reserved_hits'])} 项）")
     if registered:
         print("  ⚠ 登记项**不是豁免**：每次运行照常打印，`--strict` 可令其判红，"
               "删掉登记行即恢复判红")
         for tok, (name, reason) in sorted(res["alias_hits"].items()):
             print(f"  ⚠ 登记别名 `{tok}` → `{name}`：{reason}")
+        for code, (_line, reason) in sorted(res["reserved_hits"].items()):
+            print(f"  ⚠ 登记预留 `{code}`：{reason}")
+    for code in res["reserved_stale"]:
+        print(f"  ⚠ 登记预留 `{code}` 已**失效**（该码已被矩阵引用 ⇒ 消零条件"
+              "已达成）⇒ 建议删掉该登记行")
     if strict and (warnings or registered):
         print(f"  ⚠ `--strict`：{len(warnings)} 处告警 + {len(registered)} 处登记项一并判红")
     code = 1 if (violations or (strict and (warnings or registered))) else 0
@@ -728,6 +892,22 @@ int32_t XfDemo_Run(void)
 }
 """
 
+# 预留码登记样本：矩阵**只**列 `BAD_PARAM` ⇒ 其余段内码（含自测专用的
+# `XF_LINALG_SINGULAR`）都落在 W002 上 ⇒ 登记机制的反例可被触发。
+SAMPLE_HEADER_RESERVED = """/*==== 自测样本：段内预留码（登记）====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码            出参
+ *   ---------------- ---------------------- --------
+ *   XfDemo_Run        BAD_PARAM             保持原值
+ *   ---------------- ---------------------- --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
 # 正例样本的实现：只返回**矩阵里列过的码** ⇒ 头与实现无落差（W003 零告警）
 SAMPLE_SRC_GOOD = """/*==== 自测样本：实现（正例）====*/
 #include "XF/Linalg/Demo.h"
@@ -767,6 +947,8 @@ def selftest() -> int:
                             SAMPLE_HEADER_BAD, SAMPLE_SRC)
         alias = _write_sample(base / "alias", SAMPLE_STATUS,
                               SAMPLE_HEADER_ALIAS, SAMPLE_SRC_GOOD)
+        reserved = _write_sample(base / "reserved", SAMPLE_STATUS,
+                                 SAMPLE_HEADER_RESERVED, SAMPLE_SRC_GOOD)
 
         print("failmatrix --selftest: 违规样本树（系统临时目录，跑完即删）")
         code_bad, res_bad = run(bad)
@@ -828,6 +1010,93 @@ def selftest() -> int:
                 ok = False
         finally:
             ALIASES.pop(SELFTEST_ALIAS, None)
+
+        # ── 段内预留码登记（`RESERVED`）的**反例** ─────────────────────────
+        # 纪律与 `ALIASES` 同款：照常打印 / 单列计数 / 默认不判红 / `--strict`
+        # 判红 / **删行即恢复**。
+        # ⚠ **登记项在运行时现造**（与 `ALIASES` 的自证同款）：真实的
+        #   `RESERVED` 表里当前有 11 条 C 类预留码，但自测**不得依赖表里恰好
+        #   有某一条**（将来 11 条全被消零 ⇒ 机制仍必须有反例覆盖）⇒ 运行时
+        #   临时登记一个**自测专用**的样本段内码，跑完即撤。
+        RESERVED[SELFTEST_RESERVED] = ("自测用的登记项（登记 ≠ 豁免）："
+                                        "消零条件 = 该码被矩阵引用")
+        try:
+            code_res, res_res = run(reserved)
+            print(f"failmatrix --selftest: 预留样本登记 "
+                  f"{len(res_res['reserved_hits'])} 处（退出码 {code_res}）")
+            if not res_res["reserved_hits"]:
+                print("  ✘ 登记预留未被识别", file=sys.stderr)
+                ok = False
+            if len(res_res["reserved_hits"]) != 1:
+                print("  ✘ 登记预留未单列计数（与告警混在一起）", file=sys.stderr)
+                ok = False
+            # 反例 ①：登记项**照常打印**（登记 ≠ 豁免 ⇒ 不许静默放过）
+            printed_res = _capture(reserved)
+            if SELFTEST_RESERVED not in printed_res:
+                print("  ✘ 登记预留项没有被打印出来（登记 ≠ 静默放过）",
+                      file=sys.stderr)
+                ok = False
+            # 反例 ②：登记项**不落在告警栏**（与「待处理」告警在输出上分开）
+            if any(SELFTEST_RESERVED in fd.msg for fd in res_res["warnings"]):
+                print("  ✘ 登记预留项仍落在告警栏（未与真缺陷分开）",
+                      file=sys.stderr)
+                ok = False
+            if code_res != 0:
+                print("  ✘ 登记预留被判红（登记 ≠ 豁免 ⇒ 默认不该判红）",
+                      file=sys.stderr)
+                ok = False
+            # 反例 ③：`--strict` 下登记项判红（登记项不得被吞掉）
+            code_res_strict, _ = run(reserved, strict=True)
+            print(f"failmatrix --selftest: 预留样本加 `--strict` 退出码 "
+                  f"{code_res_strict}（应非 0：登记项不得被吞掉）")
+            if code_res_strict == 0:
+                print("  ✘ `--strict` 未让登记预留项判红 ⇒ 登记项被吞掉了",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            RESERVED.pop(SELFTEST_RESERVED, None)
+
+        # 反例 ④：**删行即恢复** —— 删掉登记行 ⇒ 该码退回 W002 告警（判据恢复
+        #   原样，`--strict` 下仍判红 ⇒ 原判红行为一字恢复）。
+        code_del, res_del = run(reserved, strict=True)
+        printed_del = _capture(reserved)
+        print(f"failmatrix --selftest: 删掉登记行后 `--strict` 退出码 {code_del}"
+              f"（应非 0：原判红行为恢复）")
+        if res_del["reserved_hits"]:
+            print("  ✘ 删掉登记行后仍被判为登记项（删行即恢复失效）",
+                  file=sys.stderr)
+            ok = False
+        if not any(SELFTEST_RESERVED in fd.msg and fd.rule == ADV_UNUSED
+                   for fd in res_del["warnings"]):
+            print("  ✘ 删掉登记行后未退回 W002 告警（判据未恢复原样）",
+                  file=sys.stderr)
+            ok = False
+        if "[已登记]" in printed_del:
+            print("  ✘ 删掉登记行后仍按登记项打印（判据未恢复原样）",
+                  file=sys.stderr)
+            ok = False
+        if code_del == 0:
+            print("  ✘ 删掉登记行后 `--strict` 不再判红（原判红行为未恢复）",
+                  file=sys.stderr)
+            ok = False
+
+        # 反例 ⑤：**失效登记行必须被点出来**（该码已被矩阵引用 ⇒ 消零条件已
+        #   达成 ⇒ 登记行成死代码 ⇒ 建议删行）⇒ 防止「登记行悄悄失效」。
+        RESERVED["XF_BAD_PARAM"] = "自测用的失效登记项（该码已被矩阵引用）"
+        try:
+            _code_stale, res_stale = run(reserved)
+            print(f"failmatrix --selftest: 失效登记行 {len(res_stale['reserved_stale'])}"
+                  f" 项（应被点出 ⇒ 建议删行）")
+            if "XF_BAD_PARAM" not in res_stale["reserved_stale"]:
+                print("  ✘ 失效登记行未被点出（登记行会悄悄失效）",
+                      file=sys.stderr)
+                ok = False
+            if "XF_BAD_PARAM" in res_stale["reserved_hits"]:
+                print("  ✘ 失效登记行被算成命中（登记计数会虚高）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            RESERVED.pop("XF_BAD_PARAM", None)
 
         # 「基数为 0 ⇒ 判红」的自证（假绿纪律）
         empty = base / "empty"
