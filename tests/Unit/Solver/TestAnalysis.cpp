@@ -609,14 +609,62 @@ void CaseRunStepBackendNotWired()
     XfAnalysis_Destroy(&other);
 }
 
-/// ★ 全部**步类型**都落在「后端未接入」的明确失败路径上
+/// ★ 步类型分派：**已接入的族走真实路径**，**未接入的族走「后端未接入」的明确失败路径**
 ///
 ///   判据：分派**不得**崩、**不得**静默、**不得**把「未接入」伪装成别的码。
+///   ⚠ **本用例随族落地而分化**（D-10 裁定 88：`XF_STEPKIND_TRANSIENT` 的族已真实
+///   落地 ⇒ 它**不再**走「未接入」路径）。⇒ 故拆成两段断言：
+///   ① **已接入**（TRANSIENT）：`RunStep` 返 `XF_OK`、**出参必写**、ctx 故障槽里
+///      **有判定**（`hasVerdict == 1`）且**判定与故障成对**（非 CONVERGED ⇒ 故障
+///      非空且 `code != XF_CONV_F_NONE`；CONVERGED ⇒ 故障为空）。
+///   ② **未接入**（其余 7 类）：仍走「后端未接入」路径 ⇒ `XF_NOT_IMPLEMENTED` ·
+///      **不写出参**（出参保持原值）· **不写故障槽**（不与「不收敛」混同）。
 void CaseRunStepAllKinds()
 {
     const XfAnalysisSpec spec = MakeSpec(1);
+
+    // ── ① 已接入的族：TRANSIENT（D-10 裁定 88：族已真实落地）────────────────
+    {
+        XfAnalysis ana = XF_HANDLE_NULL;
+        XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
+        const XfStepSpec s = MakeStepSpec(XF_STEPKIND_TRANSIENT, XF_RAMP_LINEAR, 1.0, 0.0, 4);
+        XfStep st = XF_HANDLE_NULL;
+        XfStep* stOut = &st;
+        XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
+
+        XfStepResult res{};
+        std::memset(&res, 0, sizeof(res));
+        res.outcome = 12345;
+        XF_ASSERT_OK(XfAnalysis_RunStep(&ana, &st, &res));
+        // 出参**必填**（即使不收敛也要写）⇒ 原值 12345 必须被覆盖
+        XF_ASSERT_NE(res.outcome, 12345);
+
+        // 该分析的槽**有判定**（族每次返 XF_OK 都写一次判定）
+        XfSolverCtx* ctx = nullptr;
+        XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
+        XF_ASSERT_EQ(ctx->fault.hasVerdict, 1);
+
+        // **判定与故障成对解读**（裁定 52⑤）：读回的判定必须自带一致的故障视图
+        XfFaultVerdict v{};
+        std::memset(&v, 0, sizeof(v));
+        XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
+        XF_ASSERT_EQ(v.hasVerdict, 1);
+        if (v.outcome == static_cast<int32_t>(XF_STEP_CONVERGED)) {
+            XF_ASSERT_EQ(v.hasFault, 0);
+            XF_ASSERT_TRUE(v.fault == nullptr);
+        } else {
+            XF_ASSERT_NE(v.hasFault, 0);
+            XF_ASSERT_TRUE(v.fault != nullptr);
+            XF_ASSERT_NE(static_cast<int32_t>(v.fault->code),
+                         static_cast<int32_t>(XF_CONV_F_NONE));
+        }
+
+        XfAnalysis_Destroy(&ana);
+    }
+
+    // ── ② 未接入的族：其余 7 类仍走「后端未接入」的明确失败路径 ──────────────
     const XfStepKind kinds[] = {
-        XF_STEPKIND_STATIC, XF_STEPKIND_TRANSIENT, XF_STEPKIND_MODAL, XF_STEPKIND_HEAT,
+        XF_STEPKIND_STATIC, XF_STEPKIND_MODAL, XF_STEPKIND_HEAT,
         XF_STEPKIND_FLUID, XF_STEPKIND_COUPLED, XF_STEPKIND_OPTIMIZE, XF_STEPKIND_FATIGUE};
     const size_t kindNums = sizeof(kinds) / sizeof(kinds[0]);
     for (size_t i = 0; i < kindNums; i += 1) {
