@@ -4033,7 +4033,7 @@
     {
       "id": "GATE-SOLVER-CODE-PROMOTION",
       "title": "SOLVER 段的 8 个「拟增码」最终去向：登记进 Status.h 还是作废（先出方案对比，不代裁）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-solver-promotion",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 104（8 个拟增码的最终去向属公共面变更 ⇒ 登记待裁）",
@@ -4118,7 +4118,7 @@
     {
       "id": "L8-FAM-COUPLED-VERDICT",
       "title": "3' 子项② 第 6 族：Coupled 族真实写 ctx 故障槽（**先解「子问题回调 + 场数组」的来源；且回调边界另立新契约**）",
-      "status": "ready",
+      "status": "blocked",
       "priority": 1,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 + 裁定 79（走乙 · 新回调契约）+ 裁定 106",
@@ -4143,7 +4143,10 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 78/79/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfCoupled_Solve` 需**子问题回调**与**场数组** ⇒ 回调侧的新契约由**负责人**起草的 `include/XF/Solver/CoupledFault.h` 承载（裁定 79 走乙）⇒ **该头未落地前不得开工**；③ 私有状态走 XF_FAMILY_COUPLED 槽 ④ 宿主侧可读回成对判定与故障 ⑤ **Coupled.h 新建失败矩阵块**（8 行 + 续行 · 码集合与各入口 @return 逐条对齐 ⇒ PM001 0）且几何对齐（matrix_geom 0 违规）⑥ **裁定 90 的「块 + 码 + 散文三者同批」**不得拆 ⑦ **撤 6 处承诺里的第 3/4/5/6 处**（`XfBlockSolveFn` / `XfOverset_Create` / `XfCosi_Exchange` / `XfCoupled_Solve`）**必须同批** ⑧ 单测须配隔离变异 ⑨ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
-      "notes": "3' 子项② 的第 6 族（真 3' 里最复杂的一个）。⚠ 与其他两族**串行**。⚠ **被 `include/XF/Solver/CoupledFault.h`（负责人起草）阻塞** ⇒ 起草前不得开工。⚠ 撤承诺与块/码/散文**三者同批**（裁定 90）。"
+      "notes": "3' 子项② 的第 6 族（真 3' 里最复杂的一个）。⚠ 与其他两族**串行**。⚠ **被 `include/XF/Solver/CoupledFault.h`（负责人起草）阻塞** ⇒ 起草前不得开工。⚠ 撤承诺与块/码/散文**三者同批**（裁定 90）。",
+      "blockedBy": [
+        "SOLVER-CODE-REGISTER"
+      ]
     },
     {
       "id": "DEMO-VERIFY",
@@ -4173,6 +4176,66 @@
       ],
       "acceptCriteria": "demo 必须**逐段与独立 oracle 对照**（不许自证）：① 5 点 Laplacian 的**直解**（XF_DIRECT_LDLT）与**迭代解**（XF_ITER_PCG）对照**解析解** u(i,j)=sin(πi/(k+1))·sin(πj/(k+1)) ⇒ 报最大绝对误差与相对残差；② **特征值**（Lanczos）对照**解析闭式** λ_pq = 4 − 2cos(pπ/(k+1)) − 2cos(qπ/(k+1)) ⇒ 报逐阶相对误差；③ **AMG 预条件** PCG 的迭代数与收敛因子 vs 无预条件 ⇒ 对照；④ **L8 编排端到端**：建分析 → 加步（Transient / Heat）→ 跑步 → `XfSolver_AskVerdict` 读回判定与故障 → `XfSolver_AskFault` 取**同一份**故障（比对两个视图的 code 是否逐字相同）→ 喂给 `XfSolver_NextAction` 取建议动作 + `XfSolver_FaultText` 的报告行 ⇒ **证明 3′ 通道贯通**。⚠ **容差必带来源**（先实测再确认；**不得**为达标而放宽）· ⚠ **确定性**：连跑两次 stdout 逐字节相同 · ⚠ **诚实边界必须写明**：L8 的族**无场输入** ⇒ 本 demo 验证的是**判定与诊断通道的真实贯通**，**不是**物理求解正确性；Mesh 层是桩 ⇒ 算例在**矩阵层**自建 · ⚠ **不得**改任何被测实现 / 任何 CMakeLists ⇒ demo 走 `tools/verify/demo/` 的独立构建脚本（编译产物落 `build/demo/`，gitignored）· ⚠ 某段不可用 ⇒ **如实报「不可用」并跳过**，**不得**用假数据填充。",
       "notes": "2026-10-20 用户明确要求。⚠ 落位 `tools/verify/demo/`（**不新建顶层目录** —— 目录树由负责人负总责）。⚠ **不进主构建**（是验证工具，不是库）⇒ 不动 CMakeLists ⇒ 不与他人抢文件。⚠ README 记录**每个数字的判据与来源**（供负责人独立复跑与复核）。⚠ 若 demo 暴露实现缺陷 ⇒ **如实报出 + 证据**，**不自行改实现**。"
+    },
+    {
+      "id": "SOLVER-CODE-REGISTER",
+      "title": "登记 2 个非数值失败类 SOLVER 码（XF_SOLVER_NO_STEP=6 · XF_SOLVER_COSI_MODEL_FAIL=7）+ 删 09 篇拟增表的 6 个重复码 + 同批在族头矩阵行列码",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 107（SOLVER 段制度性留空 ⇒ 只登记非数值失败类）",
+      "owns": [
+        "include/XF/Core/Status.h",
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Coupled.h",
+        "tools/failmatrix.py",
+        "txt/XF/09_非线性与线性求解设计.md"
+      ],
+      "readScope": [
+        "include/XF/Core/Status.h（只读 · SOLVER 段 · 权威）",
+        "include/XF/Solver/Analysis.h（只读）",
+        "include/XF/Solver/Coupled.h（只读）",
+        "tools/failmatrix.py（只读 · 预留码台账）",
+        "txt/XF/09_非线性与线性求解设计.md（只读 · §7.6 拟增表）",
+        "docs/DEFECTS/evidence/solver_code_promotion.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 86 / 104 / 107 段"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "按裁定 107 **同批**做：① `include/XF/Core/Status.h` 的 SOLVER 段追加 **`XF_SOLVER_NO_STEP`（号 6）** 与 **`XF_SOLVER_COSI_MODEL_FAIL`（号 7）**（各带段注释 · 语义 = 非数值失败）⇒ **注意**：`abi.py` 只抓 FN/EN/FL ⇒ **`#define` 不进 ABI 快照 ⇒ 快照条目数不变**（2541）· ② `tools/failmatrix.py` 的**预留码台账**登记这 2 个码（**理由 + 消零条件**：哪个族落地时消费它）⇒ ⚠ **登记 ≠ 豁免**（照常打印 · 单列计数 · `--strict` 可判红 · 删行即恢复判红）③ `include/XF/Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行**同批列** `XF_SOLVER_NO_STEP`（否则 **F001 判红 exit 1**）④ `include/XF/Solver/Coupled.h` 的矩阵行**同批列** `XF_SOLVER_COSI_MODEL_FAIL`（同上）⑤ `txt/XF/09_非线性与线性求解设计.md` 的 §7.6 **拟增表删除 6 个重复码**（`SPEC_MISMATCH` / `TANGENT_SINGULAR` / `CUTBACK_EXHAUSTED` / `DAMPING_INVALID` / `ARCLEN_DISABLED` / `LINALG_FALLBACK`）⇒ **保留** `NO_STEP`（**移入「已登记」部**）与 `ARCLEN_FAILED`（**留待弧长族立项** ⇒ 标注「未登记 · 留待族立项」）⑥ **门禁实测**：`failmatrix`（违规 0 · 登记表 62 码 · 登记 13）· `prose_matrix_check`（**PM001 0**）· `abi --check`（**2541 条不变**）· `lint` 0 · `plancheck` 0。⚠ **不得**顺手改其他码或放宽任何判据。",
+      "notes": "裁定 107 的实施批次。⚠ **号位冲突已由裁定 107 消解**（NO_STEP=6 · COSI_MODEL_FAIL=7）。⚠ `tools/failmatrix.py` 的改动**只许加台账行**（**不得**动判据）。⚠ 族头矩阵行与码登记**必须同批**（否则 F001 判红）。⚠ 与 `DOC-SOLVER-DANGLING-REF`（改 12/13 篇的 5 处悬空引用 + 09 篇 10 处「空段」表述 + 悬空常量）**同改 09 篇 ⇒ 串行**。"
+    },
+    {
+      "id": "DOC-SOLVER-DANGLING-REF",
+      "title": "设计资料悬空引用订正：12 篇 3 处 XF_SOLVER_NOT_CONVERGE（**数值失败类 ⇒ 改引用**）· 13 篇 2 处 XF_SOLVER_GRADIENT_INVALID（**登记待裁**）· 09 篇 10 处「空段」表述 + 悬空常量 XF_SOLVER_DEFAULT_MAX_INC",
+      "status": "blocked",
+      "priority": 3,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 107（12/13 篇 5 处悬空引用 + 门禁不覆盖 txt/ 码名 ⇒ 须人工改）",
+      "owns": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/12_*.md",
+        "txt/XF/13_*.md"
+      ],
+      "readScope": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/12_*.md",
+        "txt/XF/13_*.md",
+        "include/XF/Core/Status.h（只读 · 段内码表 · 权威）",
+        "docs/DEFECTS/evidence/solver_code_promotion.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 107 段"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "按裁定 107：① **12 篇 3 处**（`:1132` / `:1203` / `:1223`）引的 `XF_SOLVER_NOT_CONVERGE` 是**数值失败类** ⇒ 与 SOLVER 段的**制度性留空**冲突 ⇒ ⇒ **改引用**（改为「不收敛走 `XfStepOutcome` + `XfConvergeFault`」，与 09 篇口径一致）② **13 篇 2 处**（`:285` / `:1115`）引的 `XF_SOLVER_GRADIENT_INVALID` ⇒ 非数值失败类但**今天无族需要** ⇒ ⇒ **登记待裁**（**如实报出并留待我裁定**，**不要自行登记进 Status.h**、也**不要**直接删除引用）③ 09 篇 `:170` 的 `XF_SOLVER_DEFAULT_MAX_INC`（**全仓 1 命中、未定义**）⇒ **登记待裁**（不自行定义、不自行删除）④ 09 篇里 **10 处**「SOLVER 段空段」表述随裁定 107 同步订正（**逐处列出**改前/改后）。⚠ 引用码名**逐字核实存在**（`XF_MATH_ILL_COND` 类教训：MATH/LINALG/SOLVER 段的码先 grep 确认）。⚠ 只改表述与引用，**不改结论**；⚠ 保持 UTF-8 / LF / 无 BOM / U+FFFD 0。",
+      "notes": "裁定 107 登记。⚠ **门禁不覆盖 `txt/` 里的码名** ⇒ 残留悬空引用**只能人工改** ⇒ 这是**流程义务**。⚠ 与 `SOLVER-CODE-REGISTER`（同改 09 篇）**串行**。⚠ 12/13 篇的**行号须按符号/文本定位**（裁定 64：引用以符号名为主、行号为辅）⇒ ⚠ 且 09 篇在取证期被并发改动过 ⇒ **先 grep 定位再改**。",
+      "blockedBy": [
+        "SOLVER-CODE-REGISTER"
+      ]
     }
   ]
 }

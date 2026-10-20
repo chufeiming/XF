@@ -2598,3 +2598,27 @@
 
 **关联章节**：`txt/XF/09_非线性与线性求解设计.md`（+25/−3 · `09:66` / `09:1386` / `09:1543` / `09:1104` + 3 处表下注）· `txt/XF/00_总纲与架构设计.md`（+11/−1 · `00:18` 表下注 · `00:77` 层级限定）· `include/XF/Core/Status.h`（段内码表）· `include/XF/Solver/Analysis.h`（冻结的编排级承诺）· `src/Solver/Analysis/Analysis.cpp`（`IsNumericFailureCode` · 裁定 95）· `docs/DEFECTS/evidence/contract5_l1_review.md` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 95 / 裁定 98 / 裁定 100。
 裁定 95、裁定 98、裁定 100。
+
+---
+
+## 裁定 107：SOLVER 段 8 个「拟增码」的去向定案 —— **SOLVER 段是「制度性留空」（数值失败不得进）** ⇒ **只登记 2 个非数值失败类**（`XF_SOLVER_NO_STEP` = **6** · `XF_SOLVER_COSI_MODEL_FAIL` = **7**）· 6 个重复的**作废** · 2 个**留待族立项**
+
+- **报出来源**：`GATE-SOLVER-CODE-PROMOTION` 组员交稿（`docs/DEFECTS/evidence/solver_code_promotion.md`，310 行 · 只出报告不代裁 · **未改任何源文件** · 门禁实测在**副本树 6 个场景 × 5 道门禁**上做）。
+- **权威事实（采信）**：`include/XF/Core/Status.h` 的 SOLVER 段 = **恰好 5 个码（号 1–5）**；8 个拟增码在 `include/ src/ tests/ tools/` 里 **0 命中**；**Solver 族 13 个头对 SOLVER 段码的承诺数 = 0**（实测）⇒ ⇒ 现有 5 个 SOLVER 段码**全是「预留」**（等族落地），与拟增码的处境**同构**。
+- **逐码定性（采信）**：**6/8 与既有码重复** —— `SPEC_MISMATCH`（`XF_BAD_PARAM` 逐字承诺同义）· `TANGENT_SINGULAR`（`XF_LINALG_SINGULAR` / `XF_MATH_SINGULAR` 已覆盖，**且其语义自带「已由 `XfConvergeFault` 报告过」⇒ 三通道 ⇒ 分叉风险最高**）· `CUTBACK_EXHAUSTED`（`XF_SOLVER_STEP_CUTBACK_MAX`，**且违「数值失败不入状态码」**）· `DAMPING_INVALID`（`XF_BAD_PARAM` + `XF_OVERFLOW` 已全覆盖）· `ARCLEN_DISABLED`（`XF_NOT_IMPLEMENTED` 的 MILD 同义）· `LINALG_FALLBACK`（`XF_NOT_IMPLEMENTED` 的「降级」语义，`Status.h:65` 逐字含「近似求值回退」）；**1 个值得新增** —— `NO_STEP`（**不重复**，且 `include/XF/Solver/Analysis.h:210-212` **已逐字点名**「新增专用码需在 `Status.h` 的 SOLVER 段追加，见 `22 篇 §5` B-13」⇒ **仓内需求已存在**）；**1 个不重复但今天无族需要** —— `ARCLEN_FAILED`（弧长族**整体未落地** ⇒ 其最终形态取决于该族）。
+- **D1 裁定：SOLVER 段 = 「制度性留空」（数值失败不得进）** ⇒ 与裁定 78 的总纲一致（`Core/Status.h` 的 SOLVER 段自述「迭代达上限仍未满足准则（**数值结果，非内核失败**）…**不入状态码**」）⇒ ⇒ **判据：一个拟增码只有在「不是数值失败」时才可进 SOLVER 段**。
+- **据此的逐码处置（裁定）**：
+  | 码 | 处置 | 理由 |
+  |---|---|---|
+  | **`XF_SOLVER_NO_STEP`** | **登记为 SOLVER 段第 6 号** | 非数值失败（步序非法 = 模型/输入非法）· 不重复 · **仓内已逐字点名要新增** ⇒ **须同批**：① `Status.h` 加码 + 段注释 ② `tools/failmatrix.py` 的**预留码台账**登记（**消零条件** = 步序校验落地并消费它）③ `include/XF/Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行**同批列该码**（否则 `failmatrix` **F001 判红**）④ **ABI 不需重基线**（`abi.py` 只抓 FN/EN/FL ⇒ **不抓 `#define`** ⇒ 快照条目数不变） |
+  | **`XF_SOLVER_COSI_MODEL_FAIL`** | **登记为 SOLVER 段第 7 号** | 裁定 86 已定其语义（外部模型本次交换失败 = **非数值失败**）⇒ 本裁定**补上号位**（⚠ 此前**无人给它分配号** ⇒ 与 `NO_STEP` 存在**号位冲突** ⇒ 本裁定一并消解）⇒ 同样须同批：台账登记 + `Coupled.h` 矩阵行同批列码 |
+  | `SPEC_MISMATCH` / `TANGENT_SINGULAR` / `CUTBACK_EXHAUSTED` / `DAMPING_INVALID` / `ARCLEN_DISABLED` / `LINALG_FALLBACK`（**6 个**） | **作废** | 全部与既有码**重复** ⇒ 新增只会**制造同一诊断的两个码** ⇒ 宿主「按码分派」与「按 fault 分派」**结论不一致** ⇒ ⇒ 09 篇拟增表的这 6 行**删除** |
+  | `XF_SOLVER_ARCLEN_FAILED` | **留待弧长族立项**（既不登记也不删除） | 不重复、但**今天无族需要** ⇒ 它的最终形态取决于**未落地的族** ⇒ 早登记是「为想象中的消费者预留」⇒ 早删除是**丢设计意图** ⇒ ⇒ **登记待裁**（交 `L8-FAM-NONLINEAR-*` 立项时定） |
+- **⚠ 12/13 篇的 5 处悬空引用（组员实测 · 处置裁定）**：12 篇 **3 处**（`:1132` / `:1203` / `:1223`）引 `XF_SOLVER_NOT_CONVERGE` ⇒ ⇒ **它是「数值失败」类 ⇒ 与 SOLVER 段的制度性留空**冲突** ⇒ ⇒ **裁定：改引用**（改为「不收敛走 `XfStepOutcome` + `XfConvergeFault`」，与 09 篇口径一致）⇒ 立 `DOC-SOLVER-DANGLING-REF`；13 篇 **2 处**（`:285` / `:1115`）引 `XF_SOLVER_GRADIENT_INVALID` ⇒ 非数值失败类（梯度非法 = 模型非法）但**今天无族需要** ⇒ ⇒ **与 `ARCLEN_FAILED` 同类 ⇒ 登记待裁**。
+- **⚠ 另一处悬空常量**：`09 篇:170` 的 `XF_SOLVER_DEFAULT_MAX_INC`（**全仓 1 命中、未定义**）⇒ ⇒ **登记待裁**。
+- **⚠ D5 采信**：**MILD 的级别以「实现登记」为准** ⇒ 否则「登记为 MILD 但实现按默认规则判 SERIOUS」会**静默变严** ⇒ ⇒ 凡登记为 MILD 的码，**实现侧必须同步**（本裁定新增的 2 个码都是 SERIOUS ⇒ 无此问题；登记项要写明）。
+- **⚠ 门禁实测结论（采信 · 直接影响落地次序）**：只登记 ⇒ `failmatrix` **+1 W002**（登记表 60 → 61）· 登记 + 台账 ⇒ 登记栏 12 且**照常打印**（登记 ≠ 豁免）· 登记 + 族头矩阵行列码 ⇒ W002 消失、`prose` **PM002 12 → 13**（**不判红**）· 矩阵引**未登记**码 ⇒ **F001 判红、exit 1** ⇒ ⇒ **登记码 ⇒ 必须同批在族头矩阵行列出**，否则自造红灯；作废路径（删 8 行）⇒ **5 道门禁 exit 全 0、数字逐字同基线** ⇒ ⚠ ⇒ **门禁不覆盖 `txt/` 里的码名** ⇒ ⇒ **残留的悬空引用只能人工改**（`failmatrix` 看不见）⇒ **登记为流程义务**。
+- **⚠ 另登记**：「SOLVER 段空段」表述在设计资料里有 **10 处**需随本裁定同步订正 ⇒ 交文档同步项（`DOC-SOLVER-DANGLING-REF` 一并处理）。
+
+**关联章节**：`docs/DEFECTS/evidence/solver_code_promotion.md`（310 行）· `include/XF/Core/Status.h:215-220`（**权威** · 5 码 1–5）· `include/XF/Solver/Analysis.h:210-212`（**已点名要新增专用码**）· `include/XF/Solver/{Fatigue,Fluid,Coupled}.h`（今天**零** SOLVER 段码承诺）· `tools/failmatrix.py`（预留码台账 · W002 · F001）· `tools/prose_matrix_check.py`（PM002）· `txt/XF/{09,12,13}_*.md`（悬空引用 5 处 + 悬空常量 1 处）· `docs/DEFECTS/evidence/solver_seg_table_reconcile.md` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78 · 裁定 86 · 裁定 104。
+裁定 78、裁定 86、裁定 104。
