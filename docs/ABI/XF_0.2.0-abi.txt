@@ -2204,6 +2204,8 @@ FL outcome
 FL hasVerdict
 FL hasFault
 FL fault
+# include/XF/Solver/FaultText.h
+FN XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf, int32_t cap, int32_t* written);
 # include/XF/Solver/Fluid.h
 FN XfStatus XfFluid_RegisterTurbulence(const XfTurbulenceVtable* vt);
 FN XfStatus XfFluid_AskTurbulence(XfTurbulenceKind kind, const XfTurbulenceVtable** vt);
