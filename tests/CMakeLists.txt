@@ -646,10 +646,26 @@ if(Python3_FOUND)
                      --check --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_matrix_geom_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestMatrixGeom.py)
+    # 回调 typedef 的**散文承诺**门禁（`tools/typedef_prose.py`）：承诺码**合法性**
+    # （必须在 `Core/Status.h` 的登记表内）+ **契约冻结**（承诺码集合的增/删/改名）。
+    # ⚠ 与 G15（`tools/prose_matrix_check.py`）**互补**：G15 把回调 typedef **不算作
+    # 入口**（实测 0/55 命中 `ENTRY_RE`）⇒ 其 `@return` 承诺**不进任何对账面** ⇒
+    # 回调契约的散文承诺此前**无门禁兜底**（裁定 79 登记的盲区）。
+    # ⚠ **两级档位**（范式对齐 `tools/abi_ptr.py`）：契约级（有 P 行无 R 行）判红并
+    # 计入契约漂移；默认档（有 R 行）只单列、默认不判红、`--strict` 判红、
+    # **删行即恢复判红**（登记 ≠ 豁免）。**零白名单 / 零豁免**。
+    # 退出码 0/1/2 对齐 `abi_ptr`（2 = 门禁不可用 ⇒ 用例红，绝不静默通过）。
+    # 自证见 `tests/Unit/Gate/TestTypedefProse.py`（9 组变异，含 `--strict` 档位对照）。
+    add_test(NAME gate_typedef_prose
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/typedef_prose.py
+                     --check --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_typedef_prose_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestTypedefProse.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
                          gate_matrix_geom gate_matrix_geom_selftest
+                         gate_typedef_prose gate_typedef_prose_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
