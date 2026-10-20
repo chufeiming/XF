@@ -780,6 +780,28 @@ FL _pad1
 FL factorCalls
 FL factorReuse
 FL residRel
+# include/XF/Linalg/EigenGeneral.h
+FN XfStatus XfEigenGeneral_Create(XfArena* arena, const XfEigenGeneralOpts* opts, XfEigenGeneral** eigen);
+FN XfStatus XfEigenGeneral_Solve(XfMat a, XfMat b, const XfEigenGeneral* eigen);
+FN XfStatus XfEigenGeneral_AskModes(const XfEigenGeneral* eigen, const XfEigenGeneralMode** modes, int32_t* count);
+FN XfStatus XfEigenGeneral_AskVectors(const XfEigenGeneral* eigen, const XfScalar** realVec, int64_t* rows);
+FN XfStatus XfEigenGeneral_AskReport(const XfEigenGeneral* eigen, XfEigenGeneralReport* report);
+FL structSize
+FL howMany
+FL normalize
+FL _pad0
+FL tol
+FL index
+FL _pad0
+FL re
+FL residRel
+FL massNorm
+FL structSize
+FL requested
+FL converged
+FL _pad0
+FL condB
+FL residRel
 # include/XF/Linalg/Iter.h
 FN XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x, const XfPrecond* precond, const XfIterOpts* opts, XfIterReport* report);
 EN XfIterInit.XF_ITER_INIT_ZERO          = 0
@@ -2084,6 +2106,20 @@ FL cosiOn
 FL cosi
 FL _pad0
 FL linalgOpts
+# include/XF/Solver/CoupledFault.h
+FN typedef XfStatus (*XfCoupledBlockFn)(void* ctx, const XfField* fields, XfField* out, int32_t subProblemId, XfCoupledFaultReport* report);
+FN XfStatus XfCoupled_SolveFault(void* ctx, const XfCoupledConfig* cfg, XfCoupledBlockFn solve, XfField* fields);
+FN XfStatus XfCoupled_AskFaultReport(void* ctx, XfCoupledFaultReport* out);
+FL structSize
+FL subProblemId
+FL status
+FL code
+FL action
+FL iterNums
+FL maxIterNums
+FL residRatio
+FL residTolerance
+FL actionHint
 # include/XF/Solver/Explicit.h
 FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
 FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
@@ -2189,6 +2225,9 @@ FL damage
 FL safetyUsed
 FL planeAngle
 FL hotElemId
+# include/XF/Solver/FatigueCurve.h
+FN XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);
+FN XfStatus XfFatigueCurve_Ask(XfAnalysis* ana, const char* name, const XfFatigueCurve** curve);
 # include/XF/Solver/Fault.h
 FN XfStatus XfFaultCtx_Init(XfFaultCtx* ctx);
 FN XfStatus XfSolver_ReportVerdict(void* ctx, int32_t outcome, const XfConvergeFault* fault);

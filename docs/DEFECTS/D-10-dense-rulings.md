@@ -2821,6 +2821,7 @@
 - **裁定 82 维持不变的部分**：D1（只支持 SPD）· D3（头名 `include/XF/Linalg/EigenGeneral.h`）· D4（归一口径用 `normalize`）· D7（继承 `Eigen.h` 现有 `massNorm` 口径）· **D8（`Eigen.h` 的 `XfEigen_Solve` 显式拒绝一字不改，新旧两头承诺各自独立）** · D9（非对称不纳入）· D10（新头自带失败矩阵块）· 落地顺序（先核 ①② → 起草头 → 才允许实现）—— ⚠ **①② 已核完（①② 分别由本项与组员实测给出结论）⇒ 本条之后只剩「起草头」与「实现」两步**。
 - **⚠ 认账组员的两处诚实声明**：① 外部教材节号**未逐字核对**（无外部文献访问）⇒ 本裁定的来源链用的是**XF 自身可核的量**（`Eigen.h` 的 tol 与 residRel 口径 + 后向稳定界）⇒ **不依赖外部节号** ⇒ 声明接受；② 探针②首版的回代 bug 是**组员自己**的（首轮数据已作废）⇒ 这恰恰印证「**量具要自证**」⇒ 本裁定的阈值链**不采用**该首轮数据。
 - **⚠ 认账 brief 的路径错**：队列项把稀疏实现写成 `src/Linalg/Sparse/Sparse.cpp` ⇒ **该文件不存在**（该目录只有 `Csr.cpp`；LDLT 实际在 `src/Linalg/Solve/Solve.cpp` + `src/Linalg/Dense/DenseFactor.cpp`）⇒ 已订正队列项的 `readScope`。
+- **⚠ 记法订正指针（2026-10-21 · 裁定 120 · 裁定 127）**：本条「归约用 `Lc = L·D^{1/2}`」的**记法**已被**裁定 120** 订正 ⇒ 归约必须写成 **`C = Op⁻¹·A·Op⁻ᵀ`**（`Op⁻¹ = Pᵀ·Lc⁻¹·P`；层内接缝 `XfCsr_LdltApplyRaw` 是**置换透明**的）⇒ **不要**照本条里的 `C = Lc⁻¹A·Lc⁻ᵀ` 改回去（那会**漏置换**）⇒ `C` 与 `Lc⁻¹ALc⁻ᵀ` **相似 ⇒ 同谱**（这点不变），但只有前者才是接缝给出的那个算子 ⇒ 已同步落进 `include/XF/Linalg/EigenGeneral.h` 的**两处**说明与 `@note`。
 
 **关联章节**：`docs/DEFECTS/evidence/eigen_general_precheck.md`（350 行）· `src/Linalg/Solve/Solve.cpp`（`:960` 的 1e-14 判零 · `:1191-1199` 的 `XfMat_Solve`）· `include/XF/Linalg/{Eigen.h,Sparse.h}`（只读 · `Sparse.h:40-41` 导出清单）· `include/XF/Linalg/Dense.h`（`:414`/`:430` 稠密路径）· `docs/DEFECTS/evidence/eigen_general_design.md`（624 行）· `build/eigpre/`（探针 · gitignored）。
 裁定 82、裁定 95、裁定 103。
@@ -3138,3 +3139,24 @@
 
 **关联章节**：`src/Linalg/LinalgInternal.h`（rev4 · 新增一节 + 计数 23→30 + 「定义于」订正）· `src/Linalg/Solve/Solve.cpp`（rev2 · `ResolveLdltFactor` + 两个接缝定义）· `tests/Unit/Linalg/TestLinalgSeam.cpp`（1092 行 · 独立 oracle）· `tests/CMakeLists.txt`（接线：`xf_tests_linalg_seam` / `unit_linalg_seam`）。
 裁定 117、裁定 120。
+
+---
+
+## 裁定 127：三份公共头**冻结**（`CoupledFault.h` · `FatigueCurve.h` · `EigenGeneral.h`）—— ABI 基线 **2543 → 2582**（**+39**）· 桩接线（3 个新 `Stub.cpp`）· **负责人两处自订正**（施工单本身的错误）· `prose_matrix_check` 的 **PM001 误报修复**（与 P006 同根因 · **正控通过**）
+
+- **报出来源**：三份草稿的**冻结前订正**组员交稿（`build/drafts/` 三份 · 施工单见 `build/drafts/FIXLIST.md` · gitignored）；**冻结与接线由负责人做**（公共头冻结 = 负责人职责）。
+- **✅ 冻结前我做的三件事**：① **影子树**门禁（草稿**不进 `include/`** ⇒ 不污染构建面）：`build/draftcheck.sh` ⇒ 精确红项 **MG001×2 + MG002×2 + P006**（几何：码列起点 @27/@28 → **@30**；出参起点 @63 → **@64**）；② **裁定 120 的失败码逐条表**（裁定 120 裁定②）；③ **裁定 117 逐条核对**（只支持 SPD · 失败码只 `XF_LINALG_ILL_COND` · 阈值 1e6 · `Lc = L·D^{1/2}` · 不暴露分解器/因子/接缝 · `Eigen.h` 一字不改）。
+- **✅ 冻结实测（负责人独立跑）**：ABI 基线 **2543 → 2582**（**+39** 条）· `abi_ptr` **140 槽位不变** · `typedef_prose` **55 → 56** 个 typedef（新增 `XfCoupledBlockFn` 的散文承诺登记）· `family_name` 9 条登记不变 · `gen_stub` 写入 **3 个新桩**（`src/Linalg/EigenGeneral/Stub.cpp` · `src/Solver/CoupledFault/Stub.cpp` · `src/Solver/FatigueCurve/Stub.cpp`；公共头 66 个 / 入口 **430 → 439** / 桩 236 → 245）⇒ **接线（`src/CMakeLists.txt` 三处 + 注释说明实现批次与「桩与实现必须同批切换」）由负责人做** ⇒ 组员按纪律**未**碰 CMakeLists ✓。
+- **✅ 门禁 + ctest（冻结后实测）**：**15 道全绿** · `lint` 0(211) · `plancheck` 0(186) · `abi` **2582 / 一致** · `abi_ptr` 140 · `typedef_prose` 56 · `family_name` 一致 · `handle_outdepth` 0 · `matrix_geom` 0（**67 个公共头** · 47 含块）· `failmatrix` 0 违规 · `prose` **PM001 0** · `deadopts` 0 · `depscan` 0（1 处**软阈**告警：`include/XF/Solver` 14 → **16** 个文件 > 12 ⇒ 只告警不判红，**已登记**）· `enccheck` 0(352) · `gen_stub` 桩同步 0 · `dispatch` **176 项通过** ⇒ **ctest 57/57 全绿**（150.56 s；测试清单仍 **57** 项 ⇒ 新头带来的 9 个入口由桩承接 ⇒ **未引入新的 ctest 项**）。
+- **⚠ 负责人两处自订正（组员抓出来的 —— 施工单本身写错了）**：
+  1. **⚠⚠「入口失败矩阵」六字记号的禁用范围写错了**：我在施工单里写「头内**一律**不得出现该六字记号，统一写『失败矩阵块』」⇒ **错**：该六字记号是 `tools/failmatrix.py:163` 的 **`MATRIX_MARK` = 失败矩阵块的定位符** ⇒ 把块标题改掉 ⇒ **三块表不再被任何门禁判定**（组员实测：含块头 **27 → 24** · 判定码行 **212 → 201** · 出参单元格 **180 → 169**）⇒ ⇒ **正确口径**：**六字记号必须留在块标题**（门禁定位符），**散文**（变更记录 / 说明段 / `@note`）**一律**写「失败矩阵块」⇒ 我复核：三份草稿里该记号**各只出现 1 次、且都在块标题**，散文全用「失败矩阵块」⇒ **现状已合规** ⇒ 本裁定**采信组员的判读并订正我的施工单**（原措辞作废，留痕在此）。
+  2. **⚠ 乙-2（「共同纪律缩进 2 ⇒ 3 空格」）的前提不成立**：我核了 `FaultText.h` rev3 的共同纪律块形态 = **项目符号 3 空格 / 续行 5 空格**，三份草稿**逐角色逐字节一致** ⇒ **本来就合规** ⇒ **无需改动**（我那条施工单是照着过期印象写的 ⇒ 认账）。
+- **⚠ `prose_matrix_check` 的 PM001 误报修复（与 `plancheck` 的 P006 **同根因**）**：该工具用 `DECL_RE` 识别「文档块之后第一个非空代码行是不是入口声明」⇒ 对 `typedef XfStatus (*XfCoupledBlockFn)(...)` ⇒ **返回类型** `XfStatus` 紧跟 `(` ⇒ 被当成入口名 ⇒ 报「PM001：入口 `XfStatus` 的 `@return` 承诺 `XF_MATH_NO_CONVERGE`，但失败矩阵块里没有该入口的行」⇒ **假红**（`XfStatus` 不是入口，回调 typedef 也不是入口）⇒ ⇒ **修法**：`DECL_RE` 加负向前瞻 `^(?!\s*typedef\b)`（与 `plancheck` 的 `FUNC_DECL` **同款**）⇒ `DECL_RE` 在该文件**只有 `_entry_after` 一处使用** ⇒ 影响面唯一。
+  - **正控（必须有）**：`build/prose_pm001_positive_control.sh` ⇒ ① 三份草稿的 PM001 **2 → 0**；② 正控头（真入口 `XfPosCtrlPm_Ghost` 的 `@return` 承诺了矩阵里没有的 `XF_MATH_NO_CONVERGE`）⇒ **PM001 仍判红** ✓ ⇒ **真阳性一条未漏**；③ 真树 PM001 **0** 不变。
+  - **为什么不是放宽**（同 `README` 经验 6 的口径自陈）：**改的是检测器的误报，不是它要检测的东西** ⇒ **不占用**「本仓唯一放宽额度」。
+- **✅ 裁定 117 的记法订正指针已补**：裁定 117 里「归约用 `Lc = L·D^{1/2}`」的**记法**被裁定 120 订正 ⇒ 归约必须写成 **`C = Op⁻¹·A·Op⁻ᵀ`**（置换透明）⇒ **已在裁定 117 段加一行指针**（否则后来人会照 117 改回去）⇒ 并已落进 `EigenGeneral.h` 的**两处**说明与 `@note`。
+- **⚠ 登记（三条）**：① 三个新目录（`src/Linalg/EigenGeneral/` · `src/Solver/CoupledFault/` · `src/Solver/FatigueCurve/`）各 **1 个文件**（桩）⇒ 目录树规模无压力（`include/XF/Solver` 16 个文件 > 软阈 12 ⇒ **软阈告警**，非违规）；② `include/XF/Solver/Fatigue.h` 的两个旧入口**各加一句**指向新头的注释（**纯新增注释 ⇒ ABI 逐字不动**；`abi` 2582 条前后一致可证）；③ 三头**均无实现** ⇒ 9 个入口由桩承接（恒返 `XF_NOT_IMPLEMENTED`）⇒ 与各头失败矩阵块的**前瞻性列码**互相呼应 ⇒ **实现落地时必须与桩同批摘除**。
+- **⇒ 解锁三个实现批次**（公共面已就位）：`EIGEN-GENERAL-IMPL`（裁定 117 路线 A · 层内接缝已就位 · 裁定 126）· `COUPLED-CALLBACK-NEWCTX`（裁定 79 走乙）· `L8-FAM-FATIGUE-CURVE-IMPL`（裁定 115 丙-3）。
+
+**关联章节**：`include/XF/Solver/CoupledFault.h`（188 行）· `include/XF/Solver/FatigueCurve.h`（137 行）· `include/XF/Linalg/EigenGeneral.h`（277 行）· `src/CMakeLists.txt`（三处桩接线）· `docs/ABI/XF_0.2.0-abi.txt`（2582 条）· `docs/ABI/XF_0.2.0-typedef-prose.txt`（56 条）· `tools/prose_matrix_check.py`（`DECL_RE` 负向前瞻）。
+裁定 79、裁定 82、裁定 115、裁定 117、裁定 120、裁定 126。

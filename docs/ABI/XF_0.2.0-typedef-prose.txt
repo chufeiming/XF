@@ -87,3 +87,5 @@ P XfCommWaitFn XF_OK
 P XfHaloPackFn
 # include/XF/Solver/Coupled.h
 P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK
+# include/XF/Solver/CoupledFault.h
+P XfCoupledBlockFn XF_LINALG_NO_CONVERGE XF_MATH_NO_CONVERGE XF_OK

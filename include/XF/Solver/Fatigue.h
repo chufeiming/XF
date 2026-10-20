@@ -146,6 +146,9 @@ XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
  *         XF_BAD_PARAM。
  * @note **必须内部拷贝**：曲线数据来自宿主（可能是模型文件解析出的临时缓冲），
  *       持有指针会在宿主释放后变成悬空引用。
+ * @note **规范路径是 `Solver/FatigueCurve.h` 的 `XfFatigueCurve_Register`**（分析级
+ *       归属 · 曲线随分析存活与释放）；本入口**保留仅供 ABI 兼容**（进程级 · 无注销
+ *       入口 · 不随分析释放）⇒ **新代码不得**用它登记将要参与分析的曲线。
  * @see XfFatigue_AskCurve()
  */
 XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
@@ -158,6 +161,9 @@ XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
  *         （MILD，可换曲线重试）且不写 curve。
  * @note 视图随注册表生命周期有效；XF 的材料曲线数量是几十量级，全量拷贝
  *       反而让每次评估多一次无关访存。
+ * @note **规范路径是 `Solver/FatigueCurve.h` 的 `XfFatigueCurve_Ask`**（分析级归属 ·
+ *       借用只读视图 · 随分析销毁失效）；本入口**保留仅供 ABI 兼容**（进程级注册表
+ *       的只读视图）⇒ 同名曲线跨分析共用 ⇒ 新代码请走分析级入口。
  * @see XfFatigue_RegisterCurve()
  */
 XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
