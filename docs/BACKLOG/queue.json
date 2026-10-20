@@ -3356,7 +3356,7 @@
     {
       "id": "L8-CTX-3PRIME",
       "title": "L8 第 3′ 步：九族把不收敛写进 ctx fault 槽 + 强制 verdict 出参（撤 6 处承诺的前置）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-3prime",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52⑥ / 60 / 72",
@@ -3376,7 +3376,62 @@
         "（本项只出范围与方案对比）"
       ],
       "acceptCriteria": "给出**九族逐一**的范围表：哪些族当前会把不收敛降级成状态码、哪些已能写 ctx fault 槽、每族缺什么（字段/入口/代理）；给出「强制 verdict 出参」的实现路径与 ABI 影响（须零公共面）；指出哪些族会因第 4 步「撤 6 处承诺」而语义变化 ⇒ **先出范围与方案对比交负责人裁定，不许直接实现**",
-      "notes": "裁定 60 关键路径的下一环（**顺序不得颠倒**：3′ 落地之后才可撤那 6 处承诺 —— 撤早了 ⇒ 伪成功）。⚠ 裁定 72 已解除 3′ 的前置（ctx 公共面 + 迁移 + 接线均完成）。⚠ 本项只出范围与方案对比（公共面改动属负责人裁定范围）。"
+      "notes": "裁定 60 关键路径的下一环（**顺序不得颠倒**：3′ 落地之后才可撤那 6 处承诺 —— 撤早了 ⇒ 伪成功）。⚠ 裁定 72 已解除 3′ 的前置（ctx 公共面 + 迁移 + 接线均完成）。⚠ 本项只出范围与方案对比（公共面改动属负责人裁定范围）。\n\n**已验收（2026-10-20 负责人，D-10 裁定 73）**。报告 636 行（docs/DEFECTS/evidence/l8_fault_writeback_scope.md）。**负责人独立核验 8 条关键事实全部复现成立**：src/Solver 返 NO_CONVERGE 0 命中（九族全为桩 ⇒ 降级只是契约层承诺）· 九族 ctx 首参入口合计 31（与裁定 60 登记一致）· XfSolver_AskFault 实现在 Convergence/Stub.cpp ⇒ 仍是桩 · 7 个承载符号全在 ABI 基线 · Analysis.cpp 的 RunStep 只有注释标记的接入点 ⇒ ctx 从未传给族入口 · ReportVerdict 生产者仅 2 处 · AskVerdict/AskFaultCtx 在 src/ 零消费者 · Heat/Optimization/Spectral 的分类依据原文。**裁定 ① 分类**：数值不收敛 = Fatigue/Fluid/Coupled(4) ⇒ 3′ 对象；Optimization（该码表『无可行解』= 模型事实）⇒ **不并入，清单维持 6 处不扩 7**；Spectral（LINALG 段语义正确）⇒ 允许双通道、不入清单；Heat（XF_BAD_PARAM + 模型病态，有意设计）⇒ 不纳入写回、不改，登记 GATE-HEAT-NOCONVERGE 待复核；Nonlinear/Transient 已正确（只接 fault 槽）；Explicit 不适用。**裁定 ② 路线 C**（A 写侧强制 + 读端义务 + Analysis 兜底）⇒ **零公共面变化**，裁定 60④『九族入口签名一字不改』得以延续 ⇒ **路线 B 否**。**裁定 ③ 重要澄清**：3′ 是**增补结构化诊断通道**，**不是**取消状态码（码=这一类失败，fault 槽=细节与建议）⇒ 6 处承诺的语义问题不是『码用错』而是『只有码、没有诊断』。**裁定 ④ 子项顺序**：①接线（RunStep 接入点 + 真实化 XfSolver_AskFault 换桩为真 ⇒ 零 ABI）②族侧写槽 ③Analysis 兜底检出 ④读端义务 ⇒ 立 L8-CTX-WIRING（子项①，blockedBy L8-CTX-INIT-SINGLE 同文件串行）。⚠ 第 4 步『撤 6 处承诺』的前置**仍未解除**（裁定 52⑥ 顺序不得颠倒）。"
+    },
+    {
+      "id": "L8-CTX-WIRING",
+      "title": "3′ 子项①：ctx 接线（RunStep 把内嵌 ctx 传给族入口）+ XfSolver_AskFault 换桩为真",
+      "status": "blocked",
+      "owner": "worker-wiring",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73（裁定 ④）",
+      "owns": [
+        "src/Solver/Analysis/Analysis.cpp",
+        "src/Solver/Convergence/Convergence.cpp",
+        "src/Solver/Convergence/Stub.cpp",
+        "tests/Unit/Solver/TestAnalysis.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h",
+        "include/XF/Solver/LayerCtx.h",
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Analysis.h",
+        "docs/DEFECTS/evidence/l8_fault_writeback_scope.md",
+        "docs/DEFECTS/evidence/solver_fault_outlet.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 52 / 60 / 72 / 73"
+      ],
+      "acceptance": [
+        "cmake --build build/dev -j",
+        "ctest --preset dev",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "RunStep 的「求解后端接入点」**真实接线**：把分析的内嵌 ctx 传给族入口（族入口首参即 void* ctx）且**不静默失败**（未接入的后端须以明确状态码/失败路径报告，不得 XF_BAD_PARAM 静默）；XfSolver_AskFault **由桩换为真实现**（只读转发到该分析的 ctx fault 槽，失败不写出参）⇒ 公共面零变化（ABI 2541 不变，桩数 260→259、真实实现 203→204）；测试钉住：接线后族能读到本分析的 ctx、AskFault 读到的是同一份 fault 槽、失败路径不写出参",
+      "notes": "裁定 73 子项①。⚠ **同文件串行**：owns 的 Analysis.cpp 与在飞的 L8-CTX-INIT-SINGLE 冲突 ⇒ **blockedBy L8-CTX-INIT-SINGLE**。⚠ **接线与桩手术仍由负责人统一做**（src/CMakeLists.txt 与 tests/CMakeLists.txt 组员不得改；src/Solver/Convergence/Stub.cpp 的删除由 gen_stub 依接线自动完成 ⇒ 组员改 Stub.cpp 时只须确保入口归属正确）。⚠ 零 ABI 变化是硬要求。⚠ 不得擅自扩到族侧写 fault 槽（那是子项②）。",
+      "blockedBy": [
+        "L8-CTX-INIT-SINGLE"
+      ]
+    },
+    {
+      "id": "GATE-HEAT-NOCONVERGE",
+      "title": "Heat 族不收敛定性待复核（现判 XF_BAD_PARAM + 模型病态；若日后引入非线性则线性性前提失效）",
+      "status": "ready",
+      "owner": "worker-heat-nc",
+      "priority": 3,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73 裁定 ①",
+      "owns": [
+        "docs/DEFECTS/evidence/heat_noconverge_class.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Heat.h",
+        "txt/XF/09_非线性与线性求解设计.md",
+        "docs/DEFECTS/evidence/math_noconverge_scope.md"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root ."
+      ],
+      "acceptCriteria": "给出 Heat 的不收敛定性复核：当前「时间步降到下限仍不收敛 ⇒ XF_BAD_PARAM（模型病态）」在**线性传导**前提下是否成立；列出 Heat 引入非线性（辐射/相变）后将失效的具体判据；给出届时该归入数值不收敛（写 fault 槽）还是维持模型病态的判据建议；**只出分析交负责人裁定，不许改公共头**",
+      "notes": "裁定 73 裁定 ① 的登记项。⚠ Heat 的定性是**有意设计**（契约里写明了理由）⇒ 本轮**不改**；本项是**前瞻性复核**，不是当前缺陷。⚠ 登记 ≠ 豁免。"
     }
   ]
 }

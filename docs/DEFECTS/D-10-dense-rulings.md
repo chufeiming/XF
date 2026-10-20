@@ -1861,3 +1861,41 @@
 
 **关联章节**：`src/Solver/LayerCtx/LayerCtx.cpp` · `src/Solver/Analysis/Analysis.cpp` · `tests/Unit/Solver/TestLayerCtx.cpp` · `tests/Unit/Solver/TestAnalysis.cpp` · `docs/DEFECTS/evidence/l8_ctx_binding_migrate.md` · `docs/DEFECTS/evidence/l8_analysis_impl.md` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/gen_stub.py`。
 裁定 52、裁定 60、裁定 63、裁定 68。
+
+---
+
+## 裁定 73：L8 第 **3′ 步**的范围与「强制 verdict」界定（九族分类裁定 + 路线 C + **第一个子项是接线**）
+
+- **报出来源**：`L8-CTX-3PRIME` 组员的范围与方案对比报告（`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`，636 行 · **只出方案不代裁**）。
+- **负责人独立核验（8 条关键事实，逐条复现成立）**：
+  1. `src/Solver/**` 返 `NO_CONVERGE` 的实现命中 **0** ⇒ 九族**全为桩** ⇒ 「不收敛降级成状态码」目前是**契约层承诺**，实现尚未兑现；
+  2. 九族 ctx 首参入口合计 **31**（Coupled 2 / Explicit 4 / Fatigue 2 / Fluid 3 / Heat 4 / Nonlinear 2 / Optimization 5 / Spectral 4 / Transient 5）⇒ 与裁定 60 登记一致；
+  3. `XfSolver_AskFault` 的实现落在 `src/Solver/Convergence/Stub.cpp` ⇒ **仍是桩**（而 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict` 在 `Fault.cpp` 已是真实现）；
+  4. 7 个承载符号（`XfSolver_ReportVerdict` / `XfSolver_AskVerdict` / `XfSolver_AskFaultCtx` / `XfSolver_AskFault` / `XfSolver_AskCtx` / `XfSolver_NextAction` / `XfSolver_FaultText`）**全部已在 ABI 基线**（各命中 1）⇒ **零 ABI 变化**可行；
+  5. `Analysis.cpp` 的 `RunStep` 内只有**注释标记**的「求解后端接入点」（`★` 注释）⇒ **ctx 从未传给族入口**；
+  6. `XfSolver_ReportVerdict` 的生产者仅 Analysis 的 2 处（步驱动）；`XfSolver_AskVerdict` / `XfSolver_AskFaultCtx` 在 `src/` 里**零消费者**（仅测试在消费）；
+  7. `Heat.h` 的契约原文：「时间步降到下限仍不收敛返回 `XF_BAD_PARAM`（**热传导通常线性，不收敛意味着约束/材料病态**）」；
+  8. `Optimization.h` 的契约原文：「**无可行解**返回 `XF_MATH_NO_CONVERGE`」；`Spectral.h` 的契约原文：「迭代未达容差返回 `XF_LINALG_NO_CONVERGE`」，且该头明写「**SOLVER 段码 = 制度性留空**」。
+- **裁定 ①（九族分类 —— 数值不收敛 vs 模型事实，不可混同）**：
+  | 类别 | 族 | 处置 |
+  |---|---|---|
+  | **数值不收敛（真·3′ 对象）** | Fatigue · Fluid · Coupled(4 处) | 写 ctx fault 槽；**保留**其状态码作为段语义（见裁定 ③） |
+  | **模型事实（不可行 ≠ 不收敛）** | Optimization（`XF_MATH_NO_CONVERGE` 表「**无可行解**」） | **不并入**撤承诺清单 ⇒ **清单维持 6 处，不扩为 7**；但登记「该码在 Optimization 同时承担『不可行』与『不收敛』两义 ⇒ 需在 3′ 时区分（可能要两个码 ⇒ 公共面问题 ⇒ 另立裁定）」 |
+  | **段语义已正确** | Spectral（`XF_LINALG_NO_CONVERGE`，裁定 53③ 已明定不在清单内） | **允许双通道**（见裁定 ③）；**不入** 6 处清单 |
+  | **模型病态（有意设计）** | Heat（`XF_BAD_PARAM` + 「不收敛意味着约束/材料病态」） | **不纳入 3′ 写回清单，不改**；理由：把它写进 fault 槽反而**丢失**「模型病态 ⇒ 改模型」这个明确信号；**登记**为待复核（若日后 Heat 引入非线性 ⇒ 线性性前提失效 ⇒ 该定性需重审 ⇒ `GATE-HEAT-NOCONVERGE`） |
+  | **已正确** | Nonlinear（`XF_OK` + `report->outcome`）· Transient（`XF_OK` + 失败计数） | 只需**接上 fault 槽**（补诊断细节），语义不动 |
+  | **不适用** | Explicit（本层无迭代） | 无 |
+- **裁定 ②（「强制 verdict」的三种界定）—— 取路线 C**：**A 写侧强制**（每个不收敛出口必过 `XfSolver_ReportVerdict`）+ **读端义务**（宿主必须能读到 verdict）+ **Analysis 兜底检出**（族若忘了写 ⇒ Analysis 检出并报）。
+  理由：① **零公共面变化** ⇒ 裁定 60④「九族入口签名一字不改」**得以延续** ⇒ **路线 B（族入口加 verdict 出参）否**（必然 ABI 破坏）；② 承载符号 7 个**全在 ABI 基线**（实测）⇒ 不需要新增任何公共入口；③ `XfSolver_ReportVerdict` 本就标注 `[INTERNAL]`「调用方是求解层」⇒ 语义与「九族写槽」完全吻合；④ **「兜底」是防「族忘记写」的唯一机制** ⇒ 不可省。
+- **裁定 ③（重要澄清：3′ 是「增补诊断通道」，不是「取消状态码」）**：**凡「数值不收敛」的族，都可以**同时（a）返**段语义正确**的状态码（`XF_MATH_NO_CONVERGE` / `XF_LINALG_NO_CONVERGE`）+（b）写 ctx fault 槽（结构化诊断与建议）⇒ 二者**不冲突**：状态码表达「这一类失败」，fault 槽表达「细节与建议」。⇒ 与「数值失败与状态码严格分离」总纲**同向**。⇒ **推论**：裁定 60 那 6 处「承诺」的语义问题**不是**「码用错了」，而是「**只有码、没有结构化诊断**」⇒ 3′ 的落地形态是**补通道**，**不是**逐个改码。
+- **裁定 ④（实现路径的第一个子项 = 接线，不是写 fault）**：实测 `Analysis.cpp` 的 `RunStep` 只有**注释标记**的「求解后端接入点」⇒ **ctx 从未传给族入口** ⇒ 不接线则族**写不进槽**，且会以 `XF_BAD_PARAM` 形式**静默**失败（比报错更坏）。⇒ **裁定 3′ 的子项顺序**：
+  1. **接线**：把分析的内嵌 ctx 传给族入口（`RunStep` 的接入点）+ **真实化 `XfSolver_AskFault`**（仍是桩 ⇒ 换桩为真 ⇒ **零 ABI 变化** ⇒ 裁定 60 的解锁项一并落地）；
+  2. 族侧写 fault 槽（九族按裁定 ① 的分类逐族落地）；
+  3. Analysis 兜底检出「族未写 verdict」；
+  4. 读端义务（宿主可读到 verdict）。
+  ⇒ **立 `L8-CTX-WIRING`**（子项 1）—— ⚠ **与 `L8-CTX-INIT-SINGLE` 同改 `src/Solver/Analysis/Analysis.cpp` ⇒ 同文件多写者必须串行 ⇒ `blockedBy L8-CTX-INIT-SINGLE`**。
+- ⚠ **仍未解除的闸门**：本裁定**不**解除第 4 步「撤 6 处承诺」的前置（裁定 52⑥ 的顺序**不得颠倒**）：3′ 的 4 个子项全部落地后，才进入第 4 步。
+- ⚠ **诚实边界**：裁定 ① 的分类基于**契约文本**（族全是桩）⇒ 实现真实化后**可能暴露新的分类问题**（例如 Optimization 的「不可行」在实现里如何判定）⇒ 3′ 落地时**逐族复核**，发现偏差**报我裁定**，不得自行改判据。
+
+**关联章节**：`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`（636 行）· `include/XF/Solver/{Fault.h, LayerCtx.h, Convergence.h, Analysis.h}` · 九族族头与 `Stub.cpp` · `src/Solver/Analysis/Analysis.cpp`（`RunStep` 接入点 · `ReportVerdict` 生产者 2 处）· `src/Solver/Fault/Fault.cpp` · `src/Solver/Convergence/{Convergence.cpp, Stub.cpp}`（`XfSolver_AskFault` 仍是桩）· `docs/ABI/XF_0.1.0-abi.txt`（7 个承载符号）· `include/XF/Solver/{Optimization.h, Spectral.h, Heat.h}`（分类依据）。
+裁定 51、裁定 52、裁定 53、裁定 60、裁定 72。
