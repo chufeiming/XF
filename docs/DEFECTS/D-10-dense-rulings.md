@@ -2222,3 +2222,39 @@
 
 **关联章节**：`docs/DEFECTS/evidence/codename_family_policy.md`（405 行）· `tools/prose_matrix_check.py`（散文侧对账）· `tools/failmatrix.py`（`resolve_code` 后缀匹配 · `ALIASES` 范式）· `include/XF/Core/Status.h`（登记表 60 码）· `include/XF/Linalg/Precond.h`（裁定 65 点名的同头并存样本）· `txt/XF/{04,19}_*.md`（表格行长度）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 48⑥ / 裁定 61 / 裁定 65。
 裁定 48、裁定 61、裁定 65。
+
+---
+
+## 裁定 88：`L8-FAM-TRANSIENT-VERDICT` 验收通过（3′ **子项② 的第一族落地** · Transient = 模板族）+ **裁定 78 D4 的连带订正二次订正**（**我的措辞有矛盾** ⇒ 公共承诺优先）+ 能量账「空壳性」写进散文 + 接线与摘桩由负责人完成（ctest 47 → **48**）
+
+- **报出来源**：`L8-FAM-TRANSIENT-VERDICT` 组员交稿（**3′ 子项② 的模板族**：`src/Solver/Transient/Transient.cpp` 真实实现 + `src/Solver/SolverInternal.h` 内核私有头 + `include/XF/Solver/Transient.h` 新建失败矩阵块与散文补正 + `tests/Unit/Solver/TestTransient.cpp` 单测 + `src/Solver/Analysis/Analysis.cpp` 的私有表惰性创建）。
+- **验收（负责人独立复跑）**：**asserts=174 failed=0**（基线）；**4 组隔离变异**各自**独立**施加 ⇒ 变红 `failed=19`（族不写判定 · 不收敛路径）/ `45`（收敛路径）/ `25`（故障 code 改 NONE）/ `3`（去掉步首复位）⇒ 撤销后**全部 failed=0** ⇒ **判据有牙齿**；`gen_stub --check` **桩同步 0**（**真实实现 204 → 211** · 桩 **259 → 252**）⇒ 桩确已摘除且实现确已入构建；`matrix_geom --check` **0 违规**（我在途中补正的「矩阵块几何对齐」要求已落实）；`prose_matrix_check` **PM001 0**（288 入口）；`abi --check` **快照一致 2541 条**（公共头**纯散文**改动 ⇒ ABI 零漂移）；`lint 0` · `plancheck 0`。
+- **族的实际行为（采信 + 与裁定 78 D9 一致）**：`XfTransient_Step` **每次返回 `XF_OK` 都经 `XfSolver_ReportVerdict` 写一次判定**进 ctx 偏移 0 的故障槽 —— 收敛写 `XF_STEP_CONVERGED` 且**故障为空**；子步长低于 `dtMin` 写 `XF_STEP_TERM_MININC` + 故障 `code=XF_CONV_F_ITER_LIMIT`（`residRatio` = 相对欠量）⇒ **不收敛不是状态码** ⇒ 与裁定 52⑤ / 裁定 78 D9 逐字对齐。
+- **私有表的落位（裁定 78 D2/D4/D6/D7/D8 的逐条对照）**：表与族状态块**从分析自己的 Arena 分配** ⇒ 随分析销毁整体释放、**无泄漏**；族**只填自己的槽，不分配不释放**；未启用族时挂载点**保持为空**（`Solver/LayerCtx.h` 的公开承诺）⇒ D2 实质满足 ✓ · D6 ✓ · D7（`familyState` 仍为 `void*`）✓ · D8（诊断进公共槽、私有表只放族内工作面）✓。
+- **⚠ 裁定 78 D4 的连带订正 —— 二次订正（负责人第 6 次自我订正；**根源是我上轮措辞写错了**）**：裁定 78 的 D4 括注写「私有表惰性创建 ⇒ **`XfSolver_AskCtx` 可能返回 `XF_OOM`**」⇒ 但 `include/XF/Solver/LayerCtx.h` 的**公开承诺**是「**未启用族时挂载点保持为空**（空壳上下文）」⇒ ⇒ **这两条互斥**（若 `AskCtx` 分配，挂载点就非空）⇒ ⇒ **裁定：公共承诺优先** ⇒ 惰性创建放在**分派路径**（步驱动**之前**），`XfSolver_AskCtx` 保持**零分配** ⇒ `XF_OOM` 由**步驱动路径**返回，**不在 `AskCtx` 上**。
+  - ⇒ **裁定 78 D4 的连带订正（"`XF_OOM` 将变为可达"）再次订正**：`XF_OOM` 在 `AskCtx` 上**仍不可达** ⇒ **裁定 77 登记的「`AskCtx` 矩阵多声明了不可达码 `XF_OOM`」一条 ⇒ 维持登记（不撤销）**（它随族状态表的确切落位重新复评，**当前**仍不可达）⇒ 且 **`Solver/LayerCtx.h` 的矩阵行不改**（**不追改**：不可达码比漏码安全）。
+  - ⇒ **D2 与 D4 的冲突（组员如实报出）**：按 **D4**（分派路径）执行，**D2 的实质全部满足**（分析层分配 / 随分析 Arena / 随分析释放 / 族不分配不释放）⇒ **接受**。
+- **⚠ 能量账「空壳性」—— 负责人补正（散文，公共头改动属我裁定）**：本族**不求解方程**（公共面无场输入 ⇒ 无方程组装 ⇒ 无有效刚度可累积）⇒ `XfEnergyBalance` 的**物理项恒为 0** ⇒ 该出参是**空壳账**（恒等式 `0−0−0−0−0=0` **平凡成立**）⇒ **不得**拿它当**守恒判据**（否则会得到「守恒通过」的**假绿**）⇒ 我已把这条写进 `include/XF/Solver/Transient.h` 的 `XfTransient_AskEnergy` 的 `@warning`（补 `rev3` · **纯散文** ⇒ ABI 零变化）⇒ ⚠ **不编造**：宁可报 0，不填假值。
+- **死选项（G10）处置**：族实现**真实读取** `linalgOpts`（版本校验 ⇒ 宿主传错版本会被拒收 ⇒ 已是活选项）⇒ **不登记**；`useNewmarkChol` / `modalZetaHi` 本批**无消费者** ⇒ 按既有范式**登记**（理由 + **消零条件** + 责任项 `G10-TRANSIENT-OPTS`）⇒ ⚠ **登记 ≠ 豁免**：照常打印、单列计数、`--strict` 可判红、**删行即恢复判红**。
+- **接线与摘桩（负责人亲自做 —— 纪律「接线与桩手术由负责人统一做」）**：`src/CMakeLists.txt` 的 `xf_solver` SOURCES 加 `Solver/Transient/Transient.cpp` ⇒ **同批删除** `src/Solver/Transient/Stub.cpp`（⚠ 组员已提示：**桩在 archive 前面会遮蔽实现** ⇒ 若只加不删 ⇒ 链接期重复定义）⇒ `tests/CMakeLists.txt` 注册 `xf_tests_solver_transient` ⇒ **ctest 47 → 48 用例**。
+- **3′ 的进度账（更新）**：子项①（接线）**裁定 77 完成** · 子项③（Analysis 兜底检出「族未写 verdict」）**裁定 78 确认已兑现** · 子项②（族侧写槽）**第一族完成**（Transient = 模板族）⇒ ⇒ **剩**：`Spectral`（第 2 族 · 与 Transient 同形制）· 真 3′ 三族（`Fluid` / `Fatigue` / `Coupled` · 各自缺**诚实来源** ⇒ 属独立公共面/宿主语义问题）· 子项④（读端义务 = 族头散文补 fault 通道说明 · 本族已完成）。
+- **⚠ 登记（不假装覆盖）**：① 族私有状态表只落地了**一个族**的槽 ⇒ 其余族的槽位形态**未验证**（真 3′ 三族的私有状态需求更大）；② 私有表**分配失败路径**（`XF_OOM`）**尚未有单测覆盖**（本族走不到）⇒ 登记；③ `XfEnergyBalance` 的物理项在本族**恒 0** ⇒ 族级**能量守恒判据**在本族**不可用**（已写进散文，但**门禁不覆盖**）。
+
+**关联章节**：`src/Solver/Transient/Transient.cpp` · `src/Solver/SolverInternal.h`（内核私有头）· `src/Solver/Analysis/Analysis.cpp` · `include/XF/Solver/Transient.h`（rev2/rev3）· `include/XF/Solver/Fault.h` · `include/XF/Solver/LayerCtx.h`（`familyState` 挂载点与「未启用族时保持为空」承诺）· `tests/Unit/Solver/TestTransient.cpp` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/deadopts.py`（登记行）。
+裁定 52、裁定 60、裁定 63、裁定 77、裁定 78。
+
+---
+
+## 裁定 89：**授权修改既有冻结测试**（`tests/Unit/Solver/TestAnalysis.cpp` 随族落地而分化）—— 逐条列出改动与理由 + 「收敛」的语义边界写进族头散文
+
+- **背景**：`L8-FAM-TRANSIENT-VERDICT` 的族真实落地（裁定 88）⇒ `XF_STEPKIND_TRANSIENT` **不再**走「后端未接入」路径 ⇒ 既有冻结测试 `CaseRunStepAllKinds`（原断言「**全部 8 类步型**都落在『后端未接入』路径」）的**前提已失效** ⇒ 实测 `asserts=303 failed=3`（`TestAnalysis.cpp:633/634/639`）⇒ 按纪律「**改既有冻结测试的断言必须先落裁定**」⇒ **本裁定即授权**。
+- **逐条改动与理由（负责人亲自改 · 组员不碰冻结测试）**：
+  1. **用例拆成两段**：① **已接入**的 `XF_STEPKIND_TRANSIENT`；② **未接入**的其余 **7 类**（`STATIC` / `MODAL` / `HEAT` / `FLUID` / `COUPLED` / `OPTIMIZE` / `FATIGUE`）。理由：族的落地**合法地**改变了分派行为 ⇒ 原用例把「8 类同路径」当**不变量**是**过时前提**，不是**判据**。
+  2. **已接入段的断言**改为：**返 `XF_OK`** · **出参必写**（原值 `12345` 必须被覆盖）· ctx 槽里**有判定**（`hasVerdict == 1`）· **判定与故障成对解读**（`XF_STEP_CONVERGED` ⇒ 故障为空且 `fault == nullptr`；非 CONVERGED ⇒ `hasFault != 0` 且 `fault != nullptr` 且 `code != XF_CONV_F_NONE`）。⚠ **刻意不硬编码具体 `outcome`**：该族当前的判定取值取决于**步长可行性分支**（`dtSub < dtMin` ⇒ `XF_STEP_TERM_MININC`，否则 `XF_STEP_CONVERGED`）⇒ 断言**契约（成对性）**而非**偶然值** ⇒ **严而不脆**。
+  3. **未接入段的断言逐字保留**（7 类 · `XF_NOT_IMPLEMENTED` · 出参保持原值 `12345` · 槽 `hasVerdict == 0` 且 `hasFault == 0`）⇒ **原有判据一字未动** ⇒ 符合「**判据只许变严**」：**新增**的是已接入路径的**契约断言**，**删掉**的是**已失效的前提**。
+- **验收（负责人实测）**：`asserts=303 failed=3` ⇒ 改后 **`asserts=306 failed=0`** ⇒ **红灯被消除且不是靠放宽**（新增 3 条断言、判据形态从「同路径」改为「成对性契约」）。
+- **⚠ 语义补正（同批落地 · 公共头散文，属我的裁定）**：本族**无场输入 ⇒ 不组装方程、不求解** ⇒ 当前判据只有**步长可行性** ⇒ ⇒ **`XF_STEP_CONVERGED` 是「执行性」判定（「本次步进可推进」），不是「物理量已收敛」** ⇒ 我已把这条写进 `include/XF/Solver/Transient.h` 的 `XfTransient_Step` 的 `@warning`（补 `rev4` · **纯散文** ⇒ ABI 零变化）⇒ ⚠ 与裁定 88 补的**能量账「空壳性」**同族：**宁可写明边界，不让调用方误读** ⇒ 「物理收敛判据」登记为**待族具备场输入与方程求解能力后落地**。
+- **⚠ 登记（不假装覆盖）**：① 族侧**没有物理收敛判据**（无场 ⇒ 只能判步长可行）⇒ 该族的 `XF_STEP_CONVERGED` **不承载物理语义**（已写进散文，但**门禁不覆盖**）；② 本族**不组装方程**⇒ `XfTransient_AskEnergy` 的物理项恒 0（裁定 88 已写进散文）⇒ **能量守恒判据在本族不可用**；③ 真 3′ 三族（`Fluid` / `Fatigue` / `Coupled`）落地时，其失败矩阵行与散文补正**须比本族更严**（它们有物理判据 ⇒ 不得照抄本族的「执行性」口径）。
+
+**关联章节**：`tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Transient.h`（rev2/rev3/rev4）· `src/Solver/Transient/Transient.cpp`（步长可行性分支）· `include/XF/Solver/Fault.h`（判定与故障成对）· `src/Solver/Analysis/Analysis.cpp`（分派与二次合并）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 52⑤ / 裁定 78 / 裁定 88。
+裁定 52、裁定 78、裁定 88。

@@ -2529,8 +2529,8 @@
     {
       "id": "DOC-SYNC5",
       "title": "设计资料 2 处小漂移（04 篇表下注的 rev 列表语义两解 · 19:93 的 Eigen.h rev）",
-      "status": "ready",
-      "owner": "负责人",
+      "status": "done",
+      "owner": "worker-docsync5",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 51 配套 + DOC-SYNC4 组员回报",
       "owns": [
@@ -3487,7 +3487,7 @@
     {
       "id": "L8-FAM-TRANSIENT-VERDICT",
       "title": "3' 子项② 第一族落地：Transient 族真实写 ctx 故障槽（模板族）+ familyState 私有表内核私有头 + 族头失败矩阵块新建",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owner": "worker-fam-transient",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（D1-D10 裁定 + 族落地顺序 + 类甲/乙/丙拆分）",
@@ -3496,7 +3496,8 @@
         "src/Solver/SolverInternal.h",
         "include/XF/Solver/Transient.h",
         "tests/Unit/Solver/TestTransient.cpp",
-        "src/Solver/Analysis/Analysis.cpp"
+        "src/Solver/Analysis/Analysis.cpp",
+        "tools/deadopts.py"
       ],
       "readScope": [
         "include/XF/Solver/Fault.h（只读）",
@@ -3514,7 +3515,7 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "Transient 族真实实现：① 族每次返回 XF_OK **必须写一次判定**（收敛写 CONVERGED+故障为空；不收敛写非 CONVERGED+code!=XF_CONV_F_NONE 的故障）⇒ 走公开入口 XfSolver_ReportVerdict；② 族私有状态表走**内核私有头**（src/Solver/SolverInternal.h）+ **分析层**分配（随分析 Arena，销毁随分析释放），族只填自己的槽；③ 族级失败不收敛时**宿主可读回**（XfSolver_AskFault 按 Analysis 句柄转发 ⇒ 判定非空 + fault.code != XF_CONV_F_NONE）；④ **新建 Transient.h 的失败矩阵块**（行的码集合与 @return 散文逐条对齐，否则 PM001/PM002）；⑤ Transient.h 的 @note 补 fault 通道说明（**只提通道，不提私有状态**）；⑥ **不得**改任何公共头的既有 ABI 条目（structSize/字段/枚举成员逐字不动）⇒ 纯散文 + 新头块；⑦ 门禁回归：lint 0 · plancheck 0 · abi 快照一致（新增条目须先报我）· failmatrix 违规 0 · prose_matrix_check PM001 0 · gen_stub --check 桩同步 0；⑧ **桩手术与 CMake 接线由负责人统一做**（组员不提交、不改 CMakeLists）。",
-      "notes": "裁定 78 的模板族（族落地顺序 = Transient → Spectral → 真 3' 三族）。⚠ **同文件多写者必须串行**：本项独占 src/Solver/Analysis/Analysis.cpp（自裁定 77 起由负责人持有）⇒ 派工前确认该文件无其他在飞项。"
+      "notes": "裁定 78 的模板族（族落地顺序 = Transient → Spectral → 真 3' 三族）。⚠ **同文件多写者必须串行**：本项独占 src/Solver/Analysis/Analysis.cpp（自裁定 77 起由负责人持有）⇒ 派工前确认该文件无其他在飞项。 ⚠ 登记行落在 tools/deadopts.py 的 REGISTERED 表（登记 ≠ 豁免：照常打印 · 单列计数 · --strict 可判红 · 删行即恢复判红）⇒ 该文件**由本项独占**，负责人暂不编辑。"
     },
     {
       "id": "GATE-TYPEDEF-PROSE",
@@ -3697,9 +3698,9 @@
     {
       "id": "GATE-FAMILY-NAME",
       "title": "族名引用口径门禁（裁定 87 立：独立新门禁 · 符号语境判别 · 登记≠豁免）—— 须先落「族名简称清单」",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-family-name",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 87（①~⑥ 裁定 + 负责人 resolve_code 机制实测）",
       "owns": [
         "tools/family_name.py",
@@ -3720,6 +3721,35 @@
       ],
       "acceptCriteria": "按裁定 87 独立新门禁（**禁并入 prose_matrix_check** —— 负责人实测：放宽 token 口径会让 SHAPE 被解析成 XF_LINALG_SHAPE ⇒ 必假 PM001）：① **先落「族名简称清单」**（docs/DEFECTS/evidence/family_name_list.md，**以落地时的工作区重跑普查** ⇒ 组员上轮的普查数字绑定旧 HEAD，不当恒定事实）；② 判据 = **同头并存收口**：凡用简称处，其所属清单的**全名**须在**同一头**某处出现一次（A 类 19 头 / B 类 10 头为历史基线，落地时重算）；③ **必须用符号语境判别**（非裸 token）⇒ 272 处可证误报（SI 141 / ABI 94 / N 30 / T 4 / GP 3）与 30 处歧义 tail（NONE×23 / USER×15）不得淹没真实问题 ⇒ 歧义 tail 的**消歧规则须逐条给**（裁定 87 决策点⑥ 登记待裁 ⇒ 本项给方案）；④ **表内不动 · 表外散文用全名**（分场景）⇒ 判据须能区分表内/表外；⑤ 零白名单 + 登记 ≠ 豁免 + --strict 可判红 + 删行即恢复判红（借 failmatrix.ALIASES 范式）；⑥ 退出码 0/1/2 对齐 abi_ptr（2 = 不可用 ⇒ 用例红）；⑦ 自证 ≥5 组变异（含「简称无全名锚 ⇒ 判红」「表内简称 ⇒ 不判红」「消歧 tail 误判 ⇒ 判红」等）。",
       "notes": "裁定 87 立的新门禁。⚠ 落地顺序：**先落清单 → 再落门禁**（清单是基线的前提）。⚠ **禁并入 prose_matrix_check**（机制已实测）。⚠ **不新增公共面**（纯工具 + 文档）。⚠ 族名简称本身**不算错**（裁定 61 的全名化只针对状态码）⇒ 门禁只管「同头并存收口」，不强制全名化。"
+    },
+    {
+      "id": "L8-FAM-SPECTRAL-VERDICT",
+      "title": "3' 子项② 第 2 族：Spectral 族真实写 ctx 故障槽（双通道：状态码 + fault 槽）",
+      "status": "in-flight",
+      "priority": 1,
+      "owner": "worker-fam-spectral",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（族落地顺序 Transient → Spectral）+ 裁定 88（Transient 已落地）",
+      "owns": [
+        "src/Solver/Spectral/Spectral.cpp",
+        "include/XF/Solver/Spectral.h",
+        "tests/Unit/Solver/TestSpectral.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Solver/LayerCtx.h（只读）",
+        "include/XF/Solver/Spectral.h（**本项获授权改**：散文 + 失败矩阵块）",
+        "src/Solver/Transient/Transient.cpp（**只读**：模板族的实现范式）",
+        "src/Solver/SolverInternal.h（**只读**：私有表形态）",
+        "src/Solver/Analysis/Analysis.cpp（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 / 88 段",
+        "docs/DEFECTS/evidence/l8_fam_write_scope.md"
+      ],
+      "acceptance": [
+        "bash build/ 下的自写探针",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 78 的族落地顺序（Transient → Spectral → 真 3' 三族）与裁定 88 已定的范式：① 族**每次返回 XF_OK 都写一次判定**（收敛写 XF_STEP_CONVERGED + 故障为空；不收敛写非 CONVERGED + code != XF_CONV_F_NONE 的故障）⇒ 走公开入口 XfSolver_ReportVerdict；② **双通道**（裁定 73① 已定）：状态码（**LINALG 段** XF_LINALG_NO_CONVERGE，段语义正确 ⇒ **保留**）**同时**写 ctx fault 槽 ⇒ 两通道并存、互不替代；③ 私有状态走既有内核私有头 src/Solver/SolverInternal.h 的族槽（**族只填自己的槽，不分配不释放**）；④ 宿主侧可读回：XfSolver_AskFault（按 Analysis 句柄的只读转发）读到判定非空 + fault.code != XF_CONV_F_NONE；⑤ **矩阵块与散文逐条对齐**（PM001 0）且**几何对齐**（matrix_geom 0 违规：码列起点 == 分隔线第二组 · 出参单元格起点 == 第三组）；⑥ 死选项：要么真实读取、要么按范式登记（理由 + 消零条件 + 责任项，登记 ≠ 豁免）；⑦ 单测须配**隔离变异**（≥3 组：族不写判定 / 故障 code 改 NONE / 去掉步首复位）⇒ 逐组证明变红、撤销后变绿；⑧ **桩手术与 CMake 接线由负责人统一做**（组员不提交、不改 CMakeLists）。",
+      "notes": "3' 子项② 的第 2 族。⚠ **复用 Transient 的范式**（裁定 88 已落地并验收）⇒ 私有表机制**不再新造**。⚠ **双通道**是裁定 73① 给 Spectral 的特别口径：它的 XF_LINALG_NO_CONVERGE 是**段语义正确**的码 ⇒ 保留；与 6 处待撤的 MATH 段码**不同类**。⚠ 注意 `src/Solver/SolverInternal.h` 已被 Transient 落地 ⇒ 本项**只读**该私有头、只填自己的族槽 ⇒ 若需改私有头布局，先报负责人。"
     }
   ]
 }
