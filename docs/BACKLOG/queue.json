@@ -3289,9 +3289,9 @@
       "priority": 2,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 69",
       "owns": [
-        "include/XF/Solver/Convergence.h",
-        "src/Solver/Convergence/Convergence.cpp",
-        "tests/Unit/Solver/TestConvergence.cpp"
+        "include/XF/Solver/FaultText.h",
+        "src/Solver/Convergence/FaultText.cpp",
+        "tests/Unit/Solver/TestFaultText.cpp"
       ],
       "readScope": [
         "docs/DEFECTS/evidence/convergence_pure_impl.md",
@@ -3780,7 +3780,7 @@
     {
       "id": "DOC-AMG-DENSE-CAP",
       "title": "设计资料回写：AMG 粗层稠密直解的规模上界 = 1024（构造代价与内存**有界**）",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 93（代价实测 ×7.5~×8.1 · Arena ×3.62 · 上界封顶）",
@@ -3802,13 +3802,13 @@
     {
       "id": "DOC-CONTRACT-5-WORDING",
       "title": "设计资料回写：契约 5「不收敛不得用状态码」措辞精确化为「不得用**段语义错误**的码」",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 94（契约 5 措辞精确化）",
       "owns": [
         "txt/XF/09_非线性与线性求解设计.md",
-        "txt/XF/00_总则与设计原则.md"
+        "txt/XF/00_总纲与架构设计.md"
       ],
       "readScope": [
         "txt/XF/09_非线性与线性求解设计.md",
@@ -3888,7 +3888,7 @@
     {
       "id": "DOC-SOLVER-SEG-TABLE",
       "title": "设计资料订正：09 篇 §7.6 的 SOLVER 段码表与 Core/Status.h 的序号冲突",
-      "status": "blocked",
+      "status": "ready",
       "priority": 3,
       "owner": null,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 96（组员实测的文档↔实现冲突）",
@@ -3905,10 +3905,82 @@
         "python3 tools/enccheck.py --root ."
       ],
       "acceptCriteria": "把 `txt/XF/09_非线性与线性求解设计.md` §7.6 的 **SOLVER 段码表**与 `include/XF/Core/Status.h` 的 **SOLVER 段码表**逐条对账（**以 `Core/Status.h` 为权威**）⇒ 订正**序号**冲突（实测例：`XF_SOLVER_SNAPBACK` 在 09 篇写 3、在 `Status.h` 写 6）⇒ ⚠ **只对账 SOLVER 段**（其他段不在本项范围）⇒ ⚠ 不得改 `Core/Status.h`（**权威源**）⇒ ⚠ 只改 09 篇的表，**不得**做无关润色；⚠ 保持原文件行尾与编码；⚠ 若对账发现**语义**（不只是序号）不一致 ⇒ **如实报出**并登记，**不要自行改语义**。",
-      "notes": "裁定 96 登记的文档订正项。⚠ 与 DOC-CONTRACT-5-WORDING（09 篇同文件但不同主题）**不要合并**。",
+      "notes": "裁定 96 登记的文档订正项。⚠ 与 DOC-CONTRACT-5-WORDING（09 篇同文件但不同主题）**不要合并**。"
+    },
+    {
+      "id": "GATE-FAULT-TEXT-DESIGN",
+      "title": "XfSolver_FaultTextStatus 的**新公共头形态与影响面**调查（供负责人起草头 · 只出报告不实现）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 69（路线丁：新增并列入口）+ 裁定 80/83（门禁范式）",
+      "owns": [
+        "docs/DEFECTS/evidence/faulttext_status_design.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Convergence.h（只读）",
+        "include/XF/Solver/Fault.h（只读）",
+        "include/XF/Core/Status.h（只读）",
+        "src/Solver/Convergence/Convergence.cpp（只读）",
+        "src/Solver/Fault/Fault.cpp（只读）",
+        "tools/{failmatrix,prose_matrix_check,matrix_geom,abi,abi_ptr,typedef_prose}.py（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 69 / 80 / 83 段"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/matrix_geom.py --check --root ."
+      ],
+      "acceptCriteria": "为**新公共头**（负责人起草，ADR-0016）做前置调查：① **现状**：`XfSolver_FaultText` 返回 `int32_t`（写入字符数；**0 = 未写入**是唯一失败信号 ⇒ 裁定 69/80 已定）⇒ 逐条列出**谁会需要一条「真状态码」通道**（宿主侧按码分派 vs 按文本解析）；② **形态对比**：至少 3 条（并列新入口 `XfSolver_FaultTextStatus` / 改原入口返回类型〔**破坏性**〕/ 在原入口上加 out 参数）⇒ 逐条给：签名、**出参契约**（失败时保持原值？）、**ABI 影响**（新增函数进 `abi.py` 快照？条目数变化？）、**几何与对账影响**（新头自带失败矩阵块 ⇒ 块内码集合）、**门禁影响**（`matrix_geom` / `prose_matrix_check` / `typedef_prose` / `abi_ptr` 各怎么判）；③ **调用范式**：宿主拿到**状态码**后该做什么（与 `Core/Status.h` 的 60 码表怎么对账）；④ **必须先裁的决策点清单**（逐条：问题 / 读法 / 后果 / 倾向）；⑤ **建议的头名与导出符号**（供负责人直接起草）。⚠ **只出报告**：不实现、不改任何公共面。",
+      "notes": "裁定 69 路线丁的**前置调查**（负责人自办起草新公共头的前置）⇒ 交付后负责人据此起草 `include/XF/Solver/FaultText.h`。⚠ 与 `GATE-FAULT-TEXT-STATUS`（实现批次）**不同项** ⇒ 本项先出报告，实现批次等负责人起草头之后才派。"
+    },
+    {
+      "id": "DOC-CONTRACT-5-RESIDUAL",
+      "title": "契约 5 措辞的**残留互斥表述**补正（09 篇 3 处 + 00 篇 1 处限定语）—— 裁定 98 立",
+      "status": "blocked",
+      "priority": 3,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 98（组员如实报出的 3 处字面互斥）",
+      "owns": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/00_总纲与架构设计.md"
+      ],
+      "readScope": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/00_总纲与架构设计.md",
+        "include/XF/Core/Status.h（只读 · 段内码表 · SOLVER 段对数值失败是制度性留空）",
+        "include/XF/Solver/Convergence.h（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 94 / 95 / 98 段"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "**只**补 4 处：① `09 篇:66`（§1.3 分析级输入输出契约表）「数值失败时：状态码 XfStatus（XF_SEG_SOLVER 段，§7.6）」⇒ 与新表述互斥 ⇒ 改为与「编排级一律返 XF_OK + result.outcome 体现」一致（⚠ SOLVER 段对数值失败是**制度性留空** ⇒ 表格行须写清「编排级不产生数值失败状态码」）；② `09 篇:1344-1345`（步级驱动伪码头注）「没有任何一个路径会『以错误表示不收敛』。状态码只用于参数非法/内存不足/数据损坏」⇒ 字面互斥 ⇒ 精确化（区分**族级**可返段语义正确的码 vs **编排级**不产生数值失败状态码）；③ `09 篇:1497`（ADR-2）「状态码不承载（不收敛）」⇒ 精确化（同上口径）；④ `00 篇:18` 附近（不变式 3 行「不收敛走 XfStepOutcome + 结构化 fault」）⇒ **加一句限定**（**不改该行本身**）：族级**也**可返段语义正确的码 ⇒ 该行只对**编排级**成立。⚠ **不得**做无关润色；⚠ **不得**改标题 / 不变式编号 / ADR 编号；⚠ 保持 UTF-8 / LF / 无 BOM / U+FFFD 0；⚠ 改完把「原表述 → 新表述」逐条对照交我复核。",
+      "notes": "裁定 98 立。⚠ 与 `DOC-SOLVER-SEG-TABLE`（09 篇同文件）**串行**（二者都改 09 篇）⇒ 派工前确认另一个不在飞。⚠ `DOC-CONTRACT-5-L1`（03 篇 L1 口径）**另立**且**不得照抄** L8 口径。⚠ 4 处「措辞绝对但实质不冲突」的其余 3 处（09:383 / 00:29 / 00:277）**不逐字改**（登记）。",
       "blockedBy": [
-        "DOC-CONTRACT-5-WORDING"
+        "DOC-SOLVER-SEG-TABLE"
       ]
+    },
+    {
+      "id": "DOC-CONTRACT-5-L1",
+      "title": "03 篇 L1 数学层的「数值失败与状态码的分界」（§12.4）口径复核 —— 不得照抄 L8 口径",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 98（组员报出的越界篇目）",
+      "owns": [
+        "txt/XF/03_数学与数值内核设计.md"
+      ],
+      "readScope": [
+        "txt/XF/03_数学与数值内核设计.md",
+        "include/XF/Core/Status.h（只读）",
+        "include/XF/Math/*.h（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 51③ / 94 / 95 / 98 段"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "复核 `txt/XF/03_数学与数值内核设计.md` 的 `§12.4 数值失败与状态码的分界`（含 :41 / :813 / :848 / :855 四处）⇒ ① **先核该篇的层语义**（L1 数学层：「算不动」类本就是 MATH 段的**本分**）⇒ ⇒ **不得**照抄 L8 的「不得用段语义错误的码」措辞（L1 用 MATH 段是**对的**）⇒ ② 给出该篇**是否需要改**的结论与理由（**若不需要改 ⇒ 如实说不需要**，不要为了「统一」而改）；③ 若需要改，给出逐条「原表述 → 新表述」；④ ⚠ 只改这一个文件；⚠ 不得做无关润色；⚠ 保持 UTF-8 / LF / 无 BOM / U+FFFD 0。",
+      "notes": "裁定 98 立。⚠ **关键**：L1 数学层的 MATH 段用法是**本分**（与 L8 编排层的口径**不同层**）⇒ **不得**把 L8 的措辞照抄过来。"
     }
   ]
 }
