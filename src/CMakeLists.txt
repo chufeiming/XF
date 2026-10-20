@@ -215,7 +215,7 @@ xf_add_library(xf_solver SOURCES
     Solver/Coupled/Stub.cpp
     Solver/Explicit/Stub.cpp
     Solver/Fault/Fault.cpp
-    Solver/FaultText/Stub.cpp
+    Solver/FaultText/FaultText.cpp
     Solver/Fatigue/Stub.cpp
     Solver/Fluid/Fluid.cpp
     Solver/Heat/Heat.cpp

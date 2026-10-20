@@ -431,6 +431,24 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_convergence CACHE INTERNAL "" FORCE
 add_test(NAME unit_solver_convergence COMMAND xf_tests_solver_convergence)
 set_tests_properties(unit_solver_convergence PROPERTIES TIMEOUT 120)
 
+# ── L8 故障文本状态码通道单元测试（D-10 裁定 114/118：XfSolver_FaultTextStatus）──
+# ⚠ 覆盖：容量不足 ⇒ XF_OVERFLOW + written 写**需求数** + buf **一个字节都不写**
+#   （00 篇 §1.3 的容量通则）· 参数非法 ⇒ XF_BAD_PARAM + 两个出参都不写 ·
+#   **故障结构不符契约**（尺寸/枚举/条数越界）⇒ XF_BAD_PARAM（**不是**
+#   XF_NOT_IMPLEMENTED：那会把真错误伪装成「能力未落地」）· 与旧入口
+#   XfSolver_FaultText 的文本**逐字节相同**（共用同一渲染器）· 截断边界 ·
+#   无故障（code == XF_CONV_F_NONE）时也返回**非空**说明文本 · 确定性 ·
+#   故障对象全程只读。
+add_executable(xf_tests_solver_faulttext Unit/Solver/TestFaultText.cpp)
+target_link_libraries(xf_tests_solver_faulttext PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_faulttext PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_faulttext CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_faulttext COMMAND xf_tests_solver_faulttext)
+set_tests_properties(unit_solver_faulttext PROPERTIES TIMEOUT 120)
+
 # ── L8 层内上下文单元测试（D-10 裁定 60：唯一层内上下文类型 + 按分析借用入口）────
 # ⚠ 覆盖：fault 位于**偏移 0**（裁定 60 ① 的硬约定，用 static_assert 钉死）·
 #   structSize 语义 · AskCtx 的三条负路径（不写出参）· 同一分析两次借用**同一指针**·

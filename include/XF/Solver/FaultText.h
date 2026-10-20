@@ -25,11 +25,12 @@
  *        · `Solver/Fault.h`：承载 **ctx 级故障槽 + 步进判定**（故障的**存放**与
  *          **判定**）；本头**不重复承载**故障槽、**不做判定** ⇒ 与它**互不重叠**。
  *
- *      **本入口的失败语义**（**只有这四种**）：成功 ⇒ `XF_OK`；参数非法 ⇒
- *      `XF_BAD_PARAM`；本族无内容可写 ⇒ `XF_NOT_IMPLEMENTED`（MILD，**不是**失败）；
- *      **缓冲容量不足 ⇒ `XF_OVERFLOW`**（`00 篇 §1.3` 的容量通则 ⇒ 计数出参
- *      **必须写入需求数**）⇒ 数值上「算不出来」（不收敛）**不是状态码**（走步进判定 +
- *      结构化故障，`Solver/Convergence.h`）⇒ 本表的码一律表达「内核没把活干完」。
+ *      **本入口的失败语义**（**只有这四种**）：成功 ⇒ `XF_OK`；参数非法（含**故障
+ *      结构不符契约**：尺寸/枚举/条数越界）⇒ `XF_BAD_PARAM`；**该能力尚未落地** ⇒
+ *      `XF_NOT_IMPLEMENTED`（MILD，**不是**失败 · 裁定 44⑥ 的**前瞻性列码** · 本族
+ *      当前无此路径）；**缓冲容量不足 ⇒ `XF_OVERFLOW`**（`00 篇 §1.3` 的容量通则 ⇒
+ *      计数出参**必须写入需求数**）⇒ 数值上「算不出来」（不收敛）**不是状态码**（走步进
+ *      判定 + 结构化故障，`Solver/Convergence.h`）⇒ 本表的码一律表达「内核没把活干完」。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、solver/convergence（冻结契约，只引用不改）
  *  导出:   XfSolver_FaultTextStatus
@@ -51,6 +52,17 @@
  *                        （不含 NUL）」**（成功=实际写入数 / `XF_OVERFLOW`=需求数）；
  *                        ④ 失败矩阵块的码列与出参列随之加宽（纯空白重排；码集合
  *                        与出参语义按 ①② 变更）。
+ *      2026-10-20  rev3  **实现落地前的语义订正**（D-10 裁定 118；纯文档，接口与
+ *                        ABI 未动 · **码集合与矩阵行一字未改**）：① 「**参数非法**」
+ *                        的范围**扩到故障结构本身**：`structSize` 不符 / `code`·
+ *                        `contactMode`·`action` 越界 / `dominantDofNums` 越界 ⇒ 一律
+ *                        `XF_BAD_PARAM`（`Core/Status.h` 登记语义明确含「非法枚举」；
+ *                        SERIOUS ⇒ 调用方须处置）——**不再**归入 `XF_NOT_IMPLEMENTED`
+ *                        （MILD「能力未落地」用它掩盖真实参数错误 ⇒ 会让宿主**忽略**
+ *                        一次真错误）；② `XF_NOT_IMPLEMENTED` 的语义因此收敛为
+ *                        「**该能力尚未落地**」⇒ **前瞻性列码**（裁定 44⑥）⇒ 本族
+ *                        当前无此路径，散文与共同纪律段同步写明；③ 与同族先例
+ *                        `XfSolver_NextAction`（同一检查返 `XF_BAD_PARAM`）对齐。
  *============================================================================*/
 #ifndef XF_SOLVER_FAULTTEXT_H
 #define XF_SOLVER_FAULTTEXT_H
@@ -68,8 +80,9 @@ extern "C" {
  * @param[out] buf     目标缓冲（写入故障文本；写入字符数见 `written`）。
  * @param[in]  cap     缓冲容量（字节）。
  * @param[out] written 出参写入的字符数（不含结尾 NUL）。
- * @return XF_OK（文本已完整写入）；参数非法返回 XF_BAD_PARAM；本族无内容可写返回
- *         XF_NOT_IMPLEMENTED（MILD，**不是**失败）；**缓冲容量不足返回
+ * @return XF_OK（文本已完整写入）；参数非法（含**故障结构不符契约**：尺寸/枚举/条数
+ *         越界）返回 XF_BAD_PARAM；**该能力尚未落地**返回 XF_NOT_IMPLEMENTED（MILD，
+ *         **不是**失败 · 裁定 44⑥ 的**前瞻性列码**）；**缓冲容量不足返回
  *         XF_OVERFLOW**（此时 `written` 写**需求数**、`buf` 不写）。
  * @note **与旧入口的分工**：本入口**按码分派**（宿主判返回值即可）；旧入口
  *       `XfSolver_FaultText`（`Solver/Convergence.h`）**按文本解析**（返回字符数，
@@ -92,8 +105,10 @@ extern "C" {
  * @note `XF_NOT_IMPLEMENTED` 是**失败码**（MILD 级）：调用方须用
  *       `XfStatus_Severity` 决定是否可忽略，**不得**用 `XF_SUCCEEDED` 判定
  *       （它按低 16 位判，会误判）。
- * @warning `fault` 为空、`buf` 为空、`cap` 小于 1 或 `written` 为空时，一律返回
- *          XF_BAD_PARAM 且**不写** `buf`（诊断路径纪律：不崩溃）。
+ * @warning `fault` 为空、`buf` 为空、`cap` 小于 1、`written` 为空，或**故障结构不符
+ *          契约**（`structSize` 不符 / `code`·`contactMode`·`action` 越界 /
+ *          `dominantDofNums` 越界）时，一律返回 XF_BAD_PARAM 且**不写** `buf`
+ *          （诊断路径纪律：不崩溃）。
  * @see XfSolver_FaultText()
  */
 XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf,
@@ -114,7 +129,8 @@ XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf,
  *     （`00 篇 §1.3` 的容量通则）⇒ `buf` **不写**、其内容**不可依赖**；
  *   · `XF_NOT_IMPLEMENTED` 是**失败码**（MILD 级）：调用方须用
  *     `XfStatus_Severity` 决定是否可忽略，**不得**用 `XF_SUCCEEDED` 判定
- *     （它按低 16 位判，会误判）；
+ *     （它按低 16 位判，会误判）；本族**当前无此路径** ⇒ 它是**前瞻性列码**
+ *     （裁定 44⑥：每行都列它，以免桩换真实实现后头与实现失同步）；
  *   · 数值上「算不出来」（不收敛）**不是状态码**：走步进判定 + 结构化故障
  *     （`Solver/Convergence.h`），本表的码一律表达「内核没把活干完」。
  * ------------------------------------------------------------------------- */
