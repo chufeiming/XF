@@ -94,11 +94,11 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Precond/Precond.cpp
     Linalg/Solve/Solve.cpp
     Linalg/Iter/Iter.cpp
-    Linalg/Dense/Stub.cpp
     Linalg/Dense/DenseBlas.cpp
     Linalg/Dense/DenseCheck.cpp
     Linalg/Dense/DenseFactor.cpp
     Linalg/Dense/DenseQr.cpp
+    Linalg/Dense/DenseTrans.cpp
 )
 # ✅ `Linalg/Eigen/Eigen.cpp` **已接线**（2026-10-20，负责人集成验证）：
 #   ① **对称 Lanczos 路径**（组员收工）：判据① 闭式 λ_pq 逐阶相对误差 **1.121e-14**、
@@ -109,7 +109,20 @@ xf_add_library(xf_linalg SOURCES
 #   ⇒ `Linalg/Eigen/Stub.cpp` **已删除**（7 个公共入口全部由真实实现承担）。
 #   ⚠ 仍恒返 `XF_NOT_IMPLEMENTED` 的：`XF_EIGEN_LOBPCG`/`ARNOLDI`/`KRYLOV_SCHUR`/
 #   `INVERSE_ITER` 四个 kind ⇒ 契约已由 `Eigen.h` rev7 写明该约定（**不伪装成功**）。
-# ✅ `Linalg/Dense/Stub.cpp` **已接线**（2026-10-20，负责人冻结 `Dense.h` rev1）：
+# ✅ **批次 4（2026-10-20，负责人集成验证，DENSE-TRANS）**：
+#   `Linalg/Dense/DenseTrans.cpp` **已接线** ⇒ 最后 5 个入口（`XfDense_Gemv`/`Gemm`/
+#   `Syrk`/`Trsv`/`Trsm`）由**真实实现**承担。
+#   ⇒ **`Linalg/Dense/Stub.cpp` 已整文件移出构建**（稠密族 19 个入口**全部**有真实
+#   实现 ⇒ 不再需要任何 Dense 桩）。⚠ **这一步不是可选的**：组员实测出「archive 中
+#   桩排在实现之前 ⇒ `XfDense_Gemv` **静默返 `XF_NOT_IMPLEMENTED`**」⇒ 整批看起来
+#   接上了实则**全假活**。⚠ 今后任何新实现接入前，都要确认对应桩已移出构建。
+#   判据实测：批次 4 **asserts=491 failed=0**，**6 种构建变体全绿**
+#   （`-O0/-O1/-O2/-O3/-O3 -mfma/ASan+UBSan`）；**牙齿用变异测试坐实**（把实现下界
+#   退回 `>= m` ⇒ 3 处红；`QrApply` 零维提前返回扩到 `n==0` ⇒ 2 处红）。
+#   ⚠ 同批修掉一处**真实越界写**（D-10 裁定 36）：`DenseQr.cpp` 零维 m×0 因子的
+#   `work` 只给 1 个占位元素，而 `XfDense_QrApply` 要写 `m` 项 ⇒ m≥2 时越界写进
+#   Arena 尾部（静默数据破坏）⇒ 已改为给 `max(m,n)` 项。
+# ✅ `Linalg/Dense/Stub.cpp` **原已接线**（2026-10-20，负责人冻结 `Dense.h` rev1）：
 #   稠密族 19 个公共入口（BLAS-1/2/3、LU、LDLᵀ、QR、对称性诊断）**全部**由生成桩
 #   承担 ⇒ 恒返 `XF_NOT_IMPLEMENTED`（MILD）且不出参（**不伪装成功**）。
 #   真实实现按批次落地（见 `docs/BACKLOG/queue.json` 的 DENSE-IMPL-*），

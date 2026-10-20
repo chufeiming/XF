@@ -83,6 +83,22 @@
  *                           默认 **2⁻²⁶**，而**稀疏侧仍拒**（`Sparse.h` /
  *                           `Oper.h` / `Precond.h` 口径**不变**）⇒ 两族的默认
  *                           口径不同，**登记在案**（本轮不改既有头）。
+ *      2026-10-20  rev5  **零维语义补写**（D-10 裁定 34 ①；纯注释、**ABI 中性**）：
+ *                        5 个**已实现**入口的零维行为此前**契约缺口**（头未写、
+ *                        实现有）⇒ 本次**先实测后写契约**（探针实测 12 组组合），
+ *                        逐入口补写：
+ *                        ① `LuSolve` / `LdltSolve` / `QrSolve`：`n == 0` ⇒ `XF_OK`
+ *                           且 **`x` 逐位不变**（没有元素可写，**不是**"写 0"）；
+ *                           `n` 与因子阶数不符 ⇒ `XF_LINALG_SHAPE`；
+ *                        ② `QrSolve` **有限性预检先于零维短路**：`b` 含非有限值时
+ *                           **即便 `n == 0` 也返回 `XF_OVERFLOW`**；
+ *                        ③ `QrApply`：`m == 0` ⇒ `XF_OK` 且 **`y` 不写**；
+ *                           **`n == 0`（内维为 0）⇒ `y ← +0.0`**（写零向量）——
+ *                           本入口**无 β**、是纯线性映射 ⇒ `x = 0` 时必须给 `y = 0`；
+ *                        ④ `QrApplyT`：`m == 0` ⇒ `XF_OK` 且 **`y` 不写**；
+ *                           **内维为 0 在公共面不可达**（`QrFactor(0,n)` 欠定 ⇒
+ *                           `XF_LINALG_SHAPE`、因子为 `NULL`）。
+ *                        ⚠ **实测与裁定 34 ② 一致**（`QrApply` 内维 0 ⇒ `y ← 0`）。
  *============================================================================*/
 #ifndef XF_LINALG_DENSE_H
 #define XF_LINALG_DENSE_H
@@ -363,6 +379,8 @@ XfStatus XfDense_LuFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_t 
  *         `XF_LINALG_SHAPE`；输入或结果含非有限值返回 XF_OVERFLOW。
  * @note **失败时 `x` 保持调用方原值**（不清零）——"求解失败绝不清零解向量"是 XF 硬
  *       纪律（半解比不解更坏）（DC-34）。
+ * @note **零维语义（rev5 补写）**：`n == 0` ⇒ 返回 `XF_OK`，**`x` 逐位不变**
+ *       （没有元素可写，**不是**"写 0"）；`n` 与因子阶数不符 ⇒ `XF_LINALG_SHAPE`。
  * @see XfDense_LuFactor()
  */
 XfStatus XfDense_LuSolve(const XfDenseLu* lu, int64_t n, const XfScalar* b, XfScalar* x);
@@ -399,6 +417,8 @@ XfStatus XfDense_LdltFactor(XfArena* arena, int64_t n, const XfScalar* a, int64_
  * @return XF_OK；参数非法（NULL / 负维数）返回 XF_BAD_PARAM；`n` 与因子阶数不符返回
  *         `XF_LINALG_SHAPE`；输入或结果含非有限值返回 XF_OVERFLOW。
  * @note **失败时 `x` 保持调用方原值**（不清零，DC-34 同款纪律）。
+ * @note **零维语义（rev5 补写）**：`n == 0` ⇒ 返回 `XF_OK`，**`x` 逐位不变**
+ *       （没有元素可写）；`n` 与因子阶数不符 ⇒ `XF_LINALG_SHAPE`。
  * @see XfDense_LdltFactor()
  */
 XfStatus XfDense_LdltSolve(const XfDenseLdlt* ldlt, int64_t n, const XfScalar* b,
@@ -442,6 +462,10 @@ XfStatus XfDense_QrFactor(XfArena* arena, int64_t m, int64_t n, const XfScalar* 
  * @note **超定（m > n）**：返回最小二乘解（不检查残差是否够小——**是否可接受由调用方
  *       用残差自判**）。
  * @note **失败时 `x` 保持调用方原值**（不清零）。
+ * @note **零维语义（rev5 补写）**：`n == 0` ⇒ 返回 `XF_OK`，**`x` 逐位不变**；
+ *       `n` 与因子列数不符 ⇒ `XF_LINALG_SHAPE`。⚠ **有限性预检先于零维短路**：
+ *       `b` 含非有限值时**即便 `n == 0` 也返回 `XF_OVERFLOW`**（不写出参）——
+ *       有限性是**输入前提**，不是"没元素就不看"。
  * @see XfDense_QrFactor()
  */
 XfStatus XfDense_QrSolve(const XfDenseQr* qr, int64_t n, const XfScalar* b, XfScalar* x);
@@ -457,6 +481,12 @@ XfStatus XfDense_QrSolve(const XfDenseQr* qr, int64_t n, const XfScalar* b, XfSc
  *         `XF_LINALG_SHAPE`；输入或结果含非有限值返回 XF_OVERFLOW。
  * @note **公共面能观测到的最强正交性检查**是代理量 `‖Qᵀ(Q·x) − x‖∞`（Q 不可见 ⇒
  *       公共面拿不到 Q）——调用方可用本入口 + `XfDense_QrApplyT` 构造该代理。
+ * @note **零维语义（rev5 补写，D-10 裁定 34 ②）**：`m == 0`（**外维**为 0）⇒
+ *       返回 `XF_OK`，**`y` 不写**（没有元素可写）；**`n == 0`（内维为 0）⇒
+ *       返回 `XF_OK` 且 `y ← +0.0`（**写零向量**）** —— 本入口**无 β**、是纯线性
+ *       映射 `y = Q·x` ⇒ `x = 0` 时**必须**给 `y = 0`，否则**违反线性性**。
+ *       ⚠ 这与 `XfDense_Gemv` 的差异**不是分叉**：`Gemv` **有 β** ⇒ 内维为 0 时
+ *       `y ← β·y`（按 β 缩放）；差异来自**有无缩放项**。
  * @see XfDense_QrApplyT()
  */
 XfStatus XfDense_QrApply(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x,
@@ -471,6 +501,10 @@ XfStatus XfDense_QrApply(const XfDenseQr* qr, int64_t m, int64_t n, const XfScal
  * @param[out] y  输出向量（长度须 >= n；**就地写**）。
  * @return XF_OK；参数非法（NULL / 负维数）返回 XF_BAD_PARAM；`m`/`n` 与因子不符返回
  *         `XF_LINALG_SHAPE`；输入或结果含非有限值返回 XF_OVERFLOW。
+ * @note **零维语义（rev5 补写）**：`m == 0`（**外维**为 0）⇒ 返回 `XF_OK`，
+ *       **`y` 不写**。⚠ **内维为 0（`m == 0 && n > 0`）在公共面不可达** ——
+ *       `XfDense_QrFactor(0, n)` 是**欠定** ⇒ 返回 `XF_LINALG_SHAPE` 且因子为
+ *       `NULL` ⇒ 调用方拿不到可施加的因子 ⇒ 该情形**不会出现**。
  * @see XfDense_QrApply()
  */
 XfStatus XfDense_QrApplyT(const XfDenseQr* qr, int64_t m, int64_t n, const XfScalar* x,

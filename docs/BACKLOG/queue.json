@@ -1458,7 +1458,7 @@
     {
       "id": "DENSE-TRANS",
       "title": "稠密族实现·批次 4：trans 族入口（Gemv / Gemm / Syrk / Trsv / Trsm）",
-      "status": "in-flight",
+      "status": "done",
       "owner": "worker-dense-trans",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 45",
       "priority": 2,
@@ -1485,7 +1485,7 @@
       ],
       "acceptCriteria": "**5 个含 trans 的入口**全部真实实现：`Gemv`/`Gemm`/`Syrk`/`Trsv`/`Trsm`；逐条满足 `docs/DEFECTS/evidence/dense_contract_cases_v2.md` 的全矩阵判据（`trans∈{N,T}` × `uplo∈{LOWER,UPPER}`，DC2-01~DC2-66 中属这 5 入口的条数）+ `dense_contract_cases_v1.md` 的公共面判据（**逐条保留，不得删改阈值**）；含 `Trsm` 的**左侧口径**（A 为 m×m、B/X 为 m×n）与 `alpha` 缩放、`lda`/`ldb`/`ldc`/`ldx` 不足 ⇒ XF_BAD_PARAM、维数与 leading dimension 上界 `INT32_MAX` ⇒ XF_BAD_PARAM（裁定 54 + 裁定 60）、`Trsm` 的 `n == 0` 零维语义（裁定 59）、`Gemv` 分 trans 的零维语义（裁定 62）。失败时除 XF_OVERFLOW 外不出参；归约按下标升序串行折叠（禁并行归约树）。单测注册进 ctest 且全绿。",
       "blockedBy": [],
-      "notes": "blockedBy **已解除**（DENSE-CASES-V2 已关闭，裁定 58）。⚠ **本项 owns 含 `Gemv`**：`Gemv` 含 `trans` ⇒ 与 Gemm/Syrk/Trsv/Trsm 同属 trans 族入口 ⇒ 统一放 `src/Linalg/Dense/DenseTrans.cpp`（**DENSE-IMPL-BLAS 不做 Gemv**，两边零重叠）。⚠ **`Syrk` 的口径已由裁定 58 ③ 定死**：C **读全**（不是 BLAS uplo='U' 的只读上三角）且**写满两三角**（稠密对称矩阵「整填」纪律）。⚠ **`lda`/`ldb`/`ldc`/`ldx` 也受 `INT32_MAX` 约束**（裁定 60），且元素下标**必须**用 `int64_t` 计算 `i*lda + j`（不得用 int32_t 中间量）。桩手术与 CMake 接线由负责人统一做。"
+      "notes": "**【已关闭 2026-10-20，负责人集成验证】** `src/Linalg/Dense/DenseTrans.cpp` **已接线** ⇒ **最后 5 个**入口（Gemv/Gemm/Syrk/Trsv/Trsm）由真实实现承担。⇒ **`src/Linalg/Dense/Stub.cpp` 已整文件移出构建**（稠密族 19 个入口**全部**有真实实现 ⇒ 不再需要任何 Dense 桩）。⚠ **这一步不是可选的**：组员实测出「archive 中桩排在实现之前 ⇒ `XfDense_Gemv` **静默返 `XF_NOT_IMPLEMENTED`**」⇒ 整批看起来接上了实则**全假活**。判据实测：**asserts=491 failed=0**，**6 种构建变体全绿**（`-O0/-O1/-O2/-O3/-O3 -mfma/ASan+UBSan`）；**牙齿用变异测试坐实**（把实现下界退回 `>= m` ⇒ 3 处红；`QrApply` 零维提前返回扩到 `n==0` ⇒ 2 处红）—— 这是本项目至今**第一次用变异测试证明判据有牙齿**。⚠ **裁定 35 适配**：旧用例 `m=2,n=3,ldb=2` 在新下界下变非法 ⇒ 改为合法下界正例 + **旧下界负例**（期望 `XF_BAD_PARAM` + X 逐位保持哨兵，**未删**）。⚠ **零维语义先实测后断言**（裁定 34 ①）：5 个入口的零维行为由探针实测 12 组组合后写入断言 ⇒ `Dense.h` **rev5** 已据实测表补写零维语义。⚠ **组员报出的真实越界写**（裁定 36）⇒ 负责人已修 `DenseQr.cpp` 的零维 `work` 分配。"
     },
     {
       "id": "GATE-FAILMATRIX",
@@ -1778,6 +1778,31 @@
       ],
       "acceptCriteria": "**只出校对报告，不改被校对方**（owns 仅一个报告文件）。四类校对：① **数字校对**（每个实测数字对权威来源：落地数以 `Dense/Stub.cpp` 剩余入口数 + `Dense.h` 入口总数为准；断言数以裁定与判据文档为准；裁定编号以 D-0* 篇为准；路线图实况以 `queue.json` 为准）；② **自洽校对**（4 个文件之间 + 单文件内部（如 04 篇 §17 与 §1/§3/§11 旧述）是否互相矛盾）；③ **遗漏校对**（文档声称已落地的，代码/测试里是否真的存在？引用的 ctest 项名是否真的注册了？）；④ **未完成标注**（未完成的要如实标未完成；标了未做的是否其实已做）。⚠ **区分「真不一致」与「表述差异」** —— 措辞不同但事实相同**不算不一致**，**不要凑数**；本项的价值在**准确**不在条数。⚠ 每处不一致要指到**文档侧文件:行 + 权威侧文件:行**。⚠ **禁止编造**：只报实际核对过的。",
       "notes": "DOC-SYNC2 刚交稿（04 篇 1211 行 / 19 篇 212 行 / 21 篇 1193 行 / evidence 索引 77 行）⇒ 初稿需要**第二双眼睛**。⚠ **只读 txt/XF/** 与 `docs/DEFECTS/evidence/README.md`（被校对方），**不得**改 ⇒ 由负责人决定改哪一条。"
+    },
+    {
+      "id": "DENSE-QR-CANARY",
+      "title": "QR 零维 m×0 因子的 Arena 尾部 canary 复验（裁定 36 ③ 的临界点补测）",
+      "status": "ready",
+      "owner": "worker-qr-canary",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 36（真实越界写缺陷的回归防线）",
+      "priority": 2,
+      "owns": [
+        "tests/Unit/Linalg/TestDenseQr.cpp"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Dense.h",
+        "src/Linalg/Dense/DenseQr.cpp",
+        "src/Core/Mem/Mem.cpp",
+        "include/XF/Core/Mem.h",
+        "docs/DEFECTS/D-10-dense-rulings.md",
+        "tests/Unit/Linalg/TestDenseQr.cpp",
+        "tests/Framework/Assert.h"
+      ],
+      "acceptance": [
+        "ctest --preset dev -R unit_linalg_dense_qr"
+      ],
+      "acceptCriteria": "**补上裁定 36 ③ 要求的临界点回归防线**（缺陷已由负责人修，但**测试还没钉住**⇒ 可复发而不被察觉）：① 构造 **m≥2 的零维 m×0 因子**（如 m=4, n=0）并调 `XfDense_QrApply`；② **复验 Arena 尾部未被写**（canary：因子分配后把 Arena 剩余区填成哨兵值，调用后逐位复验未被改写）；③ **零维 m=1 也要保留**（它恰好占满 1 个元素 ⇒ 内存安全，是**不掩盖**越界的对照点）；④ 顺带把 `QrApplyT` 的 **m==0, n>0** 情形也钉住（裁定 34 ② 定的「公共面不可达」⇒ 断言 `QrFactor(0,n)` 返 `XF_LINALG_SHAPE` 且因子为 `NULL`）。⚠ **变异测试**：把 `DenseQr.cpp` 的 `work` 分配退回 1 项 ⇒ **本用例必须变红**（否则说明 canary 没钉住）。lint 0 处。",
+      "notes": "⚠ 缺陷已修（负责人改 `DenseQr.cpp` 的零维 `work` 分配为 `max(m,n)` 项），但**既有零维判据只取 m=1** ⇒ 恰好占满 1 个元素 ⇒ **掩盖**了越界 ⇒ 本项补 m≥2 + canary 的临界点。⚠ **只写测试**，不改实现。⚠ **文件所有权零冲突**（`TestDenseQr.cpp` 无他人在飞）。"
     }
   ]
 }

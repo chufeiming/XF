@@ -308,6 +308,27 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_whitebox CACHE INTERNAL "" FO
 add_test(NAME unit_linalg_dense_whitebox COMMAND xf_tests_linalg_dense_whitebox)
 set_tests_properties(unit_linalg_dense_whitebox PROPERTIES TIMEOUT 900)
 
+# ── L2 稠密族单测·批次 4（trans 族：Gemv / Gemm / Syrk / Trsv / Trsm）────────
+# ✅ 2026-10-20 接线（负责人集成验证，DENSE-TRANS）：**最后 5 个**公共入口由
+#   `src/Linalg/Dense/DenseTrans.cpp` **真实实现**承担 ⇒ `Dense/Stub.cpp` 已
+#   **整文件移出构建**（稠密族 19 个入口全部有真实实现）。
+#   判据实测（组员自验 + 负责人复验）：**asserts=491 failed=0**；**6 种构建变体全绿**
+#   （`-O0/-O1/-O2/-O3/-O3 -mfma/ASan+UBSan`）；**牙齿用变异测试坐实**（把实现下界
+#   退回 `>= m` ⇒ 3 处红；`QrApply` 零维提前返回扩到 `n==0` ⇒ 2 处红）。
+#   ⚠ **零维语义先实测后断言**（D-10 裁定 34 ①）：5 个入口的零维行为由探针实测后
+#   写入断言（含「`QrApply` 内维 0 ⇒ y ← +0.0」「`QrApplyT` 内维 0 公共面**不可达**」）。
+#   ⚠ `Trsm` 的行间距下界由 `>= m` **收紧为 `>= n`**（D-10 裁定 35）⇒ 旧用例
+#   `m=2,n=3,ldb=2` 变非法 ⇒ 已改为合法下界正例 + **旧下界负例**（期望 BAD_PARAM）。
+add_executable(xf_tests_linalg_dense_trans Unit/Linalg/TestDenseTrans.cpp)
+target_link_libraries(xf_tests_linalg_dense_trans PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_dense_trans PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_dense_trans CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_dense_trans COMMAND xf_tests_linalg_dense_trans)
+set_tests_properties(unit_linalg_dense_trans PROPERTIES TIMEOUT 900)
+
 # ── L2 填充预估单测（AMDe 与真分解同口径，481 断言）─────────────────────────
 # ✅ 2026-10-20 接线（负责人集成验证）：修前 AMDe 预估**系统性低估**填充
 #   （grid2 估 656 / 实际 696 = 低估 5.8%；grid3 估 3218 / 实际 3933 = 低估 18.2%）

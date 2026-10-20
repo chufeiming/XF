@@ -307,7 +307,14 @@ XfStatus XfDense_QrFactor(XfArena* arena, int64_t m, int64_t n, const XfScalar* 
             return st;
         }
         f->r = static_cast<XfScalar*>(ph);
-        st = XfArena_Calloc(arena, sizeof(XfScalar), &ph);
+        // ⚠ **work 必须给 `max(m,n)` 项**（D-10 裁定 36）：`XfDense_QrApply` 在
+        //   **m>0、n==0**（m×0 瘦形 Q）时会写 `work[0..m-1]`（每项恒为 0.0），
+        //   `XfDense_QrApplyT` 在 **m==0、n>0** 时会写 `work[0..n-1]` ⇒ 若只给
+        //   1 个占位元素，**m≥2 / n≥2 时越界写进 Arena 尾部**（静默数据破坏）。
+        //   ⚠ 这是**真实缺陷**（由 DENSE-TRANS-REV4 批次实测报出，负责人复核确认）。
+        const int64_t workCount = (m > n) ? m : n;
+        const size_t workBytes = sizeof(XfScalar) * static_cast<size_t>(workCount > 0 ? workCount : 1);
+        st = XfArena_Calloc(arena, workBytes, &ph);
         if (st != XF_OK) {
             return st;
         }
