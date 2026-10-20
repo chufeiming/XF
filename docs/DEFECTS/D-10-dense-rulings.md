@@ -1646,5 +1646,55 @@
 - **诚实留痕（组员主动报的遗留风险，采信）**：① 规则 14「迭代达上限」因**缺残差历史**而**总会**命中（比设计资料**宽**）；② 规则 8 的「已启用 ⇒ `REDUCE_STEP`」分支**永不可达**（缺启用状态量）⇒ 建议**偏保守**；③ `FaultText` 的失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 这是 **G8 的紧迫理由**。
 - **验收结论**：**采信并合入**（L8 首批「桩 ⇒ 真实现」的公共入口）。
 
-**关联章节**：`src/Solver/Convergence/{Convergence.cpp,Stub.cpp}` · `tests/Unit/Solver/TestConvergence.cpp` · `docs/DEFECTS/evidence/convergence_pure_impl.md` · `include/XF/Solver/Convergence.h:70-86/157/171/185` · `include/XF/Solver/Fault.h` · `txt/XF/09_非线性与线性求解设计.md §7.4` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/gen_stub.py`。
+**关联章节**：`src/Solver/Convergence/{Convergence.cpp,Stub.cpp}` · `tests/Unit/Solver/TestConvergence.cpp` · `docs/DEFECTS/evidence/convergence_pure_impl.md` · `include/XF/Solver/Convergence.h:83-99/170/184/198` · `include/XF/Solver/Fault.h` · `txt/XF/09_非线性与线性求解设计.md §7.4` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/gen_stub.py`。
 裁定 52、裁定 55、裁定 60、裁定 61。
+
+---
+
+## 裁定 63：L8 层内上下文**公共面落地**（裁定 60 第 5.5 步 · 新公共头 `Solver/LayerCtx.h`）· `depscan` 软阈实现缺陷订正 · 三处显式登记
+
+- **报出来源**：`L8-CTX-IMPL` 组员交稿（4 个文件：`include/XF/Solver/LayerCtx.h` 125 行 · `src/Solver/LayerCtx/LayerCtx.cpp` 142 行 · `tests/Unit/Solver/TestLayerCtx.cpp` 257 行 · `docs/DEFECTS/evidence/l8_ctx_impl.md` 253 行）。
+- **盒式 8 项落位**（`plancheck` P004 只扫前 46 行）：文件 **4** / 模块 **5** / 职责 **6-8** / 版权 **9** / 依赖 **41** / 导出 **42** / 不变量 **43-44** / 线程 **45** ⇒ **全部在前 46 行内** ✔。
+- **裁定 60 的三处强制规定逐条落实**（负责人核对头注）：① **命名防混用**（`XfSolverCtx` ≠ `Entity.h` 的 `XfSolver`（求解后端句柄）≠ `MaterialModel.h` 的 `XfMatlCtx`（求值上下文））；② **术语**（`ctx-confined` **取义 B**，并**点名排除** `Coupled.h:128` 的回调期 ctx 与 `Core/Mem.h` 的宿主分配器 ctx）；③ 「实体句柄一律不透明」的**唯一例外**（**显式登记**，不默默破例）。
+- ⚠ **两处「首字段」惯例冲突 —— 裁定**：`Fault.h:85/99/112` 已冻结「**首字段必须是 `XfFaultCtx`**」（硬约定）⇒ `XfSolverCtx` 的**首数据成员是 `fault`（偏移 0）**，本结构体自己的 `structSize` **紧随其后** ⇒ **与 XF 通用「`structSize` 打头」惯例不同**，**显式登记为该类型的例外**。理由：`Solver/Fault/Fault.cpp` 取槽时把入参**直接当故障槽**读 ⇒ 故障槽必须在偏移 0，否则九族无法把 `void* ctx` 直接交给 `XfSolver_ReportVerdict`。⇒ **副作用**：一个 ctx 有**两个尺寸字段**（`XfSolverCtx.structSize` 与内嵌 `XfFaultCtx.structSize`）⇒ **不可混用**，头注已写明。
+- ⚠ **入口命名 —— 订正我自己的裁定 60 ③**：裁定 60 ③ 我写的是 `XfAnalysis_AskSolverCtx`；本项按派工取 **`XfSolver_AskCtx`** ⇒ **裁定：采纳 `XfSolver_AskCtx`**。理由：① 借用入口必须与 ctx 类型**同头**（否则 `Analysis.h` 要改，而它属 GATE-CODENAME-PROSE 的路权域，且会引入 `Analysis.h`→`LayerCtx.h` 的**反向依赖**）；② 与 `Fault.h` 的 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict` **同族前缀**。⇒ **裁定 60 ③ 的正确写法是 `XfSolver_AskCtx`**（我上次的写法作废）。
+- ⚠ **`depscan` 的 D003（软阈）实现缺陷 —— 订正（口径零改动）**：新公共头使 `include/XF/Solver` 达 **13** 个公共头 ⇒ 触发 `D003`（软阈 12）**判红**。但：
+  - `tools/depscan.py:50` **自己写着**「目录扇出阈值（`02 篇 §4`）：**软阈告警，硬阈判红**」；
+  - `txt/XF/02_分层架构与数据流.md §6.1` 阈值纪律表的「超越动作」列**只点名 D002 判红**；
+  - 同表「**公共头位置：永远留在模块父级**，子目录只放实现」⇒ 对 `include/XF/Solver/` 而言「建聚合子目录」这个补救**根本不适用**（公共头不许进子目录）。
+  ⇒ ⇒ **D003 被实现成判红，是工具实现与其自身声明 + 设计资料口径的不一致**（同型于裁定 46 的 G14 锚点假绿修复）⇒ **裁定：修工具** —— D003 改**告警**（照常打印 + 单列计数；`--strict` 可判红；**删行即恢复判红**，与 ghostapi / deadopts 同一范式），**D002（硬阈 20）保持判红**；⚠ **阈值数值零改动**（`FANOUT_SOFT = 12` / `FANOUT_HARD = 20` 一律不动）。
+  ⇒ **本仓现状登记**（纪律「**告警必须配台账**」）：`include/XF/Solver` = **13** 个公共头（本仓最大公共层；下一位 `Linalg` = 8）⇒ **消零条件**：该目录回到 ≤ 12，**或** L8 公共头规模经负责人裁定为「本层合理规模」并写进设计资料。
+- ⚠ **`tools/abi.py` 的 `void*` 字段盲点 —— 登记（工具缺陷，本轮不修）**：`abi.py` 的 `FIELD_RE` **不含 `void*`** ⇒ `XfSolverCtx.familyState` **不进 ABI 快照**（快照内只有 `FL fault` / `FL structSize`）⇒ 该字段的布局变更**不被 G5 捕获**。这是 G10「整结构体拷贝盲点」的**姊妹盲点** ⇒ 立 `GATE-ABI-VOIDPTR`（**先出影响面分析再修** —— 改 `FIELD_RE` 会让全仓所有 `void*` 字段进入快照 ⇒ 是一次**大范围重基线**）。
+- **过渡形态（`XfAnalysis` 仍是桩 ⇒ 分析对象不存在 ⇒ 无处安放 ctx）**：实现用一张**固定容量 32、零分配**的绑定表承载，**函数内 `static`**（不落文件作用域）且**有自旋锁**（`std::atomic_flag`）⇒ 并发借用安全；实现层已写**迁移 seam**（Analysis 层落地后 ctx 改为分析对象成员、表删除）。
+  ⇒ **裁定：接受为过渡形态**，并登记**强制迁移义务**：`XfAnalysis` 真实化时**必须**删表改成员 ⇒ 立 `L8-CTX-BINDING-MIGRATE`（**依赖 Analysis 层真实化**）。
+- **负责人独立复现**（绕开在飞组员 `Precond.cpp` 的编译红，用**独立编译**把实现 + 单测 + `Fault.cpp` 链到 `libxf_core.a` 直跑）：`-Wall -Wextra -Werror` **编译通过** · **`asserts=110 failed=0`** · **两次运行 stdout 逐字节相同**（确定性）。组员另做 **3 处变异对照**：M1 失败时写出参 ⇒ failed=1；M2 绑定不唯一 ⇒ failed=1；M3 故障槽挪离偏移 0 ⇒ **编译期**静态断言失败 2 条；盒式自检脚本：合规头 **0 报** / 反例头 **2 报**。
+- **接线与重基线（负责人亲自做 —— 纪律「桩手术与 CMake 接线由负责人统一做」）**：`src/CMakeLists.txt` 加 `Solver/LayerCtx/LayerCtx.cpp` → **重跑 `gen_stub.py` 自动删除** `src/Solver/LayerCtx/Stub.cpp`（真实实现 193→**195**、桩 270→**268**）→ `tests/CMakeLists.txt` 注册 `xf_tests_solver_layerctx`；**`abi.py --accept` 重基线：2536 → 2541（纯新增 5、删除 0）**，**版本号保持 0.1.0**（裁定 55③：本 minor 内只增不改 ⇒ 纯新增属 minor 内允许）。`gen_stub --check` 桩同步 **0**；`depscan` 违规 **0** / 软阈告警 **1**（已登记）。
+- **验收结论**：**采信并合入**。裁定 60 关键路径的第 5.5 步**完成** ⇒ 3′（L8 写 fault + 强制 verdict）与 4（撤 6 处承诺）的闸门进入可解锁状态，**但仍须按裁定 52⑥ 的顺序**：**3′ 落地之后才可撤承诺**。
+
+**关联章节**：`include/XF/Solver/LayerCtx.h`（rev1）· `src/Solver/LayerCtx/LayerCtx.cpp` · `tests/Unit/Solver/TestLayerCtx.cpp` · `docs/DEFECTS/evidence/l8_ctx_impl.md` · `include/XF/Solver/Fault.h:56/58/85/99/112` · `src/Solver/Fault/Fault.cpp` · `include/XF/Core/Entity.h:110-114` · `tools/depscan.py:50/109-114` · `tools/abi.py`（`FIELD_RE`）· `docs/ABI/XF_0.1.0-abi.txt`（2541 条）· `txt/XF/02_分层架构与数据流.md §6.1`。
+裁定 55、裁定 60、裁定 62。
+
+---
+
+## 裁定 64：收敛诊断规则表的 **8 条设计缺口**处置（G9 口径 α · G10 补规则进设计资料 · G7 收紧 1 · 代理边界登记 · 甲为 P2 终态）
+
+- **报出来源**：`CONVERGENCE-RULE-GAPS` 设计报告（`docs/DEFECTS/evidence/convergence_rule_gaps.md`，**505 行** · 只读调研 · 明写「裁定权归负责人」）。
+- **报告的自证**：**127 条行号引用断言，命中 127、失败 0**（`09 篇 §7.4` 全部 15 条规则行 + 冻结头 31 处 + 实现 33 处 + 裁定/台账/证据报告 20 处）；⚠ 首轮实跑 **19 处 FAIL** —— 因成稿期间 `Convergence.h`/`Fault.h` 被他人在飞并发改（`rev3` **+7 行**）⇒ 已按当前文件**重锚**（含 9 处裸 `:NNN` 续引）后复跑至全绿。
+- **负责人认定为最要紧的两条**（其余见报告逐条表）：
+  - **G5（建议不可执行 ⇒ 自动重试空转）**：规则 8 的「线搜索**已启用** ⇒ `REDUCE_STEP`」分支因缺「是否已启用」这个量而**永不可达** ⇒ 已开线搜索仍建议「开线搜索」⇒ **建议不可执行**。
+  - **G3 / G6（归因错 ⇒ 文案与判据口径不一）**：规则 4 的「churn 率」被代理成 `cutbackCount/tryNums`（**切割率 ≠ 接触翻转率**）；规则 12 的「接触面」被代理成「同一 `elemId`」⇒ hint 文案说「接触面」而判据是「同一单元」⇒ **同一份报告里两处口径不一**。
+- **裁定（逐条）**：
+  1. **G9 —— 采信口径 α**：`XfConvergeFault::action` **由生产方写**（**不新增写入口** —— `XfSolver_ReportVerdict` 已整结构体拷贝，缺的只是**语义定义**）；它**不承诺**等于规则表结果；**规则表的权威建议是 `XfSolver_NextAction` 的返回值** ⇒ 该口径须写进 `Solver/Convergence.h` 的头注（**纯注释 · 零 ABI**）⇒ 并入 `CONVERGENCE-HDR-CONTRACT`（**该头路权在 `GATE-CODENAME-PROSE` ⇒ 串行**）。
+     **否决** β（生产方复跑规则表 ⇒ 重复实现必然漂移）与 γ（内核回写 ⇒ 违反 `Convergence.h` 的只读/纯函数契约；缓存要么扩结构体、要么重复 ⇒ 都不可取）。
+  2. **G10 —— 采信「补规则、补在 `09 篇 §7.4`」**：设计资料是**唯一设计事实源**，公共头只引用不复制 ⇒ 补进公共头会造成**两份事实源**。5 类方向（采信报告）：`DISP_CORRECTION`→步长族（与力残差分开）· `ENERGY`→步长族且**明确排除「放宽容差」** · `CONTACT_STATE`→接触族且**不得与规则 4/12 重叠** · `ARCLEN`→弧长参数族且**与规则 9/10 方向相反**（最需独立规则）· `ITER_LIMIT`→症状类兜底且**与规则 14 显式区分**。
+     ⚠ **共同约束**：规则 13/14 **不看 `code`** ⇒ 专属规则**必须插在规则 13 之前** ⇒ **这会改变既有命中面** ⇒ 改动后**必须逐条核验**命中面。
+  3. **G7 —— 采纳「收紧 1」**：在**代理层**加可判排除（**接触类失败不给「开线搜索」**）⇒ **零公共面 · 零 ABI**；⚠ 须**同步登记**到 `09 §7.4`（否则代理与规则文本的偏差继续扩大）。
+     评估依据：当前「偏宽」**可接受**（动作按 `09:1074` 无害、hint 半兜底、**不诱导放松精度** —— 规则 13/14 互斥），但**不满足**「枚举动作可被程序分支」的设计意图。**收紧 2**（按 `residRatio/residTolerance` 量级分档）**须改写设计事实源** ⇒ 须另裁；**收紧 3**（残差历史 ⇒ 恢复「振荡」原义）是**唯一真正收紧**，但依赖裁定 60 的第 3′ 步 ⇒ 登记待裁。
+  4. **G2–G6 代理边界 —— 登记（消音不消迹）**：把 5 条代理的**偏差方向**逐条登记进 `09 篇 §7.4` 的缺口表（§15.2）：G2 不可判定偏宽 · G3 语义错位双向不可判定 · G4 偏保守但随宿主配置漂移 · G5 偏宽且**建议不可执行** · G6 代理偏粗且**口径与文案不一**。⚠ **不得**因此删代理（代理是当前唯一可实现的路径）。
+  5. **方案「甲」（另立公共头承载诊断元数据）= P2 终态，不现在做**：须先裁两件事 ——「元数据挂**公开面**（`XfSolverCtx`）还是**私挂载点**」与「**谁填**」⇒ 登记待裁；⚠ 若宿主看不见元数据 ⇒ **诊断价值减半** ⇒ 终态设计必须让宿主可读。
+  6. **方案「乙」（既有字段组合编码）= 排除**：逐字段占用分析显示 5/6 缺口**无落点**；唯一可塞的 `actionHint` 是**人读文本** ⇒ 用它反哺规则表 = **自反馈循环** ⇒ 排除。
+- ⚠ **裁定外的一条系统性登记**：**裁定/证据文档里的行号引用会随他人在飞改动漂移**（本轮实测：`Convergence.h` 因 `GATE-CODENAME-PROSE` 的 `rev3` 编辑 **+7 行** ⇒ 报告里的引用全部失准；`Analysis.h` 同样被移位）⇒ 负责人已订正两处（`docs/DEFECTS/evidence/convergence_pure_impl.md` 的 `Analysis.h:96`→**`:102`**；本文件的 `Convergence.h:70-86/157/171/185`→**`:83-99/170/184/198`**）⇒ **规则**：引用公共头时**以符号名为主、行号为辅**（行号只作定位提示，**不作事实依据**）。
+- **验收结论**：**采信报告的分析**；按上述 1~5 落项。
+
+**关联章节**：`docs/DEFECTS/evidence/convergence_rule_gaps.md`（505 行）· `docs/DEFECTS/evidence/convergence_pure_impl.md` · `include/XF/Solver/Convergence.h`（`XfConvergeFaultCode` 枚举 · `XfSolver_AskFault` · `XfSolver_NextAction` · `XfSolver_FaultText`）· `src/Solver/Convergence/Convergence.cpp` · `include/XF/Solver/Fault.h` · `include/XF/Solver/Analysis.h`（`XfAnalysisSpec::maxCutback`）· `txt/XF/09_非线性与线性求解设计.md §6/§7.4/§15.2` · `txt/XF/21_架构决策记录.md`（ADR-0016）。
+裁定 52、裁定 60、裁定 62、裁定 63。

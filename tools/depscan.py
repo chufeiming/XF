@@ -71,8 +71,9 @@ def layer_of(rel: str) -> int | None:
     return LAYERS.get(parts[0])
 
 
-def run(root: pathlib.Path) -> int:
+def run(root: pathlib.Path, strict: bool = False) -> int:
     findings: list[str] = []
+    warnings: list[str] = []
     scanned = 0
 
     for base in (root / "include" / "XF", root / "src"):
@@ -111,7 +112,13 @@ def run(root: pathlib.Path) -> int:
             if n > FANOUT_HARD:
                 findings.append(f"D002 {d.relative_to(root).as_posix()}: 文件数 {n} > 硬阈 {FANOUT_HARD}")
             elif n > FANOUT_SOFT:
-                findings.append(f"D003 {d.relative_to(root).as_posix()}: 文件数 {n} > 软阈 {FANOUT_SOFT}")
+                # ⚠ **软阈 = 告警，不是判红**（`02 篇 §6.1` 阈值纪律表：「超越动作」列
+                #   只点名 **D002 判红**；本工具头注亦写明「软阈告警，硬阈判红」）。
+                #   ⇒ D003 只**照常打印 + 单列计数**，`--strict` 可令其判红，
+                #   **删掉登记行即恢复判红**（与 ghostapi / deadopts 同一范式）。
+                #   ⚠ **阈值数值零改动**（FANOUT_SOFT / FANOUT_HARD 一律不动）。
+                warnings.append(
+                    f"D003 {d.relative_to(root).as_posix()}: 文件数 {n} > 软阈 {FANOUT_SOFT}")
 
     # ── include/src 镜像（公共头必须有一处实现或桩）─────────────────────
     inc = root / "include" / "XF"
@@ -128,7 +135,13 @@ def run(root: pathlib.Path) -> int:
 
     for x in findings:
         print(f"  {x}")
-    print(f"depscan: 扫描 {scanned} 文件，发现 {len(findings)} 处")
+    if warnings:
+        for x in warnings:
+            print(f"  {x}")
+        print(f"  ⚠ 告警 {len(warnings)} 处（软阈项：**只告警不判红**；"
+              f"`--strict` 可令其判红，删掉登记行即恢复判红）")
+    print(f"depscan: 扫描 {scanned} 文件，发现 {len(findings)} 处违规"
+          f"（软阈告警 {len(warnings)} 处）")
     # ⚠ **扫描基数为 0 必须判红**：此时门禁没有检查任何东西却要显示"通过"，
     #   是最恶劣的假绿（见 `layer_of` 的说明）。给出明确的失败原因，
     #   而不是让读者误以为"仓库很干净"。
@@ -136,14 +149,16 @@ def run(root: pathlib.Path) -> int:
         print("depscan: 扫描基数为 0 —— 门禁未检查任何文件（路径解析错误？）",
               file=sys.stderr)
         return 1
-    return 1 if findings else 0
+    return 1 if (findings or (strict and warnings)) else 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="XF G4 依赖方向检查")
     ap.add_argument("--root", default=".")
+    ap.add_argument("--strict", action="store_true",
+                    help="把软阈告警一并按判红处理（证明它们没被吞掉）")
     args = ap.parse_args()
-    return run(pathlib.Path(args.root).resolve())
+    return run(pathlib.Path(args.root).resolve(), strict=args.strict)
 
 
 if __name__ == "__main__":

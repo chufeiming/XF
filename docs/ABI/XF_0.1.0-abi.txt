@@ -2313,6 +2313,11 @@ FL radiation
 FL buoyancyOn
 FL _pad0
 FL linalgOpts
+# include/XF/Solver/LayerCtx.h
+FN XfStatus XfSolverCtx_Init(XfSolverCtx* ctx);
+FN XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx);
+FL fault
+FL structSize
 # include/XF/Solver/Nonlinear.h
 FN XfStatus XfNewton_Defaults(XfNewtonConfig* cfg);
 FN XfStatus XfNewton_Solve(void* ctx, const XfNewtonConfig* cfg, XfField x, XfNewtonReport* report);

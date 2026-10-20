@@ -431,6 +431,21 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_convergence CACHE INTERNAL "" FORCE
 add_test(NAME unit_solver_convergence COMMAND xf_tests_solver_convergence)
 set_tests_properties(unit_solver_convergence PROPERTIES TIMEOUT 120)
 
+# ── L8 层内上下文单元测试（D-10 裁定 60：唯一层内上下文类型 + 按分析借用入口）────
+# ⚠ 覆盖：fault 位于**偏移 0**（裁定 60 ① 的硬约定，用 static_assert 钉死）·
+#   structSize 语义 · AskCtx 的三条负路径（不写出参）· 同一分析两次借用**同一指针**·
+#   不同分析**不同指针** · 与 Solver/Fault.h 的接缝（ReportVerdict 写入 ⇒ AskVerdict 读回，
+#   且**另一分析不串台**）· 惰性创建 XF_OOM（FATAL）的哨兵语义。
+add_executable(xf_tests_solver_layerctx Unit/Solver/TestLayerCtx.cpp)
+target_link_libraries(xf_tests_solver_layerctx PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_layerctx PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_layerctx CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_layerctx COMMAND xf_tests_solver_layerctx)
+set_tests_properties(unit_solver_layerctx PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露
