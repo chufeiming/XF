@@ -1245,3 +1245,52 @@
 `include/XF/Solver/{Nonlinear,Transient}.h`；`src/Solver/Convergence/Stub.cpp:38-54`；
 `docs/DEFECTS/evidence/solver_fault_outlet.md`；`tools/abi.py`；ADR-0016；
 裁定 51。
+
+## 裁定 53：G15 的 16 条 PM001 逐条处置 · **PM-15 改判**（裁定 51①乙 口径订正）· 四批落地顺序
+
+- **报出来源**：`G15-PM001-LEDGER` 台账
+  （`docs/DEFECTS/evidence/g15_pm001_ledger.md`，183 行）。
+- ⇒ **裁定**：
+  ① **14 条「契约应补」予以确认**（矩阵漏列散文已承诺的码 ⇒ 补进矩阵行）：
+     `XF_INVALID_DATA`×5 · `XF_OOM`×5 · `XF_LINALG_SINGULAR`×3。
+     依据：① 8 个公共头**明文的码列口径**（「散文承诺的码必须列进矩阵」，
+     `DofReorder.h:440-442` 等）；② 裁定 48⑥「矩阵照散文列」；③ G14 台账 **S-2**
+     同款先例（散文已承诺 + 桩未落地 ⇒ 矩阵落后于散文 ⇒ 补矩阵）。
+     ⚠ **不是**「让门禁安静」——依据是**契约口径**，不是门禁。
+     ⇒ 落地拆四批（**按文件切 ⇒ 互斥路权 ⇒ 可并行**）：
+     **1A** `Solver/{Analysis,Explicit,Spectral}.h`（3 行 / 4 码）·
+     **1B** `Runtime/{Session,Domain}.h`（4 行 / 3 码 + 1 处散文改写）·
+     **1C** `Form/{Assembly,Constraint,Contact}.h`（5 行 / 5 码）·
+     **1D** `Comp/Registry.h` + `IO/ModelIO.h` + `Field/Boundary.h`（3 行 / 3 码）。
+     ⇒ 立 `G15-PM001-BATCH1A~1D` 四项。⚠ **改既有公共头 ⇒ 以本裁定为授权**。
+  ② **`PM-12` 裁定为「契约应撤」**：`Runtime/Session.h` 的 `XfSession_SaveCheckpoint`
+     用 `XF_OOM` 表达「磁盘满」⇒ `Core/Status.h:239` 已明文「磁盘满」归
+     `XF_IO_WRITE_FAILED`；而 `XF_OOM` 的语义是 **FATAL「丢弃 Analysis」**
+     ⇒ 与「腾磁盘」的正确动作**相反** ⇒ 撤该散文承诺（**只改散文，矩阵不动**）。
+     ⚠ 若将来确需单列「磁盘满」⇒ 属 `Core/Status.h` **IO 段追加新码**（序号 6）
+     ⇒ 另立（台账存疑 S4）。
+  ③ ⚠ **`PM-15` 改判为「契约应补」**（采纳台账的存疑 **S2**，**推翻我原判**）：
+     `Solver/Spectral.h:124` 的 `XfSpectral_Solve` 承诺
+     `XF_LINALG_NO_CONVERGE` ⇒ **段语义是对的**：`XF_LINALG_NO_CONVERGE` 是
+     **LINALG 段**码（`Core/Status.h:124`：「Krylov/AMG **迭代未达容差**」），
+     且**编排层透传该码已有同款先例** —— `Linalg/Sparse.h` 的 `XfMat_Solve`
+     对迭代族返 `XF_LINALG_NO_CONVERGE`（`Sparse.h:364-365`）⇒ L8 编排迭代求解
+     **可以**承诺它 ⇒ 矩阵行**补该码**。
+     ⇒ **因此裁定 51①甲 的「撤 6 处」清单不变**（那 6 处承诺的是
+     **`XF_MATH_NO_CONVERGE`**，是**用错段**：MATH 段码 = 「算不动」类，属 L1
+     数学用法）⇒ 台账的 S1「清单须扩到 7 处」**不成立**（PM-15 不是同现象）。
+  ④ ⚠ **连带订正裁定 51①乙 的措辞**（原措辞过宽，须精确化）：
+     分层限定**不是**「L8 一律不入状态码」，而是「**按段语义用码**」：
+     **MATH 段码 = L1「算不动」类**（L8 承诺它 ⇒ 用错段 ⇒ 撤）；
+     **LINALG 段码 = 「迭代未达容差」**（**任何编排层可用**，L2 `Sparse.h` 已有先例）；
+     **SOLVER 段码 = 制度性留空**（`00 篇 §1.1`：数值结果走 outcome + fault）。
+     ⇒ 裁定 51② 起的「先定承载、再撤 6 处」**顺序约束不变**（那 6 处仍要撤）。
+  ⑤ **PM001 收敛目标**：批 1 全部落地后 **PM001 16 → 0**（1A 含 PM-15 的改判补列）。
+  ⑥ **台账存疑 S3（`FAILMATRIX-01A` 原文未读）** ⇒ 不影响本裁定（该项已关闭，
+     且本台账的判定依据是**码列口径**与**实现事实**，不依赖它）。
+
+**关联章节**：`docs/DEFECTS/evidence/g15_pm001_ledger.md`；`include/XF/Core/Status.h:124`、
+`:239`；`include/XF/Linalg/Sparse.h:364-365`；`include/XF/Field/DofReorder.h:440-442`；
+`include/XF/Runtime/Session.h` · `include/XF/Solver/Spectral.h:124`；
+`src/Runtime/*/Stub.cpp` · `src/Solver/*/Stub.cpp`（15 个入口均为桩）；
+裁定 48、裁定 50、裁定 51、裁定 52。

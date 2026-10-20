@@ -2434,7 +2434,7 @@
     {
       "id": "G15-PM001-LEDGER",
       "title": "G15 的 16 条 PM001 入台账并逐条处置（散文承诺了而矩阵未列）",
-      "status": "ready",
+      "status": "done",
       "owner": "负责人",
       "priority": 1,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 50 ⑥ + tools/prose_matrix_check.py 实测",
@@ -2462,7 +2462,7 @@
         "python3 tools/prose_matrix_check.py --selftest"
       ],
       "acceptCriteria": "**只出台账与逐条判定，不改任何头**（公共头改动属负责人裁定）。16 条 PM001 逐条给：**入口 · 文件:行 · 散文承诺的码 · 矩阵行现列的码 · 判定（契约应补 / 契约应撤 / 实现应改 / 有意保留）· 理由 · 波及面**。⚠ 判定必须**依据实现**（查该入口的实现实际返什么）与**散文**，**不得**以「让门禁安静」为理由建议改法。⚠ 特别关注 `Solver/Spectral.h` 的 `XF_LINALG_NO_CONVERGE` —— 它与裁定 51 的分层口径直接相关 ⇒ 该条须标注「受裁定 51 管辖」。⚠ 台账须给**可执行的处置顺序**（哪几条能同批做、哪几条须先裁定）。",
-      "notes": "⚠ **告警必须配台账**：只打印不落档 = 没人管（裁定 50⑥）。⚠ 16 条 PM001 的分布：XF_OOM 7 / XF_INVALID_DATA 6 / XF_LINALG_SINGULAR 2 / XF_LINALG_NO_CONVERGE 1 ⇒ 多为 L7/L8 层的桩期契约缺口。"
+      "notes": "⚠ **告警必须配台账**：只打印不落档 = 没人管（裁定 50⑥）。⚠ 16 条 PM001 的分布：XF_OOM 7 / XF_INVALID_DATA 6 / XF_LINALG_SINGULAR 2 / XF_LINALG_NO_CONVERGE 1 ⇒ 多为 L7/L8 层的桩期契约缺口。 ✅ 2026-10-20 负责人验收：台账 `docs/DEFECTS/evidence/g15_pm001_ledger.md`（183 行）已交，16 条逐条给判定 + 理由（带 `文件:行`）+ 波及面，条数与顺序与门禁输出一致。判定分布：契约应补 **14** / 契约应撤 **2** / 实现应改 0 / 有意保留 0（15 个入口实现全为桩）。⚠ **PM-15 改判**（采纳台账存疑 S2、**推翻我原判**）：`Solver/Spectral.h:124` 的 `XF_LINALG_NO_CONVERGE` 是 **LINALG 段**码（= 迭代未达容差），且**编排层透传该码已有先例**（`Sparse.h:364-365` 的 `XfMat_Solve`）⇒ 矩阵行**补该码** ⇒ 裁定 51①甲 的「撤 6 处」清单**不变**（那 6 处承诺的是 MATH 段码 = 用错段）。⚠ 连带**订正裁定 51①乙 的措辞**（原措辞过宽）：分层限定是「**按段语义用码**」（MATH 段 = L1 算不动；LINALG 段 = 迭代未达容差，**任何编排层可用**；SOLVER 段 = 制度性留空），**不是**「L8 一律不入状态码」。⚠ `PM-12` 裁定为契约应撤：「磁盘满」归 `XF_IO_WRITE_FAILED`（`Status.h:239`），`XF_OOM` 的语义是 FATAL「丢弃 Analysis」，与正确动作相反 ⇒ 只改散文。⇒ 拆四批 `G15-PM001-BATCH1A~1D`（按文件切 ⇒ 互斥路权 ⇒ 可并行）⇒ 落 D-10 裁定 53。"
     },
     {
       "id": "G15-PM002-CLASS",
@@ -2575,6 +2575,128 @@
       ],
       "acceptCriteria": "**先核事实再动手**（裁定 52⑧ 的 6 项：ctx 实型 / 内部 ctx 是否已预留fault 槽 / 宿主是否持有 Analysis / 「已检查且无故障」的表示 / `NextAction`/`FaultText` 是否一并真实化 / ABI 基线收录情况）⇒ **核不出来的项不得猜**，回报裁定。随后：① **新建 `include/XF/Solver/Fault.h`**（ADR-0016 ⇒ 公共面新增入口一律新头）：承载 ctx 级 fault 查询入口 + verdict 约定（沿用 `Solver/Nonlinear.h` 的 `XfNewton_AskReport(void* ctx, ...)` 与 `NewtonReport.outcome` 同构形态）；**盒式头 8 项**必须在前 46 行内；② 实现 `src/Solver/Fault/Fault.cpp`（零第三方依赖、禁裸 new/delete、禁异常与 RTTI）；③ `XfSolver_AskFault(analysis)` 保持**只读转发**（读端零破坏）；④ **禁伪成功硬判据**（裁定 52⑤）：不收敛 ⇒ `XF_OK` 且 verdict 非空；写不出 fault 的路径 ⇒ `XF_BAD_PARAM`，**不得降级 `XF_OK`**；⑤ 新增判据 + **变异测试**（把 verdict 置空 ⇒ 判据必须变红）。⚠ **不改** `Convergence.h` / `XfSolverOpts` / `XfConvergeFault`；⚠ 公共面新增符号 ⇒ 须 **minor 提升 + `abi.py --accept`**（由负责人做，组员只报告需要提升到哪个版本）；⚠ **不得**在承载落地前撤 L8 那 6 处承诺（裁定 52⑥ 硬约束）。",
       "notes": "⚠ 这是裁定 51② 的落地项，**排期在撤 L8 承诺之前**。⚠ `src/Solver/Fault/` 是**新建目录**（由负责人批准，组员不得另建顶层目录）。⚠ ABI 快照的重新生成与版本提升由**负责人**执行。"
+    },
+    {
+      "id": "G15-PM001-BATCH1A",
+      "title": "G15 PM001 批 1A：矩阵行补列散文已承诺的码（Solver/Analysis.h（1 行 · XF_OOM）、Solver/Explicit.h（1 行 · XF_LINALG_SINGULAR）、Solver/Spectral.h（1 行 · XF_LINALG_SINGULAR + XF_LINALG_NO_CONVERGE））",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
+      "owns": [
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Explicit.h",
+        "include/XF/Solver/Spectral.h"
+      ],
+      "readScope": [
+        "include/XF/Solver/Analysis.h",
+        "include/XF/Solver/Explicit.h",
+        "include/XF/Solver/Spectral.h",
+        "include/XF/Core/Status.h",
+        "tools/failmatrix.py",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/evidence/g15_pm001_ledger.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
+      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+    },
+    {
+      "id": "G15-PM001-BATCH1B",
+      "title": "G15 PM001 批 1B：矩阵行补列散文已承诺的码（Runtime/Session.h（3 行 · XF_OOM×2 + XF_INVALID_DATA×1，其中 SaveCheckpoint 的 XF_OOM 另需**撤散文**：磁盘满归 XF_IO_WRITE_FAILED）、Runtime/Domain.h（1 行 · XF_INVALID_DATA））",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
+      "owns": [
+        "include/XF/Runtime/Session.h",
+        "include/XF/Runtime/Domain.h"
+      ],
+      "readScope": [
+        "include/XF/Runtime/Session.h",
+        "include/XF/Runtime/Domain.h",
+        "include/XF/Core/Status.h",
+        "tools/failmatrix.py",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/evidence/g15_pm001_ledger.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
+      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+    },
+    {
+      "id": "G15-PM001-BATCH1C",
+      "title": "G15 PM001 批 1C：矩阵行补列散文已承诺的码（Form/Assembly.h（2 行 · XF_OOM + XF_INVALID_DATA）、Form/Constraint.h（1 行 · XF_OOM）、Form/Contact.h（2 行 · XF_OOM + XF_INVALID_DATA））",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
+      "owns": [
+        "include/XF/Form/Assembly.h",
+        "include/XF/Form/Constraint.h",
+        "include/XF/Form/Contact.h"
+      ],
+      "readScope": [
+        "include/XF/Form/Assembly.h",
+        "include/XF/Form/Constraint.h",
+        "include/XF/Form/Contact.h",
+        "include/XF/Core/Status.h",
+        "tools/failmatrix.py",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/evidence/g15_pm001_ledger.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
+      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
+    },
+    {
+      "id": "G15-PM001-BATCH1D",
+      "title": "G15 PM001 批 1D：矩阵行补列散文已承诺的码（Comp/Registry.h（1 行 · XF_INVALID_DATA）、IO/ModelIO.h（1 行 · XF_INVALID_DATA）、Field/Boundary.h（1 行 · XF_OOM））",
+      "status": "ready",
+      "owner": "负责人",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 53 ① + docs/DEFECTS/evidence/g15_pm001_ledger.md",
+      "owns": [
+        "include/XF/Comp/Registry.h",
+        "include/XF/IO/ModelIO.h",
+        "include/XF/Field/Boundary.h"
+      ],
+      "readScope": [
+        "include/XF/Comp/Registry.h",
+        "include/XF/IO/ModelIO.h",
+        "include/XF/Field/Boundary.h",
+        "include/XF/Core/Status.h",
+        "tools/failmatrix.py",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/evidence/g15_pm001_ledger.md",
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "把该头矩阵行**补列**散文（`@return`/`@retval`）已承诺但矩阵未列的码（清单见 `docs/DEFECTS/evidence/g15_pm001_ledger.md` 的对应条目，**逐条对回台账**）⇒ **纯注释、ABI 中性**。⚠ **只补矩阵行**（除非台账该条明确写「另需撤散文」，那一处才允许改散文）；⚠ 补列后**散文与矩阵须逐条一致**。⚠ 判据：G15 的 **PM001 减少**（只许减、不许增）、failmatrix 四元组**不变**、lint 0、plancheck 0、abi 2521 一致。⚠ 不得出现门禁锚定用的那句标题记号（写「失败矩阵块」）。",
+      "notes": "⚠ 依据：裁定 53①（码列口径 + 裁定 48⑥ + G14 台账 S-2 先例）⇒ **不是**为了「让门禁安静」。⚠ 改既有公共头已由**裁定 53 授权**（本项即授权范围）。"
     }
   ]
 }
