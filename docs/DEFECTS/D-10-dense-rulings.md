@@ -2824,3 +2824,27 @@
 
 **关联章节**：`docs/DEFECTS/evidence/eigen_general_precheck.md`（350 行）· `src/Linalg/Solve/Solve.cpp`（`:960` 的 1e-14 判零 · `:1191-1199` 的 `XfMat_Solve`）· `include/XF/Linalg/{Eigen.h,Sparse.h}`（只读 · `Sparse.h:40-41` 导出清单）· `include/XF/Linalg/Dense.h`（`:414`/`:430` 稠密路径）· `docs/DEFECTS/evidence/eigen_general_design.md`（624 行）· `build/eigpre/`（探针 · gitignored）。
 裁定 82、裁定 95、裁定 103。
+
+---
+
+## 裁定 118：`XfSolver_FaultTextStatus` **实现落地**（裁定 114 的实现批次）+ **订正冻结头 rev2 的一处语义（rev3）** + 接线（摘桩 + 两处 CMakeLists）+ **桩与实现必须同批切换**的纪律
+
+- **报出来源**：`GATE-FAULT-TEXT-STATUS` 组员交稿（`src/Solver/FaultText/FaultText.cpp` 112 行 + `tests/Unit/Solver/TestFaultText.cpp` 424 行 · **未接线**、未改 CMake、未摘桩）。
+- **负责人验收的实测数字（独立复跑）**：单测 **asserts=49239 · failed=0**；突变检查 **5/5 全部判红**（M1 溢出时写了 buf ⇒ failed=827 · M2 溢出不报错 ⇒ 5 · M3 需求数写 0 ⇒ 5 · M4 无内容改判 `XF_BAD_PARAM` ⇒ 4 · M5 篡改首字节 ⇒ 9）⇒ **断言不是「只会绿」**；探针实测：正常路径写入 194 字符且与旧入口 `memcmp` 逐字节相同 · 容量不足 `cap=194` ⇒ `XF_OVERFLOW` + 需求数 194 + buf 未被写 · `cap=195` ⇒ `XF_OK` + 194 · 参数非法（`fault`/`buf`/`written` 为空、`cap=0`、`cap=-1`）⇒ `XF_BAD_PARAM` + 计数出参保持哨兵 −12345 + buf 保持 'S' · 无故障（`code == XF_CONV_F_NONE`）⇒ **非空**说明文本 42 字节且与旧入口逐字节相同 · 极端取值完整文本 **253** 字节（探针 1024 ⇒ 未截断）。
+- **实现落点（逐条对冻结头 rev2）**：① 容量不足 ⇒ `XF_OVERFLOW` + `*written = need`（**需求数 = 完整文本字符数，不含 NUL**）+ **`buf` 一个字节都不写**（`00 篇 §1.3` 允许写残缺但调用方不得依赖 ⇒ 本实现取**更严**形态）；② 参数非法 ⇒ `XF_BAD_PARAM` + **两个出参都不写**；③ 成功 ⇒ `XF_OK` + `*written` = 实际写入字符数 + buf 由**同一个渲染器**写并 NUL 收尾；④ **与旧入口逐字节相同** ⇒ 实现是**调用侧复用**（新入口调旧入口 `XfSolver_FaultText` ⇒ 同一个 `TextBuf` 渲染器 ⇒ **不是「比对着写」**）⇒ `Convergence.cpp` **一字未改**；⑤ 禁伪成功：任何「算不出文本」的路径**不返 `XF_OK`**。
+- **⚠ 一处设计代价（须登记）**：旧入口「装不下就截断、返回 `cap−1`」⇒ **「刚好装下」与「装不下」在同一次调用里不可区分** ⇒ 新入口先用**栈上探针缓冲**（`kProbeBytes = 1024`）量出完整长度，再决定「写」还是「报」。⇒ 探针容量的依据是**结构上限 391 字节**（渲染只含固定字面量 ≤27、整数 ≤20、科学计数 ≤10、**至多一条**主导自由度、固定中文片段）⇒ **非经验值**；单测 `CaseExtremeFaultFitsProbe` 是该前提的**守卫**（一旦结构上界被打破，它先变红）。
+- **⚠ 订正我冻结头 rev2 的一处语义（rev3 · 纯文档 · ABI 零变化）**：组员按 rev2 的散文把「**故障结构不符契约**（尺寸/枚举/条数越界）」实现为 **`XF_NOT_IMPLEMENTED`**（读作「本族无内容可写」）⇒ **我驳回**：① `Core/Status.h` 的 `XF_BAD_PARAM` 登记语义**明确含「非法枚举」** ⇒ 枚举越界就是**参数非法**；② `XF_NOT_IMPLEMENTED` 是 **MILD「该能力尚未落地」** ⇒ 用它掩盖一次**真实的参数错误** ⇒ 宿主按「可忽略」处理 ⇒ **会忽略一次真错误**（这与总纲「绝不伪成功」同向）；③ 同族先例 `XfSolver_NextAction` 对同一检查返 `XF_BAD_PARAM`。
+  ⇒ **裁定：结构不符契约 ⇒ `XF_BAD_PARAM`**；`XF_NOT_IMPLEMENTED` 的语义**收敛为「该能力尚未落地」** ⇒ 它是**前瞻性列码**（裁定 44⑥：每行都列它，以免桩换真实实现后头与实现失同步）⇒ 本族当前无此路径。
+  ⇒ **落地形式**：`include/XF/Solver/FaultText.h` **rev3**（**散文层**：@return / @warning / 说明段 / 共同纪律段 / 变更记录）⇒ **矩阵行与码集合一字未改**（仍为 `{XF_BAD_PARAM, XF_NOT_IMPLEMENTED, XF_OVERFLOW}`）⇒ **ABI 条目逐字不动**（`abi.py --check` 快照 2543 条不变）；实现与单测**同批**改（`CaseNoContentToWrite` ⇒ `CaseMalformedFaultIsBadParam`，四个期望码 `XF_NOT_IMPLEMENTED` ⇒ `XF_BAD_PARAM`）。
+- **接线（负责人统一做 · 组员不得改 CMakeLists）**：① `src/CMakeLists.txt` 的 `xf_solver` SOURCES：`Solver/FaultText/Stub.cpp` ⇒ `Solver/FaultText/FaultText.cpp`；② **同批摘除** `src/Solver/FaultText/Stub.cpp`；③ `tests/CMakeLists.txt` 注册 `xf_tests_solver_faulttext`（源 `Unit/Solver/TestFaultText.cpp`）+ `add_test(NAME unit_solver_faulttext ...)`（范式同 `xf_tests_solver_convergence`）。
+- **⚠ 纪律（组员 nm 实测 ⇒ 钉死）**：`libxf_solver.a` 的 `Stub.cpp.o` **已定义 `T XfSolver_FaultTextStatus`** ⇒ 若把实现接进 `xf_solver` 而**不删** `Stub.cpp` ⇒ **链接期重复符号**（组员的探针能链过，只是因为归档成员未被拉入）⇒ ⇒ **桩与实现必须同批切换**（这是「接线与摘桩同批」纪律的又一个实证，不是新规矩）。
+- **登记：三个新公共头的草稿已落盘、待负责人复核冻结**（本轮**未冻结**，故 **ABI 基线不动**——`abi.py --check` 当前对这三份草稿判红属**预期**，不得为此提前重基线）：
+  | 草稿 | 落盘 | 状态 |
+  |---|---|---|
+  | `include/XF/Solver/FatigueCurve.h` | 141 行 | 组员**在补 Ask 入口时死于 TPM 限流** ⇒ Ask 入口**已落盘**，但我追加的三处订正（线程字段措辞 / 变更记录的「草稿标记」/ 共同纪律缩进）**未确认** ⇒ 待复核 |
+  | `include/XF/Solver/CoupledFault.h` | 179 行 | 组员**死于 TPM 限流** ⇒ 草稿**已落盘但失败矩阵块几何未经门禁验证** ⇒ 待复核（负责人已识别 4 处语义问题：`subProblemId` 字段注与 @note 冲突 · 白名单外码的处置 · `out` 是否允许别名 · 共同纪律「一切失败保持出参原值」与「失败后 `fields` 半更新」冲突） |
+  | `include/XF/Linalg/EigenGeneral.h` | 267 行 | 组员交稿待复核 |
+  ⇒ ⇒ **教训（写进台账）**：**TPM 限流会打断组员 ⇒ 产物可能已落盘但未经门禁验证** ⇒ 负责人**必须以「实物 + 门禁」为准，不以「组员状态」为准**（第三次印证同一条纪律）。
+
+**关联章节**：`include/XF/Solver/FaultText.h`（rev3 · 已冻结）· `src/Solver/FaultText/FaultText.cpp` · `tests/Unit/Solver/TestFaultText.cpp` · `src/Solver/Convergence/Convergence.cpp`（`:82-198` 的 `TextBuf` 渲染器 · `:649` 的旧入口）· `include/XF/Core/Status.h`（`XF_BAD_PARAM` 登记语义 · `XF_NOT_IMPLEMENTED` 的 MILD 级）· `tools/abi.py`（快照 2543 条不变）。
+裁定 44、裁定 52、裁定 114。
