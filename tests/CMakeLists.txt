@@ -478,6 +478,25 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_transient CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_transient COMMAND xf_tests_solver_transient)
 set_tests_properties(unit_solver_transient PROPERTIES TIMEOUT 120)
 
+# ── L8 Spectral 族单元测试（D-10 裁定 78 · 3′ 子项② 的第 2 族 · **双通道**）────
+# ⚠ 覆盖：族**每次返回 XF_OK 都写一次判定**（D9 契约）—— 收敛写 XF_STEP_CONVERGED
+#   且故障为空 · 不收敛写 XF_STEP_TERM_NOSOLUTION + 故障 code=XF_CONV_F_ITER_LIMIT ·
+#   **双通道**：不收敛**既返 `XF_LINALG_NO_CONVERGE`（LINALG 段 · 段语义正确 ⇒ 保留）
+#   又写 ctx fault 槽**（并存互不替代）· 宿主侧经 XfSolver_AskFault 读到同一份判定与故障 ·
+#   **跨步不串台** · **跨分析隔离** · 私有状态填 XF_FAMILY_SPECTRAL 槽（由分析层分配）。
+# ⚠ 诚实边界：本族公共面**无矩阵取值通道** ⇒ 不求解特征值 ⇒ modeNums/iterTotal 恒 0、
+#   频带恒 −1 ⇒ 不得当「模态已求得」判据（已写进族头散文）。
+# ⚠ 桩手术与接线由负责人统一做：Solver/Spectral/Stub.cpp 在**同批**删除。
+add_executable(xf_tests_solver_spectral Unit/Solver/TestSpectral.cpp)
+target_link_libraries(xf_tests_solver_spectral PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_spectral PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_spectral CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_spectral COMMAND xf_tests_solver_spectral)
+set_tests_properties(unit_solver_spectral PROPERTIES TIMEOUT 120)
+
 # ── L1 Math 单元测试（W3-O100：测试长期存在却从未注册 ⇒ 缺陷不可见）────────
 # ⚠ 这两个测试**此前从未注册进 ctest**：L1 数学层（Predicate / Quadrature /
 #   Tensor / Value）的实现与单测都躺在树上，却一次也没跑过。首次注册即暴露

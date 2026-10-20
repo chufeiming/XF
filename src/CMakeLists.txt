@@ -221,7 +221,7 @@ xf_add_library(xf_solver SOURCES
     Solver/LayerCtx/LayerCtx.cpp
     Solver/Nonlinear/Stub.cpp
     Solver/Optimization/Stub.cpp
-    Solver/Spectral/Stub.cpp
+    Solver/Spectral/Spectral.cpp
     Solver/Transient/Transient.cpp
 )
 target_link_libraries(xf_solver PUBLIC xf_linalg xf_mesh xf_field xf_core)

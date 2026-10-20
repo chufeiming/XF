@@ -4,7 +4,7 @@
  *  文件:   SolverInternal.h
  *  模块:   solver（L8 编排） / internal（L8 层内核内接缝的唯一事实源）
  *  职责:   族私有状态表（`XfFamilyTable`）的**布局唯一事实源**：表结构、
- *          族槽、瞬态族私有状态；**内核私有**，不进公共面
+ *          族槽、瞬态/谱族私有状态；**内核私有**，不进公共面
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -38,9 +38,9 @@
  *      形态（判据：引用者在 `src/` 下，且该 basename 在 `src/` 下确实存在）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status（XfStatus）、solver/layerctx（XfSolverCtx · 挂载点）、
- *          solver/transient（XfEnergyBalance · 能量账的公共类型）
+ *          solver/{transient,spectral}（XfEnergyBalance · XfSpectralReport）
  *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、
- *          XfFamilyStateSize
+ *          XfSpectralState、XfFamilyStateSize
  *  不变量: 表的 structSize == sizeof(XfFamilyTable)；未创建的族槽 state 为空；
  *          族只写自己的槽；诊断不入本表；表随分析存活
  *  线程:   ctx-confined（表随分析存活；同一分析内不并发写）
@@ -50,12 +50,21 @@
  *                        D1 单表 / D2 分析层分配 / D3 私有头 / D4 惰性创建 /
  *                        D5 复位口径 / D6 随分析 / D7 void* 挂载 / D8 诊断入
  *                        公共槽）
+ *      2026-10-20  rev2  **追加谱分析族的槽**（3′ 子项② 的**第 2 族**：
+ *                        `L8-FAM-SPECTRAL-VERDICT`）：① `XfFamilyId` 追加
+ *                        `XF_FAMILY_SPECTRAL`（**追加，不改既有成员的值与
+ *                        顺序** ⇒ 瞬态族的槽号不变 ⇒ 表布局只**增长**）；② 新增
+ *                        `XfSpectralState`（**分析级**：跨步累积、不随步清 ——
+ *                        裁定 78 的 D5②）；③ `XfFamilyStateSize` 增一条 case。
+ *                        ⚠ **本头是内核私有头**（不进 `include/` ⇒ 不参与 ABI
+ *                        快照）⇒ 公共面零变化。
  *============================================================================*/
 #ifndef XF_SOLVER_SOLVERINTERNAL_H
 #define XF_SOLVER_SOLVERINTERNAL_H
 
 #include "XF/Core/Status.h"
 #include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/Spectral.h"
 #include "XF/Solver/Transient.h"
 
 #include <cstdint>
@@ -63,7 +72,8 @@
 /// 族标识（**表内按族分槽**；新增族在此追加 ⇒ 槽数随之增长）
 typedef enum XfFamilyId {
     XF_FAMILY_TRANSIENT = 0,  ///< 瞬态族（`Solver/Transient.h`）
-    XF_FAMILY_COUNT      = 1   ///< 族总数（= 表内槽数）
+    XF_FAMILY_SPECTRAL  = 1,  ///< 谱分析族（`Solver/Spectral.h`）
+    XF_FAMILY_COUNT      = 2   ///< 族总数（= 表内槽数）
 } XfFamilyId;
 
 /// 族私有状态槽（**未创建的族：`state` 为空** ⇒ 未启用）
@@ -91,6 +101,21 @@ typedef struct XfTransientState {
     XfEnergyBalance energy; ///< 能量账（**累计量**：跨步累加）
 } XfTransientState;
 
+/// 谱分析族的私有状态（**分析级**：跨步累积，**不随步清** —— 裁定 78 的 D5②）
+///
+/// ⚠ **诚实边界**：本族当前**无矩阵取值通道** ⇒ 不求解特征值 ⇒ 本结构只放
+///   **族内工作面**（末次报告、计划批数、累计计数），**不放诊断**（诊断在
+///   ctx 的公共故障槽 —— 裁定 78 的 D8 ⇒ 不出现第二份诊断事实源）。
+typedef struct XfSpectralState {
+    XfSpectralReport report; ///< 末次报告（值拷贝；供 `XfSpectral_AskReport` 读回）
+    int64_t  solveTotal;     ///< 累计求解次数（含失败）
+    int64_t  batchTotal;     ///< 累计计划批数
+    int64_t  tryTotal;       ///< 累计尝试次数（含失败）
+    int32_t  lastOutcome;    ///< 末次判定（`XfStepOutcome` 取值）
+    int32_t  lastBatchOrder; ///< 末次计划的批阶数
+    int32_t  _pad0;          ///< 显式填充至 8 字节对齐
+} XfSpectralState;
+
 /// 族私有状态表（**单表**；表内按族分槽 —— 裁定 78 的 D1）
 ///
 /// ⚠ **挂载点是 `void*`**（裁定 78 的 D7：改成具体类型 = 改已冻结头 ⇒
@@ -110,6 +135,8 @@ inline size_t XfFamilyStateSize(XfFamilyId fam)
     switch (fam) {
     case XF_FAMILY_TRANSIENT:
         return sizeof(XfTransientState);
+    case XF_FAMILY_SPECTRAL:
+        return sizeof(XfSpectralState);
     default:
         return 0u;
     }

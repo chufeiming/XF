@@ -44,6 +44,22 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev4  **散文补正：fault 通道 + 双通道口径 + 诚实边界**（D-10 裁定 78 的
+ *                        D9/D10 · 3′ 子项② 的**第 2 族** · `L8-FAM-SPECTRAL-VERDICT`）：
+ *                        ① `XfSpectral_Solve` 的 `@note` 补 **fault 通道**说明（收敛写
+ *                           `XF_STEP_CONVERGED` 且故障为空；不收敛写非 CONVERGED 判定 +
+ *                           `code != XF_CONV_F_NONE` 的结构化故障 ⇒ 调用方用
+ *                           `XfSolver_AskVerdict` 读回 ⇒ **判定与故障成对解读**）——**只
+ *                           提通道，不提族私有状态**（裁定 78 的 D10）；② 补**双通道**口径
+ *                           （迭代未达容差**既**返回 LINALG 段的状态码**又**写 ctx 故障槽
+ *                           ⇒ 两通道并存、互不替代 ⇒ **该码不撤**）；③ 补**诚实边界**：
+ *                           本族当前**不求解特征值** ⇒ 报告里的 `modeNums` / `iterTotal`
+ *                           恒 0、`freqLoFound` / `freqHiFound` 恒 −1 ⇒ **该报告是「分析计
+ *                           划」的自述，不得当「模态已求得」的判据**（否则会得到假绿）；
+ *                           ④ 各入口的 `@return` 与矩阵行**逐条对齐**（`TakeMode` /
+ *                           `FreqResponse` 补 `XF_NOT_IMPLEMENTED`；散文只承诺矩阵已列的
+ *                           码 ⇒ 不产生 PM001）。
+ *                        ⚠ **纯散文**：接口/字段/枚举成员/宏**一字未动** ⇒ ABI 快照零变化。
  *============================================================================*/
 #ifndef XF_SOLVER_SPECTRAL_H
 #define XF_SOLVER_SPECTRAL_H
@@ -122,6 +138,9 @@ typedef struct XfSpectralReport {
  * @return XF_OK；cfg 为 NULL 返回 XF_BAD_PARAM。
  * @note 默认取模态 + 质量归一 + 10 阶 + 10 阶一批。**分批不是默认成 0**：
  *       百万自由度一次性求 100 阶的峰值内存约 1.6 GB，批量是可调的代价。
+ * @note **频带不由本族设默认**：频响/随机类的 `freqLo` / `freqHi` / `freqPts`
+ *       默认全为空 ⇒ 该两类**必须由宿主给频带与采样点数**，否则求解入口按
+ *       参数非法（XF_BAD_PARAM）拒收。
  * @see XfSpectral_Solve()
  */
 XfStatus XfSpectral_Defaults(XfModalConfig* cfg);
@@ -131,12 +150,28 @@ XfStatus XfSpectral_Defaults(XfModalConfig* cfg);
  * @param[in]  ctx    求解上下文（**含质量矩阵与边界约束**）。
  * @param[in]  cfg    谱分析配置。
  * @param[out] report 出参报告（可空）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；质量矩阵缺秩（约束不足）返回
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；本族的私有工作面尚未就绪返回
+ *         XF_NOT_IMPLEMENTED（MILD）；质量矩阵缺秩（约束不足）返回
  *         `XF_LINALG_SINGULAR`；迭代未达容差返回 `XF_LINALG_NO_CONVERGE`。
- * @note 振型**暂存在求解上下文的内部批次缓冲**，须用
- *       `XfSpectral_TakeMode` 拷走；不要长期持有上下文指针。
+ * @note **fault 通道**：本族**每次返回 `XF_OK` 都写一次步进判定**进 ctx 的
+ *       故障槽（`Solver/Fault.h`）：收敛写 `XF_STEP_CONVERGED` 且**故障为空**；
+ *       迭代未达容差时写**非 CONVERGED** 判定 + `code != XF_CONV_F_NONE` 的
+ *       结构化故障 ⇒ 调用方用 `XfSolver_AskVerdict` 读回（**判定与故障成对
+ *       解读**）⇒ 「没算完」由**这一对出参**表达（状态码那一侧见下一条的
+ *       **双通道**口径）。
+ * @note **双通道（LINALG 段码与 fault 通道并存）**：迭代未达容差时**既**返回
+ *       状态码 `XF_LINALG_NO_CONVERGE`（**LINALG 段** = 「Krylov/AMG 迭代未达
+ *       容差」⇒ **段语义正确** ⇒ 该码**保留**，与 fault 通道**并存、互不替
+ *       代**）**又**写 ctx 故障槽 ⇒ 调用方可任选其一（或两者对读）判别「没
+ *       算完」⇒ **两条通道**都在 ⇒ 少一条就断链。
  * @warning 屈曲分析要求刚度矩阵**正定**：零或负刚度会使特征值失去意义，
  *          此时返回奇异而不是继续算。
+ * @warning **诚实边界**：本族当前**不求解特征值**（公共面尚无矩阵取值通道 ⇒
+ *          无质量矩阵可代入）⇒ 报告里的 `modeNums` 恒 **0**、`iterTotal` 恒
+ *          **0**、`freqLoFound` / `freqHiFound` 恒 **−1**（**未求得**）⇒ **该
+ *          报告是「分析计划」的自述，不是「模态已求得」的判据**（拿它当判据
+ *          会得到「算完了」的假绿）⇒ 本入口的判定只表示**本族判据**（迭代预
+ *          算可行性）是否满足。
  * @see XfSpectral_TakeMode()
  */
 XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg,
@@ -148,6 +183,14 @@ XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg,
  * @param[out] report 出参报告（值拷贝）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；尚未分析返回 XF_NOT_IMPLEMENTED
  *         （MILD）且不写 report。
+ * @note **失败保持出参原值**（`00 篇 §1.3`）：本入口自身失败（参数非法 / 尚
+ *       未分析）时**不写** report。
+ * @note **末次报告的口径**：求解失败（迭代未达容差）时本入口返回的**末次报
+ *       告**，其 `status` 复述该次的状态码 ⇒ 调用方可据此分辨「没算完」与
+ *       「算完了」。
+ * @warning **本族当前不求解特征值** ⇒ 报告里的 `modeNums` 恒 0、`iterTotal`
+ *          恒 0、`freqLoFound` / `freqHiFound` 恒 −1（未求得）⇒ **该报告是
+ *          「分析计划」的自述，不得当「模态已求得」的判据**。
  * @see XfSpectral_Solve()
  */
 XfStatus XfSpectral_AskReport(void* ctx, XfSpectralReport* report);
@@ -157,11 +200,15 @@ XfStatus XfSpectral_AskReport(void* ctx, XfSpectralReport* report);
  * @param[in]  ctx   求解上下文。
  * @param[in]  modeId 阶号（0 起）。
  * @param[out] mode  出参振型（含 `shape` 场的只读指针）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；阶号越界返回 XF_BAD_PARAM。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；阶号越界返回 XF_BAD_PARAM；
+ *         **本族当前不求解特征值**（无振型可取）返回 XF_NOT_IMPLEMENTED
+ *         （MILD）且不写 mode。
  * @note `mode->shape` 是**内核内部只读视图**：不分配、不拷贝，零成本；
  *       随上下文销毁失效。调用方禁止改写。
  * @warning 若上下文被销毁而视图仍被持有，读到的是悬空指针——这是零拷贝视图
  *          的固有代价，由门禁与单测（释放后再读即崩）看守。
+ * @warning **本族当前不求解特征值** ⇒ 振型缓冲尚未建立 ⇒ 本入口**恒返未实
+ *          现**（MILD）且**不写出参**（绝不返回零值冒充振型）。
  * @see XfSpectral_Solve()
  */
 XfStatus XfSpectral_TakeMode(void* ctx, int32_t modeId, XfModalMode* mode);
@@ -172,9 +219,13 @@ XfStatus XfSpectral_TakeMode(void* ctx, int32_t modeId, XfModalMode* mode);
  * @param[in]  cfg      谱分析配置（`kind` 须为频响类）。
  * @param[in]  loadFreq 动力载荷场（与求解自由度等长）。
  * @param[out] respVec  出参响应（长度 = freqPts × 3；可空）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；配置类型不匹配返回 XF_BAD_PARAM。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；配置类型不匹配返回 XF_BAD_PARAM；
+ *         **本族当前不求解**（无频响可给）返回 XF_NOT_IMPLEMENTED（MILD）
+ *         且不写 respVec。
  * @note 幅值/相位口径（实部虚部、单位、与输入标度的关系）进结果元数据，
  *       见 `Post/Result.h`；本函数只保证"与配置口径一致"。
+ * @warning **本族当前不求解特征值** ⇒ 无振型可叠加 ⇒ 本入口**恒返未实现**
+ *          （MILD）且**不写出参**（绝不返回零值冒充响应）。
  * @see XfModalConfig
  */
 XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
@@ -202,6 +253,11 @@ XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
  *     本表的 `XF_LINALG_NO_CONVERGE` 即属此类）；**SOLVER 段**码 = **制度性留空**
  *     （数值结果走 XfStepOutcome + XfConvergeFault，`09 篇 §7`）⇒ 本表的码一律表达
  *     "内核没把活干完"。
+ *   · **双通道**（本族的特别口径，裁定 73① / 裁定 78 的 D9）：迭代未达容差**既**返
+ *     回 LINALG 段的状态码 `XF_LINALG_NO_CONVERGE`**又**写 ctx 的故障槽（步进判
+ *     定 + 结构化故障）⇒ 两条通道**并存、互不替代** ⇒ 调用方可任选其一（或两者
+ *     对读）判别「没算完」⇒ **该码不撤**（它与「撤 6 处承诺」那 6 处**不同类**：
+ *     那 6 处承诺的是 MATH 段的 `XF_MATH_NO_CONVERGE` ⇒ 用错段）。
  * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus

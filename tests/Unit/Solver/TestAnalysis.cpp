@@ -623,11 +623,14 @@ void CaseRunStepAllKinds()
 {
     const XfAnalysisSpec spec = MakeSpec(1);
 
-    // ── ① 已接入的族：TRANSIENT（D-10 裁定 88：族已真实落地）────────────────
-    {
+    // ── ① 已接入的族：TRANSIENT（D-10 裁定 88：族已真实落地）与
+    //      MODAL（裁定 94：Spectral 族已真实落地）──────────────────────────
+    const XfStepKind wiredKinds[] = {XF_STEPKIND_TRANSIENT, XF_STEPKIND_MODAL};
+    const size_t wiredNums = sizeof(wiredKinds) / sizeof(wiredKinds[0]);
+    for (size_t w = 0; w < wiredNums; w += 1) {
         XfAnalysis ana = XF_HANDLE_NULL;
         XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
-        const XfStepSpec s = MakeStepSpec(XF_STEPKIND_TRANSIENT, XF_RAMP_LINEAR, 1.0, 0.0, 4);
+        const XfStepSpec s = MakeStepSpec(wiredKinds[w], XF_RAMP_LINEAR, 1.0, 0.0, 4);
         XfStep st = XF_HANDLE_NULL;
         XfStep* stOut = &st;
         XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
@@ -662,9 +665,9 @@ void CaseRunStepAllKinds()
         XfAnalysis_Destroy(&ana);
     }
 
-    // ── ② 未接入的族：其余 7 类仍走「后端未接入」的明确失败路径 ──────────────
+    // ── ② 未接入的族：其余 6 类仍走「后端未接入」的明确失败路径 ──────────────
     const XfStepKind kinds[] = {
-        XF_STEPKIND_STATIC, XF_STEPKIND_MODAL, XF_STEPKIND_HEAT,
+        XF_STEPKIND_STATIC, XF_STEPKIND_HEAT,
         XF_STEPKIND_FLUID, XF_STEPKIND_COUPLED, XF_STEPKIND_OPTIMIZE, XF_STEPKIND_FATIGUE};
     const size_t kindNums = sizeof(kinds) / sizeof(kinds[0]);
     for (size_t i = 0; i < kindNums; i += 1) {

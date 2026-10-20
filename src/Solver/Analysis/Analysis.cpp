@@ -86,6 +86,27 @@
  *                        ⇒ **跨步累积、不随步清**（故障槽仍是**步级**、每步
  *                        复位）。
  *                        ⚠ **公共面零变化**（纯实现内）· ABI 快照零漂移。
+ *      2026-10-20  rev6  **谱分析族的私有状态槽惰性创建**（3′ 子项② 的**第 2
+ *                        族** · `L8-FAM-SPECTRAL-VERDICT`）：`XF_STEPKIND_MODAL`
+ *                        分派路径**首次分派本族之前**惰性创建 `XF_FAMILY_SPECTRAL`
+ *                        的状态槽（与瞬态族同款 ⇒ 分配在**分析自己的 Arena**
+ *                        ⇒ 随分析销毁整体释放；**族只填自己的槽，不分配、
+ *                        不释放**）。⚠ 未启用该族时挂载点保持为空（`Solver/
+ *                        LayerCtx.h` 的公开承诺）⇒ **公共面零变化**。
+ *      2026-10-20  rev7  **层级口径：族级数值失败码不得从编排级外泄**（裁定 95）：
+ *                        族级入口的散文**可以**承诺**段语义正确**的码（Spectral 的
+ *                        `XF_LINALG_NO_CONVERGE`）⇒ 但**编排级**入口
+ *                        `XfAnalysis_RunStep` 的**冻结**公共承诺是「**数值不收敛
+ *                        不产生错误码**，只体现于 `result.outcome`」
+ *                        （`include/XF/Solver/Analysis.h`）⇒ ⇒ 本层把族返回的
+ *                        **数值失败码翻译成判定**（读回族写进同一 ctx 的成对判定
+ *                        ⇒ 按判定推进 ⇒ 返 `XF_OK`）⇒ **族级码不外泄**；
+ *                        ⚠ 若族返数值失败码却**没写判定** ⇒ 读回失败 ⇒
+ *                        `XF_BAD_PARAM`（不伪装成功，裁定 52⑤）；
+ *                        ⚠ **白名单只列段语义正确的码** ⇒ **MATH 段**的
+ *                        `XF_MATH_NO_CONVERGE`（裁定 78 类甲要撤的）**不在此列**
+ *                        ⇒ 仍原样外泄。
+ *                        ⚠ **公共面零变化**（纯实现内）· ABI 快照零漂移。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 
@@ -535,6 +556,12 @@ XfStatus CallSolveBackend(AnalysisImpl* impl, const XfStepSpec* sp, double time)
         return XfHeat_Step(ctx, &cfg, time);
     }
     case XF_STEPKIND_MODAL: {
+        // ★ 首次分派本族**之前**：惰性创建本族的私有状态槽（裁定 78 的 D4）
+        //   ⇒ 分配失败（XF_OOM）在本层**明确失败**，不写出参。
+        const XfStatus es = EnsureFamilyState(impl, XF_FAMILY_SPECTRAL);
+        if (es != XF_OK) {
+            return es;
+        }
         XfModalConfig cfg{};
         std::memset(&cfg, 0, sizeof(cfg));
         const XfStatus ds = XfSpectral_Defaults(&cfg);
@@ -570,6 +597,23 @@ XfStatus CallSolveBackend(AnalysisImpl* impl, const XfStepSpec* sp, double time)
         //     「参数非法」）⇒ **不接**，走「未接入」的明确失败路径。
         return XF_NOT_IMPLEMENTED;
     }
+}
+
+/// ★ 该状态码是否表示「**数值失败**（迭代未达容差）」而非「内核没把活干完」
+///
+///   ⚠ **层级口径（裁定 95）**：族级入口的散文**可以**承诺**段语义正确**的码
+///   （例：`XfSpectral_Solve` 承诺 `XF_LINALG_NO_CONVERGE` —— LINALG 段 =
+///   「迭代未达容差」，且编排层透传该码已有 `Linalg/Sparse.h` 的先例）
+///   ⇒ 该码在**族级**可保留；但**编排级**入口 `XfAnalysis_RunStep` 的**冻结**
+///   公共承诺是「**数值不收敛不产生错误码**，只体现于 `result.outcome`」
+///   （`include/XF/Solver/Analysis.h`）⇒ ⇒ **族级码不得从编排级外泄**
+///   ⇒ 本层把它**翻译**成判定（读回族写进 ctx 的成对判定）⇒ 返 `XF_OK`。
+///   ⚠ **白名单口径**：只列**段语义正确**的数值失败码 ⇒ **段语义错误**的码
+///   （例 MATH 段的 `XF_MATH_NO_CONVERGE` ⇒ 裁定 78 类甲要**撤**的正是它）
+///   **不在此列** ⇒ 仍按「族自身的失败」原样外泄。
+bool IsNumericFailureCode(XfStatus st)
+{
+    return st == XF_LINALG_NO_CONVERGE;
 }
 
 }  // namespace
@@ -859,7 +903,18 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
             return XF_NOT_IMPLEMENTED;
         }
         if (bst != XF_OK) {
-            return bst;                     // 族自身的失败（内核没把活干完）
+            // ⚠ **层级口径（裁定 95）**：族级入口的散文**可以**承诺**段语义正确**的
+            //   码（例：Spectral 的 `XF_LINALG_NO_CONVERGE`）⇒ 该码在**族级**可保留；
+            //   但**编排级**入口 `XfAnalysis_RunStep` 的**冻结**公共承诺是
+            //   「**数值不收敛不产生错误码**，只体现于 `result.outcome`」
+            //   （`include/XF/Solver/Analysis.h`）⇒ ⇒ **族级码不得外泄**
+            //   ⇒ 本层把它**翻译**成判定：落到下面的判定读回（族已把成对判定写进
+            //   同一 ctx）⇒ 按判定推进并返 `XF_OK`。
+            //   ⚠ 若族返了数值失败码却**没写判定** ⇒ 下面的读回失败 ⇒
+            //   `XF_BAD_PARAM`（不得报成功，裁定 52⑤）⇒ **不伪装**。
+            if (!IsNumericFailureCode(bst)) {
+                return bst;                 // 族自身的失败（内核没把活干完）
+            }
         }
 
         // 族已接入：读回它写进**同一 ctx** 的判定（判定 + 故障**成对**解读）
