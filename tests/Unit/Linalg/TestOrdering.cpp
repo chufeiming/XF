@@ -5,6 +5,8 @@
  *  模块:   tests / unit / linalg（L2 排序）
  *  职责:   ① ORDER-EXTDEG：AMDe **外部度长度语义**的契约兑现对账
  *          ② ORDER-SYMGRAPH：三种**存储形态**下的排序合法性与置换双射对账
+ *          ③ ND-ISOLATED-DEGEN：含孤立点 / 孤立边的图上 ND **不得整块退化**
+ *            为 RCM
  *          （`txt/XF/16_测试与验证方法学.md §2`）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
@@ -48,6 +50,17 @@
  *                           `BuildSymGraph` 的**契约**给出：行 i 的邻接 =
  *                           {c ∈ 存储行 i} ∪ {j : (j,i) ∈ 存储} ⇒ 与「存哪
  *                           一半」无关）⇒ 对「图是否被重复边污染」可观测。
+ *      2026-10-21  rev3  **只新增**用例 7（ND-ISOLATED-DEGEN：含孤立点的图上 ND
+ *                        **不得整块退化为 RCM**）。**既有用例 1–6 的断言与输出
+ *                        一字未改**。新增判据（**只加严**）：
+ *                        ① NATURAL / RCM / ND 在「含孤立点」「含孤立边」的图上
+ *                           全部 `XF_OK`，且置换是 `[0,n)` 的**排列**（独立 oracle）；
+ *                        ② **ND 的置换与 RCM 的置换不得逐元素相同**（退化信号）
+ *                           ——**修前此断言为红**（ND ≡ RCM 指纹逐位相同）；
+ *                        ③ ND 的 nnz(L) **小于**自然序、且**不大于** RCM
+ *                           （D-02 §6.5「真实二分 + 不劣于 RCM」的填充侧在含
+ *                           孤立点的图上仍成立）；
+ *                        ④ 确定性：同一输入重复排序 3 次，指纹逐位相同。
  *============================================================================*/
 #include "XF/Linalg/Ordering.h"
 #include "XF/Linalg/Sparse.h"
@@ -729,6 +742,148 @@ void CaseGraphEquivalentAcrossForms()
     XfArena_Destroy(arena);
 }
 
+// ── 用例 7：**含孤立点的图上 ND 不得整块退化为 RCM**（ND-ISOLATED-DEGEN）─────
+// ⚠ 缺陷（D-10 裁定 121 立的 `ND-ISOLATED-DEGEN`）：`FindSeparator` 的 BFS
+//   **起点取「度最小者」** ⇒ 在含孤立点（对称图内度 0）的图上**必然命中孤立点**
+//   ⇒ BFS 只覆盖它自己 ⇒ 层集合只有一层 ⇒ 没有「两侧非空」的层 ⇒ 分隔集为空
+//   ⇒ `NdRec` 走「**整块退回 RCM**」的兜底 ⇒ **ND 的置换与 RCM 逐位相同**
+//   （嵌套剖分整块退化）。
+// ⚠ 修法方向（负责人裁定）：**孤立点应在当前层被单独剥离**（作叶子并入结果），
+//   **不得让整块退回 RCM**。
+// ⚠ 判据（**只加严**：既有 6 个用例的断言一条未改、只**新增**本用例）：
+//   ① ND / RCM / NATURAL 都必须成功，且置换是 `[0,n)` 的**排列**（独立 oracle）；
+//   ② **ND 的置换与 RCM 的置换不得逐元素相同**（退化信号）——**修前此断言为红**；
+//   ③ ND 的 nnz(L) **小于**自然序的 nnz(L)，且**不大于** RCM 的 nnz(L)
+//      （D-02 §6.5「真实二分 + 不劣于 RCM」的填充侧在含孤立点的图上仍成立）；
+//   ④ 确定性：同一输入重复排序 3 次，指纹逐位相同。
+
+/// 构造「k×k 的 5 点 Laplacian + `extra` 个**孤立点**」的下三角存储。
+/// ⚠ 孤立点 = **只有对角元**、没有任何邻居的行（对称图内度 0）⇒ ND 的分隔集
+///   搜索必然命中它 ⇒ 修前整块退回 RCM。
+Grid MakeGridPlusIsolated(int32_t k, int32_t extra)
+{
+    Grid g = MakeGrid(k);
+    for (int32_t e = 0; e < extra; ++e) {
+        const int32_t me = static_cast<int32_t>(g.n) + e;
+        g.colIdx.push_back(me);       // 只存对角元 ⇒ 该点无邻居（孤立点）
+        g.rowPtr.push_back(static_cast<int64_t>(g.colIdx.size()));
+    }
+    g.n += extra;
+    return g;
+}
+
+/// 构造「k×k 的 5 点 Laplacian + 1 条**孤立边**」的下三角存储。
+/// ⚠ 孤立边的两个端点**互为唯一邻居** ⇒ 全图最小度 = 1 ⇒ ND 的 BFS 起点落在
+///   它身上 ⇒ BFS 只覆盖 2 个顶点 ⇒ 层数 = 2 ⇒ 没有「两侧非空」的层 ⇒
+///   分隔集为空 ⇒ 修前整块退回 RCM（**与孤立点同一类退化的第二个触发面**）。
+Grid MakeGridPlusIsolatedEdge(int32_t k)
+{
+    Grid g = MakeGrid(k);
+    const int32_t v0 = static_cast<int32_t>(g.n);
+    g.colIdx.push_back(v0);           // 行 v0：只有对角元
+    g.rowPtr.push_back(static_cast<int64_t>(g.colIdx.size()));
+    g.colIdx.push_back(v0);           // 行 v0+1：{v0, v0+1}（行内列索引升序）
+    g.colIdx.push_back(v0 + 1);
+    g.rowPtr.push_back(static_cast<int64_t>(g.colIdx.size()));
+    g.n += 2;
+    return g;
+}
+
+/// 「含不可分点」的图上跑 ND 的**抗退化**判据（前置条件不成立即中止本用例）。
+void CheckNoDegenerateOn(XfArena* arena, const Grid& g, const char* label)
+{
+    const int64_t n = g.n;
+    XfMat mat = XF_HANDLE_NULL;
+    XF_REQUIRE_ST("XfMat_CreatePattern", BuildMat(g, arena, &mat));
+    XF_REQUIRE_HANDLE(mat);
+
+    OrdSlot nat;
+    XF_REQUIRE_ST("XfOrder_Create(NATURAL)",
+                  XfOrder_Create(arena, mat, XF_ORDER_NATURAL, nullptr, nat.As()));
+    Snap sNat;
+    XF_REQUIRE_ST("TakeSnapshot(NATURAL)", TakeSnapshot(nat.AsC(), n, &sNat));
+
+    OrdSlot rcm;
+    XF_REQUIRE_ST("XfOrder_Create(RCM)",
+                  XfOrder_Create(arena, mat, XF_ORDER_RCM, nullptr, rcm.As()));
+    Snap sRcm;
+    XF_REQUIRE_ST("TakeSnapshot(RCM)", TakeSnapshot(rcm.AsC(), n, &sRcm));
+
+    OrdSlot nd;
+    XF_REQUIRE_ST("XfOrder_Create(ND)",
+                  XfOrder_Create(arena, mat, XF_ORDER_ND, nullptr, nd.As()));
+    Snap sNd;
+    XF_REQUIRE_ST("TakeSnapshot(ND)", TakeSnapshot(nd.AsC(), n, &sNd));
+
+    // ── ① 置换是 `[0,n)` 的**排列**（独立 oracle：不复用被测实现的数据结构）──
+    const OrdSlot* slots[3] = { &nat, &rcm, &nd };
+    for (int t = 0; t < 3; ++t) {
+        const int32_t* perm = nullptr;
+        const int32_t* inv = nullptr;
+        XF_ASSERT_OK(XfOrder_AskPerm(slots[t]->AsC(), &perm, &inv));
+        XF_ASSERT_TRUE(perm != nullptr && inv != nullptr);
+        if (perm == nullptr || inv == nullptr) { continue; }
+        const Bijection b = CheckBijection(n, perm, inv);
+        XF_ASSERT_TRUE(b.IsPermutation());
+    }
+
+    // ── ② **ND 不得与 RCM 逐元素相同**（退化信号；修前此处为红）────────────
+    int32_t diff = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        if (sNd.perm[static_cast<size_t>(i)] != sRcm.perm[static_cast<size_t>(i)]) {
+            ++diff;
+        }
+    }
+    XF_ASSERT_TRUE(diff > 0);
+    XF_ASSERT_NE(sNd.fingerprint, sRcm.fingerprint);
+
+    // ── ③ 填充侧判据：ND 优于自然序、且不劣于 RCM（D-02 §6.5 / §6.6）──────
+    XF_ASSERT_TRUE(sNd.nnzFactorEst < sNat.nnzFactorEst);
+    XF_ASSERT_TRUE(sNd.nnzFactorEst <= sRcm.nnzFactorEst);
+
+    // ── ④ 确定性：同一输入重复排序 3 次 ⇒ 指纹逐位相同 ────────────────────
+    for (int r = 0; r < 3; ++r) {
+        OrdSlot o;
+        XF_REQUIRE_ST("XfOrder_Create(ND,重复)",
+                      XfOrder_Create(arena, mat, XF_ORDER_ND, nullptr, o.As()));
+        uint64_t fp = 0;
+        XF_ASSERT_OK(XfOrder_AskFingerprint(o.AsC(), &fp));
+        XF_ASSERT_EQ(fp, sNd.fingerprint);
+    }
+
+    std::printf("  %s：n=%lld | ND 指纹 0x%016llx nnz(L)=%lld 带宽=%lld | "
+                "RCM 指纹 0x%016llx nnz(L)=%lld | NATURAL nnz(L)=%lld\n"
+                "    ⇒ ND ≡ RCM = %s（置换不同的位置 %d / %lld）| ND < 自然序 = %s | "
+                "ND ≤ RCM = %s\n",
+                label, static_cast<long long>(n),
+                static_cast<unsigned long long>(sNd.fingerprint),
+                static_cast<long long>(sNd.nnzFactorEst),
+                static_cast<long long>(sNd.bandwidth),
+                static_cast<unsigned long long>(sRcm.fingerprint),
+                static_cast<long long>(sRcm.nnzFactorEst),
+                static_cast<long long>(sNat.nnzFactorEst),
+                (diff == 0) ? "是（退化！）" : "否",
+                diff, static_cast<long long>(n),
+                (sNd.nnzFactorEst < sNat.nnzFactorEst) ? "是" : "否",
+                (sNd.nnzFactorEst <= sRcm.nnzFactorEst) ? "是" : "否");
+
+    XfMat_Destroy(mat);
+}
+
+void CaseIsolatedVertexNoDegenerate()
+{
+    XfArena* arena = nullptr;
+    XF_ASSERT_OK(XfArena_Create(64u << 20, &arena));
+
+    const Grid g1 = MakeGridPlusIsolated(10, 3);      // n = 103
+    CheckNoDegenerateOn(arena, g1, "10×10 网格 + 3 个孤立点");
+
+    const Grid g2 = MakeGridPlusIsolatedEdge(10);     // n = 102
+    CheckNoDegenerateOn(arena, g2, "10×10 网格 + 1 条孤立边");
+
+    XfArena_Destroy(arena);
+}
+
 }  // namespace
 
 
@@ -745,6 +900,8 @@ int main()
     std::printf("== L2 排序 · ORDER-SYMGRAPH 存储形态 × 排序族对账 ==\n");
     CaseStorageFormsAllFamilies();
     CaseGraphEquivalentAcrossForms();
+    std::printf("== L2 排序 · ND-ISOLATED-DEGEN 含孤立点的图上 ND 不得退化 ==\n");
+    CaseIsolatedVertexNoDegenerate();
     XfTest::Report("LinalgOrdering");
     return XfTest::FailCount();
 }
