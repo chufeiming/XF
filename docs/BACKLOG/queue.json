@@ -3572,7 +3572,7 @@
     {
       "id": "GATE-COUPLED-PARTIAL-FIELD",
       "title": "耦合回调中途失败 ⇒ fields 半更新 ⇒ 须整族重解（裁定 79 D3 强制登记）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-coupled-partial",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 79（D3）",
@@ -3636,7 +3636,7 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 79 走**乙**：新建公共头承载新回调 typedef（回调**带出**故障，父层只转发）+ 新耦合求解入口；旧 `XfBlockSolveFn` 冻结为「非规范」（保留 ABI 兼容但不再允许表达 fault）。⚠ **新公共头由负责人起草**（ADR-0016）⇒ 组员先不动笔，等负责人给出头草案后开工。",
-      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。"
+      "notes": "裁定 79 的实施批次。⚠ D0 推论：回调侧最终**既无码也无 verdict 出参位** ⇒ 新契约必须给回调一个**失败表达位**；且 D7 ⇒ 未知码判为内核失败（不猜）。 ⚠ **裁定 90 追加的强制前置**：回调 typedef 的 `@return` 被 `docs/ABI/XF_0.1.0-typedef-prose.txt` 以 **P 行（契约级）**冻结 ⇒ 抽 `XF_MATH_NO_CONVERGE`（裁定 79 D0）会触发 **TP002 判红** ⇒ **必须同批 `--accept` 重基线该基线**（而 `prose_matrix_check` 对回调 typedef 完全失明 ⇒ 「PM001 仍 0」不是契约未漂移的证据）。 ⚠ 另：失败矩阵块 + 段内码 + 散文 **必须同批**（裁定 90 四态实测）。"
     },
     {
       "id": "EIGEN-GENERAL-IMPL",

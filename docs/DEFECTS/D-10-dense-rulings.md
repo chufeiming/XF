@@ -2258,3 +2258,27 @@
 
 **关联章节**：`tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Transient.h`（rev2/rev3/rev4）· `src/Solver/Transient/Transient.cpp`（步长可行性分支）· `include/XF/Solver/Fault.h`（判定与故障成对）· `src/Solver/Analysis/Analysis.cpp`（分派与二次合并）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 52⑤ / 裁定 78 / 裁定 88。
 裁定 52、裁定 78、裁定 88。
+
+---
+
+## 裁定 90：`GATE-COUPLED-PARTIAL-FIELD` 验收通过（**「半更新场」的归属与记账口径**）—— D1~D7 逐条裁定 + **落地次序被四态实测钉死** + **回调 typedef 基线重基线**的强制前置
+
+- **报出来源**：`GATE-COUPLED-PARTIAL-FIELD` 组员交稿（`docs/DEFECTS/evidence/coupled_partial_field.md`，461 行 · 只出方案不代裁 · 全部结论在**沙盒副本树**上实测）。
+- **采信的边界定义（带符号名证据）**：回调中途失败后调用方 `fields` 数组的场槽，按 `XfBlockSolveFn`（`include/XF/Solver/Coupled.h`）的 `fields`（`@param[in]` **只读**）/ `out`（`@param[out]` 出参、**可与输入同一数组就地更新**）呈**三值混合** —— **已解出 = 本次结果** · **未轮到 = 上次结果** · **失败那个 = 牛顿迭代中途态**；⇒ **契约不保证哪些槽被写** ⇒ **只能给最坏情形，不能给逐场真值**。
+- **⚠ 关键归属（组员的定位，我采信）**：**半更新场既不是故障槽、也不是族私有状态** ⇒ 它**归调用方持有**（`fields`/`out` 是**调用方的数组**）⇒ ⇒ 「本次作废」这层诊断**进步级槽**（`XfFaultCtx`）·「场是否可信」只能进**族私有状态**，且其**复位点 = 整族重解成功**（**不是步边界**）⇒ 与裁定 78 的 D5（故障槽 = 步级 · 族私有状态 = 分析级）**逐条自洽**。
+- **⚠ 失败不污染已提交增量与切步预算**：实测 `committed` **不加**、`cutbackTotal` **加** ⇒ 失败不撤销已提交增量，但消耗切步预算 ⇒ 裁定 78 的 D5 口径在实现侧得到印证。
+- **D1 ~ D7 逐条裁定**：
+  - **D1 半更新场是否清零 / 标记 ⇒ 不清零、不标记**（它归**调用方持有** ⇒ **内核无权改它**）⇒ 义务落到**族头散文**（明确「失败后 `fields` 不可信 ⇒ 整族重解 ⇒ **不得**在当前 `fields` 上继续增量」）。
+  - **D2 重试粒度 ⇒ 整族重解**（裁定 79 D3 已定）⇒ **确认**。
+  - **D3 记账落公共出参还是族私有状态 ⇒ 族私有状态**。理由：公共出参 `XfStepResult` 是**冻结结构体** ⇒ 加字段 = **破坏性变更** ⇒ **不做**。
+  - **D4 是否要「已更新场」位图 ⇒ 不要**。理由：位图是**新增公共面**；且**契约本就不保证哪些槽被写** ⇒ 位图会给出**假的确定性** ⇒ **登记待裁**（族具备场输入与真实写路径后再议）。
+  - **D5 散文标准模板 ⇒ 采信组员草案**（回调 typedef 两条 `@note`：「失败即中止 · `out` 不保证原样」「**失败点之后不得再写 `out`**」+ `XfCoupled_Solve` 一条：「失败后 `fields` 不可信 ⇒ 整族重解 ⇒ 不得在当前 `fields` 上继续增量」）⇒ 落地时按此写。
+  - **D6 场归宿主还是族私有表 ⇒ 归调用方（宿主 / 分析层）** ⇒ 族私有表**不接管场** ⇒ ⇒ **「回滚」这条路只存在于「族自己复制了场副本」的前提**。
+  - **D7「就地更新」= 换句柄还是改数据 ⇒ 登记待裁**（`XfField` 是**不透明句柄** ⇒ 该语义**决定回滚能否被证明完整**）⇒ 组员已明确指出这是回滚路径的前提 ⇒ **不在本裁定内**。
+- **⚠ 落地次序被四态实测钉死（组员沙盒实测，我采信）**：只加失败矩阵块 ⇒ **F001 2 + PM001 2**；只加码不改散文 ⇒ **PM002 14**；**块 + 码 + 散文三者同批 ⇒ PM001 0 / PM002 12（不增）/ matrix_geom 0 / failmatrix 0 / lint 0** ⇒ ⇒ **裁定：三者必须同批落地**（否则必然出现 PM001/PM002 红灯 ⇒ 与裁定 86 的 D5「一次到位」一致）。
+- **⚠⚠ 组员最锋利的一条（必须写进裁定 —— 它反过来印证了裁定 83 的新门禁）**：回调 typedef 的 `@return` 已被 `docs/ABI/XF_0.1.0-typedef-prose.txt` 以 **P 行（契约级）**冻结 ⇒ ⇒ **裁定 79 D0 的「抽掉 `XF_MATH_NO_CONVERGE`」会触发 `typedef_prose` 的 TP002 判红** ⇒ 须**同批 `--accept` 重基线**；而 `prose_matrix_check` 对回调 typedef **完全失明** ⇒ ⇒ **「PM001 仍 0」不能当作「回调契约没漂移」的证据** ⇒ **只有新门禁看得见** ⇒ **这是裁定 83 新立 `GATE-TYPEDEF-PROSE` 的必要性的正面实证**（盲区是真实的、且恰好落在「撤 6 处承诺」这条关键路径上）。
+  ⇒ ⇒ **强制前置**：`COUPLED-CALLBACK-NEWCTX`（裁定 79 走乙的实现批次）**必须同批重基线** `docs/ABI/XF_0.1.0-typedef-prose.txt` ⇒ 记入该项的验收前置。
+- **⚠ 登记（不假装覆盖）**：① 「哪些场槽被写」**契约上不可知**（只有最坏情形）⇒ 内核**无法**给出逐场真值；② 族私有状态里的「场是否可信」标志，其**复位点是整族重解成功**（不是步边界）⇒ 该语义**须写进族头散文**否则调用方会按步级理解；③ 回滚路径**未决**（D7 未裁 + 须先证完整）⇒ **不启动回滚实现**。
+
+**关联章节**：`docs/DEFECTS/evidence/coupled_partial_field.md`（461 行）· `include/XF/Solver/Coupled.h`（`XfBlockSolveFn`）· `include/XF/Material/MaterialModel.h`（`XfMatlRollbackFn` 的回滚先例）· `include/XF/Solver/Fault.h`（步级槽）· `include/XF/Solver/LayerCtx.h` · `docs/ABI/XF_0.1.0-typedef-prose.txt`（P 行契约级冻结）· `tools/{prose_matrix_check,matrix_geom,failmatrix,typedef_prose}.py` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（D5/D8）· 裁定 79（D3）· 裁定 83 · 裁定 86（D5）。
+裁定 78、裁定 79、裁定 83、裁定 86。
