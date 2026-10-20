@@ -2981,7 +2981,7 @@
     {
       "id": "CONVERGENCE-HDR-CONTRACT",
       "title": "Solver/Convergence.h 头契约补正（G8 失败矩阵行 · G11 NONE 不写 action · G12 hint 容量口径）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-convheader",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 62",
       "priority": 2,
@@ -3004,7 +3004,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**只改 `include/XF/Solver/Convergence.h`**（**唯一可写文件**）：① **G8（真实契约缺陷）**：`XfSolver_FaultText` 返回类型是 `int32_t`（字符数）⇒ **无法表达状态码**，而失败矩阵给它列了 `XF_BAD_PARAM` 等码 ⇒ **该矩阵行必须改成「返回 0，buf 保持原值」**（诊断路径不返状态码；入参非法时以 **0 + 不写出参**表达）⇒ 该行只保留 `XF_BAD_PARAM`。⚠ **只改 `XfSolver_FaultText` 这一行**：`XfSolver_NextAction` 返回 `XfStatus` ⇒ 其行合法。② **G11**：头注写明「`XF_CONV_F_NONE` ⇒ **不写** `*action`（出参保持原值），文本说明『无故障』」。③ **G12**：头注补 `hint` 出参的**容量要求**（实现按 `XF_DIAG_TEXT_MAX`=96 封顶 ⇒ 头注须写明该上限与「缓冲区不足 ⇒ 截断且返回值 = 实际写入字符数」的口径）。④ **G9 口径 α（裁定 64）**：`XfConvergeFault::action` **由生产方写**（**不新增写入口** —— `XfSolver_ReportVerdict` 已整结构体拷贝，缺的只是**语义定义**）；它**不承诺**等于规则表结果；**规则表的权威建议是 `XfSolver_NextAction` 的返回值** ⇒ 该口径须写进头注（**纯注释 · 零 ABI**）。⑤ **纯注释**（只改散文与矩阵块）⇒ **ABI 零漂移**（`abi --check` 快照一致 2536 条）；⑥ 失败矩阵块与散文**同批改**（裁定 51③）；⑦ 变更记录补 rev（2026-10-20），措辞用「**失败矩阵块**」（**不得**写「入口失败矩阵」六字）；行号引用与当前 rev 一致；⑦ `failmatrix` 违规 **0** / W003 **1**（既有）/ 登记 **11**；`prose_matrix_check` **PM001 0 / PM002 14 / PM003 1 / PM004 314**（逐项不得变）；`lint 0` / `plancheck 0`；`abi --check` **快照一致（0.1.0，2541 条）**。⚠ **不要 commit / 不要 git add / 不要 push**。",
-      "notes": "裁定 62 + 裁定 64 的归口项（G8/G11/G12 + **G9 口径 α**）。**blockedBy GATE-CODENAME-PROSE** ⇒ **同一个头 ⇒ 必须串行**。**G8 的紧迫性**：失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 诊断路径存在**伪成功**观感风险。\n\n**已解锁（2026-10-20）**：GATE-CODENAME-PROSE 已 done ⇒ 本项可开工。⚠ **新增约束（裁定 67③）**：本项**不得改任何公共签名/字段/枚举成员**（ABI 纪律）⇒ G8（XfSolver_FaultText 返回 int32_t 表达不了状态码）本轮**只出影响面分析 + 方案对比交负责人裁定**，**不许直接改签名**。⚠ 头注「15 条」须改为「20 条」并与 09 篇 §7.4 的措辞一致（裁定 64 G9 口径 α）。"
+      "notes": "裁定 62 + 裁定 64 的归口项（G8/G11/G12 + **G9 口径 α**）。**blockedBy GATE-CODENAME-PROSE** ⇒ **同一个头 ⇒ 必须串行**。**G8 的紧迫性**：失败矩阵修好前，按「返回码判失败」的调用方会把 **0 误读成成功** ⇒ 诊断路径存在**伪成功**观感风险。\n\n**已解锁（2026-10-20）**：GATE-CODENAME-PROSE 已 done ⇒ 本项可开工。⚠ **新增约束（裁定 67③）**：本项**不得改任何公共签名/字段/枚举成员**（ABI 纪律）⇒ G8（XfSolver_FaultText 返回 int32_t 表达不了状态码）本轮**只出影响面分析 + 方案对比交负责人裁定**，**不许直接改签名**。⚠ 头注「15 条」须改为「20 条」并与 09 篇 §7.4 的措辞一致（裁定 64 G9 口径 α）。\n\n已验收（2026-10-20 负责人，D-10 裁定 69）。G9 口径 α / G11 / G12 / 规则表 15→20 条全部落地（纯注释，ABI 2541 一致）。**G8 由负责人裁定并落地（路线甲）**：失败矩阵块 XfSolver_FaultText 行的**码列已清空**（该入口返回 int32_t 字符数，表达不了状态码 ⇒ 该行无可达状态码）+ @return 与共同纪律段写明「返回 0 = 未写入」是唯一失败信号（正常路径恒 ≥1，无故障时亦返回非空说明文本）⇒ 「0 误读成功」的观感风险**从契约层消除**。路线丙（改返回类型）否（ABI 破坏），路线丁（新增并列入口 XfSolver_FaultTextStatus）登记为 GATE-FAULT-TEXT-STATUS 独立批次。⚠ 门禁实测：矩阵行码列清空未触发 failmatrix 判红（0 违规），PM002 消 1（329→328）。"
     },
     {
       "id": "CONVERGENCE-RULE-GAPS",
@@ -3035,7 +3035,7 @@
     {
       "id": "GATE-ABI-VOIDPTR",
       "title": "G5 盲点：abi.py 的 FIELD_RE 不含 void* ⇒ 指针字段的布局变更不被 ABI 捕获（先出影响面分析）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-abivoid",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 63",
       "priority": 2,
@@ -3054,7 +3054,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "**只出分析报告** `docs/DEFECTS/evidence/abi_voidptr_impact.md`（不改任何工具与公共头）：① **量化影响面**：全仓公共结构体里**有多少个 `void*` 字段**（逐个列出头/结构体/字段名/行号）、它们当前**是否**进 ABI 快照；② **说明盲区的确切后果**：哪些字段的**类型/宽度/存在性**变更**不被 G5 捕获**（举 ≥3 个实例）；③ **方案对比 ≥ 2 个**：(a) 扩 `FIELD_RE` 覆盖 `void*`（**代价**：全仓 `void*` 字段进快照 ⇒ **一次大范围重基线** + 快照体积变化 + 今后任何 `void*` 增删都判红）；(b) 保持现状 + 在 `abi.py` 头注与本仓台账里**显式登记**该盲点（**消音不消迹**）；(c) 其它（如按「结构体是否含 `void*`」分级处理）⇒ 每个方案给出**公共面影响**、**门禁强度变化**、**反向风险**；④ **明确回答**：XF 的「指针字段」到底该不该进 ABI 冻结（`structSize` 语义 + 调用方拷走的约定下，指针字段的**存在性**变化算不算破坏性变更）⇒ 给**推荐方案 + 理由 + 反向风险**，**明确写「裁定权归负责人，本报告不代裁」**；⑤ **注意与 G10「整结构体拷贝盲点」的同源性**（裁定 56①）⇒ 两者的修法若能合并，**一并指出**。",
-      "notes": "裁定 63 登记的**姊妹盲点**：`abi.py` 的 `FIELD_RE` 不含 `void*` ⇒ `XfSolverCtx.familyState`（内核私有族状态挂载点）**不进 ABI 快照** ⇒ 该字段的宽度/存在性变更**不被 G5 捕获**。⚠ **本项先出分析再决定修法** —— 改 `FIELD_RE` 会让全仓所有 `void*` 字段进快照 ⇒ 是一次**大范围重基线**（基线 2541 条）⇒ 不得由组员自行拍板。"
+      "notes": "裁定 63 登记的**姊妹盲点**：`abi.py` 的 `FIELD_RE` 不含 `void*` ⇒ `XfSolverCtx.familyState`（内核私有族状态挂载点）**不进 ABI 快照** ⇒ 该字段的宽度/存在性变更**不被 G5 捕获**。⚠ **本项先出分析再决定修法** —— 改 `FIELD_RE` 会让全仓所有 `void*` 字段进快照 ⇒ 是一次**大范围重基线**（基线 2541 条）⇒ 不得由组员自行拍板。\n\n已验收（2026-10-20 负责人，D-10 裁定 70）。影响面分析报告（docs/DEFECTS/evidence/abi_voidptr_impact.md）**只分析未改工具未重基线**。⚠ **原登记表述订正**：盲点只覆盖**非 const void\\***（FIELD_RE 类型候选表无 void；const void* 反而被捕获）⇒ 全仓 16 个 void 指针字段中 4 个已覆盖、12 个在盲区；同机理失明的非 void 指针字段 10 个 ⇒ **失明总数 22**（1200 条成员声明中命中 1178 / 未命中 22）。15 组变异对照证明盲区字段增/删/重排/改名全部 GREEN。**裁定**：主线 C（不动 FIELD_RE，主快照零重基线，另立独立指针字段门禁，内容为存在性+顺序+指针类别，**不收绝对宽度**——structSize 已由宿主按 sizeof 校验，入快照反而造成 32/64 位假红）；长期目标 D（结构体级布局指纹 sizeof/offsetof）；A 仅作并行补丁且须写明不覆盖类型/宽度；B 否。⇒ 派 GATE-ABI-PTR-FIX。"
     },
     {
       "id": "L8-ANALYSIS-IMPL",
@@ -3090,7 +3090,7 @@
     {
       "id": "L8-CTX-BINDING-MIGRATE",
       "title": "过渡绑定表 → 分析对象成员（删表改成员）· 强制迁移义务",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-migrate",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 63",
       "priority": 2,
@@ -3111,7 +3111,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "**在 `L8-ANALYSIS-IMPL` 落地之后**执行：把 `src/Solver/LayerCtx/LayerCtx.cpp` 里的**过渡绑定表**（固定容量 32 · 函数内 static · `std::atomic_flag` 自旋锁）**整体删除**，改为**从分析对象取用 ctx**（分析对象持有 `XfSolverCtx` 成员）⇒ ① 全仓**不再存在**任何模块级可变状态（`grep -c 'static.*Binding\\|static.*table' src/Solver/LayerCtx/LayerCtx.cpp` 须为 0）；② `XfSolver_AskCtx` 的语义**不变**（借用视图 · 随分析销毁失效 · 惰性创建可能 `XF_OOM`）⇒ **公共面零变化**（`include/XF/Solver/LayerCtx.h` 不许改）；③ 单测仍全绿（`asserts=110 failed=0`），且**新增一条**：「分析销毁后再借用 ⇒ 失败且不写出参」；④ **报告**须写明：绑定表删除后，**上限 32** 的限制与 `XF_OOM`（FATAL）路径如何变化（分析对象自有 ctx ⇒ 惰性创建**不再**因表满而 OOM ⇒ 契约口径是否需要同步修订，**只报告不擅自改**）；⑤ `abi --check` 快照一致（0.1.0，2541 条）· `lint 0` · `plancheck 0`；⑥ **不要 commit / 不要 git add / 不要 push**。",
-      "notes": "裁定 63 登记的**强制迁移义务**：`XfAnalysis` 真实化时**必须**删掉过渡绑定表、改为分析对象成员。⚠ 这是**临时形态**，不是终态 —— 绑定表是本仓**唯一的模块级可变状态**，虽在函数内 static（不落文件作用域）且有自旋锁（并发安全），但它**有固定容量上限**，且与「一分析一 ctx」的真实归属模型重复 ⇒ Analysis 层落地后**必须**清掉。\n\n**已解锁并派工（2026-10-20）**：Analysis 真实化已完成（裁定 68）⇒ 过渡表必须清。⚠ **改写既有冻结测试 `TestLayerCtx.cpp` 已获负责人授权**，但须逐条列出断言改动与理由交负责人复核。⚠ 两段式迁移的中间态（Analysis.o 与 layerctx.o 的 `XfSolver_AskCtx` 重复符号）**不是缺陷**；⚠ **CMake 接线与桩手术仍由负责人统一做**，组员不得改 CMakeLists。"
+      "notes": "裁定 63 登记的**强制迁移义务**：`XfAnalysis` 真实化时**必须**删掉过渡绑定表、改为分析对象成员。⚠ 这是**临时形态**，不是终态 —— 绑定表是本仓**唯一的模块级可变状态**，虽在函数内 static（不落文件作用域）且有自旋锁（并发安全），但它**有固定容量上限**，且与「一分析一 ctx」的真实归属模型重复 ⇒ Analysis 层落地后**必须**清掉。\n\n**已解锁并派工（2026-10-20）**：Analysis 真实化已完成（裁定 68）⇒ 过渡表必须清。⚠ **改写既有冻结测试 `TestLayerCtx.cpp` 已获负责人授权**，但须逐条列出断言改动与理由交负责人复核。⚠ 两段式迁移的中间态（Analysis.o 与 layerctx.o 的 `XfSolver_AskCtx` 重复符号）**不是缺陷**；⚠ **CMake 接线与桩手术仍由负责人统一做**，组员不得改 CMakeLists。\n\n已验收（2026-10-20 负责人，D-10 裁定 72）。过渡绑定表（固定容量 32 的函数内 static Binding table[32]）+ 其自旋锁（static std::atomic_flag）+ 与分析层同名的 XfSolver_AskCtx 定义**全部删除**；绑定改为由分析对象自身持有（AnalysisImpl::ctx 内嵌成员）⇒ **裁定 63 登记的强制迁移义务履行完毕**。实测：模块级可变 static **2 → 0**；独立编译 -Werror 零告警；独立链接运行 asserts=974 failed=0；ASan+UBSan 零报告零泄漏；**6/6 变异全部变红且只红不崩**；ABI 2541 一致。**既有测试改写采信**（CaseLayout/CaseInit 逐字保留；假句柄换真分析对象；CaseOomWhenTableFull 整体删除并由 CaseBorrowAfterDestroy + CaseBorrowManyAnalyses（40 真分析 > 旧容量 32）替代）。⚠ **G-7 登记并派工**：Analysis.cpp 的 InitCtxInPlace 与公共 XfSolverCtx_Init 是两份等价初始化 ⇒ 立 L8-CTX-INIT-SINGLE 改回调用公共入口。"
     },
     {
       "id": "CONVERGENCE-RULE-FIX",
@@ -3142,7 +3142,7 @@
     {
       "id": "CONVERGENCE-RULES-IMPL",
       "title": "收敛规则表实现侧对齐：kRules 15 条 ⇒ 20 条 + 收紧 1 落地（裁定 67 派生）",
-      "status": "ready",
+      "status": "done",
       "owner": "worker-conv-rules",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 67",
       "priority": 1,
@@ -3166,7 +3166,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "kRules 由 15 条扩为 20 条且**与 09 篇 §7.4 逐条同源**（规则号/条件/动作一致）；收紧 1（接触类失败不给 ENABLE_LINE_SEARCH）在实现侧可判定落地；**公共面零变化**（abi 快照条数与内容不变）；既有 136 条断言全部仍通过；新增测试覆盖新增 5 类 code 与收紧 1 的命中面；确定性（两次运行 stdout 逐字节相同）",
-      "notes": "裁定 67 的落地项。⚠ **只改 src 与 tests，不改公共头**（公共头的『15 条 ⇒ 20 条』措辞归 CONVERGENCE-HDR-CONTRACT）⇒ 两项**文件不重叠**可并行，但措辞须一致。⚠ 09 篇 §7.4 是**权威规则表**（设计侧已就位），实现须照抄语义，**不得自行另造规则**。⚠ 新规则须插在旧规则 13 之前 ⇒ 旧 13/14/15 顺延为 18/19/20 ⇒ **命中面改变是预期的**，必须用测试锁住改前改后差异。⚠ P-1~P-5 的代理边界：实现侧代理**不得删**（裁定 64 ②），只可标注偏差方向。⚠ 引用公共头以符号名为主、行号为辅。"
+      "notes": "裁定 67 的落地项。⚠ **只改 src 与 tests，不改公共头**（公共头的『15 条 ⇒ 20 条』措辞归 CONVERGENCE-HDR-CONTRACT）⇒ 两项**文件不重叠**可并行，但措辞须一致。⚠ 09 篇 §7.4 是**权威规则表**（设计侧已就位），实现须照抄语义，**不得自行另造规则**。⚠ 新规则须插在旧规则 13 之前 ⇒ 旧 13/14/15 顺延为 18/19/20 ⇒ **命中面改变是预期的**，必须用测试锁住改前改后差异。⚠ P-1~P-5 的代理边界：实现侧代理**不得删**（裁定 64 ②），只可标注偏差方向。⚠ 引用公共头以符号名为主、行号为辅。\n\n已验收（2026-10-20 负责人，D-10 裁定 71）。实现侧 15 条 ⇒ 20 条对齐 + 收紧 1 落地（kIterLimitNoContact，零公共面零 ABI）· P-1~P-5 代理一条未删 · 断言 136→369（+233）· 新增 7 用例 · 5 组变异全部有牙齿（M4 删规则 16 ⇒ 编译期 static_assert 失败）· 改前/改后同探针对拍实测命中面与 §7.4 对照表逐行一致 · 两次运行 stdout 逐字节相同。**表 21 行 ≠ 20 条规则**（规则 13 的条件式动作拆两行）已登记。**裁定**：收紧 1 **不扩**到规则 8（§7.4 规则 8 条件列无 contactMode 限定 ⇒ 扩=改判据；且规则 8 触发码 LINE_SEARCH 本身即指明线搜索问题 ⇒ 建议开线搜索是对症的）⇒ 登记该边界；**既有断言 4 处期望值订正采信**（逐条对应 §7.4 明写「动作改变」行，是设计事实源改写的必然同步，非放宽判据；第 4 处判据与期望值原样保留只换触发类别）。已知冗余：规则 15 的「规则 4/5 均不命中」在现行顺序下无行为（保留作重排保险）。"
     },
     {
       "id": "AMG-RATIO-SWEEP",
@@ -3255,6 +3255,128 @@
       ],
       "acceptCriteria": "**全仓普查**：区分「不透明结构体句柄」（出参 `T**` 正确）与「整数句柄 typedef」（出参应为 `T*`）两类，给出每类公共头的清单与**当前是否有错配**；评估「统一整数句柄族为单指针」的 ABI 影响面（条目数、是否需 minor 提升）；**只出影响面分析交负责人裁定，不许改公共头**",
       "notes": "裁定 68 的 G-1 登记项。⚠ `XfHandle` = `uint64_t`（整数句柄）；`XfArena`/`XfPool` 是**不透明结构体** ⇒ 其 `T**` 出参**正确** ⇒ 「全仓皆单指针」的说法**不准**；真正的错配只在整数句柄族。⚠ 改签名 = 破坏性变更 ⇒ 须独立批次 + minor 提升 ⇒ 本轮**只出分析**。"
+    },
+    {
+      "id": "GATE-ABI-PTR-FIX",
+      "title": "ABI 指针字段盲点的门禁实现（裁定 70 主线 C：另立独立指针字段门禁/快照）",
+      "status": "ready",
+      "owner": "worker-abi-ptr",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 70",
+      "owns": [
+        "tools/abi_ptr.py",
+        "docs/ABI/XF_0.1.0-abi-ptr.txt",
+        "tests/Unit/Gate/TestAbiPtr.py"
+      ],
+      "readScope": [
+        "tools/abi.py（只读）",
+        "docs/DEFECTS/evidence/abi_voidptr_impact.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 70",
+        "include/XF/**（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/abi_ptr.py --check --root .",
+        "ctest --preset dev"
+      ],
+      "acceptCriteria": "新门禁独立于 abi.py，捕获**存在性 + 顺序 + 指针类别**（**不收绝对宽度**）；首期基线随工具落盘；变异对照：盲区字段增/删/重排/改名 ⇒ 判红；已覆盖字段改类型 ⇒ 判红；**主快照 2541 条零漂移**；判据只许变严",
+      "notes": "裁定 70 的落地项。⚠ **不收绝对宽度**（structSize 已由宿主按 sizeof 校验 ⇒ 入快照会造成 32/64 位假红）。⚠ **主快照不得动**（0.1.0 基线与其名字级契约语义须完整保留、历史可比）。⚠ **登记 ≠ 豁免**：本门禁须有自己的判据与失败模式，照常打印、单列计数、--strict 可判红、删行即恢复判红。⚠ 不得把内核私有挂载点（如 XfSolverCtx.familyState）升格为公共契约。"
+    },
+    {
+      "id": "GATE-FAULT-TEXT-STATUS",
+      "title": "新增并列入口 XfSolver_FaultTextStatus（纯新增 · 给需要真状态码的调用方一条无歧义通道）",
+      "status": "ready",
+      "owner": "worker-faulttext-status",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 69",
+      "owns": [
+        "include/XF/Solver/Convergence.h",
+        "src/Solver/Convergence/Convergence.cpp",
+        "tests/Unit/Solver/TestConvergence.cpp"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/convergence_pure_impl.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 62/69",
+        "include/XF/Core/Diag.h",
+        "include/XF/Core/Status.h"
+      ],
+      "acceptance": [
+        "cmake --build build/dev -j",
+        "ctest --preset dev",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "新增 XfSolver_FaultTextStatus(const XfConvergeFault*, char*, int32_t, XfStatus*)（**纯新增**，旧入口零改动）；失败矩阵块**新增一行**并按表内几何对齐；ABI 快照 +1 FN（**属本 minor 内只增不改**）；旧入口的「0 = 未写入」语义不变；新测试覆盖成功/失败/截断三路径",
+      "notes": "裁定 69 路线丁。⚠ 旧入口 XfSolver_FaultText 的矩阵行**码列已清空**（裁定 69 落地）⇒ 本项只加并列入口，**不改旧入口语义**。⚠ 公共头新增声明 ⇒ 由负责人审定冻结；⚠ 接线与桩手术由负责人统一做（组员不得改 CMakeLists）。"
+    },
+    {
+      "id": "GATE-MATRIX-OUTCOL",
+      "title": "失败矩阵出参列的多值结构口径待裁（Sparse.h 的 x 保持原值 / report 回填 / 空续行）",
+      "status": "ready",
+      "owner": "worker-outcol",
+      "priority": 3,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 65 订正",
+      "owns": [
+        "docs/DEFECTS/evidence/matrix_outcol_policy.md"
+      ],
+      "readScope": [
+        "include/XF/**（只读）",
+        "tools/prose_matrix_check.py",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 57 / 61 / 65 订正"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "**全仓普查**：出参列出现多值结构的头清单与形态分类；给出至少两条口径方案（统一单值 / 允许标记列并在纪律段声明 / 门禁按形态分判）各自的代价与误报风险；**只出方案对比交负责人裁定，不许自行统一改写**",
+      "notes": "裁定 65 订正的登记项：Sparse.h 的出参列是**多值结构**（主值「保持原值」@85 与 g2=85 齐平；另有「x 保持原值」@87、「report 回填」@92、以及出参为空的纯续行）⇒ 「出参列四者齐平」在它身上**不适用单值判据** ⇒ 该偏差**既存**（非本项引入）。⚠ 登记 ≠ 豁免。"
+    },
+    {
+      "id": "L8-CTX-INIT-SINGLE",
+      "title": "ctx 初始化双份实现归一（Analysis.cpp 的 InitCtxInPlace ⇒ 改回调用公共入口 XfSolverCtx_Init）",
+      "status": "ready",
+      "owner": "worker-ctx-init",
+      "priority": 2,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 72（G-7）",
+      "owns": [
+        "src/Solver/Analysis/Analysis.cpp",
+        "tests/Unit/Solver/TestAnalysis.cpp"
+      ],
+      "readScope": [
+        "include/XF/Solver/LayerCtx.h",
+        "src/Solver/LayerCtx/LayerCtx.cpp",
+        "docs/DEFECTS/evidence/l8_analysis_impl.md",
+        "docs/DEFECTS/evidence/l8_ctx_binding_migrate.md"
+      ],
+      "acceptance": [
+        "cmake --build build/dev -j",
+        "ctest --preset dev",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "Analysis.cpp **不再自带一份 ctx 初始化实现**，改为调用公共入口 XfSolverCtx_Init；初始化语义逐字段与改前等价（用测试钉住：fault 槽偏移 0、structSize、其余字段默认值）；公共面零变化（ABI 2541 不变）；现有 974 条 layerctx 断言与 178 条 analysis 断言全通过",
+      "notes": "裁定 72 的 G-7 技术债：两份等价初始化 ⇒ 将来一处改了另一处没改就会漂移。⚠ 原理由「避免把 LayerCtx.o 拉进链接」**在重复符号消失后已不成立**（Solver/LayerCtx/LayerCtx.cpp 本就在 SOURCES 里）⇒ 链接无问题。⚠ 公共面零变化 ⇒ 不需要 ABI 重基线。"
+    },
+    {
+      "id": "L8-CTX-3PRIME",
+      "title": "L8 第 3′ 步：九族把不收敛写进 ctx fault 槽 + 强制 verdict 出参（撤 6 处承诺的前置）",
+      "status": "ready",
+      "owner": "worker-3prime",
+      "priority": 1,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 52⑥ / 60 / 72",
+      "owns": [
+        "docs/DEFECTS/evidence/l8_fault_writeback_scope.md"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fault.h",
+        "include/XF/Solver/LayerCtx.h",
+        "include/XF/Solver/Convergence.h",
+        "include/XF/Solver/Analysis.h",
+        "txt/XF/09_非线性与线性求解设计.md §7",
+        "docs/DEFECTS/evidence/solver_fault_outlet.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 52 / 60 / 72"
+      ],
+      "acceptance": [
+        "（本项只出范围与方案对比）"
+      ],
+      "acceptCriteria": "给出**九族逐一**的范围表：哪些族当前会把不收敛降级成状态码、哪些已能写 ctx fault 槽、每族缺什么（字段/入口/代理）；给出「强制 verdict 出参」的实现路径与 ABI 影响（须零公共面）；指出哪些族会因第 4 步「撤 6 处承诺」而语义变化 ⇒ **先出范围与方案对比交负责人裁定，不许直接实现**",
+      "notes": "裁定 60 关键路径的下一环（**顺序不得颠倒**：3′ 落地之后才可撤那 6 处承诺 —— 撤早了 ⇒ 伪成功）。⚠ 裁定 72 已解除 3′ 的前置（ctx 公共面 + 迁移 + 接线均完成）。⚠ 本项只出范围与方案对比（公共面改动属负责人裁定范围）。"
     }
   ]
 }
