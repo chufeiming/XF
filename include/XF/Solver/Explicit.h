@@ -36,6 +36,11 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
+ *      2026-10-20  rev2  **失败矩阵块补列散文已承诺的码**（G15-PM001 批 1A ·
+ *                        裁定 53 ①）：`XfExplicit_CriticalDt` 行补
+ *                        `XF_LINALG_SINGULAR`（散文 `:116` 已承诺「质量矩阵缺秩
+ *                        返回 `XF_LINALG_SINGULAR`」，矩阵漏列 ⇒ 调用方无从知道
+ *                        会收到该码）⇒ 纯注释，ABI 快照不变。
  *============================================================================*/
 #ifndef XF_SOLVER_EXPLICIT_H
 #define XF_SOLVER_EXPLICIT_H
@@ -167,14 +172,14 @@ XfStatus XfExplicit_AskStat(void* ctx, XfExplicitStat* stat);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfExplicit_Defaults  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfExplicit_CriticalDt XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfExplicit_ApplyMassScaling XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfExplicit_Step      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfExplicit_AskStat   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                           失败状态码                                                     出参
+ *   ------------------------------ -------------------------------------------------------------- --------
+ *   XfExplicit_Defaults            XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfExplicit_CriticalDt          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_LINALG_SINGULAR 保持原值
+ *   XfExplicit_ApplyMassScaling    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfExplicit_Step                XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfExplicit_AskStat             XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   ------------------------------ -------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；

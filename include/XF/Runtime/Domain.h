@@ -35,6 +35,8 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B10：运行时契约）
+ *      2026-10-20  rev2  G15 契约对账（裁定 53 批 1B）：失败矩阵块补列散文已
+ *                          承诺的码（`XfDomain_Exchange` 补 `XF_INVALID_DATA`）
  *============================================================================*/
 #ifndef XF_RUNTIME_DOMAIN_H
 #define XF_RUNTIME_DOMAIN_H
@@ -189,14 +191,14 @@ XfStatus XfDomain_AskComm(int32_t domain, const XfHaloCommVtable** comm);
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfDomain_Plan        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDomain_AskRange    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDomain_Exchange    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDomain_Reduce      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDomain_AskComm     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                 失败状态码                                                  出参
+ *   -------------------- ----------------------------------------------------------- --------
+ *   XfDomain_Plan        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                   保持原值
+ *   XfDomain_AskRange    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                   保持原值
+ *   XfDomain_Exchange    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_INVALID_DATA 保持原值
+ *   XfDomain_Reduce      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                   保持原值
+ *   XfDomain_AskComm     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                   保持原值
+ *   -------------------- ----------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；

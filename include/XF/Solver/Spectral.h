@@ -33,6 +33,11 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
+ *      2026-10-20  rev2  **失败矩阵块补列散文已承诺的码**（G15-PM001 批 1A ·
+ *                        裁定 53 ①③）：`XfSpectral_Solve` 行补
+ *                        `XF_LINALG_SINGULAR` 与 `XF_LINALG_NO_CONVERGE`（散文
+ *                        `:124` 已承诺「质量矩阵缺秩」/「迭代未达容差」两码，矩阵
+ *                        漏列 ⇒ 调用方无从知道会收到该码）⇒ 纯注释，ABI 快照不变。
  *============================================================================*/
 #ifndef XF_SOLVER_SPECTRAL_H
 #define XF_SOLVER_SPECTRAL_H
@@ -172,21 +177,25 @@ XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
 /* ---------------------------------------------------------------------------
  * 入口失败矩阵（**出参契约的逐条检查表**；门禁 G10 与单测据此逐行核对）
  *
- *   入口                 失败状态码                  出参
- *   -------------------- --------------------------- --------------------
-   XfSpectral_Defaults  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSpectral_Solve     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSpectral_AskReport XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSpectral_TakeMode  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSpectral_FreqResponse XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
- *   -------------------- --------------------------- --------------------
+ *   入口                       失败状态码                                                     出参
+ *   -------------------------- -------------------------------------------------------------- --------
+ *   XfSpectral_Defaults        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfSpectral_Solve           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_LINALG_SINGULAR 保持原值
+ *                              XF_LINALG_NO_CONVERGE
+ *   XfSpectral_AskReport       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfSpectral_TakeMode        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   XfSpectral_FreqResponse    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW                      保持原值
+ *   -------------------------- -------------------------------------------------------------- --------
  *
  * 共同纪律（对全表成立，不再逐行重复）：
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
  *   · XF_NOT_IMPLEMENTED 是**失败码**（MILD），调用方须用 XfStatus_Severity
  *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
- *   · 数值上"算不出来"（不收敛）**不是状态码**：走 XfStepOutcome +
- *     XfConvergeFault（`09 篇 §7`），本表的码一律表达"内核没把活干完"。
+ *   · 数值上"算不出来"**按段语义分三类**（D-10 裁定 53④）：**MATH 段**码 = 「算不动」
+ *     类（L1 数学用法）；**LINALG 段**码 = 「迭代未达容差」类（**任何编排层可用** ——
+ *     本表的 `XF_LINALG_NO_CONVERGE` 即属此类）；**SOLVER 段**码 = **制度性留空**
+ *     （数值结果走 XfStepOutcome + XfConvergeFault，`09 篇 §7`）⇒ 本表的码一律表达
+ *     "内核没把活干完"。
  * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
