@@ -110,6 +110,21 @@
  *                        `XF_NOT_IMPLEMENTED` 与 `XF_STALE_HANDLE`。
  *                        ⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③ 登记的落差）⇒
  *                        本条把两层拉齐：**矩阵块一字未动**，只改散文。
+ *      2026-10-20  rev11 **归一化与广义问题的散文按实现事实订正**（D-10 裁定 43 ⑥；
+ *                        纯文档，接口与 ABI 未动）：原 `@note` 写「**模态正交化与
+ *                        质量归一化在此完成**：`normalize == 1` 时特征向量按 B-内积
+ *                        正交归一…」，原 `@warning` 写「广义问题（B 非空）…本层
+ *                        **不做 B 的正定性检查**，只把结果反映在 `massNorm` 上」
+ *                        ——**两处均与实现不符**：
+ *                        ① 实现**一律按欧氏 2-范数**单位化（`Eigen.cpp:996-1003`
+ *                           的注释自述「归一（标准问题：欧氏 2-范数）」）⇒
+ *                           `normalize` 选项**尚未被读取**（G10 死选项登记第 4 组）
+ *                           ⇒ 头**不承诺**按 `normalize` 分支切换归一方式；
+ *                        ② 广义问题（B 非空）**根本进不来**：`XfEigen_Solve` 对任何
+ *                           非空 `mass` 返 `XF_NOT_IMPLEMENTED`（`Eigen.cpp:1784-1787`）
+ *                           ⇒ 「B 须可逆且正定」的前提**当前无从检查**，也**无从**在
+ *                           `massNorm` 上反映。
+ *                        ⚠ **纯文档、ABI 中性**：接口、字段、枚举成员、矩阵块均未动。
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -285,12 +300,18 @@ XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted);
  * @note **不收敛时仍返回已收敛的那部分特征对**（`converged < requested`）：静力
  *       屈曲与共振分析里"算出 8 阶够用了"是常态，把已算出的结果丢掉才是浪费。
  *       调用方**必须**读 `XfEigen_AskReport` 的 `converged` 而不是只看返回码。
- * @note **模态正交化与质量归一化在此完成**：`normalize == 1` 时特征向量按 B-内积
- *       正交归一（模态叠加与参与因子计算的前提）；`normalize == 0` 时按欧氏范数
- *       归一。`massNorm` 回显实际值，调用方可据此判断归一是否真的生效。
- * @warning 广义问题（B 非空）时 B 必须可逆且正定，否则正交化没有意义；
- *          本层**不做 B 的正定性检查**（成本与分解同阶），只把结果反映在
- *          `massNorm` 上——它明显偏离 1 时就是 B 有问题的信号。
+ * @note ⚠ **归一化按欧氏 2-范数**（实现事实）：特征向量一律按**欧氏范数**单位化
+ *       （实现 `Eigen.cpp:996-1003`），并做符号规范化（首个最大分量为正 ⇒
+ *       逐位可复现）；`massNorm` 回显 vᵀv（单位向量恒为 1）。
+ * @note ⚠ **质量归一化（`normalize == 1` ⇒ 按 B-内积正交归一）当前未落地**：
+ *       `XfEigenOpts.normalize` **尚未被实现读取**（G10 死选项登记第 4 组：
+ *       `thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`）⇒ 本头**不承诺**
+ *       按 `normalize` 分支切换归一方式。
+ * @warning ⚠ **广义问题（B 非空）当前未落地**：`XfEigen_Solve` 对任何非空 `mass`
+ *          返回 `XF_NOT_IMPLEMENTED`（实现 `Eigen.cpp:1784-1787`）——广义问题需要
+ *          **B 的分解**与广义特征值算法，本层**当前没有**这条路径 ⇒ **不**退化成
+ *          标准问题（那会给出错误的特征值）。故「B 须可逆且正定」这条前提
+ *          **本层当前不检查**（也无从在 `massNorm` 上反映）。
  * @see XfEigen_AskModes(), XfEigen_AskVectors()
  */
 XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen);

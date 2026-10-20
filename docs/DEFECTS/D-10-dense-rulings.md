@@ -808,3 +808,107 @@
 `Backend.h`（rev4）；`src/Linalg/Ordering/Ordering.cpp:2225`；
 `src/Linalg/Sparse/Csr.cpp:512-518`；`src/Linalg/Backend/Stub.cpp`；
 裁定 40、裁定 41。
+
+## 裁定 43：γ 门落地验收 · G8 探针覆盖收窄登记 · B2 批次验收与「假绿」锚点缺陷 · Eigen/Oper 两处散文按实现事实订正
+
+- **报出来源**：`ILU-SYM-GATE`（裁定 34 的实现项）、`G14-B2`（B 类批次 2），
+  以及负责人自查公共头散文时发现的 2 处失真。
+- ⇒ **裁定**：
+  ① **γ 门落地验收通过**：`Create`（`src/Linalg/Precond/Precond.cpp:2759-2774`）与
+     `EstimateMemory`（`:3225-3233`）**两处成对**；触发信号 = `XfMat` 句柄自带的
+     对称性**声明**（`XF_MAT_SYMMETRIC`，经 `XfCsr_PatternView` 回传）⇒
+     **公共面零变化、零新增取数路径、失败矩阵零改动**；码 = `XF_LINALG_PRECOND_APPLIC`
+     （与 IC 门**同码同路径**）。⚠ **落点硬约束已守住**：本门落在「ILUB / HM_AMG ⇒
+     `XF_NOT_IMPLEMENTED`」**之后** ⇒ 那两族在对称矩阵上仍是 `5`，
+     `TestPrecondAmg` 判据⑤未红。⚠ **四处判据是「实测确认后重注入」**（不是翻断言）：
+     改测试前实跑，红点恰为 `TestPrecond.cpp:425`、`TestIter.cpp:1046`、`:1329`
+     （与裁定 34 ⑤ 清单一致）⇒ 改法 = 把构造迁到**同一份存储 + `XF_MAT_GENERAL`
+     声明**（ILU 不读声明 ⇒ 分解逐位相同）。
+  ② **数值断言一条未动**（前后输出 diff 实测）：`|A−M|max=0.000e+00`、非退化
+     `2.929e-01` / 比值 `7.322e-02`、探针 `1.467e-02`（ILU）/ `5.737e-17`（IC）/
+     `2.188e-16`（SA_AMG）、迭代数 `19/19/0/0/0/11/1`、摘要哈希 `0a425cf0c1301c45`
+     —— **逐字节相同**；差异仅为诊断标签文字与**新增**的 5+2 条 γ 断言
+     （428→433、537→539）。6 种构建变体全绿；ctest **35/35**。
+  ③ **接受 `tools/determinism.py` 的探针改动（+4 行）**，并**登记覆盖收窄**：
+     `ilu0_sym` 那一格的矩阵**声明为对称** ⇒ γ 门在**构造期**即拒 ⇒ 探针原逻辑
+     （要求 `Create` 成功）必然失败；改为「**拒绝状态码也参与逐字节比较**」后，
+     该格**仍参与**线程数 / 重复 / 跨进程 / 域数**四组**比较（比的内容从"施加结果"
+     变为"拒绝状态码"）⇒ **门禁强度不降**。⚠ **登记**：该格**不再**覆盖
+     「对称声明上 ILU0 分解结果的确定性」—— 该行为已被 γ 门**合法禁止**
+     ⇒ 不可能再被覆盖 ⇒ 这是 γ 门的**必然代价**，不是探针退化。
+  ④ **接受 `TestPrecond.cpp` 说明段两处既有文字重排**（各省 1~2 行、**内容不删**）：
+     因新增说明把盒式头字段挤出 `plancheck` P004 的 **46 行窗口** ⇒ 重排是
+     **为守住盒式头规范**的必要代价。⚠ 复核后 `plancheck` **0 处**。
+  ⑤ **队列 `PRECOND-ILU` 的 acceptCriteria ④ 须改写**（负责人已改）：原写
+     「数值一条不许变」—— 数值**确实一条未变**，但「**对称声明上仍能构造**」这一
+     **可观察行为**已被 γ 改掉（这正是 γ 的目的）⇒ 口径改为「**数值一条不许变
+     + 对称声明上的可构造性由 γ 门显式改判**」。
+  ⑥ **`Eigen.h` 归一化与广义问题的散文按实现事实订正（rev11，负责人亲改）**：
+     原 `@note`「模态正交化与质量归一化在此完成：`normalize == 1` 时按 B-内积
+     正交归一」与原 `@warning`「广义问题…只把结果反映在 `massNorm` 上」
+     ——**两处均与实现不符** ⇒ 实测事实：① 实现**一律按欧氏 2-范数**单位化
+     （`Eigen.cpp:996-1003`，其注释自述「归一（标准问题：欧氏 2-范数）」）⇒
+     `XfEigenOpts.normalize` **尚未被读取**（G10 死选项登记第 4 组：
+     `thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`）⇒ 头**不承诺**按
+     `normalize` 分支切换归一方式；② 广义问题**根本进不来**（`mass != NULL` ⇒
+     `XF_NOT_IMPLEMENTED`，`Eigen.cpp:1784-1787`）⇒ 「B 须可逆且正定」
+     **当前无从检查**、也**无从**在 `massNorm` 上反映。⚠ **不改实现**
+     （属新能力）⇒ 立 `EIGEN-GENERAL`。
+  ⑦ **`Oper.h` 的 `XF_LINALG_SHAPE` 重复定义按「带守卫的兼容副本」处理
+     （负责人亲改）**：该码**已归档**进 `Status.h:149`（值逐字相同），而
+     `Oper.h:72-77` 仍写「**尚未归档**…该头已冻结」⇒ **该说明已过期**；且
+     `Oper.h` 的副本**无守卫** ⇒ 与 `Status.h` 双定义。⇒ 按 `Status.h:165`
+     自述的成例（`Mesh/Sew.h` 的 MESH 7–9 保留**带守卫**的副本）给 `Oper.h` 的副本
+     **加守卫**并订正说明（**宏值逐字不变 ⇒ ABI 中性**；导出清单不变）。
+  ⑧ **B2 批次（`Mesh/Sew.h`）验收通过**：7 行矩阵块，**W002 15 → 12**（净减 3），
+     W003 未增、W001 = 0、lint 0、plancheck 0、abi 2521 一致、gen_stub 0；
+     另 `g++ -fsyntax-only -Wall -Wextra` **0 诊断**、全文件最大行长 89。
+  ⑨ ⚠ **登记一个工具侧「假绿」缺陷（B2 组员发现）**：`tools/failmatrix.py:436`
+     取「**首个**含 `入口失败矩阵` 字面串的行」作块锚点 ⇒ 若某个头的**变更记录**
+     里出现该字面串，解析器会锚到文件头、**整段漏解析**该矩阵块 ⇒ **W002 不降
+     且显示为绿（假绿）**！⇒ 两条处置：① **立即生效的纪律**：任何头的变更记录
+     **不得**出现「入口失败矩阵」这一字面串（统一写「失败矩阵块」，与 `Sparse.h`
+     rev7 措辞一致）；② 立 `GATE-FAILMATRIX-ANCHOR`：改工具使锚点**对措辞不敏感**。
+
+**关联章节**：`src/Linalg/Precond/Precond.cpp:2759-2774`、`:3225-3233`；
+`include/XF/Linalg/{Precond,Iter,Eigen,Oper}.h`；
+`tests/Unit/Linalg/{TestPrecond,TestIter}.cpp`；`tools/determinism.py`；
+`src/Linalg/Eigen/Eigen.cpp:996-1003`、`:1784-1787`；
+`include/XF/Core/Status.h:149`、`:165`；`include/XF/Mesh/Sew.h`；
+`docs/DEFECTS/evidence/ilu_sym_gate_impl.md`；裁定 33、裁定 34、裁定 41、裁定 42。
+
+## 裁定 44：失败矩阵的**码名口径**统一为全名（`XF_` 前缀）· 负责人 brief 口径错误的认账
+
+- **报出来源**：`G14-B5`（`Field/DofReorder.h` 矩阵块）组员回报的口径分歧。
+- ⇒ **裁定**：
+  ① **口径以裁定 37 ① 为准：一律用全名（`XF_` 前缀）** —— 裁定 37 ① 明写
+     「把码补进对应行的码列，**一律用全名**（`XF_` 前缀）」。
+  ② ⚠ **负责人认账**：给 B2 / B5 的派工 brief 写的是「照 `Sparse.h` 用**短码名**」
+     —— **是 brief 写错了**（brief 与裁定冲突时**以裁定为准**）⇒ 订正 brief 口径为
+     **全名**。教训入册：**派工 brief 引用既有先例前，必须先核对该先例是否与裁定一致**
+     （本案的先例 `Sparse.h` rev7 块用短名，**本身就是偏离裁定 37 ① 的那个块**）。
+  ③ **执行范围**（纯注释、ABI 中性）：`Sparse.h` rev7 块、`Mesh/Sew.h` 块、
+     `Field/DofReorder.h` 块三处统一为全名；`Mesh/Topology.h`（B1，在飞）
+     与后续 B3B4 / B6 **一律按全名**写。⇒ 立 `GATE-CODENAME-UNIFY` 项执行。
+  ④ **门禁不受影响**：`tools/failmatrix.py` 的 `resolve_code` 对两种写法**都**能
+     解析（实测违规恒 0）⇒ 本项是**可读性与一致性**问题，**不是**判据变更
+     ⇒ **不改变门禁判据**。
+  ⑤ **B5 提请的另一条待裁项 ⇒ 裁定**：`XfDofSubset_MergeField` 的
+     `XF_FIELD_SUBSET_INVALID` **不列**（B5 采纳方案 §5.3 的推荐）—— **采纳**：
+     该入口的实现是**生成桩**（`src/Field/DofReorder/Stub.cpp:102-107`，恒返
+     `XF_NOT_IMPLEMENTED`）⇒ 该码**当前不可达** ⇒ 列它即**假契约**。
+     ⚠ 与裁定 43⑨ 的口径一致：**只有 `@return` 散文算承诺，且**实现可达性优先。
+  ⑥ **B5 提请的第三条 ⇒ 采纳其判断**：`NOT_IMPLEMENTED` **全列**是面向未来的
+     正确写法 —— 门禁当前对生成桩整段跳过（`failmatrix.py:688-690`）⇒ 列与不列
+     都不触发 W003；但**桩换真实实现后不列就会触发** ⇒ 本项目的矩阵块一律
+     **每行列 `XF_NOT_IMPLEMENTED`**（已写进各批 brief）。
+  ⑦ ⚠ **两个 B 类组员独立踩到的同一个工具坑** ⇒ 再次印证裁定 43⑨ 的登记：
+     门禁按「**全文首次出现**」的字面记号锚定矩阵块 ⇒ 在头的**变更记录**里写出
+     该字面记号，会让解析器锚到文件头、**整段漏解析**该块 ⇒ **W002 回弹且显示为绿
+     （假绿）**。⇒ 纪律（**已生效**）：变更记录**不得**出现该字面记号；
+     工具侧修复见 `GATE-FAILMATRIX-ANCHOR`。
+
+**关联章节**：`docs/DEFECTS/D-10-dense-rulings.md` 裁定 37 ①；`include/XF/Linalg/Sparse.h`（rev7 块）；
+`include/XF/Mesh/Sew.h`；`include/XF/Field/DofReorder.h`；
+`src/Field/DofReorder/Stub.cpp:102-107`；`tools/failmatrix.py:436`、`:688-690`；
+裁定 37、裁定 43。

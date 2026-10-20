@@ -69,12 +69,14 @@
 extern "C" {
 #endif
 
-/* ── L2 段新增状态码（序号自 4 起，永不复用）─────────────────────────────
- * ⚠ **本码尚未归档进 `XF/Core/Status.h`**：该头已冻结且不在本批次所有权内。
- *   XF 的编号纪律是段内序号单调递增且永不复用，故此处按序占号 4、语义定死；
- *   归档（把同一行搬进 `Status.h`）是 API 评审的机械动作。若他方也占 4，
- *   由评审仲裁其中之一顺延，本码不自行改号。 */
+/* ── L2 段状态码 `XF_LINALG_SHAPE`（序号 4，永不复用）────────────────────
+ * ⚠ **本码已归档进 `XF/Core/Status.h`**（该头 L2 段序号 4，值与此处**逐字相同**）
+ *   ⇒ 此处保留的是**带守卫的兼容副本**（与 `Mesh/Sew.h` 的 MESH 7–9 同款做法）：
+ *   上游一旦合流，本处的守卫定义自动失效，不产生重定义冲突。
+ *   XF 的编号纪律是段内序号单调递增且永不复用；本码**不自行改号**。 */
+#ifndef XF_LINALG_SHAPE
 #define XF_LINALG_SHAPE  XF_MAKE_STATUS(XF_SEG_LINALG, 4)  ///< 向量长度/块数/行区间与矩阵阶数不符
+#endif
 
 /// 对称性抽样诊断（**出参**，恒由 `XfMat_ProbeSymmetry` 填满）[STABLE]
 typedef struct XfSymmetryProbe {

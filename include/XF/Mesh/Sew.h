@@ -45,6 +45,18 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（接口先行批次 B11：L3 网格加工工具链——缝合）
+ *      2026-10-20  rev2  **新建失败矩阵块**（D-10 裁定 37 ⑤ S-4；纯注释，接口/
+ *                        结构体字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        ① **块体**：逐入口列出本头 7 个公共入口的失败码（码列取
+ *                           自各入口 `@return` 散文，**并**补 `XF_NOT_IMPLEMENTED`
+ *                           ——本头全部入口当前为生成桩，恒返该码）；
+ *                        ② **补登记三个 MESH 段码**（`XF_MESH_NOT_SEWN` /
+ *                           `XF_MESH_NOT_CONFORMING` / `XF_MESH_BAD_ORIENTATION`）
+ *                           ⇒ 门禁 G14 的 W002（段内码未被任何矩阵引用）消 3 条；
+ *                        ③ **短码名写法**（去 `XF_` 前缀、保留段名）⇒ 与
+ *                           `Linalg/Sparse.h` 的矩阵块同款；
+ *                        ④ **只新增、不改既有内容**：本 rev 未改任何既有
+ *                           `@return` 正文（矩阵与散文逐条一致 ⇒ 无需双层补写）。
  *============================================================================*/
 #ifndef XF_MESH_SEW_H
 #define XF_MESH_SEW_H
@@ -252,6 +264,45 @@ XfStatus XfMesh_AskFaceOrientation(XfMesh mesh, const int32_t** flags,
  */
 XfStatus XfMesh_AskBrokenFaces(XfMesh mesh, const XfFaceBreak** breaks,
                                int64_t* breakNums);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块）
+ *
+ *   入口                      失败状态码                                           出参
+ *   ------------------------ -------------------------------------------------- --------
+ *   XfSew_Defaults            BAD_PARAM / NOT_IMPLEMENTED                         保持原值
+ *   XfMesh_Sew                BAD_PARAM / NOT_IMPLEMENTED / MESH_NON_MANIFOLD /   保持原值
+ *                             MESH_NOT_CONFORMING / MESH_BAD_ORIENTATION /
+ *                             MESH_DEGENERATE / OOM
+ *   XfMesh_AskSewReport       BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
+ *   XfMesh_AskBoundaryFaces   BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
+ *   XfMesh_AskFreeEdges       BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
+ *   XfMesh_AskFaceOrientation BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
+ *   XfMesh_AskBrokenFaces     BAD_PARAM / NOT_IMPLEMENTED / MESH_NOT_SEWN          保持原值
+ *   ------------------------ -------------------------------------------------- --------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：本头
+ *    各入口的失败分支都**不写**出参（`XfMesh_Sew` 失败时 report 保持原值，破面
+ *    清单改由 `XfMesh_AskBrokenFaces` 事后查询——见该入口 `@note`）。
+ *  · **本头全部入口当前是生成桩** ⇒ 恒返 `XF_NOT_IMPLEMENTED`（**MILD 失败码**，
+ *    不是成功）：本表列的是**契约**（入口落地后可能返回的码）⇒ 桩换成真实实现
+ *    时按本表逐条对账（门禁 G14 的 W003 规则）。
+ *  · **码列口径** = 各入口 `@return` 承诺的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    （桩恒返它；不列它 ⇒ 门禁会把桩的返回值判成「实现与矩阵有落差」）。
+ *  · `MESH_NOT_SEWN` = 面未缝合即请求派生索引（**实体在、索引未建**）⇒ 与
+ *    `MESH_NOT_FOUND`（实体缺失）分开；`MESH_NON_MANIFOLD` = 同一面被 >2 单元
+ *    共享（**硬错误**，严重级 SERIOUS）；`MESH_NOT_CONFORMING` = 共面而节点集不
+ *    一致（悬挂节点）；`MESH_BAD_ORIENTATION` = 定向传播遇奇环（法向不可全局一
+ *    致，静默翻转应力符号）；`MESH_DEGENERATE` = 几何校验失败；`OOM` = 内存上限
+ *    或分配失败。
+ *  · ⚠ **本表不列 `STALE_HANDLE`**：本头各入口 `@return` **未承诺**该码 ⇒ 视图
+ *    失效按**拓扑世代**判定（跨建模期操作后比对 `XfMesh_AskGen`，见文件头『不变
+ *    量』）⇒ 失效视图是**静默悬空**，不是状态码。
+ *  · 本头文件头就地给出的三个新码（`MESH_NOT_SEWN` / `MESH_NOT_CONFORMING` /
+ *    `MESH_BAD_ORIENTATION`）与 `Core/Status.h` 的 MESH 段（序号 7–9）**同码**，
+ *    本头的同名宏带**包含守卫**（上游合流后自动失效）⇒ 不是两个语义。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

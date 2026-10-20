@@ -50,6 +50,12 @@
  *                        新增 `XfDofPerm_Remap`/`XfDofSubset_Remap`/`XfDofMap_RemapAsk`
  *                        补齐"重排后重建 dofMap"，闭合 B-10；原批量换号入口更名
  *                        `XfDofPerm_RemapList`（C 无重载，避免与新签名撞名）
+ *      2026-10-20  rev3  新建「失败矩阵」块（`00 篇 §1.3`；G14-B 批次 B5）：13 个
+ *                        公共入口逐行列码，消 W002-19~24（6 个 FIELD 码）；
+ *                        纯注释、ABI 中性，未改任何签名/字段/枚举/宏
+ *                            （⚠ 改动记录里**不得**写出矩阵块的标题字面：门禁按
+ *                              全文**首次出现**锚定矩阵块 ⇒ 会把块锚到文件头部，
+ *                              本头被误判为「无矩阵块」，W002 全部回弹）
  *============================================================================*/
 #ifndef XF_FIELD_DOFREORDER_H
 #define XF_FIELD_DOFREORDER_H
@@ -398,6 +404,55 @@ XfStatus XfDofSubset_Weights(XfArena* arena, const XfDofSubset* target,
  * @see XfField_AskSpec()
  */
 XfStatus XfDofSubset_CheckSync(const XfFieldSpec* spec, const XfDofSubset* sub);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14-B 批次 B5 新建块）
+ *
+ *   入口                       失败状态码                                                    出参
+ *   ------------------------- -------------------------------------------------------- --------
+ *   XfDofPerm_Build          BAD_PARAM / NOT_IMPLEMENTED /                            保持原值
+ *                            FIELD_PERM_NOT_BIJECTIVE / OOM
+ *   XfDofPerm_Verify         BAD_PARAM / NOT_IMPLEMENTED / FIELD_PERM_VERIFY_FAILED   保持原值
+ *   XfDofPerm_Map            BAD_PARAM / NOT_IMPLEMENTED / FIELD_PERM_VERIFY_FAILED   保持原值
+ *   XfDofPerm_RemapList      BAD_PARAM / NOT_IMPLEMENTED                              保持原值
+ *   XfDofMap_RemapAsk        BAD_PARAM / NOT_IMPLEMENTED                              保持原值
+ *   XfDofPerm_Remap          BAD_PARAM / NOT_IMPLEMENTED / FIELD_PERM_NOT_BIJECTIVE / 保持原值
+ *                            FIELD_PERM_VERIFY_FAILED / OOM
+ *   XfDofSubset_Remap        BAD_PARAM / NOT_IMPLEMENTED / FIELD_SUBSET_INVALID /     保持原值
+ *                            FIELD_DOFMAP_STALE / OOM
+ *   XfDofSubset_Split        BAD_PARAM / NOT_IMPLEMENTED / FIELD_SUBSET_INVALID / OOM 保持原值
+ *   XfDofSubset_Independent  BAD_PARAM / NOT_IMPLEMENTED / FIELD_RANK_MISMATCH        保持原值
+ *   XfDofSubset_ExtractField BAD_PARAM / NOT_IMPLEMENTED / FIELD_DOFMAP_STALE / OOM   保持原值
+ *   XfDofSubset_MergeField   BAD_PARAM / NOT_IMPLEMENTED / FIELD_DOFMAP_STALE / OOM   保持原值
+ *   XfDofSubset_Weights      BAD_PARAM / NOT_IMPLEMENTED / FIELD_SUBSET_INVALID /     保持原值
+ *                            FIELD_WEIGHT_ROW / OOM
+ *   XfDofSubset_CheckSync    NOT_IMPLEMENTED / FIELD_DOFMAP_STALE                     保持原值
+ *   ------------------------- -------------------------------------------------------- --------
+ *
+ *  共同纪律（对全表成立）：
+ *  · **码列口径** = 本头各入口 `@return` **明文承诺**的失败码 ∪ `XF_NOT_IMPLEMENTED`
+ *    （本头实现当前是生成桩，恒返 `XF_NOT_IMPLEMENTED` ⇒ 该码是**当前实际返回**；
+ *    列进去是面向未来的正确写法，桩换成真实实现后契约依然成立）。
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：本头
+ *    全部入口的 `@return` 都写明「不写出参」⇒ 出参一律**保持原值**。
+ *  · **不同源一律 `XF_FIELD_DOFMAP_STALE`**：场规格的 `dofMap` 与置换/子集不同源
+ *    时（场与矩阵已错位）返它；`XF_BAD_PARAM` 只留给**参数本身非法**（NULL 出参、
+ *    越界号、掩码长度不符、置换长度不符）。
+ *  · 六个 FIELD 码的语义：`XF_FIELD_PERM_NOT_BIJECTIVE` = 置换非双射（重复号或
+ *    漏号）；`XF_FIELD_PERM_VERIFY_FAILED` = 逆置换回读逐位比对不一致（此时
+ *    `verified` 保持 0）；`XF_FIELD_SUBSET_INVALID` = 子集定义非法（索引越界、
+ *    非单调、自指或重名）；`XF_FIELD_RANK_MISMATCH` = 提取后线性无关自由度计数与
+ *    约束掩码推得的预期值不符；`XF_FIELD_DOFMAP_STALE` = 场规格与置换/子集不同源；
+ *    `XF_FIELD_WEIGHT_ROW` = 插值权重行和偏离 1 超过容差。
+ *  · ⚠ **`XfDofSubset_MergeField` 不列 `XF_FIELD_SUBSET_INVALID`**：该码只出现在
+ *    该入口的 `@note`（`:348-349`）**不是 `@return`** ⇒ 按「**只有 `@return`
+ *    散文才算承诺**」的口径不列（该码由 `_Remap` / `_Split` / `_Weights` 三行承诺）。
+ *  · ⚠ **`XfDofSubset_CheckSync` 不列 `XF_BAD_PARAM`**：其 `@return` 未承诺该码
+ *    （只承诺 `XF_FIELD_DOFMAP_STALE`）⇒ 矩阵**追平散文**，不追平模板。
+ *  · 六个 FIELD 码的**序号**由项目负责人按 ADR-0018 统一分配（见本头
+ *    「`XF_SEG_FIELD` 段状态码」块）；本表只登记**语义归属**，**不得改序号**、
+ *    不得复用别段的码冒充。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */
