@@ -188,7 +188,7 @@ void XfAssembly_Destroy(XfAssembly* asmb);
    XfAssembly_Create    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfAssembly_Attach    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfAssembly_RowOwner  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfAssembly_ElemNodes XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAssembly_ElemNodes XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
    XfAssembly_DomainElems XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfAssembly_BeginDomain XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfAssembly_Apply     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值

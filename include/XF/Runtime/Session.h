@@ -187,11 +187,12 @@ void XfCheckpoint_Destroy(XfCheckpoint* chk);
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
    XfSession_Create     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSession_RegisterJob XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSession_RegisterJob XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_WRONG_DOMAIN 保持原值
    XfSession_RunJob     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSession_SaveCheckpoint XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfSession_SaveCheckpoint XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_WRITE_FAILED 保持原值
    XfSession_AskCheckpoint XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfSession_Restart    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+                           XF_IO_MALFORMED / XF_IO_OPEN_FAILED
+   XfSession_Restart    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_MALFORMED 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

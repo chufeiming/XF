@@ -200,7 +200,7 @@ void XfResult_Destroy(XfResult* res);
    XfResult_AskMeta     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfResult_AskStep     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfResult_EnergyCheck XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfResult_AskExtreme  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfResult_AskExtreme  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATH_NO_CONVERGE 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

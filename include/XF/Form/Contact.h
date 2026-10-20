@@ -236,7 +236,7 @@ void XfContact_Destroy(XfContact* con);
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
    XfContact_Create     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfContact_AddPair    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfContact_AddPair    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
    XfContact_DeriveStiffness XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfContact_Prepare    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfContact_Assemble   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值

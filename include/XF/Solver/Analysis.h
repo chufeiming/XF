@@ -225,7 +225,7 @@ void XfAnalysis_Destroy(XfAnalysis* ana);
    XfAnalysis_Create    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfAnalysis_AddStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfAnalysis_RunStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfAnalysis_AskStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfAnalysis_AskStep   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
    XfStep_AskSpec       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfStep_Restart       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfRamp_Eval          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值

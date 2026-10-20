@@ -257,10 +257,10 @@ XfStatus XfQuat_FromAxisAngle(const double axis[3], double angle, XfQuat* q);
    XfTensor_EquivalentStress XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfTensor_VoigtToTensor6 XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfTensor_TensorToVoigt6 XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfEigen_Symmetric3   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfEigen_Symmetric3   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATH_NO_CONVERGE 保持原值
    XfEigen_Symmetric3Fast XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfQuat_Mul           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfQuat_Normalize     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfQuat_Normalize     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATH_SINGULAR 保持原值
    XfQuat_ToRot3        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfRot3_ToQuat        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfQuat_FromAxisAngle XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值

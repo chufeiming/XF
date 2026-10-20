@@ -234,7 +234,7 @@ XfStatus XfPlastic_Ask(XfYieldKind kind, XfPlasticYieldFn* yield,
  *   -------------------- --------------------------- --------------------
    XfPlastic_Defaults   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfPlastic_Yield      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfPlastic_ReturnMap  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfPlastic_ReturnMap  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATL_STATE_INVALID / XF_MATL_YIELD 保持原值
    XfPlastic_Register   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfPlastic_Ask        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------

@@ -191,7 +191,7 @@ XfStatus XfDamage_Ask(XfDamageKind kind, XfDamageDriveFn* drive,
  *   -------------------- --------------------------- --------------------
    XfDamage_Defaults    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfDamage_Drive       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfDamage_Evolve      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfDamage_Evolve      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATL_STATE_INVALID 保持原值
    XfDamage_Register    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfDamage_Ask         XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------

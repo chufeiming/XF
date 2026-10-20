@@ -162,9 +162,9 @@ void XfBoundary_Destroy(XfBoundarySet* bset);
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
    XfBoundary_Create    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfBoundary_Add       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfBoundary_Add       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
    XfBoundary_AskSpec   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfBoundary_Symmetry  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfBoundary_Symmetry  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_NOT_FOUND 保持原值
  *   -------------------- --------------------------- --------------------
  *
  * 共同纪律（对全表成立，不再逐行重复）：

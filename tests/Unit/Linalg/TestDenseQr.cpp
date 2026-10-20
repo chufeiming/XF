@@ -4,7 +4,8 @@
  *  文件:   tests/Unit/Linalg/TestDenseQr.cpp
  *  模块:   tests / unit / linalg（L2 稠密 QR 族）
  *  职责:   `Dense.h` 的 4 个 QR 入口的逐条对账：白盒残差 / 正交性 / R 结构、
- *          最小二乘精度、秩亏、欠定、零维、确定性、失败矩阵逐码
+ *          最小二乘精度、秩亏、欠定、零维、确定性、失败矩阵逐码；
+ *          零维 m×0 因子的 Arena 尾部 canary（裁定 36 的回归防线）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -23,6 +24,10 @@
  *        5×4 三套。
  *      ⚠ **容差必带来源**：每条容差都在断言处写明推导式与代入值。
  *      ⚠ **负路径测「不写出参」**：出参先填哨兵值，失败后逐位复验。
+ *      ⚠ **边界取值要卡在临界点上**（裁定 36 的教训）：零维 m×0 因子的
+ *        `work` 暂存若只给 1 个占位元素，`QrApply` 写 `work[0..m−1]` ⇒
+ *        **m == 1 恰好占满 ⇒ 内存安全 ⇒ 掩盖越界**；只有 m ≥ 2 才越界
+ *        ⇒ 判据必须同时取 m == 1（对照点）与 m ≥ 2（暴露点）。
  *------------------------------------------------------------------------------
  *  依赖:   xf/linalg/dense、xf/core/mem、tests/framework/assert
  *  导出:   （无；测试目标只提供 main）
@@ -31,6 +36,7 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（DENSE-IMPL-QR 的验收测试）
+ *      2026-10-20  rev2  补零维 m×0 的 Arena 尾部 canary（裁定 36 的回归防线）
  *============================================================================*/
 #include "XF/Linalg/Dense.h"
 #include "XF/Core/Mem.h"
@@ -975,6 +981,172 @@ void CaseZeroDimAndTiny()
     XfArena_Destroy(arena);
 }
 
+// ══ 用例 9：零维 m×0 因子的 Arena 尾部 canary（D-10 裁定 36）══════════════
+
+/// canary 哨兵字节（0xA5：非 0 ⇒ 与越界写入的 0.0 必然可区分）
+constexpr unsigned char kCanaryByte = 0xA5u;
+/// canary 专用 Arena 的容量提示（须足够大 ⇒ 全部落在首块内 ⇒ 几何可反推）
+constexpr size_t kCanaryArenaHint = 64u * 1024u;
+/// canary 专用 Arena 的**探针**分配大小（用于反推块首地址）
+constexpr size_t kCanaryProbeBytes = 64u;
+/// canary 专用的**后续分配块**大小（越界写越过 64 字节对齐余量时会污染它）
+constexpr size_t kCanaryNextBytes = 256u;
+
+/// Arena 的**单块几何**（由一次探针分配反推；仅供 canary 判据内部使用）。
+///
+/// ⚠ **为什么必须反推**：Arena 的公共 API（`include/XF/Core/Mem.h`）**不暴露**
+///   「剩余可用区」；块布局（块头 + 载荷）是 `src/Core/Service/Mem.cpp` 的实现
+///   细节。而 `XfArena_Stat` 只给出 `used`（块内已用字节偏移）与 `capacity`
+///   （块总字节）⇒ 探针分配落在块内偏移 `off` 上 ⇒ `used = off + 探针大小`
+///   ⇒ `off = used − 探针大小` ⇒ **块首 = 探针地址 − off**。
+///   ⚠ 前提：**只有一个块**（`blockNums == 1`）——此时 `used` / `capacity`
+///   描述的就是那一个块，且 `capacity` 是该块的**总字节数**（含块头）
+///   ⇒ 块首 + capacity 恰是宿主分配块的末字节（写哨兵不会越出宿主块）。
+struct ArenaGeometry {
+    unsigned char* base;   ///< 块首地址
+    size_t capacity;       ///< 块总字节数
+};
+
+/// 造一个**单块** Arena 并反推其几何。
+/// @return false = 造不出单块 Arena（几何不可反推 ⇒ 调用方不得下 canary 判据）
+bool MakeArenaGeometry(XfArena** arena, ArenaGeometry* geo)
+{
+    *arena = nullptr;
+    if (XfArena_Create(kCanaryArenaHint, arena) != XF_OK || *arena == nullptr) {
+        return false;
+    }
+    void* probe = nullptr;
+    if (XfArena_Alloc(*arena, kCanaryProbeBytes, &probe) != XF_OK || probe == nullptr) {
+        XfArena_Destroy(*arena);
+        *arena = nullptr;
+        return false;
+    }
+    XfArenaStat st;
+    if (XfArena_Stat(*arena, &st) != XF_OK || st.blockNums != 1) {
+        XfArena_Destroy(*arena);
+        *arena = nullptr;
+        return false;
+    }
+    // 探针的块内偏移 = used − 探针大小 ⇒ 块首 = 探针地址 − 该偏移
+    geo->base = static_cast<unsigned char*>(probe) - (st.used - kCanaryProbeBytes);
+    geo->capacity = st.capacity;
+    return true;
+}
+
+/// 零维 m×0 因子：`QrApply` ⇒ `y` 逐位 +0.0，且 **Arena 尾部未被越界写**。
+///
+/// ⚠ **为什么 m 必须卡在临界点上**（裁定 36 的教训）：缺陷版的 `work` 暂存
+///   只给 1 个占位元素，而 `QrApply`（m > 0、n == 0）要写 `work[0..m−1]`
+///   ⇒ **m == 1 恰好占满那 1 个元素 ⇒ 内存安全 ⇒ 掩盖越界**；
+///   **m ≥ 2 才会越界写进 Arena 尾部** ⇒ 判据只取 m == 1 等于没钉住。
+///   ⇒ 本函数对 m == 1（对照点）与 m ≥ 2（暴露点）**都**跑。
+void CheckZeroDimApplyCanary(int64_t m)
+{
+    XfArena* arena = nullptr;
+    ArenaGeometry geo;
+    if (!MakeArenaGeometry(&arena, &geo)) {
+        XF_ASSERT_TRUE(false);
+        return;
+    }
+    // ── 因子：m×0 空因子（m > 0 ⇒ 瘦形 Q 有 m 行、0 列；**不是错误**）──
+    const double dummy = 0.0;
+    XfDenseQr* f = nullptr;
+    XF_ASSERT_OK(XfDense_QrFactor(arena, m, 0, &dummy, 0, &f));
+    if (f == nullptr) {
+        XfArena_Destroy(arena);
+        return;
+    }
+    int64_t gm = -1;
+    int64_t gn = -1;
+    XF_ASSERT_OK(XfDense_QrFactors(f, &gm, &gn, nullptr, nullptr));
+    XF_ASSERT_EQ(gm, m);
+    XF_ASSERT_EQ(gn, 0);
+
+    // ── 因子分配完成后的 Arena 几何：尾部剩余区自 `work` 缓冲末尾起算 ──
+    //    ⚠ 零维分支的分配次序是「因子头 → q 占位 → r 占位 → work 暂存」
+    //      ⇒ `work` 是**最后一次**分配 ⇒ `used` 恰为 work 缓冲的末尾。
+    XfArenaStat st;
+    XF_ASSERT_OK(XfArena_Stat(arena, &st));
+    XF_ASSERT_EQ(static_cast<int64_t>(st.blockNums), 1);
+    XF_ASSERT_EQ(static_cast<int64_t>(st.capacity), static_cast<int64_t>(geo.capacity));  // 未触发增长
+    XF_ASSERT_TRUE(st.used < st.capacity);   // 尾部非空（可写哨兵）
+    const size_t tailBytes = st.capacity - st.used;
+    unsigned char* tail = geo.base + st.used;
+    // ── 尾部填哨兵（**必须在施加之前**）：越界写会改写它 ──
+    std::memset(tail, kCanaryByte, tailBytes);
+    // ── 后续分配块（同一 Arena）：越界写若越过 64 字节对齐余量会污染它 ──
+    void* next = nullptr;
+    XF_ASSERT_OK(XfArena_Alloc(arena, kCanaryNextBytes, &next));
+    XF_ASSERT_TRUE(next != nullptr);
+    const bool nextInside = (next != nullptr) &&
+                            (static_cast<unsigned char*>(next) >= tail) &&
+                            (static_cast<unsigned char*>(next) + kCanaryNextBytes <= tail + tailBytes);
+    XF_ASSERT_TRUE(nextInside);   // 后续块须落在被哨兵覆盖的区内（未触发增长）
+
+    // ── 施加：内维 n == 0 ⇒ 契约 rev5 要求 `y ← +0.0`（写零向量）──
+    std::vector<double> y(static_cast<size_t>(m), kSentinel);
+    XF_ASSERT_OK(XfDense_QrApply(f, m, 0, &dummy, y.data()));
+    for (int64_t i = 0; i < m; ++i) {
+        XF_ASSERT_TRUE(BitEq(y[static_cast<size_t>(i)], 0.0));    // 逐位 +0.0
+        XF_ASSERT_FALSE(std::signbit(y[static_cast<size_t>(i)]));  // 不是 −0.0
+    }
+
+    // ── Arena 尾部复验：逐位未被改写（越界写 ⇒ 哨兵被 0.0 覆盖）──
+    size_t bad = tailBytes;
+    for (size_t k = 0; k < tailBytes; ++k) {
+        if (tail[k] != kCanaryByte) {
+            bad = k;
+            break;
+        }
+    }
+    // ── 后续分配块复验（同一哨兵口径；越界写越过对齐余量时污染它）──
+    bool nextOk = nextInside;
+    if (nextOk) {
+        const unsigned char* nb = static_cast<const unsigned char*>(next);
+        for (size_t k = 0; k < kCanaryNextBytes; ++k) {
+            if (nb[k] != kCanaryByte) {
+                nextOk = false;
+                break;
+            }
+        }
+    }
+    const long long nextOff = (next != nullptr)
+                                  ? static_cast<long long>(static_cast<unsigned char*>(next) - geo.base)
+                                  : -1LL;
+    std::printf("  m=%2lld：canary 尾部 %zu 字节（work 末尾偏移 %zu，后续块偏移 %lld）⇒ %s\n",
+                static_cast<long long>(m), tailBytes, st.used, nextOff,
+                (bad == tailBytes) ? "未被改写" : "**被改写**");
+    XF_ASSERT_TRUE(bad == tailBytes);
+    XF_ASSERT_TRUE(nextOk);
+    XfArena_Destroy(arena);
+}
+
+void CaseZeroDimCanary()
+{
+    std::printf("-- 零维 m×0 因子：y 逐位 +0.0 + Arena 尾部 canary（裁定 36）--\n");
+    // m == 1 是**对照点**（「占位 1 项」的合法边界）：不越界 ⇒ canary 必绿
+    // （缺陷版下它同样绿 ⇒ 正是它当初**掩盖**了越界 ⇒ 判据不能只取 m == 1）。
+    CheckZeroDimApplyCanary(1);
+    // m ≥ 2 才是**缺陷暴露点**（缺陷版 ⇒ 越界写进 Arena 尾部 ⇒ canary 变红）。
+    CheckZeroDimApplyCanary(2);
+    CheckZeroDimApplyCanary(4);
+    CheckZeroDimApplyCanary(16);
+
+    // ── `QrApplyT` 的内维 0（m == 0 && n > 0）：公共面**不可达**（欠定）──
+    //   契约 rev5：`QrFactor(0, n)` 是欠定 ⇒ `XF_LINALG_SHAPE` 且因子为 `NULL`
+    //   ⇒ 调用方拿不到可施加的因子 ⇒ 该分支永不可达（故无须写 canary）。
+    XfArena* arena = MakeArena();
+    if (arena == nullptr) {
+        XF_ASSERT_TRUE(false);
+        return;
+    }
+    const double a[4] = {1.0, 2.0, 3.0, 4.0};
+    XfDenseQr* f = nullptr;                 // 出参初值 = NULL
+    XF_ASSERT_ST(XfDense_QrFactor(arena, 0, 4, a, 4, &f), XF_LINALG_SHAPE);
+    XF_ASSERT_TRUE(f == nullptr);           // 失败不写出参 ⇒ 仍为 NULL
+    XfArena_Destroy(arena);
+}
+
 // ══ 用例 7：确定性（DC-50）══════════════════════════════════════════════
 
 void CaseDeterminism()
@@ -1231,6 +1403,7 @@ int main()
     CaseOrthogonalityProxy();
     CaseUnderdetermined();
     CaseZeroDimAndTiny();
+    CaseZeroDimCanary();
     CaseDeterminism();
     CaseNegativePaths();
     XfTest::Report("LinalgDenseQr");

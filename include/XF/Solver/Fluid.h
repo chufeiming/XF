@@ -214,8 +214,8 @@ XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid,
    XfFluid_Defaults     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfFluid_RegisterTurbulence XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfFluid_AskTurbulence XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfFluid_BuildCells   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfFluid_Solve        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfFluid_BuildCells   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MESH_DEGENERATE 保持原值
+   XfFluid_Solve        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_MATH_NO_CONVERGE 保持原值
    XfFluid_AskResidual  XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *

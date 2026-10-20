@@ -201,7 +201,7 @@ int32_t XfReg_Abi(void);
    XfReg_Register       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfReg_Find           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfReg_Catalog        XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfReg_LoadPlugin     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfReg_LoadPlugin     XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_OPEN_FAILED 保持原值
    XfReg_Subscribe      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfReg_Emit           XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
    XfReg_Count          XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值

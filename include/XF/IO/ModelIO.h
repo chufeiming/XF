@@ -138,8 +138,10 @@ XfStatus XfModelIO_AskStat(XfModelIoStat* stat);
  *   入口                 失败状态码                  出参
  *   -------------------- --------------------------- --------------------
    XfModelIO_Defaults   XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
-   XfModelIO_Write      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+   XfModelIO_Write      XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW / XF_IO_BOMB / XF_IO_WRITE_FAILED 保持原值
    XfModelIO_Read       XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
+                        XF_IO_BOMB / XF_IO_MALFORMED
+                        XF_IO_NO_STREAM
    XfModelIO_AskStat    XF_BAD_PARAM / NOT_IMPLEMENTED / OVERFLOW 保持原值
  *   -------------------- --------------------------- --------------------
  *
