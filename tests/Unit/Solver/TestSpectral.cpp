@@ -43,6 +43,10 @@
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 78 的 3′ 子项② 第 2 族：Spectral 族
  *                        真实化的契约测试）
+ *      2026-10-20  rev2  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：随
+ *                        公共头 `XfAnalysis_Create` / `XfAnalysis_AddStep` 的出参
+ *                        由 `T**` 改为 `T*` ⇒ 本套件的 **4 处**调用点改写为
+ *                        「**声明句柄变量 + 传其地址**」（**断言期望值零改动**）。
  *============================================================================*/
 #include "XF/Solver/Spectral.h"
 
@@ -105,22 +109,20 @@ XfStepSpec MakeStaticStep(double tauEnd, double stepTime, int32_t incInitial)
     return s;
 }
 
-/// 给**已有**分析追加一步（**出参是双指针**：冻结头的契约缺口 G-1）
+/// 给**已有**分析追加一步（**出参是单指针**：整数句柄族 · 裁定 91 丙路径）
 bool AddStep(XfAnalysis* ana, const XfStepSpec& s, XfStep* step)
 {
-    XfStep* sout = step;
-    return XfAnalysis_AddStep(ana, &s, &sout) == XF_OK;
+    return XfAnalysis_AddStep(ana, &s, step) == XF_OK;
 }
 
-/// 建一个分析并登记一步（**出参是双指针**：冻结头的契约缺口 G-1）
+/// 建一个分析并登记一步（**出参是单指针**：整数句柄族 · 裁定 91 丙路径）
 bool MakeAnalysisWithStep(XfAnalysis* ana, const XfStepSpec& s, XfStep* step)
 {
     const XfAnalysisSpec spec = MakeSpec(2);
-    XfAnalysis* out = ana;
-    if (XfAnalysis_Create(&spec, &out) != XF_OK) {
+    if (XfAnalysis_Create(&spec, ana) != XF_OK) {
         return false;
     }
-    return AddStep(out, s, step);
+    return AddStep(ana, s, step);
 }
 
 /// 造一份**不收敛**的配置（每批阶数超出 Krylov 维数上限 ⇒ 迭代必然耗尽）
@@ -410,8 +412,7 @@ void CaseStepStartReset()
 {
     XfAnalysis ana = XF_HANDLE_NULL;
     const XfAnalysisSpec spec = MakeSpec(2);
-    XfAnalysis* out = &ana;
-    XF_ASSERT_OK(XfAnalysis_Create(&spec, &out));
+    XF_ASSERT_OK(XfAnalysis_Create(&spec, &ana));
     XfStep step0 = XF_HANDLE_NULL;
     XfStep step1 = XF_HANDLE_NULL;
     const XfStepSpec s0 = MakeModalStep(1.0, 0.0, 2);
@@ -505,8 +506,7 @@ void CasePrivateStateAccumulates()
 {
     XfAnalysis ana = XF_HANDLE_NULL;
     const XfAnalysisSpec spec = MakeSpec(2);
-    XfAnalysis* out = &ana;
-    XF_ASSERT_OK(XfAnalysis_Create(&spec, &out));
+    XF_ASSERT_OK(XfAnalysis_Create(&spec, &ana));
     XfStep step0 = XF_HANDLE_NULL;
     XfStep step1 = XF_HANDLE_NULL;
     const XfStepSpec s0 = MakeModalStep(1.0, 0.0, 2);

@@ -1,4 +1,4 @@
-# XF 回调 typedef 散文承诺门禁基线（G6-PROSE）· 版本 0.1.0
+# XF 回调 typedef 散文承诺门禁基线（G6-PROSE）· 版本 0.2.0
 # 由 `python3 tools/typedef_prose.py --accept` 生成；**请勿手工编辑**。
 # 记录内容：每个**函数指针 typedef** 的「`@return`/`@retval` 散文承诺的
 #   状态码集合」（**逐条可核**：一行一个 typedef，码名按字典序）。
@@ -23,7 +23,6 @@ P XfAllocFn
 P XfFreeFn
 # include/XF/Core/Thread.h
 P XfThreadFn XF_OK
-R XfThreadFn 散文明写「XF **不解释具体值，仅透传**」⇒ 回调可返任意线程级码 ⇒ 码集**开放**（抽出的 `{XF_OK}` 只是下界）⇒ 不冻结
 # include/XF/Elem/ElemKernel.h
 P XfElemDampingFn XF_BAD_PARAM XF_OK
 P XfElemGaussOutputFn XF_BAD_PARAM XF_OK
@@ -43,7 +42,6 @@ P XfStreamCloseFn
 P XfStreamReadFn
 P XfStreamSeekFn
 P XfStreamWriteFn XF_IO_WRITE_FAILED
-R XfStreamWriteFn 回调返回**字节数**（不是状态码）；散文里的 `XF_IO_WRITE_FAILED` 是**内核**在短写时报的码，不是回调返回的码 ⇒ 抽出的集合不是回调的状态码契约 ⇒ 不冻结
 # include/XF/Linalg/Backend.h
 P XfBackendFactorizeFn
 P XfBackendMemFn
@@ -78,18 +76,14 @@ P XfViscoUpdateFn XF_BAD_PARAM XF_OK
 # include/XF/Math/Quadrature.h
 P XfQuadFillFn XF_BAD_PARAM XF_OK
 P XfQuadIntegrandFn XF_OVERFLOW
-R XfQuadIntegrandFn 回调返回**被积值**（double，不是状态码）；散文里的 `XF_OVERFLOW` 是**积分器**的码 ⇒ 抽出的集合不是回调的状态码契约 ⇒ 不冻结
 # include/XF/Mesh/Symmetry.h
 P XfSymmCheckFn
 # include/XF/Post/Derived.h
 P XfDerivedEvalFn
 # include/XF/Runtime/Domain.h
 P XfCommBarrierFn XF_OK
-R XfCommBarrierFn 散文承诺「通信失败返回**对应 IO 段状态码**」⇒ 码集**开放**（抽出的 `{XF_OK}` 只是下界）⇒ 冻结下界无意义
 P XfCommPostFn XF_OK
-R XfCommPostFn 散文承诺「通信失败返回**对应 IO 段状态码**」⇒ 码集**开放**（抽出的 `{XF_OK}` 只是下界）⇒ 冻结下界无意义
 P XfCommWaitFn XF_OK
-R XfCommWaitFn 散文承诺「通信失败返回**对应 IO 段状态码**」⇒ 码集**开放**（抽出的 `{XF_OK}` 只是下界）⇒ 冻结下界无意义
 P XfHaloPackFn
 # include/XF/Solver/Coupled.h
 P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK

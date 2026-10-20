@@ -46,6 +46,11 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev4  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：
+ *                    `XfConstraint_Create` 的出参由 `XfConstraint**` 改为
+ *                    `XfConstraint*` ⇒ 散文同步写清调用范式与**旧形态差别**
+ *                    （**破坏性变更**；版本提升与 ABI 重基线由负责人办理）
+ *                    · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
 #ifndef XF_FORM_CONSTRAINT_H
 #define XF_FORM_CONSTRAINT_H
@@ -99,14 +104,23 @@ typedef struct XfConstraintDesc {
  * @brief 创建约束集。[STABLE]
  * @param[in]  arena 作用域（约束数据与凝聚临时量在此）。
  * @param[in]  desc  约束集描述（structSize 须等于 sizeof(XfConstraintDesc)）。
- * @param[out] con   出参约束集。
+ * @param[out] con   出参约束集（**整数句柄族出参**：形参 `XfConstraint*` 是
+ *        「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并传其地址**：
+ *        `XfConstraint con = XF_HANDLE_NULL;`
+ *        `XfConstraint_Create(arena, &desc, &con);`
+ *        ⚠ **与旧 `XfConstraint**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfConstraint* p = &con;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&con` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM。
  * @note 约束集**建立后只读**：修改约束须重建集合。理由同上——已建立的
  *       模式与排序会因约束变化而失效，就地改必然留下不一致的派生态。
+ *       ⚠ **出参形态**：`XfConstraint` 是 `XfHandle`（`Core/Handle.h`
+ *       的 64 位无符号整数）⇒ 本出参只写**句柄值**；句柄变量须**预先初始化
+ *       为 `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfConstraint_Apply()
  */
 XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc,
-                             XfConstraint** con);
+                             XfConstraint* con);
 
 /**
  * @brief 追加单点约束（固定自由度到给定值）。[STABLE]

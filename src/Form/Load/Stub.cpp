@@ -37,7 +37,7 @@
 
 extern "C" {
 
-XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad** load)
+XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad* load)
 {
     (void)arena; (void)cap; (void)load;
     return XF_NOT_IMPLEMENTED;

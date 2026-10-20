@@ -50,6 +50,11 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev4  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：
+ *                    `XfContact_Create` 的出参由 `XfContact**` 改为
+ *                    `XfContact*` ⇒ 散文同步写清调用范式与**旧形态差别**
+ *                    （**破坏性变更**；版本提升与 ABI 重基线由负责人办理）
+ *                    · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
 #ifndef XF_FORM_CONTACT_H
 #define XF_FORM_CONTACT_H
@@ -224,15 +229,24 @@ XfStatus XfContact_AskStats(XfContact* con, int64_t* pairNums, int64_t* candNums
  * @brief 创建接触集。**[INTERNAL]**
  * @param[in]  arena 作用域（**必须是历史级**：接触历史要跨分析步存活）。
  * @param[in]  desc  接触集描述（可空；字段全零时用默认规模）。
- * @param[out] con   出参接触集。
+ * @param[out] con   出参接触集（**整数句柄族出参**：形参 `XfContact*` 是
+ *        「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并传其地址**：
+ *        `XfContact con = XF_HANDLE_NULL;`
+ *        `XfContact_Create(arena, &opts, &con);`
+ *        ⚠ **与旧 `XfContact**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfContact* p = &con;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&con` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM。
  * @warning **arena 必须是历史级而不是步级**：用步级作用域会在每个增量后
  *          清掉接触历史，粘着/分离的迟滞判据随即失效，表现为"接触每步
  *          都从无接触重新开始"的幽灵缺陷。
+ *       ⚠ **出参形态**：`XfContact` 是 `XfHandle`（`Core/Handle.h`
+ *       的 64 位无符号整数）⇒ 本出参只写**句柄值**；句柄变量须**预先初始化
+ *       为 `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfContact_Destroy()
  */
 XfStatus XfContact_Create(XfArena* arena, const XfContactOpts* opts,
-                          XfContact** con);
+                          XfContact* con);
 
 /**
  * @brief 销毁接触集。**[INTERNAL]**

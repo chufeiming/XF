@@ -50,6 +50,11 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev4  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：
+ *                    `XfAssembly_Create` 的出参由 `XfAssembly**` 改为
+ *                    `XfAssembly*` ⇒ 散文同步写清调用范式与**旧形态差别**
+ *                    （**破坏性变更**；版本提升与 ABI 重基线由负责人办理）
+ *                    · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
 #ifndef XF_FORM_ASSEMBLY_H
 #define XF_FORM_ASSEMBLY_H
@@ -82,14 +87,23 @@ typedef struct XfAssemblyDesc {
  * @brief 创建装配器（**只建模式契约，不建矩阵**）。[STABLE]
  * @param[in]  arena 作用域（装配期临时量在此，步末一次性回收）。
  * @param[in]  desc  装配描述（structSize 须等于 sizeof(XfAssemblyDesc)）。
- * @param[out] asmb   出参装配器。
+ * @param[out] asmb   出参装配器（**整数句柄族出参**：形参 `XfAssembly*` 是
+ *        「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并传其地址**：
+ *        `XfAssembly asmb = XF_HANDLE_NULL;`
+ *        `XfAssembly_Create(arena, &desc, &asmb);`
+ *        ⚠ **与旧 `XfAssembly**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfAssembly* p = &asmb;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&asmb` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM。
  * @note 装配器**不持有矩阵**：矩阵由调用方经 `XfMat_CreatePattern` 建立，
  *       再用 `XfAssembly_Attach` 挂上。本层只管"谁来写哪一行"。
+ *       ⚠ **出参形态**：`XfAssembly` 是 `XfHandle`（`Core/Handle.h`
+ *       的 64 位无符号整数）⇒ 本出参只写**句柄值**；句柄变量须**预先初始化
+ *       为 `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfAssembly_Attach()
  */
 XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc,
-                           XfAssembly** asmb);
+                           XfAssembly* asmb);
 
 /**
  * @brief 挂接目标矩阵（模式已建立）。[STABLE]

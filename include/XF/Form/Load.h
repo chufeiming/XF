@@ -36,6 +36,11 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B6：弱形式与载荷契约）
+ *      2026-10-20  rev4  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：
+ *                    `XfLoad_Create` 的出参由 `XfLoad**` 改为 `XfLoad*`
+ *                    ⇒ 散文同步写清调用范式与**旧形态差别**（**破坏性变更**；
+ *                    版本提升与 ABI 重基线由负责人办理）
+ *                    · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
 #ifndef XF_FORM_LOAD_H
 #define XF_FORM_LOAD_H
@@ -95,11 +100,20 @@ typedef struct XfLoadResultant {
  * @brief 创建载荷集。[STABLE]
  * @param[in]  arena 作用域（载荷数据在此；随分析释放则用作业级作用域）。
  * @param[in]  cap   预估项数（0 = 由内核决定；仅影响首次分配块大小）。
- * @param[out] load  出参载荷集。
+ * @param[out] load  出参载荷集（**整数句柄族出参**：形参 `XfLoad*` 是
+ *        「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并传其地址**：
+ *        `XfLoad load = XF_HANDLE_NULL;`
+ *        `XfLoad_Create(arena, cap, &load);`
+ *        ⚠ **与旧 `XfLoad**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfLoad* p = &load;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&load` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM。
+ * @note ⚠ **出参形态**：`XfLoad` 是 `XfHandle`（`Core/Handle.h` 的
+ *       64 位无符号整数）⇒ 本出参只写**句柄值**；句柄变量须**预先初始化为
+ *       `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfLoad_Destroy()
  */
-XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad** load);
+XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad* load);
 
 /**
  * @brief 登记集中力/力矩（**按等效分布半径自动摊平**）。[STABLE]

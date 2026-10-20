@@ -46,6 +46,13 @@
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-20  rev4  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：
+ *                    ① `XfAnalysis_Create` 的出参由 `XfAnalysis**` 改为
+ *                       `XfAnalysis*`；② `XfAnalysis_AddStep` / ③ `XfAnalysis_AskStep`
+ *                       的出参由 `XfStep**` 改为 `XfStep*` ⇒ **三处同批**（裁定 91
+ *                       「同头多入口同批」）· 散文同步写清调用范式与**旧形态差别**
+ *                       （**破坏性变更**；版本提升与 ABI 重基线由负责人办理）
+ *                       · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
 #ifndef XF_SOLVER_ANALYSIS_H
 #define XF_SOLVER_ANALYSIS_H
@@ -131,33 +138,47 @@ typedef struct XfAnalysisSpec {
 /**
  * @brief 创建分析（**步序列的容器**）。[STABLE]
  * @param[in]  spec  分析规格（structSize 须等于 sizeof(XfAnalysisSpec)）。
- * @param[out] ana   出参分析句柄。
- *        ⚠ **调用范式（整数句柄族）**：`XfAnalysis` 是**整数句柄**
- *        （`Core/Handle.h` 的 `XfHandle`，即 64 位无符号整数）⇒ 本出参是
- *        `XfAnalysis**`（指向整数句柄的指针）⇒ 调用方须声明**指针变量**
- *        并传其地址：`XfAnalysis* ana = XF_HANDLE_NULL;`
+ * @param[out] ana   出参分析句柄（**整数句柄族出参**：形参 `XfAnalysis*` 是
+ *        「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并传其地址**：
+ *        `XfAnalysis ana = XF_HANDLE_NULL;`
  *        `XfAnalysis_Create(&spec, &ana);`
- *        ⚠ **不可**按值参写法 `XfAnalysis ana;` 再传 `&ana`
- *        （类型不匹配，编译不过）—— 详见 `Core/Handle.h` 的句柄族约定。
+ *        ⚠ **与旧 `XfAnalysis**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfAnalysis* p = &ana;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&ana` 即可 ⇒ 惯用写法终于编译得过
+ *        （与 `XfField_Create` 等整数句柄族出参同形）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM。
  * @note 分析句柄持有网格引用与全部步；任一步发生 fatal 后**整个分析不可信**，
  *       调用方须销毁重建（`Status.h` 的严重级语义）。
+ *       ⚠ **出参形态**：`XfAnalysis` 是 `XfHandle`（`Core/Handle.h`
+ *       的 64 位无符号整数）⇒ 本出参只写**句柄值**；句柄变量须**预先初始化
+ *       为 `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfAnalysis_Destroy()
  */
-XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana);
+XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis* ana);
 
 /**
  * @brief 追加分析步。**[INTERNAL]**
  * @param[in] ana    分析句柄。
  * @param[in] spec   步规格（structSize 须等于 sizeof(XfStepSpec)）。
  * @param[out] step  出参步句柄（**只读视图**，随分析销毁而失效）。
+ *        ⚠ **整数句柄族出参**：形参 `XfStep*` 是「指向整数句柄的指针」⇒
+ *        **调用方须声明句柄变量并传其地址**：
+ *        `XfStep step = XF_HANDLE_NULL;`
+ *        `XfAnalysis_AddStep(ana, &spec, &step);`
+ *        ⚠ **与旧 `XfStep**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfStep* p = &step;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&step` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；选项组合非法（如已启用弧长又指定
  *         位移控制）返回 XF_BAD_PARAM；步时间不连续返回 XF_BAD_PARAM。
+ * @note ⚠ **出参形态**：`XfStep` 是 `XfHandle`（`Core/Handle.h` 的
+ *       64 位无符号整数）⇒ 本出参只写**句柄值**（**只读视图**的句柄，随
+ *       分析销毁而失效）；句柄变量须**预先初始化为 `XF_HANDLE_NULL`**
+ *       （失败不写出参 ⇒ 原值保持不变）。
  * @warning [INTERNAL]：宿主经"模型 → 步序列"的映射批量加步，不逐步手工调用。
  * @see XfStep_Restart()
  */
 XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec,
-                            XfStep** step);
+                            XfStep* step);
 
 /**
  * @brief 运行单步（**返回合法的步进结果，不是不收敛错误**）。[STABLE]
@@ -178,14 +199,24 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step,
  * @brief 按序号取步（**只读视图**）。[STABLE]
  * @param[in]  ana    分析句柄。
  * @param[in]  stepId 步序号（0 起）。
- * @param[out] step   出参步句柄。
+ * @param[out] step   出参步句柄（**只读视图**；**整数句柄族出参**：形参
+ *        `XfStep*` 是「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并
+ *        传其地址**：`XfStep step = XF_HANDLE_NULL;`
+ *        `XfAnalysis_AskStep(ana, stepId, &step);`
+ *        ⚠ **与旧 `XfStep**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfStep* p = &step;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&step` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；序号越界返回 XF_BAD_PARAM。
  * @note 步序号不连续返回 `XF_MESH_NOT_FOUND`（步不是网格实体，故复用该码的
  *       "实体不存在"语义；新增专用码需在 `Status.h` 的 SOLVER 段追加，
  *       见 `22 篇 §5` B-13）。
+ *       ⚠ **出参形态与有效期**：`XfStep` 是 `XfHandle`
+ *       （`Core/Handle.h` 的 64 位无符号整数）⇒ 本出参只写**句柄值**
+ *       （**只读视图**的句柄，随分析销毁而失效）；句柄变量须**预先初始化
+ *       为 `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfAnalysis_AddStep()
  */
-XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep** step);
+XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep* step);
 
 /**
  * @brief 取步规格副本。**[INTERNAL]**

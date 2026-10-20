@@ -38,9 +38,10 @@
  *      形态（判据：引用者在 `src/` 下，且该 basename 在 `src/` 下确实存在）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status（XfStatus）、solver/layerctx（XfSolverCtx · 挂载点）、
- *          solver/{transient,spectral}（XfEnergyBalance · XfSpectralReport）
+ *          solver/{transient,spectral,heat}（XfEnergyBalance · XfSpectralReport ·
+ *          XfHeatScheme · XfPhaseKind）
  *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、
- *          XfSpectralState、XfFamilyStateSize
+ *          XfSpectralState、XfHeatState、XfFamilyStateSize
  *  不变量: 表的 structSize == sizeof(XfFamilyTable)；未创建的族槽 state 为空；
  *          族只写自己的槽；诊断不入本表；表随分析存活
  *  线程:   ctx-confined（表随分析存活；同一分析内不并发写）
@@ -58,11 +59,20 @@
  *                        裁定 78 的 D5②）；③ `XfFamilyStateSize` 增一条 case。
  *                        ⚠ **本头是内核私有头**（不进 `include/` ⇒ 不参与 ABI
  *                        快照）⇒ 公共面零变化。
+ *      2026-10-20  rev3  **追加瞬态热族的槽**（3′ 子项② 的**第 3 族**：
+ *                        `L8-FAM-HEAT-VERDICT` · D-10 裁定 96）：① `XfFamilyId`
+ *                        追加 `XF_FAMILY_HEAT`（**追加，不改既有成员的值与
+ *                        顺序** ⇒ 瞬态/谱族的槽号不变 ⇒ 表布局只**增长**；
+ *                        `XF_FAMILY_COUNT` 随之 +1 ⇒ 表内槽数增长）；② 新增
+ *                        `XfHeatState`（**分析级**：跨步累积、不随步清 ——
+ *                        裁定 78 的 D5②）；③ `XfFamilyStateSize` 增一条 case。
+ *                        ⚠ **本头是内核私有头** ⇒ 公共面零变化。
  *============================================================================*/
 #ifndef XF_SOLVER_SOLVERINTERNAL_H
 #define XF_SOLVER_SOLVERINTERNAL_H
 
 #include "XF/Core/Status.h"
+#include "XF/Solver/Heat.h"
 #include "XF/Solver/LayerCtx.h"
 #include "XF/Solver/Spectral.h"
 #include "XF/Solver/Transient.h"
@@ -73,7 +83,8 @@
 typedef enum XfFamilyId {
     XF_FAMILY_TRANSIENT = 0,  ///< 瞬态族（`Solver/Transient.h`）
     XF_FAMILY_SPECTRAL  = 1,  ///< 谱分析族（`Solver/Spectral.h`）
-    XF_FAMILY_COUNT      = 2   ///< 族总数（= 表内槽数）
+    XF_FAMILY_HEAT      = 2,  ///< 瞬态热族（`Solver/Heat.h`）
+    XF_FAMILY_COUNT      = 3  ///< 族总数（= 表内槽数）
 } XfFamilyId;
 
 /// 族私有状态槽（**未创建的族：`state` 为空** ⇒ 未启用）
@@ -116,6 +127,27 @@ typedef struct XfSpectralState {
     int32_t  _pad0;          ///< 显式填充至 8 字节对齐
 } XfSpectralState;
 
+/// 瞬态热族的私有状态（**分析级**：跨步累积，**不随步清** —— 裁定 78 的 D5②）
+///
+/// ⚠ **诚实边界**：本族公共面**无网格/材料/场取值通道** ⇒ 不组装、不求解热传导
+///   方程 ⇒ 本结构只放**族内工作面**（时间轴、末次步长与判据余量、辐射交换的
+///   **标量代理**、累计计数），**不放诊断**（诊断在 ctx 的公共故障槽 —— 裁定 78
+///   的 D8 ⇒ 不出现第二份诊断事实源）。
+typedef struct XfHeatState {
+    double   time;           ///< 当前绝对时间（SI s）
+    double   lastDt;         ///< 末次步长（SI s）
+    double   lastMargin;     ///< 末次判据余量（相对量；**负 = 低于步长下限**）
+    double   lastCeq;        ///< 末次相变等效比热（J/(kg·K)；无相变 = 0）
+    double   lastRadiation;  ///< 末次辐射交换量（W/m²；**标量代理**，非场结果）
+    int64_t  stepTotal;      ///< 已完成步数（累计）
+    int64_t  tryTotal;       ///< 累计尝试次数（含失败）
+    int64_t  failTotal;      ///< 累计失败（模型病态）次数
+    int32_t  lastOutcome;    ///< 末次判定（`XfStepOutcome` 取值）
+    XfHeatScheme lastScheme; ///< 末次**实际使用**的积分格式（有相变 ⇒ 强制 BE）
+    XfPhaseKind  lastPhase;  ///< 末次相变类型
+    int32_t  _pad0;          ///< 显式填充至 8 字节对齐
+} XfHeatState;
+
 /// 族私有状态表（**单表**；表内按族分槽 —— 裁定 78 的 D1）
 ///
 /// ⚠ **挂载点是 `void*`**（裁定 78 的 D7：改成具体类型 = 改已冻结头 ⇒
@@ -137,6 +169,8 @@ inline size_t XfFamilyStateSize(XfFamilyId fam)
         return sizeof(XfTransientState);
     case XF_FAMILY_SPECTRAL:
         return sizeof(XfSpectralState);
+    case XF_FAMILY_HEAT:
+        return sizeof(XfHeatState);
     default:
         return 0u;
     }

@@ -37,7 +37,7 @@
 
 extern "C" {
 
-XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc, XfAssembly** asmb)
+XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc, XfAssembly* asmb)
 {
     (void)arena; (void)desc; (void)asmb;
     return XF_NOT_IMPLEMENTED;

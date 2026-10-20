@@ -44,6 +44,10 @@
  *                        用例改为「无固定容量上限」用例；补「借用视图随分析销
  *                        毁失效」用例；故障槽接缝用例补「借的是借用视图而非
  *                        副本」（判定留在分析自持的 ctx 里）。
+ *      2026-10-20  rev3  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：随
+ *                        公共头 `XfAnalysis_Create` 的出参由 `T**` 改为 `T*` ⇒
+ *                        本套件的 **1 处**调用点改写为「**声明句柄变量 + 传其
+ *                        地址**」（**断言期望值零改动**）。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 #include "XF/Solver/LayerCtx.h"
@@ -89,12 +93,11 @@ XfAnalysisSpec MakeSpec(int32_t stepReserve)
     return spec;
 }
 
-/// 创建分析并取回句柄（**出参是双指针**：冻结头的 `XfAnalysis**` 与
-///   `Core/Entity.h` 的 `typedef XfHandle XfAnalysis` 冲突 ⇒ 契约缺口 G-1）
+/// 创建分析并取回句柄（**出参是单指针**：整数句柄族 · 裁定 91 丙路径；形参
+///   `XfAnalysis*` 是「指向整数句柄的指针」⇒ 传**句柄变量的地址**）
 bool CreateAnalysis(const XfAnalysisSpec& spec, XfAnalysis* ana)
 {
-    XfAnalysis* out = ana;
-    return XfAnalysis_Create(&spec, &out) == XF_OK;
+    return XfAnalysis_Create(&spec, ana) == XF_OK;
 }
 
 /// 造一个**指针哨兵**（用于验证「失败不写出参」）

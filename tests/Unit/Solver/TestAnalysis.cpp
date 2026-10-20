@@ -16,11 +16,11 @@
  *      故本套件的每条负路径断言都对应实现里的一个分支；把实现改坏（两次借用
  *      返回不同 ctx、销毁后借用仍成功、失败时写出参）时本套件必须变红。
  *
- *      **出参是双指针**（冻结头的 `XfAnalysis**` / `XfStep**` 与
- *      `Core/Entity.h` 里 `XfAnalysis` 的别名（= `XfHandle`）冲突 ⇒ 契约缺口
- *      G-1）：调用方须写成
- *      `XfAnalysis* out = &ana; XfAnalysis_Create(&spec, &out);`
- *      （形参是 `XfAnalysis**` ⇒ 传 `&out`；`out` 本身指向句柄值）。
+ *      **出参是单指针**（整数句柄族 · 裁定 91 丙路径）：`XfAnalysis` / `XfStep`
+ *      是 `Core/Entity.h` 的 `XfHandle`（64 位无符号整数句柄）⇒ 形参 `XfAnalysis*`
+ *      / `XfStep*` 是「指向整数句柄的指针」⇒ **调用方须声明句柄变量并传其地址**：
+ *      `XfAnalysis ana = XF_HANDLE_NULL; XfAnalysis_Create(&spec, &ana);`
+ *      ⚠ 旧的双指针形态已随公共头改单指针而**废止**（契约缺口 G-1 关闭）。
  *
  *      **确定性也要钉**：两个规格完全相同的分析 ⇒ 步驱动的返回码与 **ctx 槽状态**
  *      逐字节相同。
@@ -61,6 +61,11 @@
  *                        ③ 新增 `CaseAskFaultForward`：`XfSolver_AskFault` 的**只读
  *                           转发**（零拷贝同址 / 失败不写出参 / 无故障 ⇒ MILD）；
  *                        ④ `CaseDeterminism` 改钉「返回码 + ctx 槽状态」逐字节相同。
+ *      2026-10-20  rev4  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：随
+ *                        公共头 `XfAnalysis_Create` / `XfAnalysis_AddStep` /
+ *                        `XfAnalysis_AskStep` 的出参由 `T**` 改为 `T*` ⇒ 本套件
+ *                        的 **36 处**调用点改写为「**声明句柄变量 + 传其地址**」
+ *                        （**断言的期望值零改动**；失败不写出参的哨兵语义不变）。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 
@@ -157,11 +162,10 @@ XfConvergeFault MakeFault(XfConvergeFaultCode code, int64_t stepId, int64_t incI
     return f;
 }
 
-/// 创建分析并取回句柄（**出参是双指针**：见文件头说明）
+/// 创建分析并取回句柄（**出参是单指针**：见文件头说明）
 bool CreateAnalysis(const XfAnalysisSpec& spec, XfAnalysis* ana)
 {
-    XfAnalysis* out = ana;
-    return XfAnalysis_Create(&spec, &out) == XF_OK;
+    return XfAnalysis_Create(&spec, ana) == XF_OK;
 }
 
 // ── 生命周期 ────────────────────────────────────────────────────────────
@@ -187,9 +191,8 @@ void CaseCreateDestroy()
 void CaseCreateNegative()
 {
     XfAnalysis ana = XF_MAKE_HANDLE(1u, 7u, 1u);      // 哨兵
-    XfAnalysis* out = &ana;
 
-    XF_ASSERT_ST(XfAnalysis_Create(nullptr, &out), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_Create(nullptr, &ana), XF_BAD_PARAM);
     XF_ASSERT_EQ(ana, XF_MAKE_HANDLE(1u, 7u, 1u));     // 出参保持原值
 
     const XfAnalysisSpec spec = MakeSpec(2);
@@ -197,20 +200,20 @@ void CaseCreateNegative()
 
     XfAnalysisSpec bad = MakeSpec(1);
     bad.structSize = static_cast<int32_t>(sizeof(XfAnalysisSpec)) + 1;
-    XF_ASSERT_ST(XfAnalysis_Create(&bad, &out), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_Create(&bad, &ana), XF_BAD_PARAM);
     XF_ASSERT_EQ(ana, XF_MAKE_HANDLE(1u, 7u, 1u));     // 出参保持原值
 
     bad = MakeSpec(1);
     bad.domainNums = 0;                                // 并行域数须 ≥1
-    XF_ASSERT_ST(XfAnalysis_Create(&bad, &out), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_Create(&bad, &ana), XF_BAD_PARAM);
 
     bad = MakeSpec(1);
     bad.stepReserve = -1;                              // 预留步数不得为负
-    XF_ASSERT_ST(XfAnalysis_Create(&bad, &out), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_Create(&bad, &ana), XF_BAD_PARAM);
 
     bad = MakeSpec(1);
     bad.parallel.structSize = 0;                      // 并行配置同样版本化
-    XF_ASSERT_ST(XfAnalysis_Create(&bad, &out), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_Create(&bad, &ana), XF_BAD_PARAM);
     XF_ASSERT_EQ(ana, XF_MAKE_HANDLE(1u, 7u, 1u));
 }
 
@@ -414,15 +417,13 @@ void CaseAddAskStep()
 
     const XfStepSpec s1 = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     XfStep st1 = XF_HANDLE_NULL;
-    XfStep* st1Out = &st1;
-    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s1, &st1Out));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s1, &st1));
     XF_ASSERT_NE(st1, XF_HANDLE_NULL);
     XF_ASSERT_OK(XF_HANDLE_VALID(st1));
 
     // AskStep(0) ⇒ 与加步时给出的句柄一致
     XfStep got = XF_HANDLE_NULL;
-    XfStep* gotOut = &got;
-    XF_ASSERT_OK(XfAnalysis_AskStep(&ana, 0, &gotOut));
+    XF_ASSERT_OK(XfAnalysis_AskStep(&ana, 0, &got));
     XF_ASSERT_EQ(got, st1);
 
     // 步规格往返（值拷贝）
@@ -444,21 +445,17 @@ void CaseAddAskStep()
     // 第二步：步时间连续（0 + 1.0 = 1.0）
     const XfStepSpec s2 = MakeStepSpec(XF_STEPKIND_TRANSIENT, XF_RAMP_SMOOTH, 2.0, 1.0, 8);
     XfStep st2 = XF_HANDLE_NULL;
-    XfStep* st2Out = &st2;
-    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s2, &st2Out));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s2, &st2));
     XfStep got2 = XF_HANDLE_NULL;
-    XfStep* got2Out = &got2;
-    XF_ASSERT_OK(XfAnalysis_AskStep(&ana, 1, &got2Out));
+    XF_ASSERT_OK(XfAnalysis_AskStep(&ana, 1, &got2));
     XF_ASSERT_EQ(got2, st2);
     XF_ASSERT_NE(st1, st2);
 
     // 序号越界 ⇒ XF_BAD_PARAM 且不写出参
     XfStep bad = XF_MAKE_HANDLE(1u, 3u, 1u);
-    XfStep* badOut = &bad;
-    XF_ASSERT_ST(XfAnalysis_AskStep(&ana, 2, &badOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AskStep(&ana, 2, &bad), XF_BAD_PARAM);
     XF_ASSERT_EQ(bad, XF_MAKE_HANDLE(1u, 3u, 1u));
-    badOut = &bad;
-    XF_ASSERT_ST(XfAnalysis_AskStep(&ana, -1, &badOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AskStep(&ana, -1, &bad), XF_BAD_PARAM);
     XF_ASSERT_EQ(bad, XF_MAKE_HANDLE(1u, 3u, 1u));
 
     // 销毁后：步的只读视图失效
@@ -467,8 +464,7 @@ void CaseAddAskStep()
     std::memset(&after, 0, sizeof(after));
     XF_ASSERT_ST(XfStep_AskSpec(&st1, &after), XF_BAD_PARAM);
     XF_ASSERT_EQ(after.structSize, 0);                // 出参保持原值
-    badOut = &bad;
-    XF_ASSERT_ST(XfAnalysis_AskStep(&ana, 0, &badOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AskStep(&ana, 0, &bad), XF_BAD_PARAM);
 }
 
 /// 负路径：加步的入参与规格校验
@@ -479,59 +475,57 @@ void CaseStepNegative()
     XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
 
     XfStep st = XF_MAKE_HANDLE(1u, 5u, 1u);
-    XfStep* stOut = &st;
     const XfStepSpec good = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
 
-    XF_ASSERT_ST(XfAnalysis_AddStep(nullptr, &good, &stOut), XF_BAD_PARAM);
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, nullptr, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(nullptr, &good, &st), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, nullptr, &st), XF_BAD_PARAM);
     XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &good, nullptr), XF_BAD_PARAM);
     XF_ASSERT_EQ(st, XF_MAKE_HANDLE(1u, 5u, 1u));    // 出参保持原值
 
     XfAnalysis nullAna = XF_HANDLE_NULL;
-    XF_ASSERT_ST(XfAnalysis_AddStep(&nullAna, &good, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&nullAna, &good, &st), XF_BAD_PARAM);
 
     // 规格违规
     XfStepSpec bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     bad.structSize = static_cast<int32_t>(sizeof(XfStepSpec)) + 1;
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     bad.incInitial = 0;                               // 初始增分数须为正
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     bad.incMin = bad.incInitial;                     // 最小增分数须 < 初始
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     bad.incMax = bad.incInitial;                     // 最大增分数须 > 初始
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     bad.maxCutback = -1;                             // 切割次数不得为负
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_TABLE, 1.0, 0.0, 4);
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);   // 表 ramp 缺表
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);   // 表 ramp 缺表
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     bad.tablePairs = 2;                              // 非表 ramp 不得携带表
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);
 
     bad = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 3.0, 4);
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &stOut), XF_BAD_PARAM);   // 首步时间须为 0
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &bad, &st), XF_BAD_PARAM);   // 首步时间须为 0
 
     // 合法的一步仍可加（前面的失败**没有**留下半个步）
     const XfStepSpec ok = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
-    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &ok, &stOut));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &ok, &st));
     XfStep got = XF_HANDLE_NULL;
-    XfStep* gotOut = &got;
-    XF_ASSERT_OK(XfAnalysis_AskStep(&ana, 0, &gotOut));
+    XF_ASSERT_OK(XfAnalysis_AskStep(&ana, 0, &got));
     XF_ASSERT_EQ(got, st);
 
     // 步时间不连续 ⇒ XF_BAD_PARAM
     const XfStepSpec jump = MakeStepSpec(XF_STEPKIND_TRANSIENT, XF_RAMP_LINEAR, 2.0, 5.0, 8);
-    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &jump, &stOut), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfAnalysis_AddStep(&ana, &jump, &st), XF_BAD_PARAM);
 
     XfAnalysis_Destroy(&ana);
 }
@@ -558,8 +552,7 @@ void CaseRunStepBackendNotWired()
 
     const XfStepSpec s = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     XfStep st = XF_HANDLE_NULL;
-    XfStep* stOut = &st;
-    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &st));
 
     // 取本分析的 ctx，并**预置**一条判定（模拟「上一步留下的判定」）
     XfSolverCtx* ctx = nullptr;
@@ -632,8 +625,7 @@ void CaseRunStepAllKinds()
         XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
         const XfStepSpec s = MakeStepSpec(wiredKinds[w], XF_RAMP_LINEAR, 1.0, 0.0, 4);
         XfStep st = XF_HANDLE_NULL;
-        XfStep* stOut = &st;
-        XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
+        XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &st));
 
         XfStepResult res{};
         std::memset(&res, 0, sizeof(res));
@@ -675,8 +667,7 @@ void CaseRunStepAllKinds()
         XF_ASSERT_TRUE(CreateAnalysis(spec, &ana));
         const XfStepSpec s = MakeStepSpec(kinds[i], XF_RAMP_LINEAR, 1.0, 0.0, 4);
         XfStep st = XF_HANDLE_NULL;
-        XfStep* stOut = &st;
-        XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
+        XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &st));
 
         XfStepResult res{};
         std::memset(&res, 0, sizeof(res));
@@ -755,8 +746,7 @@ void CaseRunStepNegative()
 
     const XfStepSpec s = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     XfStep st = XF_HANDLE_NULL;
-    XfStep* stOut = &st;
-    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &st));
 
     XfStepResult res{};
     std::memset(&res, 0, sizeof(res));
@@ -865,8 +855,7 @@ void CaseRestart()
 
     const XfStepSpec s = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     XfStep st = XF_HANDLE_NULL;
-    XfStep* stOut = &st;
-    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &stOut));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&ana, &s, &st));
 
     XF_ASSERT_OK(XfStep_Restart(&st, 0));            // 尚未提交任何增量 ⇒ 只有 0 合法
     XF_ASSERT_ST(XfStep_Restart(&st, 1), XF_BAD_PARAM);
@@ -889,10 +878,8 @@ void CaseDeterminism()
     const XfStepSpec s = MakeStepSpec(XF_STEPKIND_STATIC, XF_RAMP_LINEAR, 1.0, 0.0, 4);
     XfStep st1 = XF_HANDLE_NULL;
     XfStep st2 = XF_HANDLE_NULL;
-    XfStep* st1Out = &st1;
-    XfStep* st2Out = &st2;
-    XF_ASSERT_OK(XfAnalysis_AddStep(&a1, &s, &st1Out));
-    XF_ASSERT_OK(XfAnalysis_AddStep(&a2, &s, &st2Out));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&a1, &s, &st1));
+    XF_ASSERT_OK(XfAnalysis_AddStep(&a2, &s, &st2));
 
     XfStepResult r1{};
     XfStepResult r2{};

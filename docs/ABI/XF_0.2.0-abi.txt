@@ -341,7 +341,7 @@ FL haloWidth
 FL _pad0
 FL dofMap
 # include/XF/Form/Assembly.h
-FN XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc, XfAssembly** asmb);
+FN XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc, XfAssembly* asmb);
 FN XfStatus XfAssembly_Attach(XfAssembly* asmb, XfMat mat);
 FN XfStatus XfAssembly_RowOwner(XfAssembly* asmb, int64_t* rowBegin, int64_t* rowCount, int32_t domain);
 FN XfStatus XfAssembly_ElemNodes(XfAssembly* asmb, int64_t elemId, const int32_t** nodes, int32_t* nodeNums);
@@ -358,7 +358,7 @@ FL balanceHint
 FL mesh
 FL _pad0
 # include/XF/Form/Constraint.h
-FN XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc, XfConstraint** con);
+FN XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc, XfConstraint* con);
 FN XfStatus XfConstraint_AddSpc(XfConstraint* con, int64_t dofId, double value);
 FN XfStatus XfConstraint_AddLinearMpc(XfConstraint* con, const int64_t* dofs, const double* coef, double rhs, int32_t count);
 FN XfStatus XfConstraint_AddRigidRegion(XfConstraint* con, const int64_t* nodes, int32_t count, XfRbeType type);
@@ -400,7 +400,7 @@ FN XfStatus XfContact_Prepare(XfContact* con, const XfContactOpts* opts, int64_t
 FN XfStatus XfContact_Assemble(XfContact* con, const XfContactOpts* opts, int32_t dom);
 FN XfStatus XfContact_StateScan(XfContact* con, double* flipRate, int32_t* illegal);
 FN XfStatus XfContact_AskStats(XfContact* con, int64_t* pairNums, int64_t* candNums, double* meanPres, double* areaAct);
-FN XfStatus XfContact_Create(XfArena* arena, const XfContactOpts* opts, XfContact** con);
+FN XfStatus XfContact_Create(XfArena* arena, const XfContactOpts* opts, XfContact* con);
 FN void XfContact_Destroy(XfContact* con);
 EN XfContactStatus.XF_CONTACT_OPEN        = 0
 EN XfContactStatus.///< 无接触
@@ -454,7 +454,7 @@ FL youngMaster
 FL charLength
 FL charStiff
 # include/XF/Form/Load.h
-FN XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad** load);
+FN XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad* load);
 FN XfStatus XfLoad_AddConcentrated(XfLoad* load, int64_t node, const double force[3], const double moment[3], double spreadRadius);
 FN XfStatus XfLoad_AddDistributed(XfLoad* load, const int64_t* ref, int32_t count, const double body[3]);
 FN XfStatus XfLoad_AddPressure(XfLoad* load, const int64_t* faces, int32_t count, double press, const double offset[3]);
@@ -1062,7 +1062,7 @@ FL _pad0
 # include/XF/Material/MaterialModel.h
 FN XfStatus XfMatl_Register(const XfMatlVtable* vt, const char* name);
 FN XfStatus XfMatl_AskVtable(const char* name, const XfMatlVtable** vt);
-FN XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl** mat);
+FN XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl* mat);
 FN XfStatus XfMatl_Evaluate(XfMatl mat, XfMatlCtx* ctx, const XfMatlPoint* pt, const XfMatlState* in, XfMatlState* out, double sig[6]);
 FN XfStatus XfMatl_Tangent(XfMatl mat, XfMatlCtx* ctx, const XfMatlPoint* pt, const XfMatlState* st, double c[6][6]);
 FN XfStatus XfMatl_InitState(XfMatl mat, XfMatlCtx* ctx, const XfMatlPoint* pt, XfMatlState* st);
@@ -1859,10 +1859,10 @@ FL bytes
 FL _pad0
 FL digest
 # include/XF/Solver/Analysis.h
-FN XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana);
-FN XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep** step);
+FN XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis* ana);
+FN XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep* step);
 FN XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result);
-FN XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep** step);
+FN XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep* step);
 FN XfStatus XfStep_AskSpec(XfStep* step, XfStepSpec* spec);
 FN XfStatus XfStep_Restart(XfStep* step, int64_t incId);
 FN XfStatus XfRamp_Eval(const XfStepSpec* spec, double tau, double* lam, double* dlam);

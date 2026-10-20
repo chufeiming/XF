@@ -107,6 +107,12 @@
  *                        `XF_MATH_NO_CONVERGE`（裁定 78 类甲要撤的）**不在此列**
  *                        ⇒ 仍原样外泄。
  *                        ⚠ **公共面零变化**（纯实现内）· ABI 快照零漂移。
+ *      2026-10-20  rev8  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：随
+ *                        公共头 `XfAnalysis_Create` / `XfAnalysis_AddStep` /
+ *                        `XfAnalysis_AskStep` 的出参由 `T**` 改为 `T*` ⇒ 本文件
+ *                        三处写句柄处由 `**x = ...` 改为 `*x = ...`（写**句柄值**）
+ *                        ⇒ **契约缺口 G-1 关闭**（旧的双指针绕行写法废止）。
+ *                        ⚠ **公共面之外零变化**（纯实现内）· ABI 由负责人重基线。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 
@@ -547,6 +553,12 @@ XfStatus CallSolveBackend(AnalysisImpl* impl, const XfStepSpec* sp, double time)
         return XfTransient_Step(ctx, &cfg, time, &stepInfo);
     }
     case XF_STEPKIND_HEAT: {
+        // ★ 首次分派本族**之前**：惰性创建本族的私有状态槽（裁定 78 的 D4）
+        //   ⇒ 分配失败（XF_OOM）在本层**明确失败**，不写出参。
+        const XfStatus es = EnsureFamilyState(impl, XF_FAMILY_HEAT);
+        if (es != XF_OK) {
+            return es;
+        }
         XfHeatConfig cfg{};
         std::memset(&cfg, 0, sizeof(cfg));
         const XfStatus ds = XfHeat_Defaults(&cfg);
@@ -620,7 +632,7 @@ bool IsNumericFailureCode(XfStatus st)
 
 extern "C" {
 
-XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana)
+XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis* ana)
 {
     if (spec == nullptr || ana == nullptr) {
         return XF_BAD_PARAM;               // 参数非法 ⇒ **不写出参**
@@ -708,19 +720,18 @@ XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana)
         impl->gen = g;
         AnalysisTable().slot[slot - 1u] = impl;
     }
-    // ⚠ **出参是双指针**：冻结头把出参声明为 `XfAnalysis**`，而
-    //   `Core/Entity.h` 的 `typedef XfHandle XfAnalysis` 令 `XfAnalysis` 即
-    //   `uint64_t` ⇒ 惯用写法 `XfAnalysis ana; XfAnalysis_Create(&spec, &ana);`
-    //   **编译不过**（`&ana` 是 `uint64_t*`，形参要 `uint64_t**`）。
-    //   ⇒ 此处只能写 `**ana`（唯一类型正确的形态）；调用方需
-    //   `XfAnalysis* out = &ana; XfAnalysis_Create(&spec, &out);`。
-    //   **契约缺口 G-1**（登记于证据报告）：建议把头改成 `XfAnalysis*`；
-    //   若如此，**本行改成 `*ana = ...` 即可**（全文件唯一需要改的一行）。
-    **ana = XF_MAKE_HANDLE(kHandleDomain, static_cast<uint64_t>(slot), impl->gen);
+    // 出参是**单指针**（整数句柄族 · 裁定 91 丙路径）：`XfAnalysis` 是
+    //   `Core/Entity.h` 的 `XfHandle`（64 位无符号整数）⇒ 形参
+    //   `XfAnalysis*` 是「指向整数句柄的指针」⇒ 调用方声明**句柄变量**
+    //   并传其地址：`XfAnalysis ana = XF_HANDLE_NULL;`
+    //   `XfAnalysis_Create(&spec, &ana);` ⇒ 此处写 `*ana = ...`（写**句柄值**）。
+    //   ⚠ 旧的双指针形态（`XfAnalysis**` + 调用方的 `XfAnalysis* out = &ana;`
+    //   绕行）已随公共头改单指针而**废止**（契约缺口 G-1 关闭）。
+    *ana = XF_MAKE_HANDLE(kHandleDomain, static_cast<uint64_t>(slot), impl->gen);
     return XF_OK;
 }
 
-XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep** step)
+XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep* step)
 {
     if (ana == nullptr || spec == nullptr || step == nullptr) {
         return XF_BAD_PARAM;               // 参数非法 ⇒ **不写出参**
@@ -815,12 +826,13 @@ XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep** st
 
     impl->stepSlots[impl->stepCount] = sslot;
     impl->stepCount += 1;
-    // ⚠ 出参是双指针（见 `XfAnalysis_Create` 处的说明与契约缺口 G-1）
-    **step = XF_MAKE_HANDLE(kHandleDomain, static_cast<uint64_t>(sslot), rec->gen);
+    // 出参是**单指针**（整数句柄族 · 裁定 91 丙路径）：写的是**句柄值**；调用方
+    //   声明句柄变量并传其地址（见 `XfAnalysis_Create` 处的说明）。
+    *step = XF_MAKE_HANDLE(kHandleDomain, static_cast<uint64_t>(sslot), rec->gen);
     return XF_OK;
 }
 
-XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep** step)
+XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep* step)
 {
     if (ana == nullptr || step == nullptr) {
         return XF_BAD_PARAM;               // 参数非法 ⇒ **不写出参**
@@ -841,8 +853,10 @@ XfStatus XfAnalysis_AskStep(XfAnalysis* ana, int64_t stepId, XfStep** step)
     if (rec == nullptr) {
         return XF_BAD_PARAM;               // 内部登记表与步表不符（不可达）
     }
-    // ⚠ 出参是双指针（见 `XfAnalysis_Create` 处的说明与契约缺口 G-1）
-    **step = XF_MAKE_HANDLE(kHandleDomain, static_cast<uint64_t>(sslot), rec->gen);
+    // 出参是**单指针**（整数句柄族 · 裁定 91 丙路径）：写的是**句柄值**
+    //   （**只读视图**的句柄，随分析销毁而失效）；调用方声明句柄变量并传
+    //   其地址（见 `XfAnalysis_Create` 处的说明）。
+    *step = XF_MAKE_HANDLE(kHandleDomain, static_cast<uint64_t>(sslot), rec->gen);
     return XF_OK;
 }
 

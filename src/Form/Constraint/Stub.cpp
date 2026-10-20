@@ -37,7 +37,7 @@
 
 extern "C" {
 
-XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc, XfConstraint** con)
+XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc, XfConstraint* con)
 {
     (void)arena; (void)desc; (void)con;
     return XF_NOT_IMPLEMENTED;

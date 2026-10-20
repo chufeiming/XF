@@ -48,7 +48,7 @@ XfStatus XfMatl_AskVtable(const char* name, const XfMatlVtable** vt)
     return XF_NOT_IMPLEMENTED;
 }
 
-XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl** mat)
+XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl* mat)
 {
     (void)arena; (void)card; (void)mat;
     return XF_NOT_IMPLEMENTED;

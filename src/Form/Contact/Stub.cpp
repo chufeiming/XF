@@ -74,7 +74,7 @@ XfStatus XfContact_AskStats(XfContact* con, int64_t* pairNums, int64_t* candNums
     return XF_NOT_IMPLEMENTED;
 }
 
-XfStatus XfContact_Create(XfArena* arena, const XfContactOpts* opts, XfContact** con)
+XfStatus XfContact_Create(XfArena* arena, const XfContactOpts* opts, XfContact* con)
 {
     (void)arena; (void)opts; (void)con;
     return XF_NOT_IMPLEMENTED;

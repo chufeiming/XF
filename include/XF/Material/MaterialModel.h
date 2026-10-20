@@ -38,6 +38,11 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B5：本构契约）
+ *      2026-10-20  rev2  **整数句柄族出参归一为单指针**（裁定 91 · 丙路径）：
+ *                    `XfMatl_Create` 的出参由 `XfMatl**` 改为 `XfMatl*`
+ *                    ⇒ 散文同步写清调用范式与**旧形态差别**（**破坏性变更**；
+ *                    版本提升与 ABI 重基线由负责人办理）
+ *                    · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
 #ifndef XF_MATERIAL_MATERIALMODEL_H
 #define XF_MATERIAL_MATERIALMODEL_H
@@ -297,14 +302,23 @@ XfStatus XfMatl_AskVtable(const char* name, const XfMatlVtable** vt);
  * @brief 由卡创建本构实例（**每域一份**）。[STABLE]
  * @param[in]  arena 作用域（实例与步级状态在此分配）。
  * @param[in]  card  材料卡（structSize 须等于 sizeof(XfMatlCard)）。
- * @param[out] mat   出参本构实例。
+ * @param[out] mat   出参本构实例（**整数句柄族出参**：形参 `XfMatl*` 是
+ *        「指向整数句柄的指针」）⇒ **调用方须声明句柄变量并传其地址**：
+ *        `XfMatl mat = XF_HANDLE_NULL;`
+ *        `XfMatl_Create(arena, &card, &mat);`
+ *        ⚠ **与旧 `XfMatl**` 形态的差别**：旧形参是「指向指针的指针」⇒
+ *        调用方须声明**指针变量** `XfMatl* p = &mat;` 再传 `&p`
+ *        （双指针绕行）；改后直接传 `&mat` 即可。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；内存不足返回 XF_OOM；
  *         卡名未注册返回 XF_NOT_IMPLEMENTED。
  * @note **实例不可跨域共享**：状态存储是域局部的，共享会让域之间互相污染
  *       历史状态，且并发写是数据竞争（TSan 门禁会当场判红）。
+ *       ⚠ **出参形态**：`XfMatl` 是 `XfHandle`（`Core/Handle.h` 的
+ *       64 位无符号整数）⇒ 本出参只写**句柄值**；句柄变量须**预先初始化为
+ *       `XF_HANDLE_NULL`**（失败不写出参 ⇒ 原值保持不变）。
  * @see XfMatl_Destroy()
  */
-XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl** mat);
+XfStatus XfMatl_Create(XfArena* arena, const XfMatlCard* card, XfMatl* mat);
 
 /**
  * @brief 应力更新（**一次求值同时给出应力与试探态**）。[STABLE]

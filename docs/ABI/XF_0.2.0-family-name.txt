@@ -1,4 +1,4 @@
-# XF 族名引用口径门禁基线（G-FAMILY-NAME）· 版本 0.1.0
+# XF 族名引用口径门禁基线（G-FAMILY-NAME）· 版本 0.2.0
 # 由 `python3 tools/family_name.py --accept` 生成；**请勿手工编辑**。
 # 记录内容：
 #   · `C` 行：普查计数快照（族 / 成员 / 简称 / 歧义 tail / 撞名 tail）
@@ -11,7 +11,7 @@
 #   · **未登记**的撞名 tail ⇒ FN004（`--strict` 判红）；
 #   · **删掉登记行即恢复判红**（该 tail 改回按族域判定 ⇒ 族锚缺失
 #     即 FN001）。
-C ambiguous=34 collide=9 declarations=87 families=87 headers=63 members=471 tails=400 version=0.1.0
+C ambiguous=34 collide=9 declarations=87 families=87 headers=63 members=471 tails=400 version=0.2.0
 R DUPLICATE BOTH XfSewBreakReason XF_MESH_DUPLICATE 树内 0 处表外散文引用（族锚 0 处 / 码锚 0 处）⇒ 归并集（裁定 87⑥ 待裁）；消零条件：两域语义可分离后由负责人裁定并删本行
 R NON_MANIFOLD BOTH XfSewBreakReason XF_MESH_NON_MANIFOLD 树内 0 处表外散文引用（族锚 0 处 / 码锚 0 处）⇒ 归并集（裁定 87⑥ 待裁）；消零条件：两域语义可分离后由负责人裁定并删本行
 R NO_CONVERGE CODE-DOMAIN XfFallbackReason XF_LINALG_NO_CONVERGE,XF_MATH_NO_CONVERGE,XF_SOLVER_NO_CONVERGE 树内 1 处表外散文引用全部有码锚、无族锚 ⇒ 归码域（裁定 87⑥ 待裁）；消零条件：族域语义可分离后由负责人裁定并删本行
