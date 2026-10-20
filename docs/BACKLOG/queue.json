@@ -4518,7 +4518,7 @@
     {
       "id": "ORDER-SCALE-GRID",
       "title": "排序判据的更大规模 / 非网格矩阵实测（D-02 §6.5 仍开放项：非网格矩阵上仅保证「真实二分 + 不劣于 RCM」）",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §6.5 + §6.6（裁定 2/4 生效后的剩余开放项）",
@@ -4536,7 +4536,7 @@
         "python3 tools/prose_matrix_check.py --root ."
       ],
       "acceptCriteria": "补 §6.5 的**剩余开放项**（**只出报告不代裁**）：① **更大规模实测**：现判据基线是 10×10 网格（n=100）⇒ 补 20×20 / 30×30（n=400 / 900）的 RCM / AMD / COLAMD / ND / NDS 的 nnz(L) 与带宽，**验证分层判据在更大规模上仍成立**（RCM 带宽型仍 ≤ 自然序带宽；填充型仍 < 自然序填充）⇒ 若某条在大规模上**不再成立**（如 ND 填充反超自然序）⇒ **如实报出**（那是判据本身的边界，不是实现的错）；② **非网格矩阵**：非 2D 网格（如 3D 网格 / 随机图 / 带权图）上**只保证「真实二分 + 不劣于 RCM」** ⇒ 补实测说明该保证的**适用范围**；③ 报告须给出**每个规模的逐项数字**与**判据是否仍达标**（达标/不达标都要写）；④ ⚠ **不得**为了让判据达标而调参（**判据只许变严**）；⑤ 报告须**注明所用图生成方式与规模参数**，使他人可复现。",
-      "notes": "裁定 2/4 已过项目所有者过目并生效（D-02 §6.6）⇒ 本项是**其剩余开放项**，不是重开判据讨论。⚠ 判据的**口径不得改**（分层填充判据 + AMD ≤ 700 的收紧）。"
+      "notes": "裁定 2/4 已过项目所有者过目并生效（D-02 §6.6）⇒ 本项是**其剩余开放项**，不是重开判据讨论。⚠ 判据的**口径不得改**（分层填充判据 + AMD ≤ 700 的收紧）。\n已关闭（2026-10-20，裁定 121）。组员交 430 行报告（16 图 × 7 族 × 3 次重复）；负责人**独立复跑探针并与交付输出逐字节比对 ⇒ 一致**。结论：分层判据在 16 张图上**成立**（RCM 带宽全部成立 · ND/NDS 填充全部成立且比值单调下降 0.79→0.34）；但**AMD 的 `nnz(L) ≤ 700` 在 n=144 起被突破** ⇒ 那是**阈值的形式错了**（误按单一规模标定）⇒ 裁定 121 改为尺度无关形式；另立 `ND-ISOLATED-DEGEN`（含孤立点的图上 ND 整块退化为 RCM）+ `ORDER-SCALE-DOC`（§6.2 表口径缺注：是 `deep=1` 档）+ `ORDER-NNZ-INDEPENDENT`（nnz(L) 取自实现自报 ⇒ 非独立复算）。"
     },
     {
       "id": "PUSH-HOLD",
@@ -4559,6 +4559,83 @@
         "USER-INSTRUCTION"
       ],
       "notes": "2026-10-20 23:5x 项目所有者指示「暂时不提交到远程仓库」⇒ 推送**暂缓**。⚠ 此前 GitHub 侧连续 19 次 Connection refused（rc=000，连接层不通，非 token 问题）⇒ 暂停推送与网络故障**恰好同时发生** ⇒ 但**恢复推送的条件是项目所有者指示**，不是网络恢复（网络恢复也不自动推）。⚠ token（`XF_GH_TOKEN`）仍只从**环境变量**读、**绝不落盘**；且该 token 已在对话中暴露 ⇒ 待项目所有者撤销。"
+    },
+    {
+      "id": "ND-ISOLATED-DEGEN",
+      "title": "修缺陷：含孤立点的图上 ND 整块退化为 RCM（裁定 121 立 · 根因已取证到 FindSeparator 的起点选择 + sepLen=0 的整块兜底）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 121（含孤立点的图上 ND 整块退化）",
+      "owns": [
+        "src/Linalg/Ordering/Ordering.cpp",
+        "tests/Unit/Linalg/TestOrdering.cpp",
+        "docs/DEFECTS/evidence/nd_isolated_degen.md"
+      ],
+      "readScope": [
+        "src/Linalg/Ordering/Ordering.cpp（**获授权改** · 只改 FindSeparator 的孤立点处理与 sepLen=0 的兜底分支）",
+        "include/XF/Linalg/Ordering.h（只读 · 冻结头）",
+        "tests/Unit/Linalg/TestOrdering.cpp（**获授权改** · 只许加严）",
+        "docs/DEFECTS/evidence/order_scale_grid.md（只读 · 430 行 · 根因取证与复现算例）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §6.2 / §6.5 / §6.6",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 121 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/prose_matrix_check.py --root .",
+        "bash tools/verify/run_l2.sh",
+        "ctest --preset dev 全绿"
+      ],
+      "acceptCriteria": "按裁定 121 的修法方向修：**孤立点应在当前层被单独剥离**（作为叶子 / 单独一侧并入结果），**不得让整块退回 RCM** ⇒ ① 含孤立点的图上 **ND 的置换指纹必须不再与 RCM 逐位相同**（现在相同 ⇒ 退化未修）；② **非退化路径的行为不得无声漂移**（10×10 基线的 7 条指纹 / `nnzLs[7]` / `bws[7]` **逐字不变** ⇒ 「起点选择」不得简单改成「度最大者」）；③ 「真实二分」在**含孤立点的图**上**不成立**这件事要**如实写进 `Ordering.h` 或设计资料的保证范围**（不得含糊）；④ 判据**只许变严**：既有断言期望值不得改松，新增断言须**只加严**；⑤ 报告须给出**修前/修后逐字对照**（含孤立点图与连通图的各族指纹/nnz/带宽）。⚠ **不得**改公共头的**既有承诺**（除 ③ 的保证范围补注，且该补注须**只增不减**）。",
+      "notes": "裁定 121。⚠ 组员**未替判据找补**（正确处置）—— 本项是**修实现**，不是改判据。⚠ 根因取证到分支：`FindSeparator` 起点取「度最小者」⇒ 孤立点 ⇒ `sepLen=0` ⇒ `NdRec` 整块退回 RCM（`Ordering.cpp:820–841` / `:873–904` / `:1004–1008`）。⚠ **修法不得让非退化路径漂移**（基线钉死 ⇒ 一漂就红 ⇒ 这是护栏）。"
+    },
+    {
+      "id": "ORDER-NNZ-INDEPENDENT",
+      "title": "量具补强：nnz(L) 的独立复算（现取自实现自报的 XfOrder_AskStats::nnzFactorEst ⇒ 实现自证）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 121（量具缺口）",
+      "owns": [
+        "docs/DEFECTS/evidence/order_nnz_independent.md"
+      ],
+      "readScope": [
+        "include/XF/Linalg/Ordering.h（只读 · 冻结头 · 统计出参的定义）",
+        "include/XF/Linalg/Sparse.h（只读）",
+        "src/Linalg/Ordering/Ordering.cpp（只读 · 只看统计怎么算出来的）",
+        "tests/Unit/Linalg/TestOrdering.cpp（只读 · 基线）",
+        "docs/DEFECTS/evidence/order_scale_grid.md（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 121 段"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root ."
+      ],
+      "acceptCriteria": "**只出报告**：另写一份**独立复算** `nnz(L)` 的实现（自写符号分解 / 消元计数，**不得**调用实现的 `nnzFactorEst`）⇒ 在 10×10 基线与至少 3 个更大规模的图上，把独立复算值与 `XfOrder_AskStats` 的 `nnzFactorEst` **逐项比对** ⇒ ① 报出**是否逐字相同**（相同 ⇒ 量具可信；不同 ⇒ 报出差额与含义，**不判实现有错**）；② 若不同 ⇒ 说明**判据该用哪一个**（并**不代裁**）；③ 报告须给出**逐图逐排序**的比对表。⚠ **不得**改任何源/头/测试/判据。",
+      "notes": "裁定 121。⚠ 背景：`docs/DEFECTS/README.md` **经验 2**（自己写的探针会替自己的 bug 作证）—— 本项就是给「判据的量具」配一个独立实现。⚠ 在它闭合前，排序判据的**绝对数值**都带「实现自报」这一层不确定性（**比值与相对结论不受影响**）。"
+    },
+    {
+      "id": "ORDER-SCALE-DOC",
+      "title": "补 D-02 §6.2 跨规模表的**口径标注**（ND 列是 deep=1 档：20×20=4173；默认档实测 4612）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 121（§6.2 表口径缺注）",
+      "owns": [
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §6.2 / §6.5 / §6.6（**获授权改** · 只补口径标注）",
+        "src/Linalg/Ordering/Ordering.cpp（只读 · 只看 :1141 的 deep 注释）",
+        "docs/DEFECTS/evidence/order_scale_grid.md（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 121 段"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "只补**口径标注**（**不改任何数字**）：在 §6.2 的跨规模表旁写明该表的 **ND 列是 `deep=1` 档**（20×20 的 4173 与 `Ordering.cpp:1141` 注释一致）**且**给出默认档的对应实测（20×20 = **4612**）⇒ 让后来人不会再把「3 个数字没复现」当成测量错误。⚠ 顺带按裁定 121 把 §4.3 与 §6.6 里的「`nnz(L) ≤ 700`」字样改为**尺度无关形式**（`700 · nnz(L)_nat / 1009`）**并注明标定基准**（n=100 · 自然序 1009）⇒ **须保留订正痕迹**（说明这是**记法订正**、标定尺度处**判定结果逐字不变**）⇒ ⚠ **不得**改动任何**实测数字**。",
+      "notes": "裁定 121。⚠ 涉及**项目所有者已过目**的那条（§6.6）⇒ 改的是**记法**不是方向 ⇒ **必须保留订正痕迹**（不能让后来人以为过目口径被偷换）。"
     }
   ]
 }
