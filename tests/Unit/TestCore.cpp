@@ -30,7 +30,7 @@
  *============================================================================*/
 #include "XF/XF.h"
 #include "XF/Mesh/Mesh.h"
-#include "XF/Elem/Eval.h"   // XF_ELEM_GEOM_MISMATCH（L5 段序号 4，由该头分配）
+#include "XF/Elem/Eval.h"   // XF_ELEM_GEOM_MISMATCH（L5 段序号 4，已归档进 Core/Status.h）
 
 #include "Assert.h"   // include 路径已由 tests/CMakeLists.txt 指向 tests/Framework
 
@@ -75,8 +75,8 @@ struct StatusEntry {
 };
 
 /// 全部已发布的**错误**码（XF_OK 不在内：它的文本合法地为空串）。
-/// ⚠ 计数 59 = `Core/Status.h` 的 58 个 + `Elem/Eval.h` 分配的 1 个
-///   （`XF_ELEM_GEOM_MISMATCH`）。**新增码时须同步本计数**。
+/// ⚠ 计数 59 = `Core/Status.h` 的 59 个（含 `XF_ELEM_GEOM_MISMATCH`——已归档
+///   进登记表，`Elem/Eval.h` 只是兼容副本）。**新增码时须同步本计数**。
 const StatusEntry kAllStatus[] = {
     // ── Core 段（L0 底座）────────────────────────────────────────────────
     {"XF_BAD_PARAM",        XF_BAD_PARAM,        XF_SEG_CORE, 1},

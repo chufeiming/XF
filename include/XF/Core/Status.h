@@ -38,6 +38,9 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B1：Core 契约层冻结）
+ *      2026-10-20  rev2  ELEM 段追加 `XF_ELEM_GEOM_MISMATCH`（段内序号 4）：归档自
+ *                        `Elem/Eval.h` 的就地定义，**码值逐字不变**（ABI 不变），
+ *                        该头的条件编译守卫副本随本次合流自动失效（D-10 裁定 41 ④）
  *============================================================================*/
 #ifndef XF_CORE_STATUS_H
 #define XF_CORE_STATUS_H
@@ -138,6 +141,7 @@ typedef enum XfSeverity {
 #define XF_ELEM_TYPE_MISMATCH   XF_MAKE_STATUS(XF_SEG_ELEM, 1)    ///< 单元类型与所求数据族不匹配
 #define XF_ELEM_JACOBIAN        XF_MAKE_STATUS(XF_SEG_ELEM, 2)    ///< 雅可比退化或行列式非正
 #define XF_ELEM_NOT_SUPPORTED   XF_MAKE_STATUS(XF_SEG_ELEM, 3)    ///< 该单元族尚未实现此能力（MILD）
+#define XF_ELEM_GEOM_MISMATCH    XF_MAKE_STATUS(XF_SEG_ELEM, 4)    ///< 几何上下文与族静态契约不符（节点数/层数/GP 数对不上）
 
 /* ───────────────────────────────────────────────────────────────────────────
  * 线代段（L2）B13 批次补充码（2026-10-12 由 B 组提交、项目负责人合流）
