@@ -3415,7 +3415,7 @@
     {
       "id": "GATE-HEAT-NOCONVERGE",
       "title": "Heat 族不收敛定性待复核（现判 XF_BAD_PARAM + 模型病态；若日后引入非线性则线性性前提失效）",
-      "status": "ready",
+      "status": "in-flight",
       "owner": "worker-heat-nc",
       "priority": 3,
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 73 裁定 ①",
@@ -3669,7 +3669,7 @@
     {
       "id": "AMG-DENSE-THRESHOLD",
       "title": "AMG 稠密直解规模上限（kAmgMaxDenseCoarse）改造：方案对比 + 实现 + 独立复现（解除 iso48 的 0.1770 伪影）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owner": "worker-amg-dense",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 85（DP-1~DP-6 裁定 + 负责人独立复现 768 变体）",
@@ -3725,7 +3725,7 @@
     {
       "id": "L8-FAM-SPECTRAL-VERDICT",
       "title": "3' 子项② 第 2 族：Spectral 族真实写 ctx 故障槽（双通道：状态码 + fault 槽）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 1,
       "owner": "worker-fam-spectral",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78（族落地顺序 Transient → Spectral）+ 裁定 88（Transient 已落地）",
@@ -3776,6 +3776,84 @@
       ],
       "acceptCriteria": "整数句柄族（22 个 typedef XfHandle）出参**深度必须 = 1**（零白名单）⇒ 现状有 **8 处** `T**`（XfAssembly_Create / XfConstraint_Create / XfContact_Create / XfLoad_Create / XfMatl_Create / XfAnalysis_Create / XfAnalysis_AddStep / XfAnalysis_AskStep）⇒ ⚠ **本门禁必须晚于 HANDLE-UNIFY 迁移落地**，否则一落地即红 ⇒ 派工前先确认迁移已完成。⚠ **真指针族不动**（不透明结构体的 T** 是既有正确惯例：XfArena/XfPool/XfThread/XfDenseLu/XfDenseLdlt/XfDenseQr）⇒ 判据必须**只作用于整数句柄族**；⚠ **槽位地址惯例单列**（XfEigen_Create / XfOrder_Create / XfPrecond_Create）⇒ 登记不判。",
       "notes": "裁定 91 的新门禁提案。⚠ **次序不得颠倒**：先 HANDLE-UNIFY 迁移（整数句柄族 T** → T*，8 处/6 头/1 次 minor + abi.py --accept，条目数不变）⇒ 再落本门禁。⚠ 随迁移**同批**写「结构体字段类型无门禁兜底」的登记（abi.py 的 FIELD_RE 只记字段名 ⇒ 字段类型漂移 G5 判绿，裁定 91 实测）。"
+    },
+    {
+      "id": "DOC-AMG-DENSE-CAP",
+      "title": "设计资料回写：AMG 粗层稠密直解的规模上界 = 1024（构造代价与内存**有界**）",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 93（代价实测 ×7.5~×8.1 · Arena ×3.62 · 上界封顶）",
+      "owns": [
+        "txt/XF/04_线性代数与稀疏求解设计.md"
+      ],
+      "readScope": [
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "docs/DEFECTS/evidence/amg_dense_threshold.md",
+        "docs/DEFECTS/evidence/amg_iso48_anchor.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 85 / 93 段"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "在 04 篇的 AMG 段（§7.2 落地状态 / §15 G-04 附近）**写明**：① 粗层稠密直解的规模上界 = 1024 ⇒ 构造代价与内存**有界**（单因子 ≤ 1024² ≈ 8 MB）；② 实测代价：iso48 构造 ×7.5、Arena ×3.62（构造 44.888 ms / 3.414 MB），iso64 构造 ×8.1（230.196 ms / 9.75 MB）；③ **iso72 因上界封顶而复发**（0.158324，与旧值同 ⇒ 不劣化）⇒ 不得以「提高上界」消除；④ 阈值上界 1024 的选取**未给理论来源**（登记待补）。⚠ 只写这些，不做无关润色；⚠ 数字必须来自裁定 93 与两份 evidence 的**实况**；⚠ 保持原文件行尾与编码（UTF-8/LF）。",
+      "notes": "裁定 93 的强制登记回写项。⚠ 04 篇的表格行已很长（最长 1889 字符）⇒ 优先写**表下注**不塞单元格（裁定 48⑥ 的配套）。"
+    },
+    {
+      "id": "DOC-CONTRACT-5-WORDING",
+      "title": "设计资料回写：契约 5「不收敛不得用状态码」措辞精确化为「不得用**段语义错误**的码」",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 94（契约 5 措辞精确化）",
+      "owns": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/00_总则与设计原则.md"
+      ],
+      "readScope": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/00_总则与设计原则.md",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 51③ / 73 / 94 段",
+        "include/XF/Core/Status.h（只读 · 段内码表）"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "把「数值失败与状态码严格分离」这条**总纲**的**措辞**精确化，并**写清 3′ 契约的两种形态**：① 现行表述「不收敛不得用状态码」与**段语义正确**的码（LINALG 段的 XF_LINALG_NO_CONVERGE =「迭代未达容差」，编排层透传有 include/XF/Linalg/Sparse.h 的先例）**字面互斥** ⇒ 改为「**数值不收敛不得用「段语义错误」的状态码**」；② **族级**入口可承诺段语义正确的码（并存于ctx fault 槽 ⇒ **双通道**）；③ **编排级**入口 `XfAnalysis_RunStep` **一律**「返 XF_OK + result.outcome 体现」（族级码由编排层**翻译成判定**，**不外泄**）⇒ ⇒ **宿主侧只有一种读法**。⚠ 同时写明两类族的当前落法：Transient（无段语义正确的码 ⇒ 族级返 XF_OK + 写槽）/ Spectral（段语义正确 ⇒ 族级返码 + 写槽，编排层翻译）。⚠ 只改这些表述，**不得**做无关润色；⚠ 不得改任何状态的**语义**（只改表述的精确度）。⚠ 保持原文件行尾与编码。",
+      "notes": "裁定 94 的登记回写项。⚠ 与 DOC-AMG-DENSE-CAP（裁定 93）**不要合并**（不同文件、不同主题）。⚠ 与 DOC-SYNC5（已 done）**不同项**。"
+    },
+    {
+      "id": "HANDLE-UNIFY",
+      "title": "整数句柄族出参统一为单指针（8 处 / 6 头 / 1 次 minor）—— 改既有冻结头 + 46 个调用点",
+      "status": "in-flight",
+      "priority": 1,
+      "owner": "worker-handle-unify",
+      "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 91（走丙 + 明写「只增不改」的例外口径 + 同头同批）",
+      "owns": [
+        "include/XF/Form/Assembly.h",
+        "include/XF/Form/Constraint.h",
+        "include/XF/Form/Contact.h",
+        "include/XF/Form/Load.h",
+        "include/XF/Material/MaterialModel.h",
+        "include/XF/Solver/Analysis.h",
+        "tests/",
+        "docs/DEFECTS/evidence/handle_unify_migration.md"
+      ],
+      "readScope": [
+        "include/XF/Core/Handle.h（只读）",
+        "include/XF/Core/{Mem,Thread}.h（只读 · 真指针族）",
+        "include/XF/Linalg/{Eigen,Ordering,Precond}.h（只读 · 槽位地址惯例）",
+        "src/Linalg/Solve/Solve.cpp（只读 · 「实测崩」记注）",
+        "tools/abi.py（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 68 / 91 段",
+        "docs/DEFECTS/evidence/analysis_handle_contract.md"
+      ],
+      "acceptance": [
+        "ctest --preset dev 全绿",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "按裁定 91 的**丙**路径：① 整数句柄族（22 个 typedef XfHandle）的 **8 处**创建型出参 `T**` → `T*`（`XfAssembly_Create` / `XfConstraint_Create` / `XfContact_Create` / `XfLoad_Create` / `XfMatl_Create` / `XfAnalysis_Create` / `XfAnalysis_AddStep` / `XfAnalysis_AskStep`）⇒ **同头多入口同批**（Analysis.h 的 3 处尤其）；② **真指针族不动**（XfArena/XfPool/XfThread/XfDenseLu/XfDenseLdlt/XfDenseQr）+ **槽位地址惯例不动**（XfEigen_Create/XfOrder_Create/XfPrecond_Create）+ **入参口径不动**（63 处已单列登记）；③ 公共头散文同步写清新调用范式（`T*` = 指向整数句柄的指针 ⇒ 调用方声明指针变量再传其地址）；④ 全部调用点改完且 **ctest 全绿**（**不得改断言的期望值** ⇒ 若断言失效那是调用范式变了，按新范式改调用）；⑤ **版本号与 ABI 重基线由负责人做**（`include/XF/XF.h` 与 `docs/ABI/*` **不许改**）⇒ 交付后 `gate_abi` **判红是预期中间态**（条目总数仍 2541，1 删 1 增）。",
+      "notes": "裁定 91 的实施批次。⚠ **本项是破坏性变更**（改已发布冻结头的形参类型）⇒ 裁定 91 已**明写例外口径**（「Analysis.h 已被真实实现兑现 ⇒ 属已有调用方的破坏性变更」）⇒ 仍须**提升 minor + 接口评审**（负责人做版本提升与 abi.py --accept）。⚠ 调用点数 46 是**移动靶快照**（并行开发会漂移）⇒ 实施前重测。⚠ D 类（Eigen/Ordering/Precond）真实调用点数**未实测** ⇒ 不得引用。⚠ 迁移后 `GATE-HANDLE-OUTDEPTH` 才能派（次序不得颠倒）。"
     }
   ]
 }

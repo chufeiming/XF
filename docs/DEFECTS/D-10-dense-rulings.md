@@ -2325,3 +2325,66 @@
 
 **关联章节**：`tools/family_name.py` · `tests/Unit/Gate/TestFamilyName.py` · `docs/DEFECTS/evidence/family_name_list.md`（836 行）· `docs/ABI/XF_0.1.0-family-name.txt`（含 9 条 R 行登记）· `tools/prose_matrix_check.py`（G15 · **不得**并入）· `tools/failmatrix.py`（`ALIASES` 范式 · `resolve_code` 的后缀匹配）· `include/XF/**`（63 头）· `tests/CMakeLists.txt` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 87。
 裁定 87。
+
+---
+
+## 裁定 93：`AMG-DENSE-THRESHOLD` 验收通过（**形态乙：规模相关阈值** `limit(n)=clamp(n/4, 512, 1024)`）—— 固定常量被实测证伪 · 代价已实测并登记 · iso72 复发登记 · K5 按「**有效深度**」判读 · **D 路径不实施**
+
+- **报出来源**：`AMG-DENSE-THRESHOLD` 组员交稿（`src/Linalg/Precond/Precond.cpp` **+57/−11** · `tests/Unit/Linalg/TestPrecondAmg.cpp` **+159** · `docs/DEFECTS/evidence/amg_dense_threshold.md` 412 行）。
+- **形态选择 ⇒ 采纳形态乙（规模相关）**：`limit(n) = clamp(n/4, 512, 1024)`。理由：各向同性族**第 1 层规模恒为 n/4** ⇒ 固定常量只在 `n ≤ 4C` 内够用、**超出必复发** ⇒ 规模相关式**自动跟随粗化结构** ⇒ 覆盖范围内不复发。
+- **⚠ 形态甲（固定常量）被实测证伪 —— 恰好兑现了裁定 85 对实现的硬约束**：实测 **768 在 56² 复发**（M2 **0.162503**、3 层）· **64² 复发**（**0.478960**）⇒ ⇒ 确属「**把伪影挪到另一个规模**」⇒ **裁定 85 的「不得只把 512 换成另一个固定常量」这条约束是有牙齿的，且被实测证明必要** ⇒ ⇒ **形态乙是唯一可选**。
+- **验收（采信组员实测；其关键数字与我的独立复现一致）**：
+  - **iso48 M2 `0.177037 → 0.100206`（−43.40%）**，**其余 12 项 M2 + 12 项 D2 逐位不变** ⇒ **与我在裁定 85 里用自造 768 变体独立测得的 0.1002 逐位吻合** ⇒ **互证成立**。
+  - **跨规模**：iso56 / iso64 由伪影态 → **0.093408** / **0.087828**（2 层）；各向异性 6 档**全不变**；⚠ **iso72 因上界 1024 封顶而明确复发**（**0.158324**，与旧值同 ⇒ **不劣化**）。
+  - **⚠ 代价（7 次重复实测，裁定 85 要求的「代价必须实测」已兑现）**：iso48 构造 **5.964 → 44.888 ms（×7.5）** · 施加 0.524 → 0.788 ms · **Arena 942 400 → 3 414 464 B（×3.62）**；iso64 构造 **12.263 → 230.196 ms** · 施加 1.009 → **8.165 ms（×8.1）** · 9.75 MB。⇒ **代价被上界 1024 封顶**（稠密因子 ≤ 1024² ⇒ 单因子内存 ≤ 8 MB · 构造 ~O(1024³/3)）⇒ **有界，但不可忽略** ⇒ **强制登记**（见下）。
+  - **扫描重跑（裁定 77 的重跑义务，已兑现）**：H1 首个回归阈值 **R=5 未移动** · 各向同性首个回归 **R=6 未移动** · R=4 仍合格 · **两次输出逐字节相同**。
+  - **单测与变异（判据有牙齿）**：新增判据⑧ ⇒ **asserts=539 failed=0**（绿）⇒ 变异 **mut_512 → 5 红** / **mut_768 → 1 红**（**正是跨规模那条**）· **mut_cap512 → 5 红** ⇒ 变绿→变红成立。
+  - **K1~K6 逐条达成**：K1 **0 劣化**（iso48 改善）· K2 空间地板 `0.330042 → 0.125498` · K3 达成度 `0.0486 → 0.0034` · K4 **0 点劣化** · K5 仅 iso48 深度 **3 → 2**（见下）· K6 三量同时改善。
+- **⚠ 裁定：K5「深度不倒退」按「有效深度」判读（对组员框架的细化）**：iso48 的层数由 3 降到 2 ⇒ 表面看是深度倒退 ⇒ **但被去掉的那第 3 层正是裁定 85 DP-5 预登记的「伪深度」（可表示性负资产：`FLOOR(3层) 0.3300` vs `FLOOR(2层) 0.1255`，差 2.63×）** ⇒ ⇒ **K5 判「有效深度」（去掉负资产层不构成倒退）** ⇒ 裁定 85 的 DP-5「伪深度清除」**被实测兑现**。
+- **⚠ 登记①（深度受限）维持、不得注销**：本次**只是去掉了一层伪深度**（那层本就是负资产）⇒ **真正的深度受限来自粗层质量**（裁定 66 登记① / 裁定 81）⇒ **未被本次解决** ⇒ ⇒ **不得**以「iso48 深度 −1」或「M2 大幅改善」为由注销登记①。
+- **⚠ D 路径（守卫作用域统一）⇒ 不实施**：组员实测 **捆绑后覆盖内等价、覆盖外有害** ⇒ 与裁定 85 DP-3（「D 不得单独实施」）一致 ⇒ ⇒ **本轮不实施 D** ⇒ 裁定 85 的 DP-3 维持有效。
+- **⚠ 强制登记（不假装没有代价）**：① **构造时间 ×7.5 ~ ×8.1、Arena ×3.62** ⇒ 须在**设计资料**（`txt/XF/04`）写明「**AMG 粗层稠密直解的规模上界 = 1024** ⇒ 构造代价与内存**有界**（单因子 ≤ 8 MB）」⇒ 立回写项 `DOC-AMG-DENSE-CAP`；② **iso72 明确复发**（0.158324，与旧值同 ⇒ 不劣化）⇒ 登记为「**上界封顶的有代价后果**」⇒ **不得**以「提高上界」消除（那会**无界化**代价）；③ 代价随 n 增长 ⇒ 大模型上 AMG 构造占比须实测（本项只测到 64²）。
+- **⚠ 已知缺口（登记）**：① 代价实测只覆盖到 **64²** ⇒ **大模型上的相对占比未知**；② **D2 仍只作参照量**（裁定 81/85 维持）；③ 阈值上界 **1024** 的选取**未给理论来源**（实测取点）⇒ 登记为待补来源项（与裁定 82 的 `cond(B)` 阈值同类问题）。
+
+**关联章节**：`src/Linalg/Precond/Precond.cpp`（`kAmgMaxDenseCoarse` 的用法改为规模相关）· `tests/Unit/Linalg/TestPrecondAmg.cpp`（判据⑧）· `docs/DEFECTS/evidence/amg_dense_threshold.md`（412 行）· `docs/DEFECTS/evidence/amg_iso48_anchor.md` · `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `build/amg_{iso48,sweep,diag}/`（探针 · gitignored）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 66 / 裁定 77 / 裁定 81 / 裁定 85。
+裁定 66、裁定 77、裁定 81、裁定 85。
+
+---
+
+## 裁定 94：`L8-FAM-SPECTRAL-VERDICT` 验收通过（3′ 子项② 的**第 2 族** · **双通道**）—— **契约 5 的措辞精确化**（不是真冲突）+ **私有头追加授权**（认账我的 brief 过严）+ 诚实边界登记 + 接线与摘桩由负责人完成（ctest 50 → **51**）
+
+- **报出来源**：`L8-FAM-SPECTRAL-VERDICT` 组员交稿（**新增** `src/Solver/Spectral/Spectral.cpp` 413 行 + `tests/Unit/Solver/TestSpectral.cpp` 730 行；**改动** `include/XF/Solver/Spectral.h`（**纯散文** rev4）· `src/Solver/SolverInternal.h`（**最小追加**）· `src/Solver/Analysis/Analysis.cpp`（MODAL 分派前的惰性创建））。
+- **验收（负责人独立复跑）**：单测 **asserts=177 failed=0**；**4 组隔离变异**逐组变红 → 撤销变绿：M1 族不写判定（收敛路径）**failed=27** / M2 族不写判定（不收敛路径）**19** / M3 故障 code → NONE **28** / M4 去步首复位 **3** ⇒ 撤销后**全 0** ⇒ **判据有牙齿**；门禁全绿：`matrix_geom` **0 违规** · `prose_matrix_check` **PM001 0** · `failmatrix` 违规 0 · `deadopts` 违规 0（**登记仍 12，无新增**）· `lint` **0** · `plancheck` **0** · `abi` **2541 条一致** · `abi_ptr` **140 槽位一致** · `gen_stub --check` **0 问题**。
+- **族的行为（采信）**：`XfSpectral_Solve` 每次返 `XF_OK` 都经 `XfSolver_ReportVerdict` 写判定进 ctx 故障槽（收敛 = `XF_STEP_CONVERGED` + 故障空；不收敛 = `XF_STEP_TERM_NOSOLUTION` + `code=XF_CONV_F_ITER_LIMIT`）；判据 = **每批阶数 ≤ 特征层默认 Krylov 维数上限 3000**（按 `include/XF/Linalg/Eigen.h` 的子空间口径 `m=min(n,maxIter,max(2k,k+8))` 预判），超出 ⇒ 迭代必然耗尽。
+- **⚠ 组员报出的「契约冲突」⇒ 裁定：不是真冲突，是**契约 5 的措辞**该精确化**（我作为负责人的裁定）**：
+  - 契约 5「**不收敛不得用状态码**」与 `include/XF/Solver/Spectral.h` 的**冻结散文**（「迭代未达容差返回 `XF_LINALG_NO_CONVERGE`」）在字面上互斥 ⇒ 组员按**冻结散文 + 裁定 73①「Spectral 允许双通道」**实现为**返状态码 + 写槽** ⇒ **该实现正确**。
+  - ⇒ **精确表述**：契约 5 的准确含义是「**数值不收敛不得用「段语义错误」的状态码**」，**不是**「不得用状态码」⇒ 而 `XF_LINALG_NO_CONVERGE`（LINALG 段 =「迭代未达容差」）**段语义正确**（裁定 51③ 的分层限定；且 `include/XF/Linalg/Sparse.h` 的 `XfMat_Solve` 对迭代族返**同款码**，编排层透传**已有先例**）⇒ ⇒ **双通道（返码 + 写槽）是 Spectral 的既定口径**。
+  - ⇒ **与 Transient 的差异不是口径冲突，而是段语义差异**：Transient 族**没有段语义正确的码可返**（它原先承诺的 `XF_MATH_NO_CONVERGE` 是 **MATH 段** =「算不动」类 ⇒ **用错段** ⇒ 裁定 78 类甲要**撤**）⇒ 它走「**返 `XF_OK` + 写槽**」；Spectral **有** ⇒ 它走「**返段语义正确的码 + 写槽**」⇒ ⇒ **两条都成立，规则统一为「按段语义用码」**。
+  - ⇒ **登记**（措辞订正待回写设计资料）：契约 5 的表述需改为「不收敛**不得用段语义错误的码**」⇒ 立 `DOC-CONTRACT-5-WORDING`。
+- **⚠ 组员报出的「路权越界」⇒ 裁定：授权（并认账我的 brief 过严）**：为给 Spectral 独立私有槽，组员**最小追加**了 `src/Solver/SolverInternal.h`（**族枚举 + `XfSpectralState` + size case，共 4 处**；**纯追加、不改既有成员**、标 `rev2`）⇒ ⚠ 这**偏离**了我 brief 的「不得改该私有头」⇒ ⇒ **裁定：授权**。理由：**我的 brief 假设「Transient 的私有表布局可泛化到新族」** ⇒ **该假设是错的**（新族需要**自己的**状态槽）⇒ **认账我的 brief 过严**。⇒ ⇒ **后续规则（写入本裁定）**：新增族槽位**一律**在 `src/Solver/SolverInternal.h` **追加**（**不得改既有成员**）⇒ 该私有头的**族枚举**从此是**唯一的族槽位登记处** ⇒ 后续族落地**不再需要**越权追加（派工 brief 相应改为「**可追加，不得改既有成员**」）。
+- **⚠ 诚实边界（采信 · 与 Transient 同族的登记）**：本族公共面**无矩阵取值通道** ⇒ **不求解特征值** ⇒ `modeNums` / `iterTotal` 恒 **0** · 频带恒 **−1** ⇒ 已写进族头散文 ⇒ ⚠ **不得**当「模态已求得」的判据 ⇒ 与裁定 88/89 的「Transient 的『收敛』是执行性的」**同族** ⇒ 登记。
+- **接线与摘桩（负责人亲自做 —— 纪律「接线与桩手术由负责人统一做」）**：`src/CMakeLists.txt` 的 `xf_solver` SOURCES 加 `Solver/Spectral/Spectral.cpp` ⇒ **同批删除** `src/Solver/Spectral/Stub.cpp`（⚠ 组员已提示：桩遮蔽实现 ⇒ 链接期重复定义）⇒ `tests/CMakeLists.txt` 注册 `xf_tests_solver_spectral` ⇒ **ctest 50 → 51 用例**。
+- **3′ 的进度账（更新）**：子项①（接线）完成 · 子项③（Analysis 兜底）已兑现 · 子项②（族侧写槽）**已落 2 族**（`Transient` = 模板族 · `Spectral` = 双通道族）⇒ ⇒ **剩**真 3′ 三族（`Fluid` / `Fatigue` / `Coupled` · 各自缺**诚实来源** ⇒ 属独立的公共面/宿主语义问题）· 子项④（读端义务 · 族头散文补 fault 通道说明 —— 两族均已完成）。
+- **⚠ 登记（不假装覆盖）**：① 私有表目前只落地 **2 个族**的槽 ⇒ 其余族的槽位形态**未验证**；② **私有表分配失败路径**（`XF_OOM`）**仍无单测覆盖**（两族都走不到）⇒ 登记；③ **契约 5 的措辞**尚未回写设计资料（`DOC-CONTRACT-5-WORDING`）；④ **Spectral 族不求解特征值** ⇒ 它的「收敛」与 Transient 同为**执行性**判定 ⇒ 物理判据待族具备矩阵取值通道后落地。
+
+**关联章节**：`src/Solver/Spectral/Spectral.cpp` · `src/Solver/SolverInternal.h`（rev2 · 追加族槽）· `src/Solver/Analysis/Analysis.cpp` · `include/XF/Solver/Spectral.h`（rev4 · 纯散文）· `include/XF/Solver/Fault.h` · `include/XF/Linalg/Eigen.h`（Krylov 维数口径）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `tests/Unit/Solver/TestSpectral.cpp` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 51③ / 裁定 73① / 裁定 78 / 裁定 88 / 裁定 89。
+裁定 51、裁定 52、裁定 73、裁定 78、裁定 88。
+
+---
+
+## 裁定 95：**层级口径定案**（族级的段语义正确码**不得**从编排级外泄 ⇒ Analysis 层翻译成判定）+ 裁定 89 的**冻结测试授权扩到第 2 个已接入族**（MODAL）
+
+- **背景**：裁定 94 验收了 `Spectral` 族（**第 2 个已接入族**）⇒ ① 既有冻结测试 `CaseRunStepAllKinds` 的「未接入 7 类」清单里 **`XF_STEPKIND_MODAL` 失效**（它已走真实路径）⇒ 实测 `asserts=306 failed=3`（`TestAnalysis.cpp:681/682/687`）⇒ 须**扩展裁定 89 的授权**；② 顺带暴露一个**更深的层级问题**（见下）。
+- **⚠ 层级口径（本人裁定 · 本条是 3′ 契约的最后一处空白）**：
+  - **族级入口**的散文**可以**承诺**段语义正确**的码（例：`XfSpectral_Solve` 的 `XF_LINALG_NO_CONVERGE` —— LINALG 段 =「迭代未达容差」，且编排层透传该码已有 `include/XF/Linalg/Sparse.h` 的先例）⇒ 该码在**族级**可保留（裁定 94 已定）。
+  - **编排级入口** `XfAnalysis_RunStep` 的**冻结**公共承诺是「**数值不收敛不产生错误码**，只体现于 `result.outcome`」（`include/XF/Solver/Analysis.h`）⇒ ⇒ **族级码不得从编排级外泄**。
+  - ⇒ **裁定：Analysis 层必须把族返回的「数值失败码」翻译成判定** —— 读回族写进**同一 ctx** 的**成对判定** ⇒ 按判定推进（提交 / 切回 / 合法终止）⇒ **返 `XF_OK`** 并写 `result` ⇒ **族级码不外泄**。
+  - ⇒ **白名单口径（关键）**：只列**段语义正确**的数值失败码（当前 = `XF_LINALG_NO_CONVERGE`）⇒ **段语义错误**的码（**MATH 段**的 `XF_MATH_NO_CONVERGE` —— 裁定 78 类甲要**撤**的正是它）**不在此列** ⇒ 仍按「族自身的失败」原样外泄 ⇒ ⇒ **实现里新增了 `IsNumericFailureCode(XfStatus)` 判定**（`src/Solver/Analysis/Analysis.cpp` rev7）。
+  - ⇒ **不伪装**：若族返了数值失败码却**没写判定** ⇒ 判定读回失败 ⇒ `XF_BAD_PARAM`（裁定 52⑤「写不出 fault 的路径必须返回 XF_BAD_PARAM，不得降级 XF_OK」）⇒ **不假装成功**。
+  - ⇒ **3′ 契约的两种形态（现在写清楚）**：① 族的失败**没有**段语义正确的码（Transient）⇒ 「**返 `XF_OK` + 写槽**」；② 族的失败**有**段语义正确的码（Spectral）⇒ 「**族级返码 + 写槽**」⇒ 但**编排级一律**是「**返 `XF_OK` + `result.outcome` 体现**」⇒ ⇒ **宿主侧只有一种读法**。
+- **⚠ 冻结测试授权扩展（裁定 89 的补充）**：`CaseRunStepAllKinds` 的「已接入」段由 **1 类（TRANSIENT）扩为 2 类（TRANSIENT + MODAL）**（**Spectral 族已落地** ⇒ MODAL 走真实路径）⇒ 「未接入」段由 7 类缩为 **6 类**（`STATIC` / `HEAT` / `FLUID` / `COUPLED` / `OPTIMIZE` / `FATIGUE`）⇒ **未接入段的断言逐字保留**（`XF_NOT_IMPLEMENTED` · 出参保持原值 · 槽空）⇒ ⇒ **未放宽任何原有判据**（新增的是已接入路径的**契约断言**：成对性）。
+- **验收（负责人实测）**：`asserts=306 failed=3` ⇒ 改后 **`asserts=309 failed=0`**。
+- **⚠ 登记（不假装覆盖）**：① `IsNumericFailureCode` 的**白名单只有 1 个码** ⇒ 真 3′ 三族落地时若引入别的段语义正确的数值失败码 ⇒ **须同批补白名单**（否则会被当「族自身的失败」外泄）⇒ 登记为**后续义务**；② **族级码与编排级码的「同一件事、两种承诺」**在**公共散文层并存**（`Spectral.h` 承诺码 · `Analysis.h` 承诺不产生码）⇒ 已在裁定 94/95 说明，但**尚未回写设计资料**（`DOC-CONTRACT-5-WORDING` 扩到含本条）。
+
+**关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev7 · `IsNumericFailureCode`）· `tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Analysis.h`（冻结的编排级承诺）· `include/XF/Solver/Spectral.h`（族级承诺）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `include/XF/Core/Status.h`（段内码表）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 52⑤ / 裁定 73① / 裁定 78 / 裁定 89 / 裁定 94。
+裁定 52、裁定 73、裁定 78、裁定 89、裁定 94。
