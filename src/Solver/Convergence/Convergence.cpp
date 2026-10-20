@@ -3,15 +3,15 @@
  *------------------------------------------------------------------------------
  *  文件:   src/Solver/Convergence/Convergence.cpp
  *  模块:   solver（L8 求解） / convergence（收敛诊断规则引擎真实实现）
- *  职责:   实现 Convergence.h 的两个纯函数入口：由故障推出建议动作（确定性规则表）
- *          与把故障渲染成人类可读文本（稳定报告行）
+ *  职责:   实现 Convergence.h 的三个入口：由故障推出建议动作（确定性规则表）、把故障
+ *          渲染成人类可读文本（稳定报告行）、按分析取故障的**只读转发**
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **本文件只承担两个纯函数**。第三个入口 `XfSolver_AskFault`（按 Analysis
- *      句柄取故障）**仍由 `Stub.cpp` 的生成桩承担**：它的前置条件是「层内上下文
- *      的公共来源」这一**尚未裁定**的设计问题（`docs/DEFECTS/D-10-dense-rulings.md`
- *      登记 A）⇒ 在裁定落地前不得由本文件实现，否则会把未裁定的设计偷偷写成事实。
+ *      **本文件承担 Convergence.h 的三个入口**：两个纯函数（建议动作 / 稳定文本）
+ *      与**按分析取故障的只读转发** `XfSolver_AskFault`。后者转发到**该分析的内嵌
+ *      ctx** 的故障槽（`Solver/Fault.h`）⇒ 与 ctx 级通道是**同一份数据**的两种取法
+ *      （「一分析一 ctx」是转发成立的前提，见 `Solver/LayerCtx.h` 的告警）。
  *
  *      **规则表是表驱动而非 if-else 链**（`Convergence.h` 文件头）：规则表可被测试
  *      穷举，if-else 链不能。故 09 篇 §7.4 **rev2** 的 **20 条**规则在本文件里是一张
@@ -38,10 +38,10 @@
  *
  *      **零分配**：本文件不申请任何内存（无 new/delete/malloc），工作面全是调用方给出的定长缓冲与栈上定长数组 ⇒ 诊断路径零分配、零失败模式。
  *------------------------------------------------------------------------------
- *  依赖:   solver/convergence（include/XF/Solver/Convergence.h）
- *  导出:   XfSolver_NextAction、XfSolver_FaultText
+ *  依赖:   solver/convergence、solver/layerctx、solver/fault（include/XF/Solver/Convergence.h）
+ *  导出:   XfSolver_AskFault、XfSolver_NextAction、XfSolver_FaultText
  *  不变量: 同输入 ⇒ 输出逐字节相同（无时间戳、无 locale、无随机、无哈希序）；
- *          失败时出参保持原值；故障对象全程只读（不写一个字节）
+ *          失败时出参保持原值；故障对象全程只读（不写一个字节）；转发只读（不写槽）
  *  线程:   immutable（纯查表 + 只读输入，无共享可变状态）
  *------------------------------------------------------------------------------
  *  变更:
@@ -52,8 +52,23 @@
  *                        ③ 代理**全部保留**（§15.2 的 P-1 ~ P-5 已登记其偏差方向），
  *                           并新增**编译期断言**钉住「规则号集合 == 1..20」。
  *                        ⚠ **公共面零变化**（未动任何公共头 ⇒ ABI 零漂移）。
+ *      2026-10-20  rev3  **`XfSolver_AskFault` 换桩为真**（`L8-CTX-WIRING` ·
+ *                        D-10 裁定 73 子项 1 · 裁定 60 的解锁项）：**只读转发**
+ *                        分析句柄 → 该分析的**内嵌 ctx**（经公共入口
+ *                        `XfSolver_AskCtx` 借用）→ ctx 故障槽（经公共入口
+ *                        `XfSolver_AskFaultCtx` 读回）⇒ 与 ctx 级通道是**同一份
+ *                        数据**的两种取法；**零公共面变化**（入口早已在 ABI 基线）
+ *                        ⇒ **不需要 ABI 重基线**。⚠ 入参形态：`analysis` 是**分析
+ *                        句柄的地址**（与 `XfSolver_AskCtx` 同形：`XfAnalysis ana;
+ *                        XfSolver_AskFault(&ana, &f);`）——公共头的 `void*` 形参
+ *                        表达不了「整数句柄」，故以指针形态承载（**未改公共面**）。
+ *                        ⚠ 失败**一律不写出参**（分析不存在 / 已销毁 ⇒
+ *                        `XF_BAD_PARAM`；槽内无故障 ⇒ `XF_NOT_IMPLEMENTED`（MILD））。
  *============================================================================*/
 #include "XF/Solver/Convergence.h"
+
+#include "XF/Solver/Fault.h"
+#include "XF/Solver/LayerCtx.h"
 
 #include <cmath>
 #include <cstdint>
@@ -576,6 +591,29 @@ void PutHint(TextBuf& tb, const char* tmpl, const XfConvergeFault& f)
 }  // namespace
 
 extern "C" {
+
+XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault)
+{
+    if ((analysis == nullptr) || (fault == nullptr)) {
+        return XF_BAD_PARAM;      // 参数非法 ⇒ **不写出参**
+    }
+    // ★ **只读转发**：分析句柄 → 该分析的**内嵌 ctx** → ctx 的故障槽
+    //   ⇒ 与 `Solver/Fault.h` 的 ctx 级通道是**同一份数据**的两种取法
+    //   （「一分析一 ctx」是转发成立的前提，见 `Solver/LayerCtx.h` 的告警）。
+    // ⚠ 入参形态：`analysis` 是**分析句柄的地址**（与 `XfSolver_AskCtx` 同形：
+    //   `XfAnalysis ana; XfSolver_AskFault(&ana, &f);`）——公共头的 `void*` 形参
+    //   表达不了「整数句柄」，故以指针形态承载（**未改公共面**）。
+    XfSolverCtx* ctx = nullptr;
+    const XfStatus st = XfSolver_AskCtx(static_cast<XfAnalysis*>(analysis), &ctx);
+    if (st != XF_OK) {
+        // 分析不存在 / 已销毁 ⇒ 借用不成立 ⇒ 参数非法（**不写出参**）
+        // ⚠ `XfSolver_AskCtx` 的 `XF_OOM`（惰性创建失败）在「ctx 内嵌于分析对象」
+        //   的模型下**不可达**（无分配）⇒ 归入本分支，不会把 FATAL 降级成 MILD。
+        return XF_BAD_PARAM;
+    }
+    // 槽内无故障 ⇒ `XF_NOT_IMPLEMENTED`（MILD，**不是**失败；**不写出参**）
+    return XfSolver_AskFaultCtx(ctx, fault);
+}
 
 XfStatus XfSolver_NextAction(const XfConvergeFault* fault, XfConvergeAction* action, char* hint)
 {

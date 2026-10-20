@@ -11,42 +11,67 @@
  *  说明:
  *      **本文件把「分析」从桩变成真实对象**：分析对象持有一份**定长内嵌**的
  *      层内上下文（`XfSolverCtx`）与自己的步序列 ⇒ 层内上下文随分析存活、
- *      **随分析销毁失效** ⇒「一分析一 ctx」由**对象布局**保证，而不是由一张
- *      外部绑定表保证（`D-10` 裁定 60 / 63 的迁移义务）。
+ *      **随分析销毁失效** ⇒「一分析一 ctx」由**对象布局**保证（裁定 60/63）。
  *
  *      **借用的绑定形态：向分析对象索取**。`XfSolver_AskCtx`（**公共头已声明**，
  *      本项**不新增任何公共声明**）在本文件实现：句柄 → 全局分析表 → 分析对象
  *      的内嵌 `ctx` 成员 ⇒ 借出**借用视图**（不转移所有权、不可单独释放）。
- *      ⚠ `src/Solver/LayerCtx/LayerCtx.cpp` 里那份**过渡绑定表**形态的同名
- *      定义是**另一项**（`L8-CTX-BINDING-MIGRATE`）的删除对象 ⇒ 两份定义并存
- *      期间会**链接期重复符号**，接线须知见 `docs/DEFECTS/evidence/l8_analysis_impl.md`。
+ *      ⚠ 过渡绑定表形态的同名定义已随 `L8-CTX-BINDING-MIGRATE` 删除（裁定 72）
+ *      ⇒ 本文件是 `XfSolver_AskCtx` 的**唯一**定义。
  *
- *      **上下文就地初始化而不调用 `XfSolverCtx_Init`**：那个入口在 LayerCtx.cpp
- *      里，调用它会把 LayerCtx.o 拉进链接 ⇒ 迁移前的重复符号会**扩散到全部
- *      目标**。此处三行初始化与 `XfSolverCtx_Init` 逐行等价（故障槽仍由
- *      `XfFaultCtx_Init` 初始化 ⇒ 故障通道的语义只有一处实现）。
+ *      **上下文初始化一律经公共入口 `XfSolverCtx_Init`**（**单一实现**，裁定 72
+ *      的 G-7）：本文件曾自带一份**逐行等价**的第二份实现 ⇒ 两处可能**静默漂移**。
  *
  *      **状态码与数值失败严格分离**：步不收敛**不走状态码**，走
  *      `XfStepResult.outcome` + 写进该分析 ctx 故障槽的结构化故障
  *      （`Solver/Fault.h`）；本文件**不**把「不收敛」降级成成功。
  *
  *      **本项不含任何求解算法**：步驱动实现的是**增量循环与切回记账**骨架，
- *      求解后端的接入点是循环内唯一一处标记调用（见 `RunStep`）；后端未接入
- *      时增量**不获求解** ⇒ 步**合法终止**，不伪造「已收敛」（禁伪成功）。
+ *      求解后端的接入点是循环内**唯一一处真实调用**（见 `RunStep`）：本分析的
+ *      内嵌 ctx 交给**族入口**（族入口首参即 `void* ctx`）⇒ 族把判定写进**同一
+ *      个** ctx 的故障槽（`Solver/Fault.h`），本层再**读回**判定并据此推进。
+ *      ⚠ **「未接入」与「不收敛」不混同**：前者**明确失败**（不写出参、不写故障槽）。
  *
  *      **确定性**：无随机数、无哈希序遍历、无并行归约树；槽位分配是**线性扫描**、
  *      步序号连续递增、ramp 表按下标**升序**扫描 ⇒ 同一输入序列逐位可复现。
  *------------------------------------------------------------------------------
- *  依赖:   solver/analysis、solver/layerctx、solver/fault、core/handle、core/mem
+ *  依赖:   solver/analysis、solver/layerctx、solver/fault、
+ *          solver/{transient,heat,spectral,optimization}、core/handle、core/mem
  *  导出:   XfAnalysis_Create、XfAnalysis_AddStep、XfAnalysis_RunStep、
  *          XfAnalysis_AskStep、XfStep_AskSpec、XfStep_Restart、XfRamp_Eval、
  *          XfAnalysis_Destroy、XfSolver_AskCtx
- *  不变量: 同一分析两次借用返回同一 ctx；借用视图随分析销毁失效；步序号连续；
- *          步的只读视图随分析销毁失效；一切失败保持出参原值
+ *  不变量: 一切失败保持出参原值；ctx 恒由 `XfSolverCtx_Init` 初始化；同一分析两次
+ *          借用返回同一 ctx；步序号连续；族入口恒拿到**本分析自己的** ctx
  *  线程:   分析对象 ctx-confined；加步与销毁在**私有自旋锁**内串行化
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 63 承载实现：分析对象 + ctx 内嵌成员）
+ *      2026-10-20  rev2  **技术债归一**（`L8-CTX-INIT-SINGLE` · D-10 裁定 72
+ *                        登记的 G-7）：删除自带的 `InitCtxInPlace`（与公共入口
+ *                        逐行等价的**第二份实现**）⇒ 改为调用公共入口
+ *                        `XfSolverCtx_Init` ⇒ ctx 初始化**一次实现、一次真值**；
+ *                        补编译期断言钉死「故障槽恒在偏移 0」（裁定 60 ①）
+ *      2026-10-20  rev3  **求解后端接线**（`L8-CTX-WIRING` · D-10 裁定 73 子项 1）：
+ *                        ① `RunStep` 的接入点由「注释标记」改为**真实调用**：按步类型
+ *                           分派到族入口，**首参 = 本分析的内嵌 ctx**（族入口首参即
+ *                           `void* ctx`）⇒ 族可把判定写进**同一** ctx 的故障槽；
+ *                        ② 「后端未接入」（族侧返 `XF_NOT_IMPLEMENTED`）与「接入但
+ *                           不收敛」**分道**：前者**明确失败**（`XF_NOT_IMPLEMENTED`、
+ *                           MILD；**不写出参**、**不写故障槽**），后者 `XF_OK` +
+ *                           判定（outcome ≠ CONVERGED）+ 故障 ⇒ **不混同**；
+ *                        ③ 步驱动**读回**族写进 ctx 的判定并据此推进（提交 / 切回 /
+ *                           合法终止），步末做**二次合并**（族给的诊断 + 步级记账）
+ *                           ⇒ 故障里不再是写死的占位值；
+ *                        ④ 步驱动开始时**复位本分析自己的**故障槽 ⇒ 上一步的判定
+ *                           不串台（别的分析的槽不受影响）；
+ *                        ⚠ **公共面零变化**（未动任何公共头 ⇒ ABI 快照零漂移）。
+ *      2026-10-20  rev4  **负责人硬化订正**（裁定 77）：步末补写判定时**不再吞掉**
+ *                        `XfSolver_ReportVerdict` 的返回码（原为 `(void)` 丢弃）⇒
+ *                        **写不出故障/判定就绝不能报成功**（`Solver/Fault.h` 的
+ *                        不变量「写不出故障的上报路径恒返 XF_BAD_PARAM（不降级
+ *                        XF_OK）」，裁定 52⑤）⇒ 上报失败即返回 XF_BAD_PARAM
+ *                        且**不写 result**（失败即「没有这个结果」）。
+ *                        ⚠ **公共面零变化**（纯实现内）· ABI 快照零漂移。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 
@@ -54,12 +79,30 @@
 #include "XF/Core/Mem.h"
 #include "XF/Solver/Fault.h"
 #include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/Heat.h"
+#include "XF/Solver/Optimization.h"
+#include "XF/Solver/Spectral.h"
+#include "XF/Solver/Transient.h"
 
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 namespace {
+
+// ── 编译期硬约定（裁定 60 ①）──────────────────────────────────────────
+//   「故障槽是层内上下文的**首个数据成员**（偏移 0）」是硬约定：九族入口把
+//   `void* ctx` 直接交给 `XfSolver_ReportVerdict` 时，写的正是本上下文的故
+//   障槽 ⇒ 一旦布局漂移，故障会被写到别处（静默数据损坏）⇒ 编译期钉死。
+//   ⚠ 置于**匿名命名空间内**（与 `Linalg/Iter/Iter.cpp`、`Solver/Convergence/
+//   Convergence.cpp` 同款）：文件作用域的顶层 `static_assert` 会被 G9 门禁
+//   误判成「散落接缝声明」（无头承载的顶层声明）。
+static_assert(offsetof(XfSolverCtx, fault) == 0,
+              "故障槽必须是层内上下文的**首个数据成员**（裁定 60 ① 的硬约定）");
+static_assert(offsetof(XfSolverCtx, structSize) ==
+                  offsetof(XfSolverCtx, fault) + sizeof(XfFaultCtx),
+              "层内上下文的 structSize 必须紧随故障槽之后");
 
 // ── 容量与常量（**固定上限**：耗尽即明确失败，不动态增长）────────────────
 
@@ -199,15 +242,6 @@ StepSlot* ResolveStep(XfHandle h)
 }
 
 // ── 上下文与步规格的小工具 ──────────────────────────────────────────────
-
-/// 就地初始化层内上下文（**与 `XfSolverCtx_Init` 逐行等价**；见文件头说明：
-///   不调用那个入口是为了不把 LayerCtx.o 拉进链接）
-void InitCtxInPlace(XfSolverCtx* ctx)
-{
-    ctx->structSize = static_cast<int32_t>(sizeof(XfSolverCtx));
-    ctx->familyState = nullptr;              // 尚未启用任何族 ⇒ 族状态表未建
-    (void)XfFaultCtx_Init(&ctx->fault);      // **首字段**：故障槽（唯一实现处）
-}
 
 /// 步规格的**结构性**校验（枚举范围、增量数、切割预算、ramp 表）
 XfStatus ValidateStepSpec(const XfStepSpec* spec)
@@ -357,31 +391,106 @@ XfStatus EvalRamp(const XfStepSpec* spec, double tau, double* lam, double* dlam)
     return XF_OK;
 }
 
-/// 造一条**有判别力**的故障（类别非「无」、尺寸合规、填充归零）
-XfConvergeFault MakeFault(XfConvergeFaultCode code, int64_t stepId, int64_t incId,
-                           int64_t tryNums, double cutbackCount, double incSize)
+/// 把**族给出的故障**与**步级记账**合并成一步的最终故障（**二次合并**）
+///
+/// ⚠ 族不知道步级记账（步号 / 增量号 / 尝试次数 / 切割次数 / 增量大小）⇒
+///   本层在步末把族写进 ctx 的故障读回来并覆盖步级字段 ⇒ fault 里的定位信息
+///   是**真的**（不再是写死的占位值）。
+/// ⚠ 族没给故障时**不编造**类别 ⇒ 调用方须先确认「有故障」再调用本函数
+///   （否则 `XfSolver_ReportVerdict` 会因「故障无判别类别」而拒收）。
+XfConvergeFault MergeStepFault(const XfConvergeFault& fam, int64_t stepId, int64_t incId,
+                                int64_t tryNums, double cutbackCount, double incSize)
 {
-    XfConvergeFault f{};
-    std::memset(&f, 0, sizeof(f));
+    XfConvergeFault f = fam;                 // 族给出的诊断（类别/接触模式/残差/自由度…）
     f.structSize = static_cast<int32_t>(sizeof(XfConvergeFault));
-    f.code = code;
-    f.contactMode = XF_CMODE_NONE;
-    f.action = XF_ACT_NONE;      // 规则表的建议才是权威（`D-10` 裁定 64）
     f.stepId = stepId;
     f.incId = incId;
     f.tryNums = tryNums;
-    f.iterNums = 0;
-    f.maxIterNums = 0;
     f.cutbackCount = cutbackCount;
-    f.residRatio = 0.0;
-    f.residTolerance = 0.0;
     f.incSize = incSize;
-    f.dominantDofNums = 0;
-    f.elementMinJac = 0.0;
-    f.contactPairNums = 0;
-    std::memcpy(f.actionHint, "求解后端未接入：增量未获求解",
-                sizeof("求解后端未接入：增量未获求解") - 1u);
     return f;
+}
+
+// ── 求解后端接入（**接线**：把本分析的内嵌 ctx 交给族入口）────────────────
+//
+//   九族入口的**首参一律是 `void* ctx`**（层内上下文）⇒ 族把判定写进的就是
+//   **本分析自己的**故障槽（`Solver/Fault.h`：故障槽在 ctx 的偏移 0）。
+//
+//   ⚠ 九族入口的**其余形参各不相同**（各自要自己的配置、场、回调…）⇒ 本层
+//   **按步类型分派**：每个已接线的族由一个**适配器**调用，配置由**族自身的
+//   默认值入口**备好（**不编造任何参数**）；步规格里**没有诚实来源**的参数
+//   （场 / 子问题回调 / 曲线名 / 外迭代步数）⇒ 该族**本批不接线**，走「后端
+//   未接入」的明确失败路径（**不用假参数凑**：假参数会让族返回
+//   `XF_BAD_PARAM`，把「未接入」伪装成「参数非法」）。
+//
+//   ⚠ **族侧尚未实现**（九族全是桩）⇒ 默认值入口与族入口都恒返
+//   `XF_NOT_IMPLEMENTED` ⇒ 本批的每一次步驱动都落在**「后端未接入」**这条
+//   明确失败路径上；族侧落地（3′ 子项 2）后，同一处即把 ctx 交给族入口。
+
+/// 求解后端接入点：**把层内上下文交给族入口**（族入口的首参即 `void* ctx`）
+///
+/// @param ctx   **本分析的内嵌 ctx**（故障槽在偏移 0 ⇒ 族写的就是本分析的槽）
+/// @param sp    步规格（只读）
+/// @param time  本次增量尝试的绝对时间（SI s）
+/// @return 族入口的状态码；`XF_NOT_IMPLEMENTED` = **后端未接入**
+XfStatus CallSolveBackend(void* ctx, const XfStepSpec* sp, double time)
+{
+    switch (sp->kind) {
+    case XF_STEPKIND_TRANSIENT: {
+        XfNewmarkConfig cfg{};
+        std::memset(&cfg, 0, sizeof(cfg));
+        const XfStatus ds = XfTransient_Defaults(&cfg);
+        if (ds != XF_OK) {
+            return ds;                 // 族侧未实现 ⇒ 「后端未接入」
+        }
+        int32_t stepInfo = 0;
+        return XfTransient_Step(ctx, &cfg, time, &stepInfo);
+    }
+    case XF_STEPKIND_HEAT: {
+        XfHeatConfig cfg{};
+        std::memset(&cfg, 0, sizeof(cfg));
+        const XfStatus ds = XfHeat_Defaults(&cfg);
+        if (ds != XF_OK) {
+            return ds;
+        }
+        return XfHeat_Step(ctx, &cfg, time);
+    }
+    case XF_STEPKIND_MODAL: {
+        XfModalConfig cfg{};
+        std::memset(&cfg, 0, sizeof(cfg));
+        const XfStatus ds = XfSpectral_Defaults(&cfg);
+        if (ds != XF_OK) {
+            return ds;
+        }
+        XfSpectralReport report{};
+        std::memset(&report, 0, sizeof(report));
+        return XfSpectral_Solve(ctx, &cfg, &report);
+    }
+    case XF_STEPKIND_OPTIMIZE: {
+        XfOptConfig cfg{};
+        std::memset(&cfg, 0, sizeof(cfg));
+        const XfStatus ds = XfOpt_Defaults(&cfg);
+        if (ds != XF_OK) {
+            return ds;
+        }
+        XfOptResult result{};
+        std::memset(&result, 0, sizeof(result));
+        return XfOpt_Solve(ctx, &cfg, &result);
+    }
+    case XF_STEPKIND_STATIC:
+    case XF_STEPKIND_FLUID:
+    case XF_STEPKIND_COUPLED:
+    case XF_STEPKIND_FATIGUE:
+    default:
+        // ⚠ 本批**不接线**的族：其入口另需**无诚实来源**的参数
+        //   · STATIC  → `XfNewton_Solve`   需**场**（分析对象不持有场）
+        //   · FLUID   → `XfFluid_Solve`    需**外迭代步数**（本层每次只推进一个增量）
+        //   · COUPLED → `XfCoupled_Solve` 需**子问题回调**与**场**
+        //   · FATIGUE → `XfFatigue_Life`   需**曲线名**
+        //   ⇒ 用假参数凑 ⇒ 族会返回 `XF_BAD_PARAM`（把「未接入」伪装成
+        //     「参数非法」）⇒ **不接**，走「未接入」的明确失败路径。
+        return XF_NOT_IMPLEMENTED;
+    }
 }
 
 }  // namespace
@@ -435,7 +544,14 @@ XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis** ana)
     impl->stepCap = 0;
     impl->stepSlots = nullptr;
     impl->live = 1u;
-    InitCtxInPlace(&impl->ctx);
+    // 层内上下文：**经公共入口初始化**（**单一实现** ⇒ 一次实现、一次真值；
+    //   D-10 裁定 72 的 G-7）。⚠ 失败即**整体回滚**（Arena 释放 ⇒ 不留半个
+    //   初始化好的对象外泄），且**不写出参**。
+    st = XfSolverCtx_Init(&impl->ctx);
+    if (st != XF_OK) {
+        XfArena_Destroy(arena);
+        return st;
+    }
 
     // 步槽位数组（按预留步数一次性开好；后续按需翻倍增长）
     if (reserve > 0u) {
@@ -623,15 +739,20 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
         return XF_BAD_PARAM;               // 步不属于该分析
     }
 
-    // 取该分析的层内上下文（**内嵌成员** ⇒ 借用视图；不转移所有权）
+    // ★ 这就是**交给族入口的那一个 ctx**：本分析的内嵌层内上下文（借用视图；
+    //   不转移所有权）⇒ 族把判定写进的就是**本分析自己**的故障槽。
     XfSolverCtx* ctx = &impl->ctx;
-
-    // ── 步驱动（**最小可跑**）───────────────────────────────────────────
-    // 增量循环与切回记账是真实的；**求解后端尚未接入** ⇒ 每次增量尝试都不获
-    // 求解 ⇒ 步**合法终止**（而不是伪造「已收敛」）。
-    // ★ 求解后端接入点：本循环内唯一一处「尝试求解」——九族落地时在此调用族入口，
-    //   族入口把判定写进同一 ctx 的故障槽（`Solver/Fault.h`）。
     const XfStepSpec& sp = rec->spec;
+
+    // ── 本步的判定归零（**不串台**）────────────────────────────────────────
+    //   故障槽存的是「最近一次判定」⇒ **上一步的判定不得被当成本步的判定**
+    //   ⇒ 步驱动开始时把**本分析自己的**槽复位（公共入口 `XfFaultCtx_Init`）。
+    //   ⚠ 复位只碰**本分析**的 ctx ⇒ 别的分析的槽**不受影响**（一分析一 ctx）。
+    XfFaultCtx_Init(&ctx->fault);
+
+    // ── 步驱动（增量循环 + 切回记账）──────────────────────────────────────
+    //   判定由**族**给出：族入口拿到上面的 ctx ⇒ 把判定写进同一 ctx 的故障槽；
+    //   本层**读回**判定并据此推进（提交增量 / 切回重试 / 合法终止）。
     const int32_t maxCutback = sp.maxCutback;
     int32_t incNums = sp.incInitial;      // 当前增量数（切回 ⇒ 翻倍 ⇒ 增量更细）
     int64_t cutbackTotal = 0;
@@ -639,33 +760,86 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
     double tau = 0.0;
     int32_t outcome = static_cast<int32_t>(XF_STEP_TERM_MAXCUTBACK);
     int64_t tryNums = 0;
+    int32_t converged = 0;
+    XfConvergeFault famFault{};           // 族写进槽里的故障（**值拷贝**）
+    std::memset(&famFault, 0, sizeof(famFault));
+    bool hasFamFault = false;
 
     for (;;) {
         tryNums += 1;
-        // 一次增量尝试：无求解后端 ⇒ 不收敛 ⇒ 记录切回判定（**不伪成功**）
-        const double incSize = (incNums > 0) ? (sp.tauEnd / static_cast<double>(incNums)) : 0.0;
-        const XfConvergeFault fault =
-            MakeFault(XF_CONV_F_ITER_LIMIT, rec->stepId, committed, tryNums,
-                      static_cast<double>(cutbackTotal), incSize);
-        (void)XfSolver_ReportVerdict(ctx, static_cast<int32_t>(XF_STEP_CUTBACK), &fault);
+        const double time = sp.stepTime + (tau * sp.tauEnd);
 
-        // 切回预算用尽、或再切回会使增量数超过 incMax ⇒ 合法终止
-        if (cutbackTotal >= static_cast<int64_t>(maxCutback) ||
-            (incNums * 2) > sp.incMax) {
-            outcome = static_cast<int32_t>(XF_STEP_TERM_MAXCUTBACK);
-            break;
+        // ★ **求解后端接入点**：族入口的**首参 = 本分析的内嵌 ctx**
+        const XfStatus bst = CallSolveBackend(ctx, &sp, time);
+        if (bst == XF_NOT_IMPLEMENTED) {
+            // ★「后端未接入」：**明确的失败路径**（MILD；**不是**不收敛）
+            //   · **不写出参**（失败即「没有这个结果」）
+            //   · **不写故障槽**（没有不收敛 ⇒ 不制造占位故障）
+            //   ⇒ 与「接入但不收敛」（`XF_OK` + 判定 + 故障）**不混同**。
+            return XF_NOT_IMPLEMENTED;
         }
-        incNums *= 2;
-        cutbackTotal += 1;
+        if (bst != XF_OK) {
+            return bst;                     // 族自身的失败（内核没把活干完）
+        }
+
+        // 族已接入：读回它写进**同一 ctx** 的判定（判定 + 故障**成对**解读）
+        XfFaultVerdict v{};
+        std::memset(&v, 0, sizeof(v));
+        const XfStatus vs = XfSolver_AskVerdict(ctx, &v);
+        if (vs != XF_OK) {
+            return XF_BAD_PARAM;            // 族未写判定 ⇒ 不得报成功（裁定 52⑤）
+        }
+        if (v.outcome == static_cast<int32_t>(XF_STEP_CONVERGED)) {
+            if (v.hasFault != 0) {
+                return XF_BAD_PARAM;        // 「已收敛」却带故障 ⇒ 判定自相矛盾
+            }
+            committed += 1;
+            tau = (incNums > 0) ? (static_cast<double>(committed) / static_cast<double>(incNums)) : 0.0;
+            if (committed >= static_cast<int64_t>(sp.incInitial)) {
+                outcome = static_cast<int32_t>(XF_STEP_CONVERGED);
+                converged = 1;
+                break;
+            }
+            continue;                        // 下一个增量
+        }
+        if ((v.hasFault == 0) || (v.fault == nullptr)) {
+            return XF_BAD_PARAM;            // 非「已收敛」却没有故障 ⇒ 写不出故障
+        }
+        famFault = *v.fault;                // **值拷贝**：下一步会覆盖槽里的内容
+        hasFamFault = true;
+        if (v.outcome == static_cast<int32_t>(XF_STEP_CUTBACK)) {
+            // 切回：增量数翻倍（增量更细）；预算用尽 ⇒ **合法终止**（不是失败）
+            const int64_t doubled = static_cast<int64_t>(incNums) * 2;
+            if ((cutbackTotal >= static_cast<int64_t>(maxCutback)) ||
+                (doubled > static_cast<int64_t>(sp.incMax))) {
+                outcome = static_cast<int32_t>(XF_STEP_TERM_MAXCUTBACK);
+                break;
+            }
+            incNums = static_cast<int32_t>(doubled);
+            cutbackTotal += 1;
+            continue;
+        }
+        outcome = v.outcome;                 // 其余判定 = **合法终止**（不收敛不是失败）
+        break;
     }
 
-    // 终止判定写入该分析的 ctx（**不收敛不走状态码**）
-    const double finalIncSize =
-        (incNums > 0) ? (sp.tauEnd / static_cast<double>(incNums)) : 0.0;
-    const XfConvergeFault finalFault =
-        MakeFault(XF_CONV_F_ITER_LIMIT, rec->stepId, committed, tryNums,
-                  static_cast<double>(cutbackTotal), finalIncSize);
-    (void)XfSolver_ReportVerdict(ctx, outcome, &finalFault);
+    // ── 步末：把**本步的最终判定**写进同一 ctx ───────────────────────────
+    //   族写的是「末次尝试」的判定；本步的终止判定可能与之不同 ⇒ 本层补写
+    //   （**二次合并**：族给的诊断 + 步级记账）⇒ 宿主读到的是**步级**判定，
+    //   且故障里**不再**是写死的占位值。
+    if (outcome == static_cast<int32_t>(XF_STEP_CONVERGED)) {
+        if (XfSolver_ReportVerdict(ctx, outcome, nullptr) != XF_OK) {
+            return XF_BAD_PARAM;        // 判定写不进 ctx ⇒ 不得报成功（裁定 52⑤）
+        }
+    } else if (hasFamFault) {
+        const double finalIncSize =
+            (incNums > 0) ? (sp.tauEnd / static_cast<double>(incNums)) : 0.0;
+        const XfConvergeFault ff = MergeStepFault(famFault, rec->stepId, committed, tryNums,
+                                                  static_cast<double>(cutbackTotal), finalIncSize);
+        if (XfSolver_ReportVerdict(ctx, outcome, &ff) != XF_OK) {
+            return XF_BAD_PARAM;        // 写不出故障就绝不能报成功（裁定 52⑤）
+        }
+    }
 
     rec->committedIncs = committed;
 
@@ -676,7 +850,7 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
     result->cutbackTotal = cutbackTotal;
     result->tau = tau;
     result->time = sp.stepTime + (tau * sp.tauEnd);
-    result->converged = 0;
+    result->converged = converged;
     return XF_OK;
 }
 

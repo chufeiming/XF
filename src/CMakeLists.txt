@@ -212,7 +212,6 @@ target_compile_definitions(xf_form PRIVATE XF_LAYER=7)
 xf_add_library(xf_solver SOURCES
     Solver/Analysis/Analysis.cpp
     Solver/Convergence/Convergence.cpp
-    Solver/Convergence/Stub.cpp
     Solver/Coupled/Stub.cpp
     Solver/Explicit/Stub.cpp
     Solver/Fault/Fault.cpp
