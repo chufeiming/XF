@@ -8,7 +8,9 @@
 #          对账**：① 矩阵里的每个码都必须能在公共状态面查到（查不到 ⇒ 判红：
 #             调用方按它写 `switch` 会落进 `default`，错误被静默吞掉）；
 #          ② 状态码表里的码是否都被矩阵引用（只告警）；③ 实现返回的码是否
-#             落在其公共头的矩阵里（只告警）
+#             落在其公共头的矩阵里（只告警）；④ **矩阵列了码、而实现该入口的
+#             文件从不返回它**（只告警 ⇒ **反向落差**；裁定 137 登记待办
+#             `GATE-W004-REVERSE-GAP`）
 #  版权:   Copyright (c) 2026 XF Project, Apache-2.0
 #------------------------------------------------------------------------------
 #  说明:
@@ -36,13 +38,18 @@
 #      时用**本头上下文**（该头正文里出现过的全名）消歧；仍多于一个 ⇒ F002
 #      判红（读者无从知道是哪一个码，与悬空码同属"读头读不出契约"）。
 #
-#      **只告警不判红的三条**（做成判红就会变成"永远红的规则"，是本项目明令
+#      **只告警不判红的四条**（做成判红就会变成"永远红的规则"，是本项目明令
 #      禁止的假绿/假红形态）：
 #        · W002 段内码未被任何矩阵引用 —— 段内**预留码**是正常的（为未来能力
 #          预留的序号），不是缺陷；
 #        · W003 实现返回的码不在对应头的矩阵里 —— 实现可能返回公共面未暴露的
 #          内部码（层内接缝），不是公共契约的破缺；
-#        · W001 码未归档进 Status.h —— 是**登记漂移**，不是悬空码。
+#        · W001 码未归档进 Status.h —— 是**登记漂移**，不是悬空码；
+#        · W005 矩阵列的码在实现里**从不返回** —— 「前瞻性承诺」（头先承诺、
+#          落地判据后补）是**合法状态**（裁定 137 登记的 `XF_SOLVER_NO_STEP`
+#          即此形态）⇒ 默认判红会把合法态变成缺陷 ⇒ **只告警**；已登记为
+#          「前瞻性承诺」的码（`PROMISED` 表）落「登记」栏（照常打印、单列
+#          计数、`--strict` 判红、删行即恢复为普通告警）。
 #
 #      **登记机制（登记 ≠ 豁免）**：短名别名登记表 `ALIASES`（本文件内）把
 #      **公共状态面上不存在**的短名显式登记成「按某个全名解释」，并**每次运行
@@ -92,6 +99,22 @@
 #        ⑤ **W003 跳过生成桩**（带 `XF_STUB_GENERATED` 哨兵的文件）：桩恒返
 #           `XF_NOT_IMPLEMENTED`，那是「入口尚未落地」的**进度事实**而非契约
 #           破缺（与 `deadopts.py` 对生成桩的同款纪律）。
+#        ⑥ **W005 也跳过生成桩**：入口**只在桩里定义**（或根本没有实现）时
+#           **不报** —— 「入口尚未落地」是进度事实（合法态），不是契约破缺
+#           ⇒ **代价**：这类头的矩阵承诺**完全不被覆盖**（本项只覆盖「入口
+#           已落地」的承诺）。
+#        ⑦ **W005 的产出判定是「文件级」**：实现文件里**任何** `return` 出现
+#           该码即视为「能返」⇒ ① 同文件内**辅助函数代返**不会误报（这是
+#           取文件级的**目的**）；② 代价是同文件**兄弟入口**返该码会**掩盖**
+#           本入口的落差 ⇒ **漏报**（不误报）。
+#        ⑧ **W005 看不见跨翻译单元的代返**：入口把判定交给**别的 .cpp** 里的
+#           函数（该函数返该码）而本文件不返 ⇒ 本项**会误报**（除非该码也在
+#           本文件的 `return` 里出现）⇒ 这是本项**最主要的误报来源**。
+#        ⑨ **W005 看不见「不可达分支」**：实现里若写了 `return XF_XXX;` 但该
+#           分支**不可达**，本项**照样认为它能返**（无 C++ 前端 ⇒ 不做可达性
+#           分析）⇒ 漏报；反之，实现里把该码写在**比较**位置
+#           （`if (st == XF_XXX)`）而从不 `return` 它 ⇒ 本项**会报**（这正是
+#           判据本体：「实现从不返它」）。
 #------------------------------------------------------------------------------
 #  依赖:   Python 3.9+ 标准库（argparse/pathlib/re/sys/tempfile）
 #  导出:   main()（CLI：--root / --strict / --selftest）
@@ -101,6 +124,8 @@
 #          ④ 登记项每次运行照常打印（登记 ≠ 豁免 ⇒ 不许静默放过）
 #          ⑤ 自测样本只落系统临时目录（绝不写进仓库）
 #          ⑥ 预留码登记项照常打印且**单列计数**（与「待处理」告警分开）
+#          ⑦ W005（反向落差）**只告警、默认不判红**；已登记的前瞻性承诺
+#            （`PROMISED` 表）同样照常打印且**单列计数**（登记 ≠ 豁免）
 #  线程:   immutable（纯读，无共享可变状态）
 #------------------------------------------------------------------------------
 #  变更:
@@ -147,6 +172,24 @@
 #                          消迹」行为、退出码语义全部原样）；⚠ **未引入**"两条
 #                          分隔线之间"当表区间的坑（`Dense.h`/`Iter.h` 的表无收尾
 #                          分隔行 ⇒ 那种判据会静默少扫 2 个头）。
+#      2026-10-21  rev6  **新增 `W005`「反向落差」**（D-10 裁定 137 登记待办
+#                          `GATE-W004-REVERSE-GAP`）：**头列了码、而实现该入口
+#                          的文件从不返回它** ⇒ 该状态此前**无门禁覆盖**。
+#                          判据：① 范围 = 矩阵行的入口有**非桩**实现文件
+#                          **真正定义**它（靠「定义式」识别，**不靠 include**
+#                          —— include 关系会把「只是引用了别人的头」的文件
+#                          算成实现方 ⇒ 假绿）；入口未落地 ⇒ **不报**；
+#                          ② 产出 = 实现文件里**从不返回**该码（只看 `return`
+#                          位置；局部变量中转 `st = XF_X; … return st;` 也算）；
+#                          ③ **只告警、默认不判红**（「前瞻性承诺」是合法态）。
+#                          **新增 `PROMISED` 表**（前瞻性承诺登记）：已登记的码
+#                          ⇒ 发现落「登记」栏（照常打印 / 单列计数 / `--strict`
+#                          判红 / 删行即恢复），首批登记 `XF_SOLVER_NO_STEP`。
+#                          ⚠ **判据只许变严 ⇒ 本次只新增发现**：W001/W002/W003/
+#                          W004 的定义与计数、`RESERVED`/`ALIASES` 的「消音不消
+#                          迹」行为、退出码语义**全部原样**；`RESERVED` 的
+#                          「失效」提示语**一字未动**（归
+#                          `GATE-FAILMATRIX-STALE-HEURISTIC` 批次）。
 #==============================================================================
 from __future__ import annotations
 
@@ -166,6 +209,10 @@ ADV_UNARCHIVED = "W001"     # 码定义在公共头但未归档进 Core/Status.h
 ADV_UNUSED = "W002"         # 段内码未被任何入口失败矩阵引用（可能是预留码）
 ADV_IMPL_GAP = "W003"       # 实现返回的码未出现在其公共头的矩阵里
 ADV_OK_IN_MATRIX = "W004"   # 失败矩阵里出现成功码 XF_OK
+ADV_PROMISE_UNBACKED = "W005"  # **反向落差**：矩阵列了码，但实现该入口的文件从不返回它
+# ⚠ **编号说明**：D-10 裁定 137 的登记待办把本项写作 `GATE-W004-REVERSE-GAP`
+#   （「W004」是**批次名**里的字样）⇒ 但本工具的 `W004` 已被「矩阵内出现成功码
+#   `XF_OK`」占用 ⇒ 本项取号 **`W005`**，不与既有编号冲突。
 
 # ── 形态常量 ───────────────────────────────────────────────────────────────
 STATUS_REL = pathlib.PurePosixPath("include/XF/Core/Status.h")
@@ -186,6 +233,24 @@ XF_NAME_RE = re.compile(r"\bXF_[A-Z0-9_]+\b")     # 正文里出现的全名（�
 INCLUDE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"')
 RETURN_CODE_RE = re.compile(r"\breturn[ \t]+(XF_[A-Z0-9_]+)[ \t]*;")
 STUB_MARK = "XF_STUB_GENERATED"   # 生成桩哨兵（与 tools/gen_stub.py 同源）
+
+# ── 反向落差（W005）用的形态常量 ──────────────────────────────────────────
+# 「函数**定义**式」：`Type Name(` —— 名字前至少一个词法型 token（可带 `*`/`&`），
+# 且名字本身是**词法 token** ⇒ 纯**调用**（`return XfFoo(x);` / `rc = XfFoo(x);`）
+# 不会被误当成定义（调用处名字前没有「类型 token」）。
+DEF_TYPE_RE = re.compile(
+    r"(?<![\w.>:])((?:[A-Za-z_][A-Za-z0-9_]*[*&]?\s+)+?)([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+# 控制/关键字 token：出现在「类型位置」时一律**不是**定义式（`if (x) {`、`return f();`）
+DEF_KEYWORDS = frozenset({
+    "return", "if", "else", "while", "for", "switch", "case", "default", "do",
+    "goto", "sizeof", "throw", "new", "delete", "co_return", "co_await",
+    "defined", "typedef", "using", "extern", "static", "inline", "virtual",
+})
+# `return <表达式>;` —— 表达式里出现码 ⇒ 该码**可能被返回**
+RETURN_EXPR_RE = re.compile(r"\breturn\b([^;]*);")
+# 局部变量中转：`st = XF_XXX;` ⇒ 码经变量转手后被 `return st;` 送出
+LOCAL_ASSIGN_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(XF_[A-Z0-9_]+)\s*;")
+ANY_CODE_RE = re.compile(r"\bXF_[A-Z0-9_]+\b")
 
 # =============================================================================
 # 短名别名登记（**待项目负责人裁定**，不是已批准的豁免）
@@ -311,7 +376,8 @@ RESERVED: dict = {
         "**段内预留码（SOLVER 6，步序非法）——非数值失败类**：裁定 107 登记的"
         "**非数值失败**类（步序非法 = 模型/输入非法 ⇒ 不受「数值失败不入状态码」"
         "的制度性留空约束）；`Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行已"
-        "**前瞻性列**它（承诺该入口可能返它），但步序校验判据尚未落地（实现为 Stub）"
+        "**前瞻性列**它（承诺该入口可能返它），但**步序校验判据尚未落地**（该入口对"
+        "本码的返回路径尚无实现 ⇒ 该承诺是**前瞻性**的）"
         "⇒ 纯预留，不是缺陷。**消零条件**：步序校验判据落地（该入口能真返此码）"
         "⇒ 由 L8 求解编排族消费。**责任项**：G14-C-RESERVED",
         # ⚠ 本行会被本工具的「已被矩阵引用 ⇒ 登记行对本码已无作用」提示点到 ⇒
@@ -341,6 +407,46 @@ RESERVED: dict = {
 # 删行即恢复）始终有**反例**覆盖，哪怕将来上表各条全被消零。
 # ⚠ 该码取自**自测样本**的登记表（`SAMPLE_STATUS`），不是真实仓库的码。
 SELFTEST_RESERVED = "XF_LINALG_SINGULAR"
+
+
+# =============================================================================
+# 前瞻性承诺登记（**待项目负责人裁定**，不是已批准的豁免）
+# -----------------------------------------------------------------------------
+# **它登记的是「头承诺了、但实现还没返」这一状态**（W005 的反向落差）——
+# 与 `RESERVED`（登记「段内码**不被任何矩阵引用**」）、`ALIASES`（登记「短名别名」）
+# 是**三个不同键域**，互不吞并：
+#   · `ALIASES`：键 = 短名 ⇒ 服务 F001（悬空码）；
+#   · `RESERVED`：键 = 段内码 ⇒ 服务 W002（未被矩阵引用）；
+#   · `PROMISED`：键 = **已被矩阵引用**的码 ⇒ 服务 W005（矩阵列了 / 实现不返）。
+# 纪律与前两表同款（`tools/deadopts.py` 的 `REGISTERED` 同款）：
+#   · **照常打印**（登记 ≠ 豁免 ⇒ 不许静默放过）；
+#   · **单列计数**（与「待处理」告警分开 ⇒ 裁定 37 ⑥「告警不落档 = 没人管」）；
+#   · `--strict` **判红**（登记项不得被吞掉）；
+#   · **删掉登记行 ⇒ 该码退回普通 W005 告警**（判据在表里，不在代码里）。
+# ⚠ **只登记、不改判据**：W005 的判定条件一字未动；本表只决定它的**落栏**
+#   （「登记」栏 vs 「告警」栏）与**提示语**。
+# ⚠ **默认不判红**：「前瞻性承诺」是**合法状态**（头承诺了一个尚未落地的判据）⇒
+#   本项**不得**在默认模式下判红 ⇒ 只有 `--strict`（负责人一键看全量）才红。
+# ⚠ **登记理由不引用行号**（裁定 6 纪律 ①：行号是移动靶）⇒ 只引用稳定路径与条款。
+# 立法依据：D-10 篇 **裁定 137**（登记待办 `GATE-W004-REVERSE-GAP`）。
+# =============================================================================
+PROMISED: dict = {
+    "XF_SOLVER_NO_STEP":
+        "**前瞻性承诺（SOLVER 6，步序非法）**：裁定 137 登记的**非数值失败**类；"
+        "`include/XF/Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行已**前瞻性列**"
+        "本码（承诺该入口可能返它），但**步序校验判据尚未落地** ⇒ "
+        "`src/Solver/Analysis/Analysis.cpp` 里**从不返回**本码 ⇒ "
+        "这是**合法状态**（不是缺陷），但**无门禁能区分**它与「头真承诺了却实现漏了」"
+        "⇒ 本表把它**显式登记**（W005 对本码的发现落「登记」栏）。"
+        "**消零条件**：步序校验判据落地（`XfAnalysis_AddStep` 能真返本码）。"
+        "**责任项**：GATE-W004-REVERSE-GAP",
+}
+
+# 自测专用的**前瞻性承诺码**（**不写进上面的登记表**）：自测在运行时临时登记它，
+# 跑完即撤 ⇒ 登记机制（照常打印 / 单列计数 / `--strict` 判红 / 删行即恢复）
+# 始终有**反例**覆盖，哪怕将来上表各条全被消零。
+SELFTEST_PROMISED = "XF_MATH_SINGULAR"
+
 
 
 # =============================================================================
@@ -402,6 +508,85 @@ def _is_separator(text: str) -> bool:
     if len(t) < 3:
         return False
     return all(ch in "-─—" for ch in t)
+
+
+# =============================================================================
+# 反向落差（W005）的实现侧扫描
+# -----------------------------------------------------------------------------
+# 三个扫描器，都作用在**去注释后的代码行**上（`_code_only` 的输出）：
+#   ① `_impl_defined_entries` —— 该 .cpp **定义**了哪些公共入口（不是调用）；
+#   ② `_impl_returned_codes`  —— 该 .cpp 能**返回**哪些码；
+#   ③ `_strip_string_literals` —— 先把字符串/字符字面量挖空（字面量里的括号
+#      会把定义式识别带偏）。
+# ⚠ **口径**：产出是**文件级**（整文件所有 `return` 表达式的并集）⇒ 同文件内
+#   **辅助函数代返**不会造成假阳性（代价：同文件**兄弟入口**返该码会**掩盖**
+#   本入口的落差 ⇒ 漏报，不误报）。
+# =============================================================================
+def _strip_string_literals(text: str) -> str:
+    """把字符串/字符字面量替换成空串（只影响形态识别，不影响判定）。"""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in ('"', "'"):
+            quote = ch
+            i += 1
+            while i < n and text[i] != quote:
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            out.append('""')
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _impl_defined_entries(code_lines: list, names: set) -> set:
+    """该实现文件**定义**了的公共入口名集合（`names` 之外的忽略）。
+
+    「定义」= 一行里出现 `类型 token + 入口名 + (` ⇒ **纯调用**（`return E(x);`
+    / `rc = E(x);` / `if (E(x) != XF_OK)`）**不算**定义（名字前没有类型 token）。
+    """
+    found: set = set()
+    for _lineno, raw in code_lines:
+        line = _strip_string_literals(raw)
+        m = DEF_TYPE_RE.search(line)
+        if not m:
+            continue
+        if any(tok in DEF_KEYWORDS for tok in m.group(1).split()):
+            continue                      # `if (` / `return E(` 等 ⇒ 不是定义
+        name = m.group(2)
+        if name in names:
+            found.add(name)
+    return found
+
+
+def _impl_returned_codes(code_lines: list) -> set:
+    """该实现文件能**返回**的码集合。
+
+    ① **直接返**：`return ... CODE ...;` 的表达式里出现该码；
+    ② **局部变量中转**：`st = CODE;` 之后 `return st;` ⇒ 该码也算能返。
+    ⚠ **只认 `return` 位置**：码出现在 `if (x == CODE)` 这类**比较**里**不算**
+      能返 ⇒ 这正是「实现不返它」的判据本体。
+    """
+    direct: set = set()
+    assigned: dict = {}
+    for _lineno, raw in code_lines:
+        line = _strip_string_literals(raw)
+        for m in RETURN_EXPR_RE.finditer(line):
+            direct.update(ANY_CODE_RE.findall(m.group(1)))
+        m2 = LOCAL_ASSIGN_RE.search(line)
+        if m2:
+            assigned.setdefault(m2.group(1), set()).add(m2.group(2))
+    out = set(direct)
+    for _lineno, raw in code_lines:
+        line = _strip_string_literals(raw)
+        for m in RETURN_EXPR_RE.finditer(line):
+            for var in re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\b", m.group(1)):
+                out.update(assigned.get(var, ()))
+    return out
+
 
 
 # =============================================================================
@@ -692,6 +877,7 @@ def analyze(root: pathlib.Path) -> dict:
     matrix_heads = 0
     alias_hits: dict = {}
     reserved_hits: dict = {}
+    matrix_promises: list = []   # [(头相对路径, 入口名, [(码全名, 行号)])]
 
     for h in headers:
         rel = _rel(root, h)
@@ -709,6 +895,7 @@ def analyze(root: pathlib.Path) -> dict:
                 "violation"))
 
         for row in rows:
+            row_promises: list = []
             for tok, line in row.codes:
                 name, info, cands = resolve_code(tok, ctx, known, set(reg.codes))
                 if info == "ambiguous":
@@ -728,6 +915,7 @@ def analyze(root: pathlib.Path) -> dict:
                         "violation"))
                     continue
                 referenced.add(name)
+                row_promises.append((name, line))
                 if info == "alias":
                     alias_hits[tok] = (name, ALIASES[tok][1])
                     registered.append(Finding(
@@ -750,6 +938,7 @@ def analyze(root: pathlib.Path) -> dict:
                         f"入口 `{row.entry}` 的失败矩阵里出现成功码 `XF_OK` "
                         f"⇒ 失败矩阵只应列失败码",
                         "warn"))
+            matrix_promises.append((rel, row.entry, row_promises))
 
     # ── 反向对账（W002）：段内码未被任何矩阵引用 ─────────────────────────
     # ⚠ **W002 的判定条件一字未动**：每个未被任何矩阵引用的段内码都**照旧**
@@ -855,6 +1044,63 @@ def analyze(root: pathlib.Path) -> dict:
                     f"⇒ 头与实现有落差（公共面未承诺该码）",
                     "warn"))
 
+    # ── 反向落差（W005，只告警）────────────────────────────────────────
+    # **与 W003 方向相反**：W003 查「实现返了、头没列」；本项查「**头列了、
+    # 实现从不返**」（裁定 137 登记待办 `GATE-W004-REVERSE-GAP`）。
+    # ⚠ **判据口径**（只许变严 ⇒ 本项**只新增**发现，不动 W001/W002/W003/W004）：
+    #   ① **范围**：矩阵行里的**入口**必须有**非桩**实现文件**真正定义**它
+    #      （靠「定义式」识别，不是靠 include —— include 关系会把
+    #      「只是引用了别人的头」的文件算成实现方 ⇒ 假绿）。
+    #      入口**未落地**（只在桩里定义 / 根本没有实现）⇒ **不报** ——
+    #      那是「入口尚未落地」的进度事实（合法状态），不是契约破缺。
+    #   ② **产出判定**：实现该入口的**文件**里，从**不返回**该码
+    #      （只看 `return` 位置；局部变量中转也算）。
+    #   ③ **只告警、默认不判红**：「前瞻性承诺」是合法状态 ⇒ 默认判红会让
+    #      门禁变成「永远红的规则」。
+    # ⚠ **已登记的前瞻性承诺**（`PROMISED` 表）⇒ 发现落「登记」栏（照常打印、
+    #   单列计数、`--strict` 判红、删行即恢复为普通告警）⇒ 登记 ≠ 豁免。
+    entry_impls: dict = {}
+    file_returns: dict = {}
+    entry_names: set = {entry for _rel_p, entry, _c in matrix_promises}
+    src_dir = root / "src"
+    if src_dir.is_dir():
+        for cpp in sorted(p for p in src_dir.rglob("*.cpp") if p.is_file()):
+            cpp_lines = _read_lines(cpp)
+            if any(STUB_MARK in ln for ln in cpp_lines):
+                continue     # 桩：入口尚未落地（进度事实），与 W003 同款纪律
+            cl = _code_only(cpp_lines)
+            defined = _impl_defined_entries(cl, entry_names)
+            if not defined:
+                continue     # 该文件不定义任何矩阵入口 ⇒ 与反向落差无关
+            rel_cpp = _rel(root, cpp)
+            file_returns[rel_cpp] = _impl_returned_codes(cl)
+            for name in defined:
+                entry_impls.setdefault(name, []).append(rel_cpp)
+
+    promised_hits: dict = {}
+    for rel_h, entry, codes in matrix_promises:
+        impls = entry_impls.get(entry)
+        if not impls:
+            continue         # 入口未落地 ⇒ 不在范围内（合法的前瞻性承诺）
+        produced: set = set()
+        for f in impls:
+            produced |= file_returns.get(f, set())
+        files = "、".join(impls)
+        for code, line in codes:
+            if code == "XF_OK":
+                continue     # 成功码不是失败码（且已由 W004 单独报）
+            if code in produced:
+                continue     # 实现确实能返该码 ⇒ 承诺有兑现
+            reason = PROMISED.get(code)
+            msg = (f"入口 `{entry}` 的失败矩阵列了 `{code}`，但实现该入口的"
+                   f"文件（{files}）**从不返回**该码 ⇒ 头承诺了而实现不返"
+                   f"（反向落差）")
+            if reason is not None:
+                msg += ("（**已登记为前瞻性承诺** ⇒ 落地判据尚未落地，"
+                        "不是缺陷；消零条件见下方登记行）")
+                promised_hits[code] = (line, reason)
+            warnings.append(Finding(rel_h, line, ADV_PROMISE_UNBACKED, msg, "warn"))
+
     return {
         "violations": violations,
         "warnings": warnings,
@@ -867,6 +1113,10 @@ def analyze(root: pathlib.Path) -> dict:
         "alias_hits": alias_hits,
         "reserved_hits": reserved_hits,
         "reserved_stale": reserved_stale,
+        # ── W005（反向落差）──────────────────────────────────────────────
+        "promise_unbacked": sum(1 for fd in warnings
+                                if fd.rule == ADV_PROMISE_UNBACKED),
+        "promised_hits": promised_hits,
     }
 
 
@@ -898,6 +1148,9 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
           f"告警 {len(warnings)} 处（{tally(warnings)}）；"
           f"登记 {len(registered)} 处（别名 {len(res['alias_hits'])} 项、"
           f"预留 {len(res['reserved_hits'])} 项）")
+    print(f"failmatrix: W005 反向落差（头列了码 / 实现从不返回）："
+          f"{res['promise_unbacked']} 处"
+          f"（其中登记为「前瞻性承诺」{len(res['promised_hits'])} 项）")
     if registered:
         print("  ⚠ 登记项**不是豁免**：每次运行照常打印，`--strict` 可令其判红，"
               "删掉登记行即恢复判红")
@@ -905,6 +1158,8 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
             print(f"  ⚠ 登记别名 `{tok}` → `{name}`：{reason}")
         for code, (_line, reason) in sorted(res["reserved_hits"].items()):
             print(f"  ⚠ 登记预留 `{code}`：{reason}")
+    for code, (_line, reason) in sorted(res["promised_hits"].items()):
+        print(f"  ⚠ 登记前瞻承诺 `{code}`：{reason}")
     for code in res["reserved_stale"]:
         print(f"  ⚠ 登记预留 `{code}` **已被矩阵引用** ⇒ 该登记行**对本码已无作用**"
               "（`RESERVED` 表只决定未引用码落在「登记」栏还是「告警」栏）⇒ "
@@ -1023,8 +1278,62 @@ SAMPLE_HEADER_RESERVED = """/*==== 自测样本：段内预留码（登记）===
 #endif
 """
 
-# 正例样本的实现：只返回**矩阵里列过的码** ⇒ 头与实现无落差（W003 零告警）
+# 正例样本的实现：**矩阵里列的码都真返** ⇒ 头与实现无落差（W003 零告警）
+# 且**反向落差**也零告警（W005 零告警：矩阵列的码，实现确实能返）。
+# ⚠ **两个分支都要返**：矩阵列了 `BAD_PARAM` 与 `OVERFLOW` 两个码 ⇒ 实现必须
+#   **两个都能返**（只返一个 ⇒ 另一个落「头承诺了 / 实现不返」⇒ W005 命中）。
 SAMPLE_SRC_GOOD = """/*==== 自测样本：实现（正例）====*/
+#include "XF/Linalg/Demo.h"
+int32_t XfDemo_Run(void)
+{
+    if (xfDemoMode() == 1) {
+        return XF_OVERFLOW;
+    }
+    return XF_BAD_PARAM;
+}
+"""
+
+# 反向落差（W005）的**真阳性**样本：矩阵列了 `OVERFLOW`，实现**从不返回**它
+# （只返 `BAD_PARAM`）⇒ 必须被 W005 抓到。
+SAMPLE_HEADER_PROMISE = """/*==== 自测样本：头承诺了码 / 实现不返（反向落差真阳性）====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码            出参
+ *   ---------------- ---------------------- --------
+ *   XfDemo_Run        BAD_PARAM / OVERFLOW   保持原值
+ *   ---------------- ---------------------- --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
+SAMPLE_SRC_PROMISE = """/*==== 自测样本：实现（反向落差真阳性：从不返 OVERFLOW）====*/
+#include "XF/Linalg/Demo.h"
+int32_t XfDemo_Run(void)
+{
+    return XF_BAD_PARAM;
+}
+"""
+
+# 前瞻性承诺登记（W005 的登记联动）样本：矩阵列了 `XF_MATH_SINGULAR`，实现不返
+# ⇒ 登记该码后，发现应落「登记」栏（标注 + 单列计数）。
+SAMPLE_HEADER_PROMISED = """/*==== 自测样本：头承诺了码 / 实现不返（登记为前瞻性承诺）====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码                   出参
+ *   ---------------- ------------------------------ --------
+ *   XfDemo_Run        BAD_PARAM / XF_MATH_SINGULAR  保持原值
+ *   ---------------- ------------------------------ --------
+ * ------------------------------------------------------------------------- */
+#endif
+"""
+
+SAMPLE_SRC_PROMISED = """/*==== 自测样本：实现（登记样本：从不返 XF_MATH_SINGULAR）====*/
 #include "XF/Linalg/Demo.h"
 int32_t XfDemo_Run(void)
 {
@@ -1090,6 +1399,10 @@ def selftest() -> int:
                               SAMPLE_HEADER_ALIAS, SAMPLE_SRC_GOOD)
         reserved = _write_sample(base / "reserved", SAMPLE_STATUS,
                                  SAMPLE_HEADER_RESERVED, SAMPLE_SRC_GOOD)
+        promise = _write_sample(base / "promise", SAMPLE_STATUS,
+                                 SAMPLE_HEADER_PROMISE, SAMPLE_SRC_PROMISE)
+        promised = _write_sample(base / "promised", SAMPLE_STATUS,
+                                 SAMPLE_HEADER_PROMISED, SAMPLE_SRC_PROMISED)
 
         print("failmatrix --selftest: 违规样本树（系统临时目录，跑完即删）")
         code_bad, res_bad = run(bad)
@@ -1098,7 +1411,8 @@ def selftest() -> int:
         print(f"failmatrix --selftest: 违规样本命中规则 {sorted(rules)}"
               f"（退出码 {code_bad}）")
         for want in (RULE_DANGLING, RULE_AMBIGUOUS, RULE_ORPHAN,
-                     ADV_UNARCHIVED, ADV_UNUSED, ADV_IMPL_GAP, ADV_OK_IN_MATRIX):
+                     ADV_UNARCHIVED, ADV_UNUSED, ADV_IMPL_GAP, ADV_OK_IN_MATRIX,
+                     ADV_PROMISE_UNBACKED):
             if want not in rules:
                 print(f"  ✘ 反例未触发 {want} —— 该规则视为**未验证**",
                       file=sys.stderr)
@@ -1257,6 +1571,66 @@ def selftest() -> int:
                 ok = False
         finally:
             RESERVED.pop("XF_BAD_PARAM", None)
+
+        # ── 反向落差（W005）的**反例**：真阳性 / 假阳性 / 登记联动 ─────────
+        # 纪律：`lint.py` 头注那条「任何一条规则的"新增即红"承诺，都必须有一条
+        #   能触发它的反例测试」⇒ 本项必须有**真阳性**（抓到）与**假阳性**
+        #   （抓不到）两条反例，否则该规则视为**未验证**。
+        code_promise, res_promise = run(promise)
+        w005 = [fd for fd in res_promise["warnings"]
+                if fd.rule == ADV_PROMISE_UNBACKED]
+        print(f"failmatrix --selftest: 反向落差真阳性样本 W005 {len(w005)} 处"
+              f"（应恰为 1：头列了 `XF_OVERFLOW` 而实现从不返它）")
+        if len(w005) != 1 or "XF_OVERFLOW" not in w005[0].msg:
+            print("  ✘ 反向落差真阳性未被抓到（或条数不对）", file=sys.stderr)
+            ok = False
+        if code_promise != 0:
+            print("  ✘ 反向落差被判红（「前瞻性承诺」是合法状态 ⇒ 默认不判红）",
+                  file=sys.stderr)
+            ok = False
+        code_promise_strict, _ = run(promise, strict=True)
+        print(f"failmatrix --selftest: 反向落差样本加 `--strict` 退出码 "
+              f"{code_promise_strict}（应非 0：告警不得被吞掉）")
+        if code_promise_strict == 0:
+            print("  ✘ `--strict` 未让反向落差判红 ⇒ 该告警被吞掉了",
+                  file=sys.stderr)
+            ok = False
+        # **假阳性**：头列了码 + 实现**真返**它 ⇒ 不得被发现
+        w005_good = [fd for fd in res_good["warnings"]
+                     if fd.rule == ADV_PROMISE_UNBACKED]
+        print(f"failmatrix --selftest: 正例样本 W005 {len(w005_good)} 处"
+              f"（应为 0：头列的码实现都真返）")
+        if w005_good:
+            print("  ✘ 反向落差被误报（头列了码且实现真返）", file=sys.stderr)
+            ok = False
+
+        # **登记联动**（`PROMISED` 表）：已登记的前瞻性承诺 ⇒ 发现标注「已登记」
+        #   + 单列计数；**删行即恢复**为普通告警（纪律与 `ALIASES`/`RESERVED` 同款）。
+        PROMISED[SELFTEST_PROMISED] = ("自测用的前瞻性承诺登记项（登记 ≠ 豁免）："
+                                       "消零条件 = 该码被实现返出")
+        try:
+            _code_pm, res_pm = run(promised)
+            print(f"failmatrix --selftest: 前瞻性承诺登记命中 "
+                  f"{len(res_pm['promised_hits'])} 项（应非 0）")
+            if SELFTEST_PROMISED not in res_pm["promised_hits"]:
+                print("  ✘ 前瞻性承诺登记未被识别", file=sys.stderr)
+                ok = False
+            if not any("已登记为前瞻性承诺" in fd.msg
+                       for fd in res_pm["warnings"]
+                       if fd.rule == ADV_PROMISE_UNBACKED):
+                print("  ✘ 已登记的前瞻性承诺未被标注", file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop(SELFTEST_PROMISED, None)
+        _code_pm2, res_pm2 = run(promised)
+        if SELFTEST_PROMISED in res_pm2["promised_hits"]:
+            print("  ✘ 删掉登记行后仍被判为登记项（删行即恢复失效）",
+                  file=sys.stderr)
+            ok = False
+        if any("已登记为前瞻性承诺" in fd.msg for fd in res_pm2["warnings"]):
+            print("  ✘ 删掉登记行后仍按登记项标注（删行即恢复失效）",
+                  file=sys.stderr)
+            ok = False
 
         # 「基数为 0 ⇒ 判红」的自证（假绿纪律）
         empty = base / "empty"

@@ -1521,8 +1521,8 @@
     {
       "id": "FAILMATRIX-02",
       "title": "状态码定义收敛：`XF_LINALG_PRECOND_APPLIC` 双定义（Precond.h 本地 + Status.h 已归档）+ `Oper.h` 的 XF_LINALG_SHAPE 过期文案",
-      "status": "ready",
-      "owner": null,
+      "status": "done",
+      "owner": "worker-fm02",
       "source": "docs/DEFECTS/adr_draft_d04_d06.md 待裁项 4（负责人 2026-10-20 裁定：收敛到 Status.h）",
       "priority": 2,
       "owns": [
@@ -1539,9 +1539,9 @@
         "python3 tools/abi.py --check --root .",
         "python3 tools/lint.py --root ."
       ],
-      "acceptCriteria": "`XF_LINALG_PRECOND_APPLIC` **只保留 `Status.h` 一处定义**（`Precond.h` 改引用，删本地 `#define`）⇒ 宏展开值**逐字不变**（编译器行为零变化）；`Oper.h` 的「本码尚未归档」过期文案订正为「已归档于 `Core/Status.h`」。**ABI 快照条目数必须不变**（改宏与改文案都不改字段/枚举成员）⇒ 实测 `abi.py --check` 仍 2521 条一致。",
+      "acceptCriteria": "`XF_LINALG_PRECOND_APPLIC` **只保留 `Status.h` 一处定义**（`Precond.h` 改引用，删本地 `#define`）⇒ 宏展开值**逐字不变**（编译器行为零变化）；`Oper.h` 的「本码尚未归档」过期文案订正为「已归档于 `Core/Status.h`」。**ABI 快照条目数必须不变**（改宏与改文案都不改字段/枚举成员）⇒ 实测 `abi.py --check` 仍 **2626** 条一致。",
       "blockedBy": [],
-      "notes": "负责人裁定：收敛到 `Status.h`（与 `Oper.h` 的 `XF_LINALG_SHAPE` 同族问题一并处理）。**改既有公共头 ⇒ 须与对账器同批**（对账器会检查失败矩阵，双定义会让对账器「不知以哪处为准」）⇒ 排在 GATE-FAILMATRIX 之后。\n【owns 订正】ABI 基线路径 `XF_0.1.0-abi.txt` 已过期（当前基线版本 **0.2.0**）⇒ 改为 `docs/ABI/XF_0.2.0-abi.txt`。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 **GATE-FAILMATRIX** 已 done ⇒ **阻塞已失效** ⇒ 本项**可开工**（负责人复核设计资料后确认）。"
+      "notes": "负责人裁定：收敛到 `Status.h`（与 `Oper.h` 的 `XF_LINALG_SHAPE` 同族问题一并处理）。**改既有公共头 ⇒ 须与对账器同批**（对账器会检查失败矩阵，双定义会让对账器「不知以哪处为准」）⇒ 排在 GATE-FAILMATRIX 之后。\n【owns 订正】ABI 基线路径 `XF_0.1.0-abi.txt` 已过期（当前基线版本 **0.2.0**）⇒ 改为 `docs/ABI/XF_0.2.0-abi.txt`。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 **GATE-FAILMATRIX** 已 done ⇒ **阻塞已失效** ⇒ 本项**可开工**（负责人复核设计资料后确认）。\n【2026-10-21 裁定 139 关闭】组员交稿：删 `Precond.h` 的本地 `#define `XF_LINALG_PRECOND_APPLIC`（改为引用 `Status.h` 的归档定义）⇒ **宏展开值逐字不变**（两侧 md5 同为 `841a069a25a96453a22cf7dfad595e62`）· **ABI 2626 条逐字一致** · `docs/ABI/` **未改** · 7 条门禁全绿 · 全量 ctest **62/62**。⚠ **派工单的两个前提已过期**（组员如实上报）：① `Oper.h` 的「本码尚未归档」文案**在基准 commit 上已不存在**（负责人 2026-10-20 已订正）⇒ 零改动；② 队列记的 **2521 实为 2626**（+105：2521 是裁定 43⑧ 时点数字，裁定 137 一次重基线 +44）⇒ **已订正队列口径**。⚠ 组员自曝：其改动被 `plancheck` **P001 判红**（注释里写了字面量 `#define`）⇒ 已改写措辞并复测 0 处。⚠ 组员把一次瞬时 `gate_counterexamples` 红**隔离归因**到另一组员在飞的 `failmatrix.py` 改动（基准版 exit 0 / 在飞版 exit 1）⇒ 归因方法正确。"
     },
     {
       "id": "ROADMAP-1-4",
@@ -4933,9 +4933,9 @@
     {
       "id": "FATIGUE-FAMILY-RULING",
       "title": "疲劳族族侧接线的**正本口径裁定批**（取证组员列 **15 条缺口** G-1~G-15；其中 **4 条是硬前置**：G-1 S-N 插值口径 / G-2 `loadSpectrum` 布局 / G-3 临界平面二选一 / G-13 `logN[]` 单调性）",
-      "status": "ready",
+      "status": "done",
       "priority": 1,
-      "owner": null,
+      "owner": "owner",
       "source": "docs/DEFECTS/evidence/fatigue_family_wiring.md §6 + D-10 裁定 137 登记",
       "owns": [
         "docs/DEFECTS/evidence/fatigue_family_ruling.md"
@@ -4952,7 +4952,7 @@
         "裁定内容落进 docs/DEFECTS/D-10-dense-rulings.md（裁定 138）"
       ],
       "acceptCriteria": "逐条裁定 G-1~G-15：① **硬前置四条**（G-1 / G-2 / G-3 / G-13）必须给出**可实现的确定口径**（不得「由组员自选」⇒ 否则数值不可复现 ⇒ 违反验收底线）② G-5（`σ_UTS`/`σ_YS` 无处可取 ⇒ Goodman/Gerber/Soderberg 三种修正**全部不可算**）须裁定「拒绝计算」的公共面表达 ③ G-7（Dirlik/Morrow 公式正本就带 `...` ⇒ 不可实现）须**补正本**或裁定不可实现 ④ G-11 / G-12（`XfFatigueResult` 承载不了正本要求的元数据 ⇒ **冻结头自相矛盾**）须裁定**公共面变更**或**改散文** ⑤ G-14（`XfFatigueConfig` 8 个算法字段多数无可实现口径）⇒ **未消费者必须同批在 `tools/deadopts.py` 登记** ⑥ 批 C（`XfFatigue_Life` 主入口）在上述硬前置裁定前**不得开工**。",
-      "notes": "裁定 137 登记。⚠ 取证报告 925 行已把「**正本缺什么**」查清 ⇒ 本项**只裁口径**，不写实现。⚠ 批 A（`Defaults` + `Damage`）与批 B（`CriticalPlane`）在 G-1/G-2/G-13 裁定前**不得派工**（否则组员自选插值口径 ⇒ 数值不可复现）。",
+      "notes": "裁定 137 登记。⚠ 取证报告 925 行已把「**正本缺什么**」查清 ⇒ 本项**只裁口径**，不写实现。⚠ 批 A（`Defaults` + `Damage`）与批 B（`CriticalPlane`）在 G-1/G-2/G-13 裁定前**不得派工**（否则组员自选插值口径 ⇒ 数值不可复现）。\n【2026-10-21 裁定 139 关闭】两份对照面：取证 925 行 + 候选 800 行（9 候选带闭式判据）。**裁定**：G-1 采甲（log-log 分段线性 · σ 为自变量）· G-2 采甲（交错单数组 · `kf`＝寿命上限 · 疲劳极限以下拒绝）· G-3 采甲（固定 36 步，`[0,π)` 完备）**+ G-3.0 采甲**（固定主轴框架方向）· G-13 采乙（求值层校验 + `XF_INVALID_DATA`，方向＝**严格递减**）⇒ **批 A + 批 B 解锁**（零 ABI）。⚠ 候选取证组员**纠正了我 brief 里的方向错误**（递增→递减）⇒ 采纳。⚠ 三条独立复核：**G-11 属实且更强**（三方矛盾）· **G-12 部分属实**（「寿命分布」归 L9 ⇒ 药方比取证报告小）· **G-5 部分属实**（「正本**有** `σ_UTS`/`σ_YS`，公共面无」；且 SWT 不可算**不是**因缺强度 ⇒ 「补两字段就够」是错口径）。⇒ 登记 4 项待办。",
       "blockedBy": []
     },
     {
@@ -4983,9 +4983,9 @@
     {
       "id": "GATE-W004-REVERSE-GAP",
       "title": "门禁缺口：`failmatrix` 的 `W003` 只查**单向**落差（实现返了但头未列）⇒ 缺「**头承诺了但实现未返**」的反向检查",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
-      "owner": null,
+      "owner": "worker-w004",
       "source": "D-10 裁定 137 裁定 ⑤ 登记",
       "owns": [
         "tools/failmatrix.py"
@@ -5000,7 +5000,7 @@
         "python3 tools/failmatrix.py --selftest"
       ],
       "acceptCriteria": "新增**反向**检查（`W005` 或并入 `W003`）：公共头矩阵**列了**某码 **但**对应实现的该入口**永不返**它 ⇒ 出发现。⚠ **判据只许变严**（新增发现项 ⇒ 只加不松）⇒ ⚠ 必须带**正控**（真阳性不漏）＋ 归口**只告警**（**前瞻性承诺**是合法状态 ⇒ 不得判红，除非该承诺被**登记为「应落地」**）⇒ ⚠ 与 `GATE-FAILMATRIX-STALE-HEURISTIC` **同文件 ⇒ 串行**。",
-      "notes": "裁定 137 登记。⚠ `XF_SOLVER_NO_STEP` 就是这个缺口的实例：`Analysis.h` 的矩阵**前瞻性**列了它，而步序校验判据尚未落地 ⇒ 该状态目前**无门禁覆盖**。",
+      "notes": "裁定 137 登记。⚠ `XF_SOLVER_NO_STEP` 就是这个缺口的实例：`Analysis.h` 的矩阵**前瞻性**列了它，而步序校验判据尚未落地 ⇒ 该状态目前**无门禁覆盖**。\n【2026-10-21 裁定 140 关闭】组员交稿 `W005`「反向落差」（公共头矩阵列了某码 ⇒ 实现该矩阵入口的文件**从不返**它）⇒ 判据三段（**入口级定范围**：按「谁真正定义了该入口」· 不靠 include；**文件级算产出**：只看 return 位置 · 含局部变量中转；**只告警不判红** + `PROMISED` 登记联动）。**计数对照**（同树 · 唯一变量=工具版本）：违规 0→0 · 登记 11→11 逐字不变 · F001~F003/W001~W004 全 0→0 · 告警 6→85（`W005` 79）· `--selftest` 0→0（真阳性 1 · 假阳性 0 · 登记联动 1 · 删行即恢复）⇒ **判据只许变严**这条守住。⇒ **当场抓出真实不一致**：`Analysis.h` 的 `XfAnalysis_AskStep` 矩阵行承诺 `XF_MESH_NOT_FOUND` ⇒ 实现**永不返** ⇒ **已订正**（纯空白重排 · ABI 零变化）⇒ 这印证了 `W005` 的价值。⚠ **3 条已知盲区已登记**（跨 TU 代返误报 · 同文件兄弟入口掩盖漏报 · 不可达分支看不见漏报）。⚠ 「到期未落地则判红」的升级路径**未实现**（需「到期」口径 ⇒ 留我裁定）。",
       "blockedBy": []
     },
     {
@@ -5156,6 +5156,144 @@
       "acceptCriteria": "评估并（若采纳）执行 `include/XF/Solver` 的**分子目录**方案：① 先给出**归属簇清单**（哪些头属同族：Coupled / Fatigue / Nonlinear / Optimization / Explicit / Spectral / Transient / Heat / Fluid / Analysis / Convergence / Fault / FaultText / LayerCtx …）② 分子目录会**改变 include 路径**（`XF/Solver/X.h` → `XF/Solver/<簇>/X.h`）⇒ ⇒ **公共面路径变更 = 破坏性**（下游 include 全要改）⇒ ⇒ 必须**先评估代价**并**登记破坏性变更**（与 0.1.0→0.2.0 公告合并）③ ⚠ **裁定期望**（裁定 123 的先例）：`src/Solver/Coupled/` 的目录**保留** ⇒ 目录归属**按族**而非按文件数 ⇒ ⇒ 正确解法可能是**只把同族头归到子目录**、不追求把扇出压到 12 以下 ⇒ ④ 结论须落进台账（裁定 139）+ 队列。",
       "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。",
       "blockedBy": []
+    },
+    {
+      "id": "FATIGUE-IMPL-AB",
+      "title": "疲劳族实现**批 A + 批 B**（`XfFatigue_Defaults` + `XfFatigue_Damage` + `XfFatigue_CriticalPlane`）—— 裁定 139 的口径已闭合（**零 ABI**）⇒ 同一 `.cpp` ⇒ **一个组员**（不并行）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "D-10 裁定 139 裁定 ⑧（可开工性判定）",
+      "owns": [
+        "src/Solver/Fatigue/Fatigue.cpp",
+        "tests/Unit/Solver/TestFatigue.cpp",
+        "src/Solver/SolverInternal.h",
+        "tools/deadopts.py"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fatigue.h（只读 · 冻结头 rev3 · **不得改**）",
+        "docs/DEFECTS/evidence/fatigue_family_ruling.md（只读 · **裁定 139 执行件**：口径逐字给定）",
+        "docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md（只读 · 800 行 · 候选与闭式判据）",
+        "docs/DEFECTS/evidence/fatigue_family_wiring.md（只读 · 925 行 · 缺口清单）",
+        "src/Solver/FatigueCurve/FatigueCurve.cpp（只读 · **同族范例**：族槽 / 判定纪律）",
+        "src/Solver/Coupled/CoupledFault.cpp（只读 · **同族范例**：族私有状态 + 故障写入）",
+        "src/Solver/SolverInternal.h（**可追加** `XF_FAMILY_FATIGUE` 槽的私有状态）",
+        "include/XF/Math/Tensor.h（只读 · L1 张量现成件：特征分解 / 收缩 / Voigt 转换）",
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §2.2 / §3.2 / §3.3 / §3.5 / §6.2 / §12.1）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 134 / 135 / 137 / 138 / 139 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/matrix_geom.py --check --root .",
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/depscan.py --root .",
+        "python3 tools/gen_stub.py --check --root .",
+        "ctest --test-dir build/dev"
+      ],
+      "acceptCriteria": "按 `docs/DEFECTS/evidence/fatigue_family_ruling.md` 的**逐字口径**实现：① **G-1**：log10–log10 分段线性（σ 为自变量）· `stress[]` ＝ **实数幅值** · `fatigueLimit` ＝ **应力阈值** · 表外 ⇒ `XF_MATH_DOMAIN` ② **G-2**：`loadSpectrum` ＝ **交错单数组**（2i = n_i、2i+1 = σ_a_i）· `kf` ＝ **寿命上限** · `lifeTotal` = `min(max(0, 由 D=1 反解), kf)` ⇒ **D>1 ⇒ 0** · 归约**按幅值降序**（并列再按 n_i 降序、再按原下标升序 —— **必须写死**）· 表外谱条 ⇒ `XF_MATH_DOMAIN` 且出参保持原值 ③ **G-3/G-3.0**：`σ̄` 特征基（降序 + tie-break）· 扫描 `θ_k = k·π/36, k=0..35` · 平面内主方向 `d` · `param = {(max h − min h)/2, (max h + min h)/2}` ④ **G-13**：**求值层**校验 `logN[]` **严格递减** ⇒ 违反 ⇒ `XF_INVALID_DATA` 且出参保持原值；**登记层不动** ⑤ **判定纪律**：本波三个入口**均无 `ctx` 形参** ⇒ **物理上无法写判定** ⇒ 验收判据**不适用**判定纪律（不要伪造 ctx 通道）⑥ **G-14**：未消费的 `XfFatigueConfig` 字段**必须同批在 `tools/deadopts.py` 登记**（登记是**验收项**）⑦ **G-6**：只支持 `XF_FAT_SN`，其余五档 ⇒ `XF_NOT_IMPLEMENTED` ⑧ 单测须带**闭式 oracle**（裁决 139 执行件已给出期望值：`N(150)=1e8`、`N(250)=1e6`、单轴 `param={75,25}`、纯剪切 `param={50,0}`、旋转不变性 ⇒ `param` 逐位相同）⑨ **隔离变异 ≥ 3 组**（每组须能**单独**判红 ⇒ 验证「去掉这条规则会不会红」）⑩ **零 ABI**（**不得**改 `include/XF/Solver/Fatigue.h`）⑪ 接线与摘桩由**负责人**统一做（`src/CMakeLists.txt` / `tests/CMakeLists.txt` / `gen_stub.py`）⇒ **组员不得改**。",
+      "notes": "裁定 139 登记。⚠ **同 `.cpp` ⇒ 批 A + 批 B 合并为一个组员**（不并行 ⇒ 无写冲突）。⚠ **接线与公共面变更由负责人同批做**：`Fatigue.h` rev4（散文口径）+ 失败矩阵块的**码 + 共同纪律散文**（「6 个入口当前全部是生成桩」将失同步 ⇒ 须同批改）+ `gen_stub.py` 重生成（6 个入口里 3 个真实 ⇒ 桩缩到 3 个）。⚠ **ABI 硬约束**：`Fatigue.h` 的**结构体成员尾随注释**（`stress[]` / `fatigueLimit`）与**枚举成员行**是 ABI 条目 ⇒ **不可动** ⇒ 口径只能写在**入口散文**与裁定执行件。⚠ **夹具纪律**：既有 `TestFatigueCurve.cpp:94` 的递增夹具是**一张反的曲线** ⇒ 不得用作求值用例 ⇒ 本批自备**递减**夹具。⚠ `XfFatigue_Life`（主入口）**不在本批**（批 C 仍阻塞于 G-4/G-5/G-6/G-10/G-11/G-12 + 裁定 138 的载体下沉执行）。",
+      "blockedBy": []
+    },
+    {
+      "id": "FATIGUE-RESULT-STRUCT",
+      "title": "疲劳结果结构扩承载（批 C 同批）：`XfFatigueResult` 增**三档修正寿命（3 double）+ 保守性标记 + 网格依赖等级 + `extrapolated`** ⇒ **ABI 变更**（G-11 / G-12）",
+      "status": "blocked",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 139 裁定 ⑤（G-11 / G-12）",
+      "owns": [
+        "include/XF/Solver/Fatigue.h",
+        "docs/ABI/XF_0.2.0-abi.txt"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fatigue.h（只读 · `XfFatigueResult` 9 字段）",
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §3.2 裁定 3 · §5.4 裁定 2 · §12.2 · §14.2 规定 3）",
+        "docs/DEFECTS/evidence/fatigue_family_ruling.md（只读 · §5 的 G-11 / G-12 行）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/matrix_geom.py --check --root ."
+      ],
+      "acceptCriteria": "① `XfFatigueResult` 增：三档修正寿命（Goodman/Gerber/Soderberg 各 1 个 double）+ 保守性标记（位掩码）+ `gridDependenceLevel` + `extrapolated`（0/1）⇒ **ABI 变更** ⇒ 须 **minor 提升 + 同批重基线**（`abi.py --accept`）② ⚠ **「寿命分布」不属 L8**（正本 §1.3 归 L9）⇒ **不扩**该承载 ③ 冻结头的**枚举成员行与结构体成员尾随注释是 ABI 条目** ⇒ 扩字段的**尾随注释**属**新增条目**（允许）⇒ 但**既有**字段的尾随注释**不可动** ④ 扩字段后**失败矩阵块的码集合**若变 ⇒ 须**同批**改块 + 保持**块标题**（改标题 ⇒ 门禁对三块表失明）+ 保持**表内几何对齐**（`matrix_geom` 0 违规）⑤ 须**同批**改「6 个入口当前全部是生成桩」的共同纪律散文（若届时已落地）",
+      "notes": "裁定 139 登记。⚠ **阻塞**于 `FATIGUE-IMPL-AB`（同一头文件 ⇒ 串行）。⚠ 与裁定 138 的**载体下沉**（`FATIGUE-CYCLE-CARRIER-SINK`）**同占 `Fatigue.h`** ⇒ 两者**必须合批**执行（否则 ABI 要重基线两次）。",
+      "blockedBy": [
+        "FATIGUE-IMPL-AB",
+        "FATIGUE-CYCLE-CARRIER-SINK"
+      ]
+    },
+    {
+      "id": "FATIGUE-PSD-PATH",
+      "title": "疲劳 PSD 路径**冻结为不可实现**（G-7 / G-8 / G-9：正本的 Dirlik / Morrow / Rice 公式带 `...` ⇒ 不可实现；`D` 无公式；带宽判据「如 ≥0.1」是举例）⇒ 补正本前不得实现",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 139 裁定 ⑤（G-7 / G-8 / G-9）",
+      "owns": [
+        "txt/XF/14_疲劳与寿命设计.md"
+      ],
+      "readScope": [
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §10.1~§10.4 · TBD 段）",
+        "docs/DEFECTS/evidence/fatigue_family_ruling.md（只读 · §5 的 G-7 / G-8 / G-9 行）"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/enccheck.py --root ."
+      ],
+      "acceptCriteria": "补正本三处：① **Dirlik / Morrow / Rice 的完整公式与量纲**（正本 `:777` / `:781` / :800` 三处 `...` ⇒ 不可实现）② 带宽判据从「**如** `f_lower/f_upper ≥ 0.1`」升为**裁定**，并写明**越界时的失败码**与**处置提示**（用 Dirlik）③ 谱形因子 `D` 的**公式**，或**固定取值 + 来源声明**（正本 §10.3 裁定 1 已要求结果标注 `method` 与所用 `D` 值）⇒ ⇒ 在补齐前，**PSD 路径（`XF_CYCLE_PSD`）一律返 `XF_NOT_IMPLEMENTED`**，**不得实现**。",
+      "notes": "裁定 139 登记。⚠ **不阻塞**批 A/B（批 A 走 §12.1 的 Miner 直算，不走 §10）⇒ 低优先。",
+      "blockedBy": []
+    },
+    {
+      "id": "FATIGUE-MEAN-STRESS",
+      "title": "平均应力修正能力（G-5）：公共面增 `tensileUlt` / `yieldUlt` **+ ε-N 参数** ⇒ **ABI 变更** ⇒ 解开 Goodman/Gerber/Soderberg **与 SWT**（二者需的量不同）",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 139 裁定 ⑤（G-5）",
+      "owns": [
+        "include/XF/Solver/Fatigue.h"
+      ],
+      "readScope": [
+        "include/XF/Solver/Fatigue.h（只读 · `XfFatigueCurve` 8 字段 · `XfFatigueConfig` 12 字段）",
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §3.2 裁定 4 · §3.5 数据卡 `XfSNCard` · §4.1 ε-N 公式）",
+        "docs/DEFECTS/evidence/fatigue_family_ruling.md（只读 · §5 的 G-5 行）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/plancheck.py --root ."
+      ],
+      "acceptCriteria": "① 公共面增 `tensileUlt` / `yieldUlt`（正本 `XfSNCard` **已有**这两个量 ⇒ **正本有、公共面无** ⇒ 属**承载缺口**不是正本缺口）② ⚠ **同时**须增 **ε-N 参数**（`ε'_f` / `b` / `c`）⇒ ⇒ **只补强度字段解不开 SWT**（正本 `:133` 明写 SWT 是 ε-N 的高周版）③ **ABI 变更** ⇒ minor 提升 + 同批重基线 ④ 承载位置裁定：`XfFatigueCurve`（材料数据）**或** `XfFatigueConfig`（本次评估的强度）⇒ 须裁（材料强度是**材料属性** ⇒ 倾向入曲线）⑤ 与 `FATIGUE-RESULT-STRUCT` **同占 `Fatigue.h`** ⇒ **必须合批**。",
+      "notes": "裁定 139 登记。⚠ 本波**不阻塞**（三档修正 + SWT 一律返 `XF_NOT_IMPLEMENTED`）⇒ 低优先。",
+      "blockedBy": []
+    },
+    {
+      "id": "GATE-W005-EXPIRY-POLICY",
+      "title": "门禁待裁：`W005` 的「**已登记为应落地 ⇒ 到期未落地则判红**」升级路径**未实现** ⇒ 须先裁「**到期**」口径（按批次？按版本？按修改次数？）",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 140 登记待裁 ①",
+      "owns": [
+        "tools/failmatrix.py"
+      ],
+      "readScope": [
+        "tools/failmatrix.py（只读 · `PROMISED` 登记表与 `W005` 判定段）",
+        "docs/DEFECTS/README.md（只读 · 经验 1~6 · 经验 6 = 唯一放宽索引）",
+        "build/_w004_report.md（只读 · 组员报告 · 3 条盲区与升级路径的待裁点）"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/failmatrix.py --selftest"
+      ],
+      "acceptCriteria": "先裁「**到期**」的可判定义（⚠ 必须**可静态判定** ⇒ 不得依赖「时间到了」这类运行期状态）⇒ 建议候选：① 按**公共头 rev 号**（登记时记下 rev，rev 递增即视为到期）② 按**登记批次的发布版本**（进 release 即到期）③ 按**修改次数**（同一承诺被登记后又被改动 N 次即到期）⇒ 裁完后实现「到期 ⇒ 判红」并带**正控**（真到期必须红 + 未到期不得红）⇒ ⚠ **判据只许变严**（本项是**新增判红条件**⇒ 只加不松）⇒ ⚠ 与 `GATE-FAILMATRIX-STALE-HEURISTIC` **同文件 ⇒ 串行**。",
+      "notes": "裁定 140 登记。⚠ 组员**已交付**「只告警 + 登记联动」的部分 ⇒ 本项只做**升级路径**。",
+      "blockedBy": [
+        "GATE-FAILMATRIX-STALE-HEURISTIC"
+      ]
     }
   ]
 }
