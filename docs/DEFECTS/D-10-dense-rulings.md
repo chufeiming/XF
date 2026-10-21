@@ -3383,3 +3383,17 @@
 
 **关联章节**：`src/Solver/Coupled/Coupled.cpp` · `include/XF/Post/Result.h`（rev4）· `include/XF/Solver/Coupled.h` · `tools/gen_stub.py` · `tools/failmatrix.py` · `docs/DEFECTS/evidence/fatigue_family_wiring.md`（925 行）· `docs/DEFECTS/evidence/family_name_list.md` · `build/_wa_verify_result_h.md` · `build/_wb_verify_docbatch.md`（两份独立 oracle 报告）。
 裁定 78、裁定 90、裁定 95、裁定 106、裁定 107、裁定 134、裁定 135、裁定 136。
+
+## 裁定 138：L8 ↔ L9 **层依赖冲突**（`XfCycleSpectrum` 的落位）—— 裁定「**载体下沉到 L8**」但**不立即执行**（与批 C 的公共面变更**合一批**）· 顺带**新核**两条 ABI 事实（基线**按头分组** · `EN` 条目**含枚举成员尾随注释** ⇒ 注释即契约）
+
+- **报出来源**：取证组员（W-C）在疲劳族接线取证中报出「载体在 L9、消费方在 L8 ⇒ `depscan` **D001 依赖向上**」⇒ **我亲自复核**（不采信转述）。
+- **✅ 实测复核**：`depscan.py` 的 `dlayer > own` 判红 · L8 头 include `XF/Post/` **今 0 处** · `xf_solver` **不链** `xf_post`、`xf_post` **不链** `xf_solver` ⇒ ⇒ **冲突今日未显现**。**更关键**：`Fatigue.h` 的 6 个入口**无一**有循环历程输入 ⇒ ⇒ **今天没有消费方** ⇒ 冲突是**条件性**的（只在「给 `XfFatigue_Life` 加循环历程输入」那一刻成立）⇒ ⇒ 而那一步**本身就是公共面变更**、且**已被** `FATIGUE-FAMILY-RULING` 阻塞。
+- **✅ 裁定（三方案）**：**(a) 载体下沉到 L8**（新建 `include/XF/Solver/CycleSpectrum.h` ⇒ `Result.h` include 它 ⇒ **L9→L8 向下依赖，允许** ⇒ **单一真源保持**，结果模型侧语义零变化）**采纳**；**(b) `Fatigue.h` 用 L8 本地表示** ⇒ **否决**（那是**同一件事的第二份表示** ⇒ 违反「无第二真源」纪律 ⇒ 且要长期维护两套转换）；**(c) 让 L8 收 `void*` + 长度** ⇒ **否决**（破坏类型安全 + 与「不透明类型只经指针传递」纪律冲突 + 把责任推给调用方）。
+- **✅ 裁定（执行时机）**：**不立即下沉** ⇒ 与**批 C**（`XfFatigue_Life` 的公共面变更）**合一批** ⇒ 理由：避免为「将来」提前动公共面；批 C 本来就要改 `Fatigue.h` ⇒ ⇒ **两个公共面变更合成一批 ⇒ ABI 一次重基线** ⇒ 破坏性变更批次 2 → 1。⇒ ⚠ **反向风险**：此期间任何按 rev4（L9）落位的实现都要在批 C 返工 ⇒ 已登记。
+- **⚠ 我起草时先写错了一处 ⇒ 复核后订正**：我原写「载体下沉 ⇒ **ABI 快照逐字不变**」⇒ **实测不成立** —— `docs/ABI/XF_0.2.0-abi.txt` 用 `# include/XF/<头>` **注释行按头分组** ⇒ 类型换头 ⇒ **`FN`/`EN`/`FL` 条目逐字不动**，但**分组头注释改变** ⇒ ⇒ 基线**必须同批重基线**（**条目数与内容不变**，仅分组变）⇒ ⇒ **不构成**破坏性变更，但**不得**据此说「快照逐字不变」。
+- **⚠ 本轮新核的第二条 ABI 事实（纪律缺口）**：`EN` 条目**含枚举成员的尾随注释**（实测形如 `EN XfCycleSpectrumKind.///< **未声明**（0 不代表"默认"…）`）⇒ ⇒ ⇒ **冻结头的枚举成员尾随注释是 ABI 条目的一部分** ⇒ ⇒ **改枚举成员的尾随注释 = ABI 变更** ⇒ ⇒ ⇒ 冻结头里**只能改文档块**（`@brief`/`@note`/盒式头散文），**不能改枚举成员行** ⇒ ⇒ 本轮 `Result.h` rev4 的改动**全部落在文档块与盒式头** ⇒ ⇒ `abi --check` **2626 条一致**即为证。⇒ **登记** `ABI-ENUM-COMMENT-IN-SNAPSHOT`（此前未在台账写明）。
+- **⚠ 连带影响（批 C 施工清单）**：`Result.h` 导出清单少 3 个符号 ⇒ `plancheck` **P005/P006 双向**须同步（⚠ 只改清单、**保留块标题** —— 改标题 ⇒ 门禁对三块表失明）· `family_name_list.md` 族表块**必须重生成**（族表行含**头路径列** ⇒ 头变了行就变 ⇒ 不可手改）· `include/XF/Solver` 目录扇出 **16 → 17**（软阈 12 · 只告警 ⇒ 与目录树治理一并处置，**不夹带**）⇒ 完整清单见 `docs/DEFECTS/evidence/l8_l9_layer_conflict.md` §6。
+- **⚠ 登记待办（新增 3 项）**：`FATIGUE-CYCLE-CARRIER-SINK`（下沉**执行** · 被 `FATIGUE-FAMILY-RULING` 阻塞）· `ABI-ENUM-COMMENT-IN-SNAPSHOT`（枚举成员尾随注释进入 ABI ⇒ 注释即契约 ⇒ 台账未写明）· `SOLVER-HEADER-FANOUT`（`include/XF/Solver` 扇出超软阈 ⇒ 目录树治理）。
+
+**关联章节**：`include/XF/Post/Result.h`（rev4）· `include/XF/Solver/Fatigue.h` · `tools/depscan.py`（D001）· `tools/abi.py` · `tools/plancheck.py`（P005/P006）· `docs/ABI/XF_0.2.0-abi.txt`（**按头分组**）· `docs/DEFECTS/evidence/l8_l9_layer_conflict.md` · `docs/DEFECTS/evidence/fatigue_family_wiring.md`。
+裁定 134、裁定 135、裁定 137。

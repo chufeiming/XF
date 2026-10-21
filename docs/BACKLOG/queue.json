@@ -4958,9 +4958,9 @@
     {
       "id": "L8-L9-LAYER-CONFLICT",
       "title": "**层依赖裁定**：L8 疲劳族消费 L9 的 `XfCycleSpectrum` ⇒ `depscan` **D001 依赖向上**（今日未显现）⇒ 批 C 的前置",
-      "status": "ready",
+      "status": "done",
       "priority": 1,
-      "owner": null,
+      "owner": "owner",
       "source": "D-10 裁定 137 裁定 ④",
       "owns": [
         "docs/DEFECTS/evidence/l8_l9_layer_conflict.md"
@@ -4977,7 +4977,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "二选一并给出**可落地**的公共面方案：① 载体**下沉**到 L8（如 `include/XF/Solver/CycleSpectrum.h`）⇒ L9 结果模型改为引用 L8 类型（**L9→L8 向下依赖，允许**）**或** ② `Fatigue.h` 的循环历程输入改用 L8 本地表示 ⇒ ⚠ **两者都是公共面变更** ⇒ 须走「接口先行 + ABI 同批重基线」⇒ ⇒ **裁定前批 C 不得开工**；且裁定须写明**对已冻结 `Post/Result.h` rev4 的处置**（若撤 rev4 的类型落位 ⇒ **ABI 破坏性** ⇒ 须记录并走破坏性变更公告）。",
-      "notes": "裁定 137 裁定 ④ 登记。⚠ 今日**实测**：L8 头 include `XF/Post/` **0 处**、`xf_solver` **不链** `xf_post` ⇒ 冲突**未显现** ⇒ 但批 C 一旦让 `Fatigue.h` 收该类型 ⇒ 立刻判红 ⇒ **必须先裁**。",
+      "notes": "裁定 137 裁定 ④ 登记。⚠ 今日**实测**：L8 头 include `XF/Post/` **0 处**、`xf_solver` **不链** `xf_post` ⇒ 冲突**未显现** ⇒ 但批 C 一旦让 `Fatigue.h` 收该类型 ⇒ 立刻判红 ⇒ **必须先裁**。\n【2026-10-21 裁定 138 关闭】**实测复核**：D001 判据 `dlayer > own` · L8 头 include `XF/Post/` **0 处** · `xf_solver` **不链** `xf_post` ⇒ **冲突今日未显现**；且 `Fatigue.h` 6 个入口**无一**有循环历程输入 ⇒ **今天没有消费方** ⇒ 冲突是**条件性**的。**裁定**：采纳方案 (a)「**载体下沉到 L8**」（新建 `include/XF/Solver/CycleSpectrum.h` ⇒ `Result.h` include 它 ⇒ L9→L8 向下依赖、允许 ⇒ 单一真源保持）；否决 (b)「L8 本地表示」（= 第二真源）与 (c)「`void*` + 长度」（破坏类型安全）。⇒ **执行时机**：不立即执行 ⇒ 与批 C 公共面变更**合一批**（ABI 一次重基线）⇒ 执行项见 `FATIGUE-CYCLE-CARRIER-SINK`。⚠ 起草时先写成「ABI 快照逐字不变」⇒ **实测不成立**（基线**按头分组** ⇒ 分组头注释变 ⇒ 须重基线）⇒ 已订正。⚠ 另新核：`EN` 条目**含枚举成员尾随注释** ⇒ 注释即契约 ⇒ 登记 `ABI-ENUM-COMMENT-IN-SNAPSHOT`。",
       "blockedBy": []
     },
     {
@@ -5072,6 +5072,89 @@
       ],
       "acceptCriteria": "① 逐个列出 39..65 的**两处**标题与内容归属（稠密批 / 稀疏批）② 选一种**消歧**方案并执行：**(a) 重编号**（第二段整体移到独立号段并**同步全部交叉引用** —— `docs/DEFECTS/README.md` · `queue.json` 的 `source` 字段 · `evidence/*.md` · `txt/XF/*.md` ⇒ 引用面必须**全仓扫净**）**或** **(b) 加序列限定符**（标题加「（稠密批）/（稀疏批）」⇒ 裸编号引用仍二义 ⇒ 必须同时把裸引用改全）③ **判据只许变严**：重编号后凡仍指旧号的引用一律判红（须有**自检脚本**常驻）④ 不得**静默**改写历史裁定的**内容**（只改编号/限定符）⑤ 消歧后**编号单调递增**（新号段追加在末尾）⑥ **不夹带**进其它批次的改动。",
       "notes": "裁定 137 收尾时**结构自检首次跑到 27 处撞号**（39..65 各 2 次）⇒ **既存缺陷**（非本批引入）⇒ 登记为独立项。⚠ 本批已确认：① 空体小节 **0**（追加脚本未把新节插到旧节前面）② 编号 **66..137 单调递增**（本批新号段无撞号）③ 撞号**不影响**本批对 78/90/95/106/107/134/135/136 的引用（这些号**唯一**）⇒ 但**其它文档**若引 39..65 ⇒ 需逐处核对。",
+      "blockedBy": []
+    },
+    {
+      "id": "FATIGUE-CYCLE-CARRIER-SINK",
+      "title": "**载体下沉执行**：`XfCycleSpectrum` 从 L9 `Post/Result.h` 移到 L8 新公共头 `include/XF/Solver/CycleSpectrum.h`（与批 C 公共面变更**合一批**）",
+      "status": "blocked",
+      "priority": 1,
+      "owner": null,
+      "source": "D-10 裁定 138（方案 (a) 采纳）",
+      "owns": [
+        "include/XF/Solver/CycleSpectrum.h",
+        "include/XF/Post/Result.h",
+        "include/XF/Solver/Fatigue.h",
+        "tests/Unit/Post/TestResultModel.cpp",
+        "docs/ABI/XF_0.2.0-abi.txt",
+        "docs/DEFECTS/evidence/family_name_list.md"
+      ],
+      "readScope": [
+        "include/XF/Post/Result.h（只读 · rev4 · 待搬移的类型）",
+        "include/XF/Solver/Fatigue.h（只读 · 未来的消费方）",
+        "docs/DEFECTS/evidence/l8_l9_layer_conflict.md（只读 · §6 施工清单）",
+        "tools/abi.py（只读 · 条目**按头分组** ⇒ 换头要重基线）",
+        "tools/plancheck.py（只读 · P005/P006 双向比对 · **块标题必须保留**）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/depscan.py --root .",
+        "python3 tools/family_name.py --check --root .",
+        "ctest --test-dir build/dev"
+      ],
+      "acceptCriteria": "按裁定 138 与 `l8_l9_layer_conflict.md` §6 执行：① 新建 `include/XF/Solver/CycleSpectrum.h` 承载三型（盒式头 8 字段 · 行宽 ≤120 · 第 5-40 行注释 ≤100 · `structSize` 首字段 · **不带 `status`**）② `Post/Result.h` rev4 → rev5：删该三型的定义并 include 新头 ⇒ **导出清单**少 3 个符号 ⇒ P005/P006 同步（⚠ **只改清单、保留块标题**）③ `Fatigue.h` include 新头 ⇒ **L8→L8 允许**、`Result.h`→新头 **L9→L8 允许** ⇒ `depscan` **D001 0** ④ **ABI 条目（FN/EN/FL 行）逐字不动**（**仅分组头注释变**）⇒ 条目数不变 ⇒ **同批**重基线 ⑤ `family_name_list.md` 族表块**重生成**（**不可手改** —— 族表行含头路径列）⑥ `TestResultModel.cpp` 的 include 同步 ⇒ **断言数不变**（若变 ⇒ 必须查清搬移改了什么）⑦ ⚠ **不得**改枚举成员的**尾随注释**（那是 ABI 条目）—— 只改文档块。",
+      "notes": "裁定 138 登记。⚠ **不立即执行** ⇒ 与批 C（`XfFatigue_Life` 的公共面变更）**合一批** ⇒ ⇒ **两个公共面变更合成一批 ⇒ ABI 一次重基线**。⚠ **反向风险**：本项落地前，任何按 rev4（L9）落位的实现都要返工。⚠ 连带：`include/XF/Solver` 扇出 16 → 17（软阈 12）⇒ 目录树治理见 `SOLVER-HEADER-FANOUT`。",
+      "blockedBy": [
+        "FATIGUE-FAMILY-RULING"
+      ]
+    },
+    {
+      "id": "ABI-ENUM-COMMENT-IN-SNAPSHOT",
+      "title": "登记（纪律缺口）：**`EN` ABI 条目含枚举成员的尾随注释** ⇒ 冻结头的枚举成员**注释也是契约**（改注释 = ABI 变更）⇒ 台账此前未写明",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 138（我本轮实测发现）",
+      "owns": [
+        "docs/DEFECTS/README.md"
+      ],
+      "readScope": [
+        "docs/ABI/XF_0.2.0-abi.txt（只读 · `EN` 条目实测形态）",
+        "tools/abi.py（只读 · `EN` 条目的采集口径）",
+        "docs/DEFECTS/README.md（只读 · 经验 1~6）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "把这条纪律写进 `docs/DEFECTS/README.md` 的经验区：① **冻结头的枚举成员尾随注释是 ABI 条目的一部分** ⇒ 改它 = ABI 变更 ⇒ 冻结头里**只能改文档块**（`@brief`/`@note`/盒式头散文），**不能改枚举成员行**（含其 `///<` 注释）② 公共头冻结前的**复核项**须加一条：「本次改动是否碰了枚举成员行？」③ ⚠ 若将来要放开（让注释不进入 ABI）⇒ 那是**判据变更** ⇒ 须走「判据只许变严」的反向流程（放宽须登记在经验 6）且**须带正控**。",
+      "notes": "裁定 138 登记。⚠ 本条**不是缺陷**（是既有口径的**未记录**）⇒ 只需**写明** ⇒ 不改 `tools/abi.py` 的判据。⚠ 证据：实测条目形如 `EN XfCycleSpectrumKind.///< **未声明**（0 不代表\"默认\"；同 Post/Derived.h 纪律）`。",
+      "blockedBy": []
+    },
+    {
+      "id": "SOLVER-HEADER-FANOUT",
+      "title": "目录树治理：`include/XF/Solver` 扇出 **16 个文件**（软阈 12 · `depscan` D003 只告警）⇒ 载体下沉后将达 **17** ⇒ 须评估分子目录",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 137 登记 + 裁定 138 连带影响",
+      "owns": [
+        "include/XF/Solver/"
+      ],
+      "readScope": [
+        "tools/depscan.py（只读 · D003 扇出软阈）",
+        "include/XF/Solver/（只读 · 全部 16 个头 · 看清归属簇）",
+        "src/CMakeLists.txt（只读 · 族归属与实现路径）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 123 / 137 段（只读 · 目录保留的先例）"
+      ],
+      "acceptance": [
+        "python3 tools/depscan.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "评估并（若采纳）执行 `include/XF/Solver` 的**分子目录**方案：① 先给出**归属簇清单**（哪些头属同族：Coupled / Fatigue / Nonlinear / Optimization / Explicit / Spectral / Transient / Heat / Fluid / Analysis / Convergence / Fault / FaultText / LayerCtx …）② 分子目录会**改变 include 路径**（`XF/Solver/X.h` → `XF/Solver/<簇>/X.h`）⇒ ⇒ **公共面路径变更 = 破坏性**（下游 include 全要改）⇒ ⇒ 必须**先评估代价**并**登记破坏性变更**（与 0.1.0→0.2.0 公告合并）③ ⚠ **裁定期望**（裁定 123 的先例）：`src/Solver/Coupled/` 的目录**保留** ⇒ 目录归属**按族**而非按文件数 ⇒ ⇒ 正确解法可能是**只把同族头归到子目录**、不追求把扇出压到 12 以下 ⇒ ④ 结论须落进台账（裁定 139）+ 队列。",
+      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。",
       "blockedBy": []
     }
   ]
