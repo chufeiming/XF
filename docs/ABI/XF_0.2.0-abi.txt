@@ -1785,6 +1785,22 @@ FN XfStatus XfResult_AskStep(XfResult* res, int64_t index, XfResultStep* step);
 FN XfStatus XfResult_EnergyCheck(XfResult* res, int64_t index, XfEnergyCheck* chk);
 FN XfStatus XfResult_AskExtreme(XfResult* res, int64_t index, const char* name, int32_t kind, XfExtreme* ext);
 FN void XfResult_Destroy(XfResult* res);
+EN XfCycleSpectrumKind.XF_CYCLE_NONE     = 0
+EN XfCycleSpectrumKind.///< **未声明**（0 不代表"默认"；同 `Post/Derived.h` 纪律）
+    XF_CYCLE_TIMEHIST = 1
+EN XfCycleSpectrumKind.///< 离散时间历程（`14 篇 §2.1`：rainflow 的输入）
+    XF_CYCLE_SPECTRUM = 2
+EN XfCycleSpectrumKind.///< 计数结果：1D 幅值谱 + 2D 幅-均值迟滞直方图（`14 篇 §2.2`）
+    XF_CYCLE_PSD      = 3   ///< 频域 PSD（`14 篇 §10.1`：频域修正路径的输入）
+EN XfCycleCountMethod.XF_CYCLEM_NONE       = 0
+EN XfCycleCountMethod.///< **未声明**
+    XF_CYCLEM_RAINFLOW   = 1
+EN XfCycleCountMethod.///< 时域 rainflow 计数（ASTM E1049；`14 篇 §2.1`）
+    XF_CYCLEM_DIRLIK     = 2
+EN XfCycleCountMethod.///< Dirlik 频域修正（`14 篇 §10.3`；默认路径）
+    XF_CYCLEM_MORROW     = 3
+EN XfCycleCountMethod.///< Morrow 频域修正（`14 篇 §10.3` 裁定 2：对照输出）
+    XF_CYCLEM_NARROWBAND = 4   ///< 窄带解析（Rice；`14 篇 §10.4`：窄带输入的默认路径）
 FL stepId
 FL incId
 FL tau
@@ -1824,6 +1840,34 @@ FL dofId
 FL value
 FL pos
 FL reduced
+FL structSize
+FL kind
+FL itemCount
+FL meanBinCount
+FL halfCycleCount
+FL foldCount
+FL foldMethod
+FL _pad0
+FL binLo
+FL binRatio
+FL meanLo
+FL meanHi
+FL residualAmp
+FL residualMean
+FL residualCount
+FL m0
+FL m1
+FL freqLo
+FL freqHi
+FL foldSigmaEq
+FL foldNEq
+FL foldDFactor
+FL time
+FL value
+FL count
+FL hyst
+FL freq
+FL psd
 # include/XF/Runtime/Domain.h
 FN XfStatus XfDomain_Plan(int64_t totalItems, int32_t domainNums, XfDomainLayout* layout);
 FN XfStatus XfDomain_AskRange(const XfDomainLayout* layout, int32_t domain, int64_t* begin, int64_t* count);

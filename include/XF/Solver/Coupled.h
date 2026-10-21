@@ -23,6 +23,12 @@
  *      **共仿真是单向数据交换**：XF 只做"读别人的变量、写自己的变量"，不
  *      反向控制别人的求解器（那是 co-sim 主控的职责）。FMI 2.0 的主从方向
  *      与步长协调由此固定。
+ *
+ *      **不收敛不是状态码**（D-10 裁定 78 的 D9 · 裁定 106）：耦合族把「子问题
+ *      没算完」表达成**步进判定 + 结构化故障**（写进层内上下文的故障槽）⇒ 父层
+ *      返 `XF_OK` ⇒ 宿主用 `XfSolver_AskVerdict` **成对**读回判定与故障。⇒
+ *      **MATH 段码**（L1 的「算不动」类）在**族层**必须先被翻译掉 ⇒ 不得从编排
+ *      层原样外泄。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、mesh/data、field/data、
  *          linalg/sparse
@@ -38,6 +44,23 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
+ *      2026-10-21  rev2  **旧入口 `XfCoupled_Solve` 真实化**（D-10 裁定 78 的
+ *                        类甲 + 裁定 79 + 裁定 106；**纯散文** ⇒ 接口/字段/枚
+ *                        举/宏**一字未动** ⇒ ABI 条目逐字不动）：
+ *                        ① **新建失败矩阵块**（8 行 + 3 续行；码集合与各入口
+ *                           `@return` 逐条对齐 ⇒ PM001 0；列位对齐 ⇒ matrix_geom
+ *                           零违规）；② `XfCoupled_Solve` 的 `@return` **撤掉
+ *                           `XF_MATH_NO_CONVERGE` 与 `XF_LINALG_SINGULAR`**（数值
+ *                           失败改走判定 + 故障；块矩阵失败由回调的码**原样透传**
+ *                           ⇒ 不逐个列举）⇒ 改为「**数值失败也是 XF_OK**」+「族私
+ *                           有状态不可用返回 `XF_OOM`」；③ 回调类型
+ *                           `XfBlockSolveFn` 的 `@return`
+ *                           改写「**原样透传**」⇒「**父层翻译成判定 + 故障**」，
+ *                           **承诺码集合不变**（仍只列 `XF_MATH_NO_CONVERGE`）⇒
+ *                           `docs/ABI/` 下回调散文基线的冻结行**逐字不动**；
+ *                           ④ 新增「失败后 `fields` 不可信 ⇒ 须整族重解」的
+ *                           `@warning`（裁定 79 的 D3）与「旧入口**不消费**耦合迭代
+ *                           参数」的诚实边界 `@note`。
  *============================================================================*/
 #ifndef XF_SOLVER_COUPLED_H
 #define XF_SOLVER_COUPLED_H
@@ -121,8 +144,15 @@ typedef struct XfCoupledConfig {
  * @param[in] ctx    子问题上下文（由 `XfCoupled_Solve` 传入，回调期有效）。
  * @param[in] fields 输入场数组（长度 = 场数；各场为**只读**）。
  * @param[out] out   出参场（长度 = 场数；可与输入同一数组，就地更新）。
- * @return XF_OK；子问题不收敛返回 `XF_MATH_NO_CONVERGE`（**原样透传**）。
+ * @return XF_OK；子问题不收敛返回 `XF_MATH_NO_CONVERGE`（**数值失败码**：父层
+ *         **翻译**成步进判定 + 结构化故障 ⇒ **不原样透传**；**非数值失败码原样
+ *         透传** ⇒ 父层不翻译、不改写、不写槽）。
  * @note 回调**必须无分配、无异常**，且不得跨调用保存 `out` 的指针。
+ * @note **本回调是「非规范路径」**（D-10 裁定 79 的 D5）：它返回 `int32_t` ⇒
+ *       **段信息已丢**（状态码是「段 + 段内序号」的编码值）⇒ 父层只能靠**硬编码
+ *       白名单**还原语义 ⇒ 故障类别只能由**父层自产**（拿不到子问题自判的类别）
+ *       ⇒ **规范路径**是 `Solver/CoupledFault.h` 的 `XfCoupledBlockFn`（回调带
+ *       **子问题标识**与**故障报告** ⇒ 父层只转发，不臆断）。
  * @see XfCoupled_Solve()
  */
 typedef int32_t (*XfBlockSolveFn)(void* ctx, XfField* fields, XfField* out);
@@ -205,16 +235,37 @@ XfStatus XfCosi_Exchange(XfCosiLink link, double t, const XfField xfOut,
                          XfField xfIn);
 
 /**
- * @brief 求解一个耦合增量。**[STABLE]**
- * @param[in]  ctx   耦合求解上下文。
- * @param[in]  cfg   耦合配置。
- * @param[in]  solve 子问题求解回调（每个子问题调用一次）。
- * @param[in]  fields 场数组（长度 = `cfg->fieldNums`；就地更新）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；场间耦合不收敛返回
- *         XF_MATH_NO_CONVERGE；块矩阵非奇异失败返回 `XF_LINALG_SINGULAR`。
+ * @brief 求解一个耦合增量（**旧入口 · 非规范路径**）。**[STABLE]**
+ * @param[in]  ctx   耦合求解上下文（**层内上下文**；首字段是故障槽）。
+ * @param[in]  cfg   耦合配置（structSize 须等于 sizeof(XfCoupledConfig)）。
+ * @param[in]  solve 子问题求解回调（**本入口一次调用**；旧回调**无子问题标识**
+ *         ⇒ 父层**无从按子问题分派** ⇒ 子问题序列由回调内部承担）。
+ * @param[in]  fields 场数组（长度 = `cfg->fieldNums`；**就地更新**；上限 64 ⇒
+ *         超出返回 XF_BAD_PARAM）。
+ * @return XF_OK（本次耦合求解完成；**数值失败时也是 XF_OK**：此时判定与故障
+ *         已写入 `ctx`）；参数非法返回 XF_BAD_PARAM；**族私有状态不可用**返回
+ *         XF_OOM；**子问题回调返回的白名单外**的码**原样透传**（父层不翻译、
+ *         不改写、不写槽 ⇒ 块矩阵非奇异等子问题自身的失败也走这条路径）。
+ * @note **数值失败不是状态码**（D-10 裁定 78 的 D9 · 裁定 106）：子问题不收敛
+ *       ⇒ 父层**返 XF_OK** + 写**步进判定**（`XfStepOutcome`）+ 写**结构化故障**
+ *       （`XfConvergeFault`）进 ctx 的故障槽 ⇒ 宿主用 `XfSolver_AskVerdict`
+ *       **成对**读回判定与故障。**MATH 段码不在本入口外泄**：子问题回调返回的
+ *       数值失败码（白名单 = 数学段「算不动」`XF_MATH_NO_CONVERGE` 与线代段
+ *       「迭代未达容差」`XF_LINALG_NO_CONVERGE`）由**族层翻译**成判定与故障；
+ *       **白名单外**的码**原样透传**（内核失败路径 ⇒ 不翻译、不改写、不写槽）。
+ * @note **诚实边界**：旧回调返回 `int32_t` ⇒ **段信息已丢** ⇒ 父层拿不到子问题
+ *       自判的故障类别 ⇒ 本入口的故障**由父层自产**（不臆断子问题的物理原因）
+ *       ⇒ **规范路径**是 `Solver/CoupledFault.h` 的 `XfCoupled_SolveFault`（回调
+ *       带**子问题标识**与**故障报告** ⇒ 父层只转发）。同理，**耦合迭代参数**
+ *       （`subIter` / `relaxFactor` / `convResid`）本入口**只做取值域校验、不
+ *       消费**（**别设了却以为生效**）⇒ 场间收敛判据与场间欠松弛由规范路径承担。
  * @note 块 Jacobian 的**对角块恒等于各子问题的系统矩阵**，非对角块是耦合项。
  *       本函数负责装配与求解，调用方提供子问题语义。
- * @warning 耦合残差不收敛时返回的是可诊断状态而非伪成功；调用方必须检查。
+ * @warning **失败后 `fields` 不可信**：回调一旦被调用且本次求解失败 ⇒ 场数组可能
+ *          **半更新** ⇒ 调用方须**整族重解**（**不引入半吊子回滚**）；若本入口
+ *          在调用回调**之前**失败（参数非法）⇒ 场数组未被触碰。
+ * @warning 耦合残差不收敛时**本入口返的是 XF_OK 而非失败码** ⇒ 调用方**必须**
+ *          读判定（`XfSolver_AskVerdict`）⇒ 只看返回码会把「没算完」读成「算完了」。
  * @see XfBlockDesc
  */
 XfStatus XfCoupled_Solve(void* ctx, const XfCoupledConfig* cfg,
@@ -246,6 +297,38 @@ void XfOverset_Destroy(XfOverset* ov);
  * @see XfCosi_Create()
  */
 void XfCosi_Destroy(XfCosiLink* link);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 78 · 79 · 106）
+ *
+ *   入口                      失败状态码                                                出参
+ *   ---------------------- ---------------------------------------------------- --------
+ *   XfOverset_Defaults     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   XfCosi_Defaults        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   XfCoupled_Defaults     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   XfOverset_Create       XF_BAD_PARAM / XF_MATH_NO_CONVERGE /                 保持原值
+ *                          XF_NOT_IMPLEMENTED                                   保持原值
+ *   XfCosi_Create          XF_BAD_PARAM / XF_INVALID_DATA /                     保持原值
+ *                          XF_NOT_IMPLEMENTED                                   保持原值
+ *   XfCosi_Exchange        XF_BAD_PARAM / XF_MATH_NO_CONVERGE /                 保持原值
+ *                          XF_SOLVER_COSI_MODEL_FAIL / XF_NOT_IMPLEMENTED       保持原值
+ *   XfCoupled_Solve        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OOM           保持原值（`fields` 除外：可能半更新）
+ *   XfCoupled_AskBlock     XF_BAD_PARAM / XF_NOT_IMPLEMENTED                    保持原值
+ *   ---------------------- ---------------------------------------------------- --------
+ *
+ *  共同纪律（对全表成立，不再逐行重复）：
+ *   · 一切失败**保持出参原值**（`00 篇 §1.3`）：失败即「没有这个结果」，
+ *     写零值与「结果为空」不可区分，调用方无从分辨；**但 `XfCoupled_Solve` 的
+ *     `fields` 除外**：它就地更新，回调中途失败 ⇒ 可能**半更新**（不可信 ⇒ 须
+ *     整族重解，见该入口的 `@warning`）；
+ *   · 本表码列 = **本族自己产生**的码；**子问题回调返回的白名单外码原样透传**
+ *     （子问题自己的码，父层不翻译、不改写）⇒ 不逐个列举；
+ *   · XF_NOT_IMPLEMENTED 是**失败码**（MILD），调用方须用 XfStatus_Severity
+ *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
+ *   · 数值上「算不出来」（不收敛）**不是状态码**：走步进判定 + 结构化故障
+ *     （`Solver/Convergence.h`、`Solver/Fault.h`），本表的码一律表达「内核没把
+ *     活干完」；**MATH 段码不入本表**（裁定 106：族层先把它翻译掉 ⇒ 不外泄）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

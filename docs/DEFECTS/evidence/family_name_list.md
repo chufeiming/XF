@@ -621,6 +621,15 @@ F XfTimeSel include/XF/Post/Derived.h XF_TIME_LAST LAST
 F XfTimeSel include/XF/Post/Derived.h XF_TIME_PEAK PEAK
 F XfTimeSel include/XF/Post/Derived.h XF_TIME_RANGE_INTEG RANGE_INTEG
 F XfTimeSel include/XF/Post/Derived.h XF_TIME_RANGE_AVG RANGE_AVG
+F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_NONE NONE
+F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_TIMEHIST TIMEHIST
+F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_SPECTRUM SPECTRUM
+F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_PSD PSD
+F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_NONE NONE
+F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_RAINFLOW RAINFLOW
+F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_DIRLIK DIRLIK
+F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_MORROW MORROW
+F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_NARROWBAND NARROWBAND
 F XfStepKind include/XF/Solver/Analysis.h XF_STEPKIND_STATIC STATIC
 F XfStepKind include/XF/Solver/Analysis.h XF_STEPKIND_TRANSIENT TRANSIENT
 F XfStepKind include/XF/Solver/Analysis.h XF_STEPKIND_MODAL MODAL

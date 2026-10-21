@@ -285,6 +285,44 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_coupledfault CACHE INTERNAL "" FORC
 add_test(NAME unit_solver_coupledfault COMMAND xf_tests_solver_coupledfault)
 set_tests_properties(unit_solver_coupledfault PROPERTIES TIMEOUT 900)
 
+# ── L8 耦合族**旧入口** `XfCoupled_Solve` 契约测试（裁定 78/96/106 · 裁定 137 验收）──
+# ✅ 2026-10-21 接线（负责人集成验证）：`Solver/Coupled/Coupled.cpp` 真实实现 ⇒
+#   **同名桩由 `gen_stub.py` 重生成并摘掉**（桩与实现同批切换；同头其余 9 个入口
+#   的桩**仍在** ⇒ 该头尚未全族落地）。
+#   判据核心：数值失败**也返 XF_OK**（判定 + 结构化故障写 ctx 故障槽）· **MATH
+#   段码在族层被翻译掉**（不出现在公共返回码里）· 白名单外码**原样透传**（不翻译、
+#   不写槽）· 回调的确切码**不丢**（落族私有状态 ⇒ 宿主可读回）· 参数非法 ⇒
+#   `XF_BAD_PARAM` + **回调从未被调用** + **不写判定** · 失败后场**半更新不回滚**
+#   · 同一输入两次调用 ⇒ 故障对象**逐字节**相同（确定性）。
+add_executable(xf_tests_solver_coupled Unit/Solver/TestCoupled.cpp)
+target_link_libraries(xf_tests_solver_coupled PRIVATE xf_solver xf_core)
+target_include_directories(xf_tests_solver_coupled PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_coupled CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_coupled COMMAND xf_tests_solver_coupled)
+set_tests_properties(unit_solver_coupled PROPERTIES TIMEOUT 900)
+
+# ── L9 循环历程载体 `XfCycleSpectrum` 单测（裁定 135 起草 · 裁定 137 冻结验收）────
+# ✅ 2026-10-21 接线（负责人集成验证）：`include/XF/Post/Result.h` rev4 冻结
+#   （`XfCycleSpectrum` + `XfCycleSpectrumKind` + `XfCycleCountMethod`）⇒
+#   ABI 基线**同批**重基线（2582 → 2626 条 · +44 = 28 FL + 16 EN · 0 删除）。
+#   判据核心：布局（`structSize` 首字段 + 显式填充 ⇒ 尾部无隐式填充）· 容量下限
+#   （正本 §2.2 的 `n_bins = 200` 放得下）· 两枚举序号连续且 0 = 未声明 · 1D/2D
+#   互检总体（残余段不计入 · 半循环计入）· 逐位可复现（未用槽位恒为 0）。
+#   ⚠ **本套件只测类型契约**（无入口 ⇒ 不测数值行为）；类型不带 `status` 字段
+#   （Post 层惯例：类型不返码）⇒ 失败语义只写成**生产者义务**散文。
+add_executable(xf_tests_post_resultmodel Unit/Post/TestResultModel.cpp)
+target_link_libraries(xf_tests_post_resultmodel PRIVATE xf_post xf_core)
+target_include_directories(xf_tests_post_resultmodel PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_post_resultmodel CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_post_resultmodel COMMAND xf_tests_post_resultmodel)
+set_tests_properties(unit_post_resultmodel PROPERTIES TIMEOUT 900)
+
 # ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
 # ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
 #   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/

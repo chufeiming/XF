@@ -4120,17 +4120,17 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 78/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfFatigue_Life` 需要的**曲线名**由**宿主语义**给定（`XfFatigue_RegisterCurve` 是**进程级**注册表 ⇒ 曲线名不是内核能自造的）⇒ 须先定它怎么进来（宿主传名？句柄？）⇒ **未解清不得开工**；③ 私有状态走 XF_FAMILY_FATIGUE 槽 ④ 宿主侧可读回成对判定与故障 ⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐 ⑥ 单测须配隔离变异（≥3 组）⑦ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
-      "notes": "3' 子项② 的第 5 族。⚠ 与其他两族**串行**。⚠ **曲线名属宿主语义** ⇒ 是真 3' 三族里「诚实来源」最硬的一个。⚠ **Fatigue 族今天的 `XF_MATH_NO_CONVERGE` 承诺是「撤 6 处」的第 1 处** ⇒ 撤它必须**同批**完成（裁定 90：三者同批）。 ⚠ **裁定 113**：Fatigue 的「诚实来源」（**曲线名**）**属宿主语义** ⇒ 内核**无权自造** ⇒ 编排路径**保持未接线**（**不是「缺来源」，是「来源在宿主那边」**）⇒ 接线前提**在公共面**（宿主怎么把曲线交给内核）⇒ **被 `L8-FAM-FATIGUE-SCOPE` 阻塞** ⇒ 该项做完前**不得开工**。\n【裁定 132 复核阻塞源】原 `blockedBy` 里的 `L8-FAM-FATIGUE-CURVE-PUBLIC` **已 done** ⇒ 但**本项的真实前提不是它** ⇒ **裁定 113**（曲线名属**宿主语义** ⇒ 内核无权自造 ⇒ 编排路径**保持未接线**）⇒ 真实前提 = 「**宿主怎么把曲线交给内核**」这条**公共面通道**⇒ 新立 `L8-FAM-FATIGUE-CURVE-CHANNEL` 作为 blocker ⇒ **本项维持 blocked**。\n【裁定 134】blocker 已换成 `L8-FAM-FATIGUE-CYCLE-CARRIER`（**公共面通道已不是障碍** —— 层内接缝现成且够用 ⇒ 候选丙 ⇒ 零 ABI 变化）⇒ ⇒ 剩下两件：① **族实现**（`src/Solver/Fatigue/Fatigue.cpp` 不存在）② **循环历程的公共面载体**（F7）。\n【裁定 135】循环历程载体 = **L9 追加 `XfCycleSpectrum`**（`14 篇` G-1 正本）⇒ blocker 换成 `L9-CYCLE-SPECTRUM-TYPE`（类型先落地）⇒ 本项随后开工：族侧接线 + 按名解析分析级曲线（裁定 134 候选丙）+ 写 ctx 判定与故障。",
+      "notes": "3' 子项② 的第 5 族。⚠ 与其他两族**串行**。⚠ **曲线名属宿主语义** ⇒ 是真 3' 三族里「诚实来源」最硬的一个。⚠ **Fatigue 族今天的 `XF_MATH_NO_CONVERGE` 承诺是「撤 6 处」的第 1 处** ⇒ 撤它必须**同批**完成（裁定 90：三者同批）。 ⚠ **裁定 113**：Fatigue 的「诚实来源」（**曲线名**）**属宿主语义** ⇒ 内核**无权自造** ⇒ 编排路径**保持未接线**（**不是「缺来源」，是「来源在宿主那边」**）⇒ 接线前提**在公共面**（宿主怎么把曲线交给内核）⇒ **被 `L8-FAM-FATIGUE-SCOPE` 阻塞** ⇒ 该项做完前**不得开工**。\n【裁定 132 复核阻塞源】原 `blockedBy` 里的 `L8-FAM-FATIGUE-CURVE-PUBLIC` **已 done** ⇒ 但**本项的真实前提不是它** ⇒ **裁定 113**（曲线名属**宿主语义** ⇒ 内核无权自造 ⇒ 编排路径**保持未接线**）⇒ 真实前提 = 「**宿主怎么把曲线交给内核**」这条**公共面通道**⇒ 新立 `L8-FAM-FATIGUE-CURVE-CHANNEL` 作为 blocker ⇒ **本项维持 blocked**。\n【裁定 134】blocker 已换成 `L8-FAM-FATIGUE-CYCLE-CARRIER`（**公共面通道已不是障碍** —— 层内接缝现成且够用 ⇒ 候选丙 ⇒ 零 ABI 变化）⇒ ⇒ 剩下两件：① **族实现**（`src/Solver/Fatigue/Fatigue.cpp` 不存在）② **循环历程的公共面载体**（F7）。\n【裁定 135】循环历程载体 = **L9 追加 `XfCycleSpectrum`**（`14 篇` G-1 正本）⇒ blocker 换成 `L9-CYCLE-SPECTRUM-TYPE`（类型先落地）⇒ 本项随后开工：族侧接线 + 按名解析分析级曲线（裁定 134 候选丙）+ 写 ctx 判定与故障。\n【2026-10-21 裁定 137 改判】原 `blockedBy` = `L9-CYCLE-SPECTRUM-TYPE` **已 done** ⇒ 阻塞失效；但取证组员实测**疲劳族 6 个入口无一被别处实现**（族侧接线实为「**从零写族**」）⇒ 且正本缺 **15 条口径**（其中 **4 条是硬前置**：G-1 S-N 插值 / G-2 `loadSpectrum` 布局 / G-3 临界平面二选一 / G-13 `logN[]` 单调性）⇒ ⇒ **改判为「被 `FATIGUE-FAMILY-RULING` 阻塞」**（口径不裁就开工 ⇒ 组员自选插值 ⇒ 数值不可复现）。⚠ 另登记**层依赖冲突**（`L8-L9-LAYER-CONFLICT`）⇒ 批 C（`XfFatigue_Life`）开工前还须先解它。",
       "blockedBy": [
-        "L9-CYCLE-SPECTRUM-TYPE"
+        "FATIGUE-FAMILY-RULING"
       ]
     },
     {
       "id": "L8-FAM-COUPLED-VERDICT",
       "title": "3' 子项② 第 6 族：Coupled 族真实写 ctx 故障槽（**先解「子问题回调 + 场数组」的来源；且回调边界另立新契约**）",
-      "status": "ready",
+      "status": "done",
       "priority": 1,
-      "owner": null,
+      "owner": "worker",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 78 + 裁定 79（走乙 · 新回调契约）+ 裁定 106",
       "owns": [
         "src/Solver/Coupled/Coupled.cpp",
@@ -4153,7 +4153,7 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 78/79/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfCoupled_Solve` 需**子问题回调**与**场数组** ⇒ 回调侧的新契约由**负责人**起草的 `include/XF/Solver/CoupledFault.h` 承载（裁定 79 走乙）⇒ **该头未落地前不得开工**；③ 私有状态走 XF_FAMILY_COUPLED 槽 ④ 宿主侧可读回成对判定与故障 ⑤ **Coupled.h 新建失败矩阵块**（8 行 + 续行 · 码集合与各入口 @return 逐条对齐 ⇒ PM001 0）且几何对齐（matrix_geom 0 违规）⑥ **裁定 90 的「块 + 码 + 散文三者同批」**不得拆 ⑦ **撤 6 处承诺里的第 3/4/5/6 处**（`XfBlockSolveFn` / `XfOverset_Create` / `XfCosi_Exchange` / `XfCoupled_Solve`）**必须同批** ⑧ 单测须配隔离变异 ⑨ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
-      "notes": "3' 子项② 的第 6 族（真 3' 里最复杂的一个）。⚠ 与其他两族**串行**。⚠ **被 `include/XF/Solver/CoupledFault.h`（负责人起草）阻塞** ⇒ 起草前不得开工。⚠ 撤承诺与块/码/散文**三者同批**（裁定 90）。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 **SOLVER-CODE-REGISTER** 已 done ⇒ **阻塞已失效** ⇒ 本项**可开工**（负责人复核设计资料后确认）。",
+      "notes": "3' 子项② 的第 6 族（真 3' 里最复杂的一个）。⚠ 与其他两族**串行**。⚠ **被 `include/XF/Solver/CoupledFault.h`（负责人起草）阻塞** ⇒ 起草前不得开工。⚠ 撤承诺与块/码/散文**三者同批**（裁定 90）。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 **SOLVER-CODE-REGISTER** 已 done ⇒ **阻塞已失效** ⇒ 本项**可开工**（负责人复核设计资料后确认）。\n【2026-10-21 裁定 137 关闭】组员被 **TPM 限流中断**，成果（`src/Solver/Coupled/Coupled.cpp` 296 行 + `tests/Unit/Solver/TestCoupled.cpp` 498 行）**已落盘** ⇒ **负责人接手验收**（不重派、不丢成果）。负责人施工：`src/CMakeLists.txt` 接线（+`Solver/Coupled/Coupled.cpp`）· `gen_stub.py` **重生成摘桩**（`Coupled.h` 10 声明 / 1 真实 / 9 桩）· `tests/CMakeLists.txt` 注册 `unit_solver_coupled`。实测 **`asserts=105 failed=0`** · `abi` **2582 逐字不变**（`Coupled.h` 改动**纯散文**）· `gen_stub --check` 0。⚠ **该头仍未全族落地**（其余 9 个入口仍是桩）⇒ `XF_SOLVER_COSI_MODEL_FAIL` 的 RESERVED 消零条件**未达成**（共仿真族仍是桩）⇒ 登记行**保留**（裁定 137 裁定 ⑤）。",
       "blockedBy": []
     },
     {
@@ -4879,9 +4879,9 @@
     {
       "id": "L9-CYCLE-SPECTRUM-TYPE",
       "title": "L9 结果模型追加 `XfCycleSpectrum`（循环历程的载体类型 · 依 `14 篇` G-1 正本）—— 公共面**追加**类型",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "worker",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 135（载体落法取自设计资料正本 `14 篇` G-1）+ 裁定 134（族侧真实缺口）",
       "owns": [
         "include/XF/Post/Result.h",
@@ -4902,14 +4902,14 @@
         "python3 tools/matrix_geom.py --check --root ."
       ],
       "acceptCriteria": "按 `14 篇` **G-1** 与裁定 135 追加 `XfCycleSpectrum` 到 L9 结果模型：① **类型设计逐字对齐正本**（循环历程的数据类型 = 时程 / PSD / hysterogram 三者的承载形态 ⇒ **先核 `14 篇` §2 的 rainflow / PSD 段**再定字段 ⇒ **不得凭想象**）；② **公共面纪律**：盒式头 8 字段落前 46 行 · 行宽 ≤ 120 · 第 5–40 行注释 ≤ 100 · **首字段 `structSize`**（版本化）· 零分配约束；③ **是「追加类型」不是破坏性变更** ⇒ **不得**改任何既有类型的字段/顺序 ⇒ `abi.py --check` 会出现**新增条目**（**由负责人同批重基线**，组员**不要**自行改 `docs/ABI/`）⇒ 在报告里写清**新增了多少条**；④ 单测：构造性用例（**往返**写读、**逐位**可复现、结构体尺寸 == `structSize`）＋ **隔离变异**（≥2 组）⇒ 断言有牙；⑤ **不得**改 `include/` 之外的头、不得改队列/文档/CMake、**不得** git add/commit/push。",
-      "notes": "裁定 135 派工。⚠ **公共面冻结是负责人职责** ⇒ 组员**只起草**、由**负责人复核冻结**并**同批重基线 ABI**（4 份基线）⇒ ⚠ 若设计需要改**既有**类型 ⇒ 那是**破坏性变更** ⇒ 停下来报我。"
+      "notes": "裁定 135 派工。⚠ **公共面冻结是负责人职责** ⇒ 组员**只起草**、由**负责人复核冻结**并**同批重基线 ABI**（4 份基线）⇒ ⚠ 若设计需要改**既有**类型 ⇒ 那是**破坏性变更** ⇒ 停下来报我。\n【2026-10-21 裁定 137 关闭】组员交稿（**只起草**：追加 `XfCycleSpectrum` + 2 枚举 + `tests/Unit/Post/TestResultModel.cpp`）⇒ **独立 oracle 复核**（34 KB 报告）⇒ 组员自报三项数字（ABI 2582→2626 / `sizeof`=24776 B / `asserts=71`）**全部独立复现为真**。**负责人冻结**：`include/XF/Post/Result.h` **rev4**（4 个歧义定案 + M2 订正 + 互检总体写死）· ABI **同批**重基线 **2626** 条（+44 = 28 FL + 16 EN · **0 删除**）· `family_name_list.md` 族表块重生成（471 → 480 行）· `tests/CMakeLists.txt` 注册 `unit_post_resultmodel`（**asserts=71 failed=0**）。⚠ **层依赖冲突已登记**（L8 疲劳族消费 L9 载体 ⇒ `depscan` D001 向上依赖 ⇒ 今日未显现）⇒ 批 C 前置裁定见 `L8-L9-LAYER-CONFLICT`。"
     },
     {
       "id": "DOC-SOLVER-REF-FOLLOWUP",
       "title": "设计资料悬空引用**补派批**（裁定 136 裁定④⑤⑥ + 03 篇订正后的 3 处活引用）",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "worker",
       "source": "docs/DEFECTS/D-10-dense-rulings.md 裁定 136（裁定④⑤⑥ 三项 + 03 篇订正遗留）",
       "owns": [
         "txt/XF/09_非线性与线性求解设计.md",
@@ -4928,7 +4928,151 @@
         "python3 tools/enccheck.py --root ."
       ],
       "acceptCriteria": "按裁定 136 逐条执行（**裁定 107 已给口径的项 ⇒ 不是新设计**）：① 09 篇「已登记（权威）」表补 `COSI_MODEL_FAIL`（6 → **7**，与 `Status.h` 一致）② 09 篇 `:1069` `:1457` 的 `XF_SOLVER_CUTBACK_EXHAUSTED` ⇒ 按裁定 107:2561 标「**拟用序号作废**」（不冒充已登记、不丢设计意图）③ 09 篇表下注「5 个 / 8 个」旧计数 ⇒ 订正为实数 ④ 09 篇 `:170` 的 `XF_SOLVER_DEFAULT_MAX_INC` ⇒ **改写为散文**「0 = 取实现默认增量数上限」（不引入未定义名）⑤ 13 篇 `:285` 的 `XF_SOLVER_GRADIENT_INVALID` ⇒ 加标注「该码**尚未登记**（拟增 · 待梯度族立项）」；`:1115` 的 TBD-7 **不动** ⑥ **3 处活引用**（`03:813` 的 `§9.4/§11.4/§12.4` · `00 篇:81` · `09 篇:1102`）⇒ 统一改为 **`§14.4`** ⇒ ⚠ **证据/裁定台账里的历史引用不改**（保留原样作考古线索）。⇒ **每处**加行尾短标注（形如「（裁定 136：…）」）⇒ 交付自检脚本（落 `build/`，**文件名必须带本批前缀**）：断言 ① 四个文件里**不再出现**任何在 `Status.h` 未登记的 `XF_SOLVER_*` 名（**通配写法**如 `XF_SOLVER_*` 不算）② 非目标行**逐字未变** ③ 编码卫生（BOM=False · CR=0 · U+FFFD=0）",
-      "notes": "裁定 136 补派。⚠ **build/ 是多组员共享暂存区 ⇒ 脚本文件名必须带本批前缀**（裁定 136 纪律登记）。"
+      "notes": "裁定 136 补派。⚠ **build/ 是多组员共享暂存区 ⇒ 脚本文件名必须带本批前缀**（裁定 136 纪律登记）。\n【2026-10-21 裁定 137 关闭】组员交稿 7 处改动 ⇒ **独立 oracle 复核** ⇒ **7 处中 6 处属实**；**第 3 处（`09:1067` 括注）不属实** —— 「原 8 个拟增码中 6 个作废、2 个已登记」与**裁定 107 的三分类**不符（真实拆分 = 6 作废 · 1 已登记（`NO_STEP` = 6 号）· 1 留待族立项（`ARCLEN_FAILED`））⇒ 且与**同一行前半句自相矛盾** ⇒ **已订正**（改为三分类实数）；另 `09:1065` 的「它们」**指代失效**（§12 伪码实际引的是**已作废**的 `CUTBACK_EXHAUSTED`）⇒ **已订正**。复核查出的其余 3 项（裸行号引用指向错行 · 拟用序号 5 与已登记的 `COUPLE_NOT_CONV`=5 撞号 · `03:813` 三指针合并后少两个可追溯落点）⇒ 前两项**已订正**，末项**接受现状**（裁定 136 口径）。`lint` / `plancheck` / `enccheck` **0**。"
+    },
+    {
+      "id": "FATIGUE-FAMILY-RULING",
+      "title": "疲劳族族侧接线的**正本口径裁定批**（取证组员列 **15 条缺口** G-1~G-15；其中 **4 条是硬前置**：G-1 S-N 插值口径 / G-2 `loadSpectrum` 布局 / G-3 临界平面二选一 / G-13 `logN[]` 单调性）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "docs/DEFECTS/evidence/fatigue_family_wiring.md §6 + D-10 裁定 137 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/fatigue_family_ruling.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/fatigue_family_wiring.md（全文 · 925 行 · 只读）",
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §1.3 / §2 / §10 / G-1 / TBD-1 / TBD-5）",
+        "include/XF/Solver/Fatigue.h（只读 · 冻结头 · 6 个入口契约）",
+        "include/XF/Solver/Convergence.h（只读 · `XfConvergeFaultCode` 无疲劳域类别）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 134 / 135 / 137 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check",
+        "裁定内容落进 docs/DEFECTS/D-10-dense-rulings.md（裁定 138）"
+      ],
+      "acceptCriteria": "逐条裁定 G-1~G-15：① **硬前置四条**（G-1 / G-2 / G-3 / G-13）必须给出**可实现的确定口径**（不得「由组员自选」⇒ 否则数值不可复现 ⇒ 违反验收底线）② G-5（`σ_UTS`/`σ_YS` 无处可取 ⇒ Goodman/Gerber/Soderberg 三种修正**全部不可算**）须裁定「拒绝计算」的公共面表达 ③ G-7（Dirlik/Morrow 公式正本就带 `...` ⇒ 不可实现）须**补正本**或裁定不可实现 ④ G-11 / G-12（`XfFatigueResult` 承载不了正本要求的元数据 ⇒ **冻结头自相矛盾**）须裁定**公共面变更**或**改散文** ⑤ G-14（`XfFatigueConfig` 8 个算法字段多数无可实现口径）⇒ **未消费者必须同批在 `tools/deadopts.py` 登记** ⑥ 批 C（`XfFatigue_Life` 主入口）在上述硬前置裁定前**不得开工**。",
+      "notes": "裁定 137 登记。⚠ 取证报告 925 行已把「**正本缺什么**」查清 ⇒ 本项**只裁口径**，不写实现。⚠ 批 A（`Defaults` + `Damage`）与批 B（`CriticalPlane`）在 G-1/G-2/G-13 裁定前**不得派工**（否则组员自选插值口径 ⇒ 数值不可复现）。",
+      "blockedBy": []
+    },
+    {
+      "id": "L8-L9-LAYER-CONFLICT",
+      "title": "**层依赖裁定**：L8 疲劳族消费 L9 的 `XfCycleSpectrum` ⇒ `depscan` **D001 依赖向上**（今日未显现）⇒ 批 C 的前置",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "D-10 裁定 137 裁定 ④",
+      "owns": [
+        "docs/DEFECTS/evidence/l8_l9_layer_conflict.md"
+      ],
+      "readScope": [
+        "tools/depscan.py（只读 · D001 判据）",
+        "src/CMakeLists.txt（只读 · `xf_solver` / `xf_post` 的链接关系）",
+        "include/XF/Post/Result.h（只读 · 载体所在层 L9）",
+        "include/XF/Solver/Fatigue.h（只读 · 消费方所在层 L8）",
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §1.3 的层分工）"
+      ],
+      "acceptance": [
+        "python3 tools/depscan.py --root .",
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "二选一并给出**可落地**的公共面方案：① 载体**下沉**到 L8（如 `include/XF/Solver/CycleSpectrum.h`）⇒ L9 结果模型改为引用 L8 类型（**L9→L8 向下依赖，允许**）**或** ② `Fatigue.h` 的循环历程输入改用 L8 本地表示 ⇒ ⚠ **两者都是公共面变更** ⇒ 须走「接口先行 + ABI 同批重基线」⇒ ⇒ **裁定前批 C 不得开工**；且裁定须写明**对已冻结 `Post/Result.h` rev4 的处置**（若撤 rev4 的类型落位 ⇒ **ABI 破坏性** ⇒ 须记录并走破坏性变更公告）。",
+      "notes": "裁定 137 裁定 ④ 登记。⚠ 今日**实测**：L8 头 include `XF/Post/` **0 处**、`xf_solver` **不链** `xf_post` ⇒ 冲突**未显现** ⇒ 但批 C 一旦让 `Fatigue.h` 收该类型 ⇒ 立刻判红 ⇒ **必须先裁**。",
+      "blockedBy": []
+    },
+    {
+      "id": "GATE-W004-REVERSE-GAP",
+      "title": "门禁缺口：`failmatrix` 的 `W003` 只查**单向**落差（实现返了但头未列）⇒ 缺「**头承诺了但实现未返**」的反向检查",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 137 裁定 ⑤ 登记",
+      "owns": [
+        "tools/failmatrix.py"
+      ],
+      "readScope": [
+        "tools/failmatrix.py（只读 · W003 段）",
+        "include/XF/Solver/Analysis.h（只读 · `XfAnalysis_AddStep` 的**前瞻性**承诺）",
+        "src/Solver/Analysis/Analysis.cpp（只读 · 步序校验判据未落地）"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/failmatrix.py --selftest"
+      ],
+      "acceptCriteria": "新增**反向**检查（`W005` 或并入 `W003`）：公共头矩阵**列了**某码 **但**对应实现的该入口**永不返**它 ⇒ 出发现。⚠ **判据只许变严**（新增发现项 ⇒ 只加不松）⇒ ⚠ 必须带**正控**（真阳性不漏）＋ 归口**只告警**（**前瞻性承诺**是合法状态 ⇒ 不得判红，除非该承诺被**登记为「应落地」**）⇒ ⚠ 与 `GATE-FAILMATRIX-STALE-HEURISTIC` **同文件 ⇒ 串行**。",
+      "notes": "裁定 137 登记。⚠ `XF_SOLVER_NO_STEP` 就是这个缺口的实例：`Analysis.h` 的矩阵**前瞻性**列了它，而步序校验判据尚未落地 ⇒ 该状态目前**无门禁覆盖**。",
+      "blockedBy": []
+    },
+    {
+      "id": "GATE-FAILMATRIX-STALE-HEURISTIC",
+      "title": "门禁缺口：`failmatrix` 的「失效」启发式拿「**被矩阵引用**」当消零信号 ⇒ 与**逐行消零条件**（合取 / 「判据落地」）**不同源** ⇒ 恒出假阳性",
+      "status": "blocked",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 137 裁定 ⑤ 登记",
+      "owns": [
+        "tools/failmatrix.py"
+      ],
+      "readScope": [
+        "tools/failmatrix.py（只读 · `RESERVED` 表 + 失效判定段）",
+        "docs/DEFECTS/README.md（只读 · 经验 1~6 · 经验 6 = 全仓唯一放宽索引）"
+      ],
+      "acceptance": [
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/failmatrix.py --selftest"
+      ],
+      "acceptCriteria": "把「是否失效」改为**由登记行自己声明**（如登记文本显式标注「消零条件 = 被矩阵引用」才纳入失效判定）⇒ ⇒ 合取型 / 「判据落地」型登记行**不再**被误点 ⇒ ⚠ 须带**正控**（真阳性仍被发现：登记一个「消零条件 = 被矩阵引用」的样本 ⇒ 仍须被点出）⇒ ⚠ 判据只许变严（此为**消除假阳性**，**不放松任何判红条件** ⇒ 须在 `docs/DEFECTS/README.md` 经验 6 登记为**非放宽**）⇒ ⚠ 与 `GATE-W004-REVERSE-GAP` **同文件 ⇒ 串行**。",
+      "notes": "裁定 137 登记。⚠ 本轮已把提示语改为**只陈述事实**（不再断言「消零条件已达成」）+ 两行逐行注明假阳性 ⇒ **噪声已消**、机制未改 ⇒ 本项是**把机制补齐**（让「失效」判定可机器区分逐行消零条件）。\n【2026-10-21 裁定 137 串行化】与 `GATE-W004-REVERSE-GAP` **同占 `tools/failmatrix.py`** ⇒ **串行**（后者先做）⇒ 本项标 `blocked` + `blockedBy`。",
+      "blockedBy": [
+        "GATE-W004-REVERSE-GAP"
+      ]
+    },
+    {
+      "id": "POST-CYCLESPECTRUM-SIZE",
+      "title": "登记：`XfCycleSpectrum` **24 KB**（24776 B）= 公共面尺寸量级断点（同头既有类型 48–104 B · 公共面此前最大 552 B）⇒ **已接受**（结果载体 · 非求解热路径）⇒ 登记在案待复审",
+      "status": "done",
+      "priority": 4,
+      "owner": "owner",
+      "source": "D-10 裁定 137 裁定 ③ 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/post_cyclespectrum_size.md"
+      ],
+      "readScope": [
+        "include/XF/Post/Result.h（只读 · `XfCycleSpectrum`）",
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §2.2 的 `n_bins = 200` 下限）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "登记载体 docs/DEFECTS/evidence/post_cyclespectrum_size.md 存在"
+      ],
+      "acceptCriteria": "**已接受**（裁定 137）：压缩尺寸的两条路都被堵死 —— 裁容量**违背 §2.2 的 200 bin 下限**、改指针**违背「零分配、不持宿主指针」** ⇒ ⇒ 24 KB 是**正本约束的必然结果**，不是设计疏忽。⇒ 本项仅登记：若结果库将来需要分块存储，按 `Post/Result.h` 的既有分块惯例处理 ⇒ **不改类型**。",
+      "notes": "【2026-10-21 裁定 137 登记完毕】**已接受** 24 KB 尺寸量级断点（压缩容量的两条路都被正本/纪律堵死）⇒ **登记在案，无待办动作**（仅当结果库将来需要分块存储时，才按 `Post/Result.h` 的既有分块惯例处理）⇒ ⇒ 故本项 `status` = `done`（登记本身已完成），**不是**待办。",
+      "blockedBy": []
+    },
+    {
+      "id": "D10-RULING-NUMBER-COLLISION",
+      "title": "**台账撞号**：`D-10-dense-rulings.md` 里裁定 **39..65 各出现两次**（稠密批 vs 稀疏批 · 内容不同）⇒ **裁定编号二义** ⇒ 凡「按裁定号引用」都可能指错",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 137 收尾结构自检（撞号自检首次跑到 27 处）",
+      "owns": [
+        "docs/DEFECTS/D-10-dense-rulings.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/D-10-dense-rulings.md（只读 · 全文 · 定位两段同号小节）",
+        "docs/DEFECTS/README.md（只读 · 索引口径）",
+        "docs/BACKLOG/queue.json（只读 · `source` 字段里的裁定号引用）",
+        "docs/DEFECTS/evidence/*.md（只读 · 交叉引用面）",
+        "txt/XF/*.md（只读 · 设计正本里的裁定号引用）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check",
+        "撞号自检脚本：重复编号集合为空（或逐个显式豁免并登记）"
+      ],
+      "acceptCriteria": "① 逐个列出 39..65 的**两处**标题与内容归属（稠密批 / 稀疏批）② 选一种**消歧**方案并执行：**(a) 重编号**（第二段整体移到独立号段并**同步全部交叉引用** —— `docs/DEFECTS/README.md` · `queue.json` 的 `source` 字段 · `evidence/*.md` · `txt/XF/*.md` ⇒ 引用面必须**全仓扫净**）**或** **(b) 加序列限定符**（标题加「（稠密批）/（稀疏批）」⇒ 裸编号引用仍二义 ⇒ 必须同时把裸引用改全）③ **判据只许变严**：重编号后凡仍指旧号的引用一律判红（须有**自检脚本**常驻）④ 不得**静默**改写历史裁定的**内容**（只改编号/限定符）⑤ 消歧后**编号单调递增**（新号段追加在末尾）⑥ **不夹带**进其它批次的改动。",
+      "notes": "裁定 137 收尾时**结构自检首次跑到 27 处撞号**（39..65 各 2 次）⇒ **既存缺陷**（非本批引入）⇒ 登记为独立项。⚠ 本批已确认：① 空体小节 **0**（追加脚本未把新节插到旧节前面）② 编号 **66..137 单调递增**（本批新号段无撞号）③ 撞号**不影响**本批对 78/90/95/106/107/134/135/136 的引用（这些号**唯一**）⇒ 但**其它文档**若引 39..65 ⇒ 需逐处核对。",
+      "blockedBy": []
     }
   ]
 }

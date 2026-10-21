@@ -218,6 +218,13 @@ xf_add_library(xf_solver SOURCES
     Solver/Analysis/Analysis.cpp
     Solver/Convergence/Convergence.cpp
     Solver/Coupled/Stub.cpp
+    # ✅ `Solver/Coupled/Coupled.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 137）：
+    #   耦合族**旧入口** `XfCoupled_Solve` 的真实实现 ⇒ **同名桩由 `gen_stub.py`
+    #   重生成并摘掉**（桩与实现同批切换；同头其余 9 个入口的桩**仍在**）。
+    #   判据核心：数值失败**也返 XF_OK**（判定 + 结构化故障写 ctx 故障槽）·
+    #   白名单外码**原样透传**（不翻译、不写槽）· 族层**翻译** L1 的 MATH 段码
+    #   （裁定 106）· 失败后场**半更新不回滚**（调用方须整族重解）。
+    Solver/Coupled/Coupled.cpp
     # ✅ `Solver/Coupled/CoupledFault.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 131）：
     #   耦合子问题的**故障带出**落地（裁定 79 走乙）⇒ **`Solver/CoupledFault/Stub.cpp`
     #   已同批摘除**（桩与实现同批切换）。报告住在**族私有状态表的 `XF_FAMILY_COUPLED`

@@ -600,13 +600,40 @@ def disp_width(s: str) -> int:
     return sum(2 if ord(ch) > 0x2E7F else 1 for ch in s)
 
 
-def render_stub(h, stub_decls: list, entry_count: int) -> str:
+def render_stub(h, stub_decls: list, entry_count: int,
+                real_n: int = 0, gap_n: int = 0) -> str:
     """渲染一个头的桩文件全文（幂等：不含时间戳与绝对路径）。"""
     layer_dir = h.rel.parts[0]
     layer_cn = LAYER_CN[layer_dir]
     moddir = module_dir(h)
     inc_path = f"XF/{h.rel.as_posix()}"          # 编译期 include 路径
     doc_path = f"include/{inc_path}"             # 盒式头「依赖」用的仓库路径
+
+    # ── 覆盖范围措辞：**部分摘桩**时不得再自称"全部入口"（那是事实错误）──
+    # ⚠ 这不是措辞洁癖：桩文件的「职责 / 说明 / 变更」三处都会声明它覆盖了
+    #   多少入口。一旦该头的部分入口被真实实现摘掉，桩文件仍写"全部 N 个
+    #   入口"，则**同一份文件自证假账**——读者会以为该头还全无实现。
+    #   `Mesh/Mesh.h`（9 声明 / 8 真实 / 1 桩）是第一个暴露该问题的头。
+    # ⇒ 全量情形**逐字保留**原措辞（不制造无谓 diff），仅部分情形改用实数。
+    full = len(stub_decls) == entry_count
+    if full:
+        duty = (f"骨架期桩实现：实现 {h.rel.stem}.h 全部入口，恒返回 "
+                "XF_NOT_IMPLEMENTED 且不写出参")
+        scope_note = f"**本文件实现 {h.rel.stem}.h 的全部 {entry_count} 个入口**"
+        changelog = f"自动生成（覆盖 {entry_count} 个入口）"
+    else:
+        rest = []
+        if real_n:
+            rest.append(f"{real_n} 个已有真实实现")
+        if gap_n:
+            rest.append(f"{gap_n} 个因公共头契约缺口不生成桩")
+        rest.append(f"本文件覆盖 {len(stub_decls)} 个待桩入口")
+        duty = (f"骨架期桩实现：实现 {h.rel.stem}.h 的 {len(stub_decls)} 个待桩入口，"
+                "恒返回 XF_NOT_IMPLEMENTED 且不写出参")
+        scope_note = (f"**本文件实现 {h.rel.stem}.h 的 {len(stub_decls)} 个待桩入口**"
+                      f"（该头共 {entry_count} 个入口：" + "、".join(rest) + "）")
+        changelog = (f"自动生成（覆盖 {len(stub_decls)} 个待桩入口 / "
+                     f"该头共 {entry_count} 个）")
 
     L: list = []
     a = L.append
@@ -616,16 +643,13 @@ def render_stub(h, stub_decls: list, entry_count: int) -> str:
     a(f" *  文件:   src/{layer_dir}/{moddir}/Stub.cpp")
     a(f" *  模块:   {layer_dir.lower()}（L{h.layer} {layer_cn}） / "
       f"{moddir.lower()}（桩实现）")
-    for ln in wrap_box_field(
-            "职责",
-            f"骨架期桩实现：实现 {h.rel.stem}.h 全部入口，恒返回 "
-            "XF_NOT_IMPLEMENTED 且不写出参"):
+    for ln in wrap_box_field("职责", duty):
         a(ln)
     a(" *  版权:   Copyright (c) 2026 XF Project, Apache-2.0")
     a(" *------------------------------------------------------------------------------")
     a(" *  说明:")
     for para in (
-        f"**本文件实现 {h.rel.stem}.h 的全部 {entry_count} 个入口**：公共头与"
+        scope_note + "：公共头与"
         "实现是**一份**契约，桩按头聚合，可让「头删了声明」这类漂移在 "
         "`--check` 里当场暴露，而不是散落在几十个手写文件里等人对账。",
         "**为什么是桩而不是「暂时返回 0」**：返回 XF_OK 并写出参（哪怕是全零）"
@@ -650,7 +674,7 @@ def render_stub(h, stub_decls: list, entry_count: int) -> str:
     a(" *  生成:   " + GEN_MARK + f"（自动生成，{GEN_VERSION}；**请勿手改**）")
     a(" *          改动入口请改公共头后重跑生成器，或改生成器本身")
     a(" *  变更:")
-    a(f" *      2026-10-12  {GEN_VERSION}  自动生成（覆盖 {entry_count} 个入口）")
+    a(f" *      2026-10-12  {GEN_VERSION}  {changelog}")
     a(" *============================================================================*/")
 
     a(f"// {STUB_MARK} 1 —— 哨兵行：`gen_stub.py --check` 据本行区分"
@@ -842,7 +866,9 @@ def render_all(root: pathlib.Path, headers: list) -> tuple:
         if not writable(path):
             conflicts.add(path)
             continue
-        out[path] = (render_stub(h, stubs, len(h.decls)),
+        real_n = sum(1 for d in h.decls if d.name in real)
+        gap_n = sum(1 for d in h.decls if d.gap)
+        out[path] = (render_stub(h, stubs, len(h.decls), real_n, gap_n),
                      [d.name for d in stubs])
     return out, dupes, conflicts
 
