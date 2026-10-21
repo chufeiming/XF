@@ -474,7 +474,10 @@
   需 B3 新增 `XF/Solver/Fatigue.h`」（**该陈述已过期** —— 头早已存在）。
 ⇒ **`22 篇` 的两处台账里，`XfFatigueResult` 一次都没出现过。**
 
-**第 5 路（补充）**：`docs/BACKLOG/queue.json` 中含 `structSize` 的 17 行，
+**第 5 路（补充）**：`docs/BACKLOG/queue.json` 中含 `structSize` 的行
+（**取样时点 22 行** —— 该文件在取证期间被并发改动：02:56 由他人修改，
+初测为 17 行、复核为 22 行；**增加的都是 vtable / 报告清零之类的实现细节**，
+**无一条**是「某结构体漏打 `structSize`」的登记项），
 逐行读过 ⇒ **全部**是 vtable 版本门 / 报告 `structSize` 清零之类的**实现细节**，
 **没有一条**是「某结构体漏打 `structSize`」的登记项。
 
