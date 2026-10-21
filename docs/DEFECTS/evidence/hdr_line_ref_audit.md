@@ -1,0 +1,1095 @@
+# 头文件行号引用漂移普查 —— 全仓 `路径:行号` 引用逐处核对（只取证 · 不改任何既有文件）
+
+> **性质**：**只出清单、不改任何既有文件**。本报告是一张**登记表**，**不是**订正单；
+> 订正由负责人执行（行号属各自文件的owner路权）。
+> **基准 commit**：`4b90171bc6850cec2ea5e5843846fedccea11ee4`（分支 `master`）
+> ⇒ **全仓行号读数一律取自该 commit 的 blob**（`git show 4b90171:<path>`）⇒ **不受工作树并发改动影响**。
+> **观测时点**：2026-10-22（WSL / Ubuntu-26.04）。
+> **取证人**：取证/登记组员（worker）　**可写文件**：仅本文件。
+> **暂存脚本**（`build/` 为多组员共享暂存区 ⇒ 文件名一律带本批前缀 `_hlref_`）：
+> `build/_hlref/audit.py`（抽取 + 核对，主脚本）· `build/_hlref/summary.py`（分布）
+> · `build/_hlref/stats.py`（统计）· `build/_hlref/mkreport.py`（本报告表格生成）
+> · `build/_hlref/selftest.py`（量具分辨力自证）· `build/_hlref/sample.py`（抽样复核）
+> · `build/_hlref/dump.py` · `build/_hlref/rootdist.py` · `build/_hlref/inspect1.py`
+> **一键复核命令**：见 §8。
+
+---
+
+## 0. 一句话事实
+
+全仓 **3889 处** `路径:行号` 形态的引用：
+
+| 判定 | 处数 | 占比 | 一句话 |
+|---|---:|---:|---|
+| **正确** | **985** | 25.3 % | 文档的逐字断言**确实落在**被引行上（高置信 898 / 中置信 87） |
+| **陈旧** | **1364** | 35.1 % | 文档的逐字断言**不在**被引行上：其中 **936 处自写下即错**、**428 处写出时对、现已漂移** |
+| **历史引用** | **31** | 0.8 % | 文档**自述**「全部行号以某 commit 为准」⇒ 行号是**当时**的事实 ⇒ **不许改**（只登记） |
+| 越界 / 文件不存在 / 路径歧义 / 上下文不可解析 | **171** | 4.4 % | 读者按它去查会**直接扑空**（29 + 27 + 33 + 82） |
+| 疑似漂移（低置信） | **267** | 6.9 % | 只有标识符锚点、无逐字断言 ⇒ **未下结论**，待人工判读 |
+| 未能独立验证 | **1071** | 27.5 % | 文档**只给了定位器、没有任何内容断言** ⇒ 机械不可判 |
+
+⇒ **本轮最大的发现不是「有多少处陈旧」，而是「本仓绝大多数 `路径:行号` 是『定位指针』而非『断言对象』」**
+⇒ ⇒ **它们本来就会随文件增删行而漂移** ⇒ ⇒ **这不是逐处笔误，是一族的系统性维护债**：
+⇒ **要么给这类引用加一个「基准 commit」声明（仓内已有此惯例，见 §5），要么把行号从文档里拿掉。**
+
+---
+
+## 1. 抽取口径与覆盖率自证
+
+### 1.1 书写形态枚举与正则
+
+主正则（`build/_hlref/audit.py`）：
+
+```python
+EXT_RE   = r"(?:h|hpp|hh|ipp|cpp|cxx|cc|inc|inl|in|py|md|txt|json|cmake|yml|yaml|sh|ps1|bat|cu|cuh|def)"
+PATH_CORE= r"[^\s:：,，;；)）】」』\"'`｜|【]+"
+
+# 形态 A：路径 + `:` + 行号（可带 L 前缀 / 区间）
+PAT_PATHLINE = re.compile(rf"(?P<path>{PATH_CORE}\.{EXT_RE}):(?P<l>L)?(?P<num>\d{{1,6}})"
+                           rf"(?:\s*[-–—~]\s*(?P<num2>\d{{1,6}}))?")
+# 形态 B：路径 + `第 N 行`
+PAT_DI   = re.compile(rf"(?P<path>{PATH_CORE}\.{EXT_RE})\s*(?:的\s*)?第\s*(?P<num>\d{{1,6}})\s*行")
+# 形态 C：路径 + `行 N`
+PAT_LINE = re.compile(rf"(?P<path>{PATH_CORE}\.{EXT_RE})\s*行\s*(?P<num>\d{{1,6}})")
+# 形态 D：裸 `第 N 行`（目标靠上下文解析）
+PAT_BARE_DI   = re.compile(r"第\s*(?P<num>\d{1,6})\s*行")
+# 形态 E：裸 `行 N`
+PAT_BARE_LINE = re.compile(r"(?<![0-9])行\s*(?P<num>\d{1,6})(?![0-9])")
+```
+
+⇒ **反引号包裹与否**：正则的字符类**排除**反引号，但**不要求**反引号 ⇒
+`` `include/XF/Solver/Fatigue.h:139` `` 与裸写 `include/XF/Solver/Fatigue.h:139` **都命中**。
+
+⇒ **实测命中形态分布**（按 `kind`，合计 3889）：
+
+| 形态 | 处数 |
+|---|---:|
+| `path:line`（含 `:139` · `:139-145` · `:L139` · 路径简写 `Fatigue.h:139`） | **3694** |
+| `bare:行N`（裸「行 N」） | **145**（其中 **61** 处因上下文不可解析而单列于表 A4） |
+| `bare:第N行`（裸「第 N 行」） | **50**（其中 **21** 处同上证入表 A4） |
+
+⇒ **路径解析**（把文档写出来的路径片段落到仓库真实文件）：
+`exact`（仓库内字面命中）**1178** 处 · `suffix`（后缀命中）**2569** 处 ·
+`ambiguous`（同名多候选，须人工择一）**33** 处 · `missing`（仓内不存在）**27** 处 ·
+`no-path`（上下文不可解）**82** 处。
+
+### 1.2 抽到多少处 · 分布
+
+- **扫描面**：401 个文本文件（`docs/` `txt/` `include/` `src/` `tests/` `tools/` + `README.md`）。
+- **抽到**：**3889 处**引用，分布在 **113 个文档**里，指向 **218 个**唯一目标文件（其中 **66 个**是公共头 `include/XF/**`）。
+- **按扫描根**：`docs/` 3757 · `txt/` 46 · `include/` 40 · `tools/` 19 · `tests/` 17 · `src/` 10。
+- **引用最密集的文档**：`result_structsize_audit.md` 310 · `D-10-dense-rulings.md` 270 ·
+  `g14_warning_ledger.md` 262 · `ilu_sym_gate_proposal.md` 212 · `fatigue_curve_channel.md` 203 ·
+  `queue.json` 164。
+
+### 1.3 覆盖率自证 —— **换写法还会漏什么**（已知缺口，如实登记）
+
+| # | 漏掉的形态 | 实测规模 | 为什么漏 | 影响 |
+|---|---|---|---|---|
+| G1 | **`L####` 形态的台账行号**（如 `L3557`） | **205 处**（`docs/BREAKING-CHANGES.md` 33 · `txt/XF/21_架构决策记录.md` 12 · `txt/XF/01_工程与代码规范.md` 12 · `D-10-dense-rulings.md` 7 …） | 该形态**不带路径**（路径靠同句的「台账」指代），本普查的 `PAT_PATHLINE` 要求「路径 + 冒号 + 行号」 | **另一族引用漂移**（台账行号同样随台账演进漂移）⇒ 建议单开一轮 |
+| G2 | **逗号多行号**（`IO/Stream.h:78,155`） | 未单独统计 | 正则在 `:78` 处匹配即止，`,155` 被当作**省略式引用**（`:155`）⇒ **漏计后半 | 每处漏一个定位点 |
+| G3 | 中文数字行号（「第三百八十九行」） | **0 处** | 正则只认阿拉伯数字 | 无影响 |
+| G4 | 「见上 / 见下 / 见 §7.4」式指向 | 未统计 | 无行号 | 不可机械核对 |
+| G5 | 只给文件名不给行号的引用 | 未统计 | 本普查口径就是 `行号` | 不可机械核对 |
+| G6 | 引用**仓外**路径 | 27 处（表 A1） | 仓内无此文件 | 已在表 A1 登记 |
+| G7 | `docs/BACKLOG/queue.json` | 164 处 | 负责人路权 ⇒ **只登记不判** | 判定仍照做，仅登记性质不同 |
+
+⚠ **口径声明**：任务给的口径是「`include/XF/<头路径>:<行号>`」；本普查**扩到全仓**（含 `src/` `tools/` `tests/`
+与**文档→文档**的引用），因为**同一失效机制**在这些面上同样成立 ⇒ ⇒ 分列在 §3 的「目标类型」维度里。
+
+---
+
+## 2. 量具分辨力自证（**证明本量具不是恒绿的**）
+
+### 2.1 阴性对照（故意引一个**明显正确**的行号 ⇒ 量具必须判「正确」）
+
+在 `build/_hlref/ctlrepo/` 建**一次性 scratch git 仓库**（**不是** XF 仓库 ⇒ **不触碰 XF 的 git 历史**），
+内含从 `4b90171` 复制的真实头 `include/XF/Solver/Fatigue.h` 与人工构造的引用文档，跑**同一份** `audit.py`：
+
+```
+真实头文件行数 = 307 ；对照行 = 108
+对照行内容 = 'int32_t  structSize;   ///< **首字段，必须 == sizeof(XfFatigueCurve)**'
+
+=== ① 阴性对照（未变异）===
+  verdict=CORRECT    n=1  → include/XF/Solver/Fatigue.h:108
+  verdict=OOB        n=1  → include/XF/Solver/Fatigue.h:99999
+  verdict=NOFILE     n=1  → include/XF/Solver/__NoSuch__.h:10
+  verdict=REVIEW     n=1  → include/XF/Solver/Fatigue.h:7（无内容断言）
+  ✔ CORRECT 命中：目标=include/XF/Solver/Fatigue.h 行号=108 实际='int32_t  structSize; …'
+  期望 OOB 命中：✔   期望 NOFILE 命中：✔
+```
+
+⇒ **四类对照全部按预期判**：正确 ⇒ `CORRECT`；越界 ⇒ `OOB`；文件不存在 ⇒ `NOFILE`；无断言 ⇒ `REVIEW`。
+
+### 2.2 变异对照（**把原本正确的引用弄陈旧 ⇒ 量具必须翻脸**）
+
+在同一个 scratch 仓库里，把目标头**顶部插入 5 行**（模拟并发组员在公共头上的改动）后重跑**同一份** `audit.py`：
+
+```
+=== ② 变异对照（目标头顶部插入 5 行）===
+  verdict=STALE      n=1
+  ✔ 变异后原引用被判 STALE（目标=include/XF/Solver/Fatigue.h 行号=108）
+    被引行实际内容 = '    XF_MEAN_USER       = 4   ///< 用户修正（回调）'
+    订正候选（实测）= [113] （期望真实行 108 + 5 = 113）
+
+SELFTEST_OK
+```
+
+⇒ **订正行号实测 = 113 = 真实行 108 + 5，精确吻合** ⇒ ⇒
+**量具有分辨力**：它能察觉「同一引用在文件增删行后失效」，并给出**实测**的新行号；**不是恒绿**。
+
+### 2.3 人工抽检一致性（人眼逐条核对量具结论）
+
+在 `build/_hlref/sample.py` 上按固定种子 `20261022` 分层抽样，逐条人眼核对：
+
+| 抽样 | 池 | 抽样 | 结论 |
+|---|---:|---:|---|
+| `STALE` | 1364 | 8 | **7 条确认为真阳性**（含「写出时对、现已漂移」与「自始误引」两类），**1 条存疑**（同行多引用的断言串味） |
+| `CORRECT` | 985 | 8 | **7 条确认正确**，**1 条存疑**（`Fault.h:95`：文档给的是**调用签名**而非声明 ⇒ 弱锚点命中） |
+| `HISTORICAL`（**收紧前的旧判**） | 9 | 9 | **9 条全部复核为「活指针」而非历史陈述** ⇒ 据此**收紧判据**（见 §5.3） |
+
+⇒ **已复核样本的一致率 = 14/16 = 87.5 %**（STALE 87.5 % / CORRECT 87.5 %）⇒
+**偏差方向是「偏保守」**（把可疑的留成 `REVIEW`/`SUSPECT`，而不是硬判）⇒ 与 §0 的分布一致。
+
+### 2.4 量具的**已知失效模式**（本次逐条修正，每条都有实测后果）
+
+量具在成型过程中被自己的抽检打脸 **5 次**，修正记录如下（**这是「量具有分辨力」的反面证据**：
+如果它恒绿，这 5 条就不会被发现）：
+
+| # | 失效模式 | 症状 | 修正 | 实测后果 |
+|---|---|---|---|---|
+| M1 | 区间引用未拼接 | `:127-128` 只看首行 ⇒ 断言在第二行 ⇒ 假「陈旧」 | 被引文本 = 区间**拼接** | 假阳性大幅下降 |
+| M2 | 同行多引用取「最近的内联码」 | 一行 3 个引用各配不同内容 ⇒ 张冠李戴 | 断言**按最近引用分配**（每行内 Voronoi 分配） | `g14_warning_ledger.md` 假阳性清零 |
+| M3 | 省略式引用被当内容断言 | `:204-205`（= 行引用）被当成「该行应有的文字」 | 路径/省略号形态**不作内容断言** | 假阳性再降 |
+| M4 | 无漂移证据也判「陈旧」 | 断言在目标文件里**根本不存在**也判陈旧 | **陈旧必须有正向漂移证据**（断言/锚点在**别处**存在） | 不可核对者一律落 `REVIEW` |
+| M5 | 「当前第 N 行」被当历史陈述 | `ilu_symmetry.md` 的「（当前第 98 行）」被划进历史引用 | `当前/现在/现行/今` 前缀 ⇒ **排除**出 assert 模式 | 历史引用 9 → 1（收紧后靠文档级声明回升到 **31**） |
+
+---
+
+## 3. 判定分布
+
+### 3.1 总分布
+
+| 判定 | 处数 | 占比 | 目标：头文件 | 目标：源文件 | 目标：文档 | 不可解析 |
+|---|---:|---:|---:|---:|---:|---:|
+| 正确 `CORRECT` | 985 | 25.3 % | 606 | 273 | 81 | 25 |
+| 陈旧 `STALE` | 1364 | 35.1 % | 876 | 430 | 32 | 26 |
+| 历史引用 `HISTORICAL` | 31 | 0.8 % | 21 | 8 | 1 | 1 |
+| 越界 `OOB` | 29 | 0.7 % | 11 | 13 | 3 | 2 |
+| 文件不存在 `NOFILE` | 27 | 0.7 % | — | — | — | 27 |
+| 路径歧义 `AMBIG` | 33 | 0.8 % | — | — | — | 33 |
+| 上下文不可解析 `NOPATH` | 82 | 2.1 % | — | — | — | 82 |
+| 疑似漂移 `SUSPECT` | 267 | 6.9 % | 145 | 99 | 16 | 7 |
+| 未能独立验证 `REVIEW` | 1071 | 27.5 % | 471 | 383 | 193 | 24 |
+| **合计** | **3889** | 100 % | **2130** | **1206** | **326** | **142** |
+
+### 3.2 陈旧的两种成因（**这两类的处置完全不同**）
+
+| 成因 | 处数 | 头 | 源 | 文档 | 处置 |
+|---|---:|---:|---:|---:|---|
+| **自始误引**（写下时就在错的行） | **936** | 571 | 322 | 31 | **必订正**（它从来不是对过去的忠实记录） |
+| **活指针漂移**（写出时对、现已漂移） | **428** | 305 | 108 | 1 | **必订正**（订正的是**定位器**，结论不动） |
+
+### 3.3 「正确」的置信度分层（**高置信可依赖，低置信只作参考**）
+
+| 置信度 | 处数 | 含义 |
+|---|---:|---|
+| **高** | **898** | 文档的**逐字断言**（内联代码 / 引号原文）落在被引行上 |
+| 中 | 87 | 只有**标识符锚点**落在被引行上（无逐字断言）⇒ 可能命中同名的别处 |
+
+### 3.4 陈旧项的「订正候选」唯一性（**订正行号是不是实测唯一**）
+
+| 订正候选 | 处数 | 含义 |
+|---|---:|---|
+| **唯一** | **426** | 断言文本在目标文件中**只出现一次** ⇒ 订正行号**唯一且实测** |
+| 多候选 | **938** | 断言文本在目标文件中出现多次（如 `XF_BAD_PARAM`）⇒ 给出**候选集**，**须人工在候选中择一** |
+| 无候选 | 0 | — |
+
+⚠ **表 B / 表 C 给出的「订正候选」是实测候选集；首选行按文档语义词（矩阵 / 散文 / 实现）打分择优**，
+**但多候选的 938 处不能直接当订正值用** ⇒ 这是 §9 的第 1 条存疑。
+
+---
+
+## 4. 必须立刻订正的清单（**按严重度排序**）
+
+⚠ **本组员不改任何既有文件** ⇒ 以下全部**只登记**，由负责人按各自 owner 路权订正。
+
+### S1 · 读者按引用去查**直接扑空**（171 处，全量见表 A1–A4）
+
+| 子类 | 处数 | 典型 | 后果 |
+|---|---:|---|---|
+| **A1 目标文件不存在** | **27** | `docs/ABI/XF_0.1.0-abi.txt:2040`（旧版 ABI 基线已被 `0.2.0` 取代）、`docs/ABI/XF_0.1.0-typedef-prose.txt:95`、`include/XF/Core/Demo.h:11`（自测夹具，非仓内文件）、`run_output.txt:111`（运行产物，非仓内文件） | 读者按它去查 ⇒ **查无此物** |
+| **A2 行号越界** | **29** | 引用行号 > 目标文件当前行数（多为文件**变短**或行号**从旧基线沿用**） | 读者跳过去 ⇒ **空行 / 越界** |
+| **A3 目标路径歧义** | **33** | `Stub.cpp:45-55` ⇒ 仓内 **39 个同名 `Stub.cpp`** | 读者无法定位 ⇒ **二义** |
+| **A4 上下文式引用不可解析** | **82** | 裸「第 N 行」/「行 N」且上下文未给出可解析的目标文件 | 读者**无从查起** |
+
+### S2 · **自始误引**（936 处 —— 写下时就在错的行 ⇒ 与历史无关，**必订正**）
+
+- 全量清单：**表 B**（按文档顺序，附被引行实际内容 + 文档断言 + 实测订正候选行号）。
+- 头文件聚集度 Top：`include/XF/Solver/Fatigue.h` 128 · `include/XF/Core/Status.h` 111 ·
+  `include/XF/Linalg/Sparse.h` 66 · `include/XF/Solver/Convergence.h` 66 ·
+  `include/XF/Linalg/Oper.h` 49 · `include/XF/Linalg/Precond.h` 40。
+- 文档聚集度 Top：`g14_warning_ledger.md` 192 · `ilu_sym_gate_proposal.md` 115 ·
+  `convergence_rule_gaps.md` 81 · `D-10-dense-rulings.md` 72 · `dense_contract_research.md` 67。
+
+### S3 · **活指针漂移**（428 处 —— 写出时对、现已漂移 ⇒ 结论仍成立，**订正的是定位器**）
+
+- 全量清单：**表 C**。
+- 典型（我已逐字核对，见 §2.3）：
+  `fatigue_family_ruling_candidates.md:39` → `include/XF/Solver/Fatigue.h:211`（断言「`loadSpectrum` 载荷谱…」）
+  ⇒ 基准 commit `4f6da37c` 处**确实命中**该行 ⇒ 现被引行是 `stress 该点应力张量历程` ⇒ **实测订正候选 238 / 249 / 261**。
+  `eigen_howmany.md:263` → `include/XF/Linalg/Eigen.h:307-309` ⇒ **实测订正候选 335**。
+  `eigen_howmany.md:1112` → `src/Linalg/Eigen/Eigen.cpp:123` ⇒ 被引行现为 `#include "XF/Linalg/Eigen.h"` ⇒ **实测订正候选 148**。
+  `D-10-dense-rulings.md:1571` → `include/XF/Core/Entity.h:111` ⇒ **实测订正候选 114**。
+
+### S4 · 疑似漂移（267 处 —— **未下结论**，待人工判读）
+
+全量：**表 E**（附被引行实际内容 + 锚点 + 锚点实测行号）。
+
+---
+
+## 5. 「历史引用」类 —— **故意不改**（**判据 + 清单**）
+
+### 5.1 本类**为什么单列**
+
+任务给的分辨点是：**「陈旧」= 现在指错了行（该订正）** vs
+**「历史引用」= 指的是当时的行号（属决策链的一部分 ⇒ 不许改）**。
+⇒ **改错一边就是篡改历史** ⇒ ⇒ 必须有**可复核的判据**，不能靠感觉。
+
+### 5.2 判据（**三轴**，逐条可复核）
+
+| 轴 | 名称 | 怎么判 | 为什么这样判 |
+|---|---|---|---|
+| **W** | **写出时是否正确** | 把**目标文件**回放到**该文档的基准 commit**（文档自述的基准 commit；无自述则取**该文档自身最后一次改动的 commit**）⇒ 文档的断言是否落在**被引行**上 | **W=False ⇒ 自始误引** ⇒ 它**从来不是**对过去的忠实记录 ⇒ **与历史无关 ⇒ 必订正**。W=True ⇒ 写下时是对的 ⇒ **不是笔误** |
+| **D** | **文档级时点声明** | 文档**自述**「**全部行号均以 commit X 为准**」⇒ 该文档的行号引用**按设计**是 X 时的行号 | 这是**仓内既有惯例**（§5.4 列了 6 份样板）⇒ **声明本身就是「这是历史引用」的自证** |
+| **M** | **行号是断言对象还是定位指针** | 句子断言的是**那一行的内容/位置本身**（「第 N 行」「该处写着…」）⇒ **assert**；句子断言的是某个**代码实体**，行号只是「它在哪」的标注（「头已承诺：`X.h:127`」）⇒ **locator** | 决定**漂移后要改什么**：assert ⇒ 行号**就是结论** ⇒ 改它 = 篡改历史；locator ⇒ 行号只是定位器 ⇒ 结论仍成立 ⇒ **改定位器** |
+
+**判定矩阵（与实现一致）**：
+
+| W | D | 判定 | 处置 |
+|---|---|---|---|
+| **False**（写下时就错） | 任意 | **陈旧 · 自始误引** | **必订正**（它不是历史记录的一部分） |
+| **True**（写出时对） | **是**（文档自述行号以某 commit 为准） | **历史引用** | **不许改** ⇒ 只登记 |
+| **True** | 否 | **陈旧 · 活指针漂移** | **必订正**（订正定位器，结论不动） |
+| — | — | M 轴为**辅助**：无 D 声明、但句子是「时点锚定 + assert」时，也判历史引用 | 兜底 |
+
+⚠ **与量具自证的联动**：§2.3 的历史引用 9 条人工复核**全部**判为「活指针」
+⇒ ⇒ 判据据此收紧（排除「**当前**第 N 行」这类**明示现在在哪**的活指针）⇒
+⇒ **收紧后历史引用反而回升到 31 处**，因为**文档级声明（D 轴）比句级线索更硬**。
+
+### 5.3 本类的**边界与反例**（**故意不列进去的**）
+
+- `ilu_symmetry.md:285` 写「`Precond.h` … （**当前**第 98 行）」⇒ **活指针**（明示现在在哪）⇒ **列入 S3，不列入历史引用**。
+- `g14_warning_ledger.md:143` 写「`Status.h:211-212` **自己写着**「迭代达上限仍未满足准则…」」⇒
+  **locator**（断言落在那句话上，行号只是定位器）⇒ **列入 S3，不列入历史引用**。
+- `eigen_howmany.md:388` 写「`Eigen.h:240` **逐字**「调 Arena 提示值…」」⇒ 同上 ⇒ **列入 S3**。
+- ⇒ **判据的实质**：**「当时那行写着什么」是历史陈述；「哪一行写着它」是定位器。**
+
+### 5.4 仓内「行号以某 commit 为准」的**样板文档**（6 份，实测原文）
+
+| 文档 | 原文（实测） |
+|---|---|
+| `docs/BREAKING-CHANGES.md:8` | 「**引用口径**：每条依据给出「**裁定号**（稳定锚点）+ **基线行号**（该 commit 下的行号，仅作辅助定位）+ **原话摘录**」 |
+| `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:7` | 「⇒ 本报告**全部行号均以该 commit 的工作树内容为准**；工作树与基准不一致处单独标注」 |
+| `docs/DEFECTS/evidence/abi_layout_fingerprint.md:507` | 「**行号基准**：本报告所有代码行号均以 **commit `e6c03c4`** 为准」 |
+| `docs/DEFECTS/evidence/abi_remaining_gaps.md:339` | 「**行号与结论基准**：代码行号与结论均以 commit **`7ecbb41`** 为基准」 |
+| `docs/DEFECTS/evidence/fatigue_family_wiring.md:5` | 「**全部行号均以该 commit 的工作区快照为准；他人后续提交会造成行号漂移（见 §0.3）**」 |
+| `docs/DEFECTS/evidence/fatigue_psd_formulas.md:6` | 「⇒ 全部 `txt/XF/14_疲劳与寿命设计.md` 行号引用均以此 commit 为准」 |
+
+⚠ **`fatigue_family_wiring.md` 这一条最典型**：它**自己就预告了行号漂移** ⇒
+它的行号引用**按设计**是快照行号 ⇒ **不许改**。
+
+### 5.5 历史引用清单（**31 处，全量见表 D**）
+
+| 文档 | 处数 | 基准 commit |
+|---|---:|---|
+| `docs/DEFECTS/evidence/fatigue_family_wiring.md` | 26 | `d8e15cbfad92` |
+| `docs/DEFECTS/evidence/abi_layout_fingerprint.md` | 4 | `e6c03c405237` |
+| `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md` | 1 | `cd0a2868cdf7` |
+
+⚠ **对本轮题目的直接影响**：**`abi_enum_comment_stale_refs.md` 自己声明「全部行号均以该 commit 为准」**
+⇒ ⇒ **该报告里那些「过期行号」按其自身口径属历史引用** ⇒ ⇒
+**在负责人裁定「15 项必须立刻订正」时，其中「过期行号」那几项需要先过 D 轴**：
+**若它们落在自述了基准 commit 的文档里 ⇒ 属历史引用 ⇒ 不该改**（改了就把「当时核过、后来漂了」这条考古线索抹掉）。
+
+---
+
+## 6. 未能独立验证 / 疑似漂移（**如实登记，不硬判**）
+
+| 桶 | 处数 | 为什么判不了 | 负责人怎么用 |
+|---|---:|---|---|
+| `REVIEW` 未能独立验证 | **1071** | 文档**只给了定位器**（`X.h:127`），**没有任何内容断言** ⇒ 机械上无从判断「它当初指的是不是这行」 | 人工抽样判读；`sample.py REVIEW <n> <seed>` |
+| `SUSPECT` 疑似漂移 | **267** | 只有**标识符锚点**不在被引行、但锚点在目标文件**别处**存在 ⇒ 证据弱 | 表 E 给了被引行实际内容 + 锚点 + 锚点实测行号 ⇒ 人工判读 |
+
+⚠ **`REVIEW` 占 27.5 %，是本轮最大的盲区** ⇒ ⇒ 它本身是一条**结论**：
+**本仓大量 `路径:行号` 引用是「纯定位器」，既无内容断言、也无时点声明**
+⇒ ⇒ 既**不可机器核对**，也**不可机器订正** ⇒ ⇒ 只能人工，或改用**符号锚 + 章节号**替代行号。
+
+---
+
+## 7. 并发组员在途改动的影响（**时点标注**）
+
+| 项 | 实测 |
+|---|---|
+| 基准 commit | `4b90171bc6850cec2ea5e5843846fedccea11ee4`（`git rev-parse HEAD`，观测时点 **2026-10-22**） |
+| 读数来源 | **全部行号读数取自 `git show 4b90171:<path>`（commit blob）** ⇒ **结论对工作树漂移免疫**（可复现） |
+| 另一组员的在途面 | `include/XF/Solver/*` + `include/XF/Post/*` 共 **18 个文件** |
+| **时点观测** | 逐个比对 `git hash-object <file>`（工作树） vs `git rev-parse 4b90171:<file>`（commit blob）⇒ **18/18 相同** ⇒ 该组员**当时尚未落盘**改动（或已提交） |
+| **受影响的引用** | 指向这 18 个头的引用共 **900 处**：陈旧 367 · 未能独立验证 218 · 正确 213 · 疑似 79 · 历史引用 21 · 越界 2 |
+| **结论的时点性** | ⚠ **本报告对「指向这 18 个头」的 900 处结论，只对 `4b90171` 成立** ⇒ ⇒ **该组员一旦落盘，这 900 处必须重跑**（重跑命令见 §8，只需改 `XF_AUDIT_PIN`） |
+| 对「历史引用」判定的影响 | ⚠ 目标文件若在其后**变长**，被引行**下移** ⇒ **W 判据（写出时是否命中）会翻转** ⇒ ⇒ **历史引用与陈旧的划分对该组员在途头**存在时点依赖 ⇒ ⇒ **以本报告记录的基准 commit 为准** |
+
+⚠ **另需注意**：`include/XF/Solver/Fatigue.h` 是**陈旧项最集中的头（128 处）**，且**正落在另一组员的在途面内**
+⇒ ⇒ **该头的订正应等其落盘后一次性做**，否则会**二次漂移**。
+
+---
+
+## 8. 一键复核命令
+
+```bash
+# ① 全量重跑（抽取 + 核对 + 分布 + 统计 + 本报告表格）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  python3 build/_hlref/audit.py && python3 build/_hlref/summary.py && \
+  python3 build/_hlref/stats.py && python3 build/_hlref/mkreport.py > build/_hlref/tables.md"
+
+# ② 量具分辨力自证（阴性对照 + 变异对照；用 scratch 仓库，不碰 XF 的 git 历史）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && python3 build/_hlref/selftest.py"
+
+# ③ 逐行复核某一处引用（把 <目标文件> / <行号> 换成表里的值）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && git show 4b90171:<目标文件> | sed -n '<行号>p'"
+
+# ④ 抽样人工判读（<class> ∈ CORRECT|STALE|HISTORICAL|SUSPECT|REVIEW|OOB|NOFILE|AMBIG|NOPATH）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && python3 build/_hlref/sample.py STALE 20 20261022"
+
+# ⑤ 并发组员落盘后重跑（改 PIN；先确认工作树已含其改动）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  XF_AUDIT_PIN=<新commit> python3 build/_hlref/audit.py"
+```
+
+⚠ ⑤ 需注意：`audit.py` 默认读 **`git show <PIN>:<path>`** ⇒ 换 PIN 即换基准 ⇒ **结论与基准绑定**。
+
+---
+
+## 9. 仍存疑 / 待负责人裁定
+
+1. **938 处陈旧的订正候选不唯一**（§3.4）⇒ 表 B/C 给的是**实测候选集**，首选行按语义词打分择优
+   ⇒ **多候选处不能直接当订正值用** ⇒ 需人工在候选中择一（典型：断言文本是 `XF_BAD_PARAM` 这类**多处出现**的码）。
+2. **267 处疑似漂移未下结论**（§6）⇒ 只有标识符锚点，证据弱 ⇒ 未列入「必订正」。
+3. **1071 处未能独立验证**（§6）= **27.5 % 的引用无法机器核对** ⇒ 本轮**给不出**它们的漂移结论 ⇒
+   ⇒ 这是**本轮最大的盲区**，也可能是**最大的系统性风险**（纯定位器引用既不可核对也不可订正）。
+4. **`L####` 台账行号族未纳入**（G1，205 处）⇒ **另一族引用漂移** ⇒ 建议单开一轮。
+5. **逗号多行号形态漏计后半**（G2）⇒ 形如 `IO/Stream.h:78,155` 的引用只登记了 `:78`。
+6. **33 处路径歧义**（A3）⇒ 仓内 **39 个同名 `Stub.cpp`** ⇒ 需要一条**目录语义消歧规则**（不是行号问题，是命名问题）。
+7. **82 处裸「第 N 行 / 行 N」不可解析**（A4）⇒ 其目标需人眼读上下文才知。
+8. **`docs/BACKLOG/queue.json`（164 处）属负责人路权** ⇒ 本报告**只登记不判**。
+9. ⚠ **本轮只出清单、未改任何既有文件** ⇒ **订正尚未发生** ⇒ 订正后本报告的「陈旧」计数会变（自证闭环缺失）⇒
+   ⇒ 建议负责人订正后**重跑一次并把结果附在本文件下**（§8 ①），形成「登记 → 订正 → 复核」闭环。
+
+---
+
+## 附：自动生成的逐处清单（表 A1 – 表 G）
+
+<!-- 以下表格由 `build/_hlref/mkreport.py` 从 `build/_hlref/refs.json` 自动生成；输入 = 本报告 §8 ① 的重跑结果 -->
+
+<!-- ===== 自动生成：build/_hlref/mkreport.py（输入 build/_hlref/refs.json） ===== -->
+
+#### 表 A1 · 目标文件不存在（读者按它去查直接扑空）—— 27 处，全量
+
+| # | 引用位置 | 引用原文 | 判定 | 实测原因 |
+|---|---|---|---|---|
+| A1-1 | `docs/BACKLOG/queue.json:139` | `行 42` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-2 | `docs/BACKLOG/queue.json:139` | `行 141` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-3 | `docs/DEFECTS/D-10-dense-rulings.md:1451` | `行 5` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-4 | `docs/DEFECTS/D-10-dense-rulings.md:1452` | `行 3` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-5 | `docs/DEFECTS/D-10-dense-rulings.md:3617` | `行 3381` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-6 | `docs/DEFECTS/evidence/abi_voidptr_impact.md:77` | `行 2541` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-7 | `docs/DEFECTS/evidence/amg_iso48_anchor.md:379` | `第 4 行` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-8 | `docs/DEFECTS/evidence/callback_fault_outlet.md:50` | `docs/ABI/XF_0.1.0-abi.txt:2040` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-9 | `docs/DEFECTS/evidence/callback_fault_outlet.md:138` | `docs/ABI/XF_0.1.0-abi.txt:2040` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-10 | `docs/DEFECTS/evidence/coupled_partial_field.md:23` | `docs/ABI/XF_0.1.0-typedef-prose.txt:95` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-11 | `docs/DEFECTS/evidence/coupled_partial_field.md:253` | `docs/ABI/XF_0.1.0-typedef-prose.txt:95` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-12 | `docs/DEFECTS/evidence/coupled_partial_field.md:367` | `docs/ABI/XF_0.1.0-typedef-prose.txt:95` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-13 | `docs/DEFECTS/evidence/coupled_partial_field.md:397` | `docs/ABI/XF_0.1.0-typedef-prose.txt:95` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-14 | `docs/DEFECTS/evidence/deadopts_selftest.md:80` | `include/XF/Core/Demo.h:11` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-15 | `docs/DEFECTS/evidence/deadopts_selftest.md:81` | `src/Core/Demo.cpp:4` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-16 | `docs/DEFECTS/evidence/deadopts_selftest.md:82` | `src/Core/Demo.cpp:8` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-17 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:571` | `abi.txt:2169` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-18 | `docs/DEFECTS/evidence/ghostapi_selftest.md:95` | `include/XF/Core/Demo.h:8` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-19 | `docs/DEFECTS/evidence/ghostapi_selftest.md:96` | `src/Core/Demo/Demo.cpp:10` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-20 | `docs/DEFECTS/evidence/ghostapi_selftest.md:97` | `src/Core/Demo/Demo.cpp:16` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-21 | `docs/DEFECTS/evidence/ghostapi_selftest.md:98` | `src/Core/Demo/Other.cpp:3` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-22 | `docs/DEFECTS/evidence/heat_noconverge_class.md:341` | `行 107` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-23 | `docs/DEFECTS/evidence/heat_noconverge_class.md:342` | `行 122` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-24 | `docs/DEFECTS/evidence/heat_noconverge_class.md:343` | `行 135` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-25 | `docs/DEFECTS/evidence/ilu_negpivot.md:43` | `run_output.txt:111` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-26 | `docs/DEFECTS/evidence/solver_fault_outlet.md:64` | `docs/ABI/XF_0.1.0-abi.txt:1927` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+| A1-27 | `tools/ruling_ref_check.py:35` | `...md:271` | **文件不存在** | 目标路径在仓库中不存在（missing） |
+
+#### 表 A2 · 行号越界（文件存在，但行号超过文件行数）—— 29 处，全量
+
+| # | 引用位置 | 引用的目标 | 被引行实际内容 | 实测原因 |
+|---|---|---|---|---|
+| A2-1 | `docs/BACKLOG/queue.json:183` | `tests/Unit/Math/TestTensor.cpp:582` |  | 行号 582 越界（文件共 412 行） |
+| A2-2 | `docs/BACKLOG/queue.json:183` | `tests/Unit/Math/TestTensor.cpp:484` |  | 行号 484 越界（文件共 412 行） |
+| A2-3 | `docs/BACKLOG/queue.json:3227` | `CMakeLists.txt:195` |  | 行号 195 越界（文件共 178 行） |
+| A2-4 | `docs/DEFECTS/D-10-dense-rulings.md:508` | `src/Linalg/Dense/DenseTrans.cpp:0` |  | 行号 0 越界（文件共 491 行） |
+| A2-5 | `docs/DEFECTS/D-10-dense-rulings.md:1979` | `include/XF/Solver/LayerCtx.h:217` |  | 行号 217 越界（文件共 134 行） |
+| A2-6 | `docs/DEFECTS/D-10-dense-rulings.md:3350` | `tools/gen_stub.py:1099` |  | 行号 1099 越界（文件共 1031 行） |
+| A2-7 | `docs/DEFECTS/D-10-dense-rulings.md:3381` | `docs/DEFECTS/evidence/l8_l9_layer_conflict.md:629` |  | 行号 629 越界（文件共 106 行） |
+| A2-8 | `docs/DEFECTS/D-10-dense-rulings.md:3381` | `docs/DEFECTS/evidence/l8_l9_layer_conflict.md:1704` |  | 行号 1704 越界（文件共 106 行） |
+| A2-9 | `docs/DEFECTS/D-10-dense-rulings.md:3381` | `docs/DEFECTS/evidence/l8_l9_layer_conflict.md:1787` |  | 行号 1787 越界（文件共 106 行） |
+| A2-10 | `docs/DEFECTS/D-10-dense-rulings.md:3608` | `include/XF/Linalg/Ordering.h:3381` |  | 行号 3381 越界（文件共 346 行） |
+| A2-11 | `docs/DEFECTS/D-10-dense-rulings.md:3608` | `include/XF/Linalg/Ordering.h:1704` |  | 行号 1704 越界（文件共 346 行） |
+| A2-12 | `docs/DEFECTS/D-10-dense-rulings.md:3608` | `include/XF/Linalg/Ordering.h:1787` |  | 行号 1787 越界（文件共 346 行） |
+| A2-13 | `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:112` | `include/XF/Solver/Convergence.h:2050` |  | 行号 2050 越界（文件共 281 行） |
+| A2-14 | `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:251` | `tools/abi.py:2050` |  | 行号 2050 越界（文件共 1099 行） |
+| A2-15 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md:197` | `docs/ABI/XF_0.2.0-abi.txt:0` |  | 行号 0 越界（文件共 2641 行） |
+| A2-16 | `docs/DEFECTS/evidence/amg_iso48_anchor.md:404` | `include/XF/Linalg/Precond.h:2079` |  | 行号 2079 越界（文件共 577 行） |
+| A2-17 | `docs/DEFECTS/evidence/contract5_l1_review.md:100` | `include/XF/Core/Status.h:802` |  | 行号 802 越界（文件共 318 行） |
+| A2-18 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:412` | `include/XF/XF.h:2541` |  | 行号 2541 越界（文件共 92 行） |
+| A2-19 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:23` | `include/XF/Linalg/Dense.h:0` |  | 行号 0 越界（文件共 587 行） |
+| A2-20 | `docs/DEFECTS/evidence/determinism_selftest.md:862` | `src/Linalg/Ordering/Ordering.cpp:0` |  | 行号 0 越界（文件共 2372 行） |
+| A2-21 | `docs/DEFECTS/evidence/determinism_selftest.md:863` | `src/Linalg/Ordering/Ordering.cpp:0` |  | 行号 0 越界（文件共 2372 行） |
+| A2-22 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:364` | `src/Solver/Fatigue/Stub.cpp:57` |  | 区间终点 61 越界（文件共 57 行） |
+| A2-23 | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:268` | `src/Solver/Fatigue/Stub.cpp:70` |  | 行号 70 越界（文件共 57 行） |
+| A2-24 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:155` | `src/Solver/Fatigue/Stub.cpp:57` |  | 区间终点 61 越界（文件共 57 行） |
+| A2-25 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:156` | `src/Solver/Fatigue/Stub.cpp:63` |  | 行号 63 越界（文件共 57 行） |
+| A2-26 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:157` | `src/Solver/Fatigue/Stub.cpp:70` |  | 行号 70 越界（文件共 57 行） |
+| A2-27 | `docs/DEFECTS/evidence/math_noconverge_scope.md:69` | `src/Solver/Fatigue/Stub.cpp:57` |  | 区间终点 61 越界（文件共 57 行） |
+| A2-28 | `docs/DEFECTS/evidence/matrix_outcol_policy.md:435` | `include/XF/Linalg/Sparse.h:0` |  | 行号 0 越界（文件共 553 行） |
+| A2-29 | `tests/Unit/Linalg/TestDenseTrans.cpp:36` | `include/XF/Linalg/Dense.h:0` |  | 行号 0 越界（文件共 587 行） |
+
+#### 表 A3 · 目标路径歧义（仓内有多个同名候选，需人工择一）—— 33 处，全量
+
+| # | 引用位置 | 引用原文 | 候选目标（实测） |
+|---|---|---|---|
+| A3-1 | `docs/BACKLOG/queue.json:301` | `L4（Field/Field.h:111` | :include/XF/Core/Field.h、include/XF/Field/Field.h |
+| A3-2 | `docs/BACKLOG/queue.json:1180` | `第 0 行` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-3 | `docs/BACKLOG/queue.json:2520` | `src/Solver/Convergence/Stub.cpp:38-42` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-4 | `docs/DEFECTS/D-10-dense-rulings.md:1206` | `src/Solver/Convergence/Stub.cpp:38-42` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-5 | `docs/DEFECTS/D-10-dense-rulings.md:1245` | `src/Solver/Convergence/Stub.cpp:38-54` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-6 | `docs/DEFECTS/D-10-dense-rulings.md:1960` | `行 120` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-7 | `docs/DEFECTS/D-10-dense-rulings.md:1980` | `第 209 行` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-8 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:400` | `Stub.cpp:45-55` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-9 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:597` | `Stub.cpp:45-55` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-10 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:599` | `Stub.cpp:57-61` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-11 | `docs/DEFECTS/evidence/fatigue_curve_ownership.md:136` | `.\Solver\Fatigue\Stub.cpp:45` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-12 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:531` | `Stub.cpp:6` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-13 | `docs/DEFECTS/evidence/g15_pm001_ledger.md:114` | `src/Solver/Analysis/Stub.cpp:39-43` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-14 | `docs/DEFECTS/evidence/g15_pm001_ledger.md:126` | `src/Solver/Spectral/Stub.cpp:45-49` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-15 | `docs/DEFECTS/evidence/g15_pm001_ledger.md:132` | `src/Solver/Spectral/Stub.cpp:45-49` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-16 | `docs/DEFECTS/evidence/ghostapi_selftest.md:99` | `src/Core/Demo/Stub.cpp:3` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-17 | `docs/DEFECTS/evidence/l8_fault_writeback_scope.md:456` | `src/Solver/Convergence/Stub.cpp:23` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-18 | `docs/DEFECTS/evidence/l8_fault_writeback_scope.md:457` | `src/Solver/Convergence/Stub.cpp:38` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-19 | `docs/DEFECTS/evidence/math_noconverge_scope.md:19` | `Convergence/Stub.cpp:41` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-20 | `docs/DEFECTS/evidence/math_noconverge_scope.md:69` | `Stub.cpp:25` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-21 | `docs/DEFECTS/evidence/math_noconverge_scope.md:69` | `Stub.cpp:33` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-22 | `docs/DEFECTS/evidence/math_noconverge_scope.md:70` | `src/Solver/Fluid/Stub.cpp:63-67` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-23 | `docs/DEFECTS/evidence/math_noconverge_scope.md:70` | `Stub.cpp:25` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-24 | `docs/DEFECTS/evidence/math_noconverge_scope.md:73` | `src/Solver/Convergence/Stub.cpp:38-42` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-25 | `docs/DEFECTS/evidence/result_structsize_audit.md:907` | `Stub.cpp:51` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-26 | `docs/DEFECTS/evidence/solver_fault_outlet.md:19` | `src/Solver/Convergence/Stub.cpp:38-42` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-27 | `docs/DEFECTS/evidence/solver_fault_outlet.md:45` | `src/Solver/Convergence/Stub.cpp:38-42` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-28 | `docs/DEFECTS/evidence/solver_fault_outlet.md:109` | `Stub.cpp:50-54` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-29 | `docs/DEFECTS/evidence/solver_fault_outlet.md:118` | `Stub.cpp:38-54` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-30 | `docs/DEFECTS/evidence/solver_fault_outlet.md:131` | `Stub.cpp:38-54` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+| A3-31 | `txt/XF/09_非线性与线性求解设计.md:1587` | `Field.h:38` | :include/XF/Core/Field.h、include/XF/Field/Field.h |
+| A3-32 | `txt/XF/11_热传导与流体求解设计.md:1408` | `Field.h:37` | :include/XF/Core/Field.h、include/XF/Field/Field.h |
+| A3-33 | `txt/XF/19_开发路线图与里程碑.md:87` | `行 3` | :src/Comp/Registry/Stub.cpp、src/Elem/ElemKernel/Stub.cpp、src/Elem/Eval/Stub.cpp…（共 37 个） |
+
+#### 表 A4 · 上下文式引用（裸「第 N 行」/「行 N」）无法解析出目标文件 —— 82 处，全量
+
+| # | 引用位置 | 引用原文 | 实测原因 |
+|---|---|---|---|
+| A4-1 | `docs/BACKLOG/queue.json:4032` | `行 1099` | 上下文未能解析出目标文件 |
+| A4-2 | `docs/BACKLOG/queue.json:4420` | `行 212` | 上下文未能解析出目标文件 |
+| A4-3 | `docs/BACKLOG/queue.json:5758` | `第 104 行` | 上下文未能解析出目标文件 |
+| A4-4 | `docs/DEFECTS/D-10-dense-rulings.md:139` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-5 | `docs/DEFECTS/D-10-dense-rulings.md:2414` | `行 688` | 上下文未能解析出目标文件 |
+| A4-6 | `docs/DEFECTS/D-10-dense-rulings.md:2428` | `行 688` | 上下文未能解析出目标文件 |
+| A4-7 | `docs/DEFECTS/evidence/Ordering.amd-fixed.cpp:433` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-8 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md:196` | `行 394` | 上下文未能解析出目标文件 |
+| A4-9 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md:376` | `行 394` | 上下文未能解析出目标文件 |
+| A4-10 | `docs/DEFECTS/evidence/abi_voidptr_impact.md:334` | `行 12` | 上下文未能解析出目标文件 |
+| A4-11 | `docs/DEFECTS/evidence/abi_voidptr_impact.md:334` | `行 0` | 上下文未能解析出目标文件 |
+| A4-12 | `docs/DEFECTS/evidence/abi_voidptr_impact.md:337` | `行 22` | 上下文未能解析出目标文件 |
+| A4-13 | `docs/DEFECTS/evidence/abi_voidptr_impact.md:337` | `行 0` | 上下文未能解析出目标文件 |
+| A4-14 | `docs/DEFECTS/evidence/coupled_partial_field.md:347` | `行 120` | 上下文未能解析出目标文件 |
+| A4-15 | `docs/DEFECTS/evidence/deadopts_selftest.md:117` | `行 3` | 上下文未能解析出目标文件 |
+| A4-16 | `docs/DEFECTS/evidence/deadopts_selftest.md:120` | `行 3` | 上下文未能解析出目标文件 |
+| A4-17 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:225` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-18 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:517` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-19 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:526` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-20 | `docs/DEFECTS/evidence/dense_impl_design.md:711` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-21 | `docs/DEFECTS/evidence/determinism_selftest.md:685` | `行 0` | 上下文未能解析出目标文件 |
+| A4-22 | `docs/DEFECTS/evidence/determinism_selftest.md:691` | `行 1` | 上下文未能解析出目标文件 |
+| A4-23 | `docs/DEFECTS/evidence/determinism_selftest.md:698` | `行 0` | 上下文未能解析出目标文件 |
+| A4-24 | `docs/DEFECTS/evidence/faulttext_status_design.md:26` | `行 1` | 上下文未能解析出目标文件 |
+| A4-25 | `docs/DEFECTS/evidence/heat_noconverge_class.md:344` | `行 150` | 上下文未能解析出目标文件 |
+| A4-26 | `docs/DEFECTS/evidence/heat_noconverge_class.md:429` | `行 166` | 上下文未能解析出目标文件 |
+| A4-27 | `docs/DEFECTS/evidence/heat_noconverge_class.md:429` | `行 169` | 上下文未能解析出目标文件 |
+| A4-28 | `docs/DEFECTS/evidence/ilu_sym_gate_impl.md:213` | `第 43 行` | 上下文未能解析出目标文件 |
+| A4-29 | `docs/DEFECTS/evidence/matrix_outcol_policy.md:130` | `行 100` | 上下文未能解析出目标文件 |
+| A4-30 | `docs/DEFECTS/evidence/matrix_outcol_policy.md:299` | `行 0` | 上下文未能解析出目标文件 |
+| A4-31 | `docs/DEFECTS/evidence/matrix_outcol_policy.md:343` | `行 14` | 上下文未能解析出目标文件 |
+| A4-32 | `docs/DEFECTS/evidence/order_bw_independent.md:99` | `行 1` | 上下文未能解析出目标文件 |
+| A4-33 | `docs/DEFECTS/evidence/order_bw_independent.md:103` | `行 1` | 上下文未能解析出目标文件 |
+| A4-34 | `docs/DEFECTS/evidence/order_bw_independent.md:107` | `行1` | 上下文未能解析出目标文件 |
+| A4-35 | `docs/DEFECTS/evidence/order_bw_independent.md:107` | `行2` | 上下文未能解析出目标文件 |
+| A4-36 | `docs/DEFECTS/evidence/order_bw_independent.md:108` | `行1` | 上下文未能解析出目标文件 |
+| A4-37 | `docs/DEFECTS/evidence/order_bw_independent.md:111` | `行 3` | 上下文未能解析出目标文件 |
+| A4-38 | `docs/DEFECTS/evidence/order_bw_independent.md:111` | `行 0` | 上下文未能解析出目标文件 |
+| A4-39 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:298` | `行 0` | 上下文未能解析出目标文件 |
+| A4-40 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:303` | `行 0` | 上下文未能解析出目标文件 |
+| A4-41 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:310` | `行 1` | 上下文未能解析出目标文件 |
+| A4-42 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:316` | `行 0` | 上下文未能解析出目标文件 |
+| A4-43 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:323` | `行 0` | 上下文未能解析出目标文件 |
+| A4-44 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:328` | `行 0` | 上下文未能解析出目标文件 |
+| A4-45 | `docs/DEFECTS/evidence/ordering_symgraph_fix.md:344` | `行 1` | 上下文未能解析出目标文件 |
+| A4-46 | `docs/DEFECTS/evidence/result_structsize_audit.md:423` | `行 174` | 上下文未能解析出目标文件 |
+| A4-47 | `docs/DEFECTS/evidence/result_structsize_audit.md:504` | `行 201` | 上下文未能解析出目标文件 |
+| A4-48 | `docs/DEFECTS/evidence/result_structsize_audit.md:505` | `行 37` | 上下文未能解析出目标文件 |
+| A4-49 | `docs/DEFECTS/evidence/result_structsize_audit.md:881` | `第 63 行` | 上下文未能解析出目标文件 |
+| A4-50 | `docs/DEFECTS/evidence/ruling_renumber_map.md:9` | `行 11` | 上下文未能解析出目标文件 |
+| A4-51 | `docs/DEFECTS/evidence/ruling_renumber_map.md:9` | `行 629` | 上下文未能解析出目标文件 |
+| A4-52 | `docs/DEFECTS/evidence/ruling_renumber_map.md:10` | `行 1704` | 上下文未能解析出目标文件 |
+| A4-53 | `docs/DEFECTS/evidence/ruling_renumber_map.md:10` | `行 1787` | 上下文未能解析出目标文件 |
+| A4-54 | `docs/DEFECTS/evidence/solver_seg_table_reconcile.md:73` | `第 3 行` | 上下文未能解析出目标文件 |
+| A4-55 | `include/XF/Linalg/Dense.h:78` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-56 | `include/XF/Linalg/Dense.h:79` | `第 1 行` | 上下文未能解析出目标文件 |
+| A4-57 | `src/Linalg/Dense/DenseTrans.cpp:429` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-58 | `src/Linalg/Dense/DenseTrans.cpp:429` | `第 1 行` | 上下文未能解析出目标文件 |
+| A4-59 | `src/Linalg/Ordering/Ordering.cpp:603` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-60 | `tests/Unit/Linalg/TestDenseBlas.cpp:829` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-61 | `tests/Unit/Linalg/TestDenseBlas.cpp:831` | `第 1 行` | 上下文未能解析出目标文件 |
+| A4-62 | `tests/Unit/Linalg/TestDenseTrans.cpp:1165` | `第 0 行` | 上下文未能解析出目标文件 |
+| A4-63 | `tests/Unit/Linalg/TestDenseTrans.cpp:1165` | `第 1 行` | 上下文未能解析出目标文件 |
+| A4-64 | `tests/Unit/Linalg/TestLinalgSeam.cpp:376` | `行 0` | 上下文未能解析出目标文件 |
+| A4-65 | `tests/Unit/Linalg/TestLinalgSeam.cpp:376` | `行 1` | 上下文未能解析出目标文件 |
+| A4-66 | `tests/Unit/Linalg/TestLinalgSeam.cpp:376` | `行 2` | 上下文未能解析出目标文件 |
+| A4-67 | `tests/Unit/Linalg/TestLinalgSeam.cpp:376` | `行 3` | 上下文未能解析出目标文件 |
+| A4-68 | `tests/Unit/Linalg/TestSolve.cpp:337` | `行 0` | 上下文未能解析出目标文件 |
+| A4-69 | `tests/Unit/Linalg/TestSolve.cpp:341` | `行 1` | 上下文未能解析出目标文件 |
+| A4-70 | `tests/Unit/Linalg/TestSolve.cpp:347` | `行 2` | 上下文未能解析出目标文件 |
+| A4-71 | `tools/ruling_ref_check.py:12` | `第 11 行` | 上下文未能解析出目标文件 |
+| A4-72 | `tools/ruling_ref_check.py:12` | `第 629 行` | 上下文未能解析出目标文件 |
+| A4-73 | `txt/XF/03_数学与数值内核设计.md:94` | `行 4` | 上下文未能解析出目标文件 |
+| A4-74 | `txt/XF/04_线性代数与稀疏求解设计.md:240` | `行 20` | 上下文未能解析出目标文件 |
+| A4-75 | `txt/XF/04_线性代数与稀疏求解设计.md:483` | `行 7` | 上下文未能解析出目标文件 |
+| A4-76 | `txt/XF/04_线性代数与稀疏求解设计.md:495` | `行 0` | 上下文未能解析出目标文件 |
+| A4-77 | `txt/XF/04_线性代数与稀疏求解设计.md:496` | `行 1` | 上下文未能解析出目标文件 |
+| A4-78 | `txt/XF/04_线性代数与稀疏求解设计.md:497` | `行 2` | 上下文未能解析出目标文件 |
+| A4-79 | `txt/XF/04_线性代数与稀疏求解设计.md:498` | `行 3` | 上下文未能解析出目标文件 |
+| A4-80 | `txt/XF/04_线性代数与稀疏求解设计.md:499` | `行 4` | 上下文未能解析出目标文件 |
+| A4-81 | `txt/XF/04_线性代数与稀疏求解设计.md:501` | `行 9` | 上下文未能解析出目标文件 |
+| A4-82 | `txt/XF/04_线性代数与稀疏求解设计.md:502` | `行10` | 上下文未能解析出目标文件 |
+
+#### 表 B · 自始误引（写下时就指错 ⇒ 与历史无关，必订正）（936 处）
+
+| # | 引用位置 | 引用的目标 | 被引行实际内容（前 60 字） | 文档断言 | 订正候选（实测行号） |
+|---|---|---|---|---|---|
+| B1 | `docs/BACKLOG/queue.json:63` | `src/Linalg/Ordering/Ordering.cpp:764` | } | 分隔集为空 ⇒ 整块退回 RCM | `818` |
+| B2 | `docs/BACKLOG/queue.json:483` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | XF_LINALG_SHAPE | `153` |
+| B3 | `docs/BACKLOG/queue.json:504` | `src/Linalg/Ordering/Ordering.cpp:1541` | // ⚠⚠ **更新对象必须是 N(pk)（距离 1），不是 `newset`（距离 2）** | if (extDeg != nullptr) { (void)0; } | `98` |
+| B4 | `docs/BACKLOG/queue.json:530` | `docs/DEFECTS/evidence/dense_contract_research.md:6` | > **只读依据**：`include/XF/Linalg/{Sparse,Oper,Precond,Backend}.… | 失败不写出参 | `42` |
+| B5 | `docs/BACKLOG/queue.json:685` | `include/XF/Linalg/Ordering.h:231` | * @param[in] order 排序句柄。 | opts 须与随后 `XfOrder_Create` 同口径 | `63` |
+| B6 | `docs/BACKLOG/queue.json:802` | `include/XF/Linalg/Precond.h:66` | * 裁定 16「同层同错两码」）：L2 层同一类错误此前有 | XF_LINALG_PRECOND_APPLIC | `551` |
+| B7 | `docs/BACKLOG/queue.json:802` | `include/XF/Core/Status.h:152` | * ──────────────────────────────────────────────────────────… | XF_LINALG_PRECOND_APPLIC | `156` |
+| B8 | `docs/BACKLOG/queue.json:1050` | `src/Linalg/Solve/Solve.cpp:1350` | // ⚠ **判据**（D-10 裁定 132）：这是**调用方前提不满足**（把矩阵按对称 | XF_LINALG_SHAPE | `1266` |
+| B9 | `docs/BACKLOG/queue.json:1139` | `src/Linalg/Solve/Solve.cpp:1265` | if (block == nullptr \|\| block->magic != kFactorMagic) { | XF_OOM | `1062` |
+| B10 | `docs/BACKLOG/queue.json:1139` | `src/Linalg/Eigen/Eigen.cpp:1664` | } | XF_NOT_IMPLEMENTED | `2067` |
+| B11 | `docs/BACKLOG/queue.json:1643` | `tests/Unit/Linalg/TestPrecond.cpp:419` | /// | 对称存储 + ILU0 ⇒ 构造成功 | `60` |
+| B12 | `docs/BACKLOG/queue.json:1644` | `src/Linalg/Precond/Precond.cpp:2759` | /// ⚠ **粗化停止条件**（三者任一即停）：本层规模 ≤ coarseNums（粗到阈值即直解）、 | Create | `3432` |
+| B13 | `docs/BACKLOG/queue.json:1699` | `tests/Unit/Linalg/TestPrecond.cpp:419` | /// | 对称存储 + ILU0 ⇒ 构造成功 | `60` |
+| B14 | `docs/BACKLOG/queue.json:1700` | `include/XF/Linalg/Sparse.h:173` | * `XF_STALE_HANDLE` / `XF_LINALG_ILL_COND` / | XF_MAT_SYMMETRIC | `259` |
+| B15 | `docs/BACKLOG/queue.json:1700` | `src/Linalg/Sparse/Csr.cpp:1436` | m->symmetry = desc->symmetry; | XF_MAT_SYMMETRIC | `842` |
+| B16 | `docs/BACKLOG/queue.json:1700` | `src/Linalg/Sparse/Csr.cpp:532` | if (symmetry != nullptr) { | XF_MAT_SYMMETRIC | `842` |
+| B17 | `docs/BACKLOG/queue.json:1700` | `src/Linalg/Precond/Precond.cpp:2164` | /// ⚠ **两遍构造**：第 ① 遍数条目、第 ② 遍填数值（重算同一组条目 ⇒ 逐位一致）。 | XF_MAT_SYMMETRIC | `3851` |
+| B18 | `docs/BACKLOG/queue.json:1700` | `src/Linalg/Precond/Precond.cpp:2184` | for (int64_t i = 0; i < n; ++i) { | XfPrecondOpts | `836` |
+| B19 | `docs/BACKLOG/queue.json:1700` | `src/Linalg/Precond/Precond.cpp:2157` | /// @param[out] robustRows 用「修正经典插值」的细点数（0 ⇒ 本层全是箱/轴或分片常数） | Refactor | `212` |
+| B20 | `docs/BACKLOG/queue.json:1700` | `tests/Unit/Linalg/TestIter.cpp:1045` | struct FamilyCase { | Refactor | `1231` |
+| B21 | `docs/BACKLOG/queue.json:1942` | `include/XF/Linalg/Precond.h:238` | /// 走 `Oper.h` 的 `XfMat_CheckSymmetry`）⇒ 与既有族门同源。 | @return | `353` |
+| B22 | `docs/BACKLOG/queue.json:1943` | `src/Linalg/Precond/Precond.cpp:656` | ++ip; | ILU-SYM-GATE | `722` |
+| B23 | `docs/BACKLOG/queue.json:1943` | `src/Linalg/Precond/Precond.cpp:685` | return XF_LINALG_PRECOND_APPLIC; ///< 无对角元 ⇒ 奇异 | 补进 `Create`/`EstimateMemory | `3819` |
+| B24 | `docs/BACKLOG/queue.json:2042` | `src/Linalg/Ordering/Ordering.cpp:2225` | std::memcpy(colIdx, ncol, static_cast<size_t>(nnz) * sizeof(… | XF_PROPAGATE(XfCsr_PatternView(...)) | `346` |
+| B25 | `docs/BACKLOG/queue.json:2066` | `include/XF/Field/DofReorder.h:343` | * `XfDofSubset_Remap` 显式造一个与本子集**同源**的映射，再交给 | @note | `123` |
+| B26 | `docs/BACKLOG/queue.json:2092` | `include/XF/Core/Status.h:172` | * 字面写法，门禁就判成「声明落在注释内」。门禁会扫到**关于它自己的说明 | #ifndef | `45` |
+| B27 | `docs/BACKLOG/queue.json:2092` | `tools/failmatrix.py:436` | "落地且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED", | 首个含 `入口失败矩阵` 字面串的行 | `290` |
+| B28 | `docs/BACKLOG/queue.json:2116` | `include/XF/Mesh/Sew.h:77` | * `STALE_HANDLE`）共 11 处改为**登记表全名**——逐个查 | #ifndef | `86` |
+| B29 | `docs/BACKLOG/queue.json:2116` | `include/XF/Core/Status.h:165` | * 序号 1–4 为 B2 冻结内容。5–10 为 B12 网格工具链批次补入： | #ifndef | `45` |
+| B30 | `docs/BACKLOG/queue.json:2117` | `include/XF/Core/Status.h:172` | * 字面写法，门禁就判成「声明落在注释内」。门禁会扫到**关于它自己的说明 | #ifndef | `45` |
+| B31 | `docs/BACKLOG/queue.json:2195` | `include/XF/Elem/Eval.h:67` | * 进 `Core/Status.h` 的单元段（段内序号 4）⇒ 不触发 | XF_MAKE_STATUS(XF_SEG_ELEM, 4) | `92` |
+| B32 | `docs/BACKLOG/queue.json:2242` | `src/Linalg/Eigen/Eigen.cpp:1787` | return w; | XF_NOT_IMPLEMENTED | `14` |
+| B33 | `docs/BACKLOG/queue.json:2243` | `src/Linalg/Eigen/Eigen.cpp:1784` | } | XF_NOT_IMPLEMENTED | `14` |
+| B34 | `docs/BACKLOG/queue.json:2266` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | #ifndef | `45` |
+| B35 | `docs/BACKLOG/queue.json:2266` | `include/XF/Core/Status.h:165` | * 序号 1–4 为 B2 冻结内容。5–10 为 B12 网格工具链批次补入： | #ifndef | `45` |
+| B36 | `docs/BACKLOG/queue.json:2313` | `tools/failmatrix.py:436` | "落地且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED", | *首个**含 `入口失败矩阵` 字面串的行 | `290` |
+| B37 | `docs/BACKLOG/queue.json:2402` | `include/XF/Solver/Convergence.h:154` | XF_ACT_USE_ARCLEN = 7, ///< 改用弧长法 | @warning | `206` |
+| B38 | `docs/BACKLOG/queue.json:2402` | `include/XF/Linalg/Sparse.h:456` | * @param[in] opts 求解选项。 | 表头「出参 | `200` |
+| B39 | `docs/BACKLOG/queue.json:2402` | `include/XF/Mesh/Topology.h:290` | */ | // TODO | `64` |
+| B40 | `docs/BACKLOG/queue.json:2434` | `include/XF/Solver/Fluid.h:218` | * @note **顺序固定是确定性的前提**：面通量与归约都按体号升序做，线程数 | 09 篇 §7 | `247` |
+| B41 | `docs/BACKLOG/queue.json:2468` | `include/XF/Solver/Spectral.h:124` | int32_t status; ///< XfStatus 值 | XF_LINALG_NO_CONVERGE | `38` |
+| B42 | `docs/BACKLOG/queue.json:2468` | `include/XF/Linalg/Sparse.h:364` | int32_t iterativeMax; ///< 迭代法最大迭代数（直解法忽略） | XfMat_Solve | `511` |
+| B43 | `docs/BACKLOG/queue.json:2468` | `include/XF/Core/Status.h:239` | * ──────────────────────────────────────────────────────────… | XF_IO_WRITE_FAILED | `241` |
+| B44 | `docs/BACKLOG/queue.json:2671` | `docs/DEFECTS/D-10-dense-rulings.md:5` | > **裁定人**：项目负责人。**组员无权改判据**；本文件每一条都是负责人裁定。 | notes | `2993` |
+| B45 | `docs/BACKLOG/queue.json:2921` | `include/XF/Solver/Coupled.h:128` | int32_t structSize; ///< **首字段，必须 == sizeof(XfCoupledConfig)… | ctx-confined | `43` |
+| B46 | `docs/BACKLOG/queue.json:2922` | `include/XF/Solver/Fault.h:85` | * @note 本入口**不分配内存**：故障槽是定长内嵌的 ⇒ 诊断路径零分配。 | fault | `109` |
+| B47 | `docs/BACKLOG/queue.json:2945` | `include/XF/Solver/Coupled.h:124` | } XfCosiCfg; | typedef int32_t (*XfBlockSolveFn)(void* … | `158` |
+| B48 | `docs/BACKLOG/queue.json:2946` | `include/XF/Solver/Coupled.h:124` | } XfCosiCfg; | int32_t | `95` |
+| B49 | `docs/BACKLOG/queue.json:4627` | `src/Linalg/Ordering/Ordering.cpp:1141` | const int32_t beg = seg[si]; | deep=1 | `168` |
+| B50 | `docs/BACKLOG/queue.json:4651` | `src/Linalg/Ordering/Ordering.cpp:1141` | const int32_t beg = seg[si]; | deep=1 | `168` |
+| B51 | `docs/DEFECTS/D-02-linalg-sparse-three-defects.md:126` | `src/Linalg/Ordering/Ordering.cpp:372` | --j; | BuildSymGraph | `611` |
+| B52 | `docs/DEFECTS/D-02-linalg-sparse-three-defects.md:215` | `src/Linalg/Ordering/Ordering.cpp:955` | // ⇒ 取**起点自身**作分隔集：它在覆盖分量里是叶子 ⇒ 去掉它后剩余集 | OrderAmdLike | `107` |
+| B53 | `docs/DEFECTS/D-02-linalg-sparse-three-defects.md:407` | `src/Linalg/Ordering/Ordering.cpp:764` | } | 分隔集为空 ⇒ 整块退回 RCM | `818` |
+| B54 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:51` | `src/Linalg/Precond/Precond.cpp:1970` | } | EstimateMemory | `3819` |
+| B55 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:208` | `src/Linalg/Solve/Solve.cpp:1265` | if (block == nullptr \|\| block->magic != kFactorMagic) { | kind==XF_ITER_PCG | `13` |
+| B56 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:208` | `tests/Unit/Linalg/TestSolve.cpp:925` | std::vector<double> denseSym; | kind==XF_ITER_PCG | `944` |
+| B57 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:222` | `src/Linalg/Solve/Solve.cpp:1342` | } | 实现返 `XF_BAD_PARAM`（`:1342-1345`） | `1299` |
+| B58 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:307` | `src/Linalg/Solve/Solve.cpp:1239` | x[f->perm[k]] = y[k]; | XfMat_Solve | `6` |
+| B59 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:327` | `src/Linalg/Solve/Solve.cpp:1238` | for (int64_t k = 0; k < n; ++k) { | status | `1288` |
+| B60 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:595` | `src/Linalg/Precond/Precond.cpp:2184` | for (int64_t i = 0; i < n; ++i) { | Create | `77` |
+| B61 | `docs/DEFECTS/D-10-dense-rulings.md:39` | `src/Linalg/Oper/Oper.cpp:281` | } | tol <= 0 | `276` |
+| B62 | `docs/DEFECTS/D-10-dense-rulings.md:572` | `include/XF/Linalg/Precond.h:382` | * `XF_STALE_HANDLE`**；**长度/值型错配返回 `XF_LINALG_SHAPE`**；**ILU … | @return | `353` |
+| B63 | `docs/DEFECTS/D-10-dense-rulings.md:685` | `src/Linalg/Eigen/Eigen.cpp:1784` | } | XF_NOT_IMPLEMENTED | `14` |
+| B64 | `docs/DEFECTS/D-10-dense-rulings.md:687` | `include/XF/Linalg/Oper.h:73` | * rev9 **一致** ⇒ 全仓该码的**定义处只剩 `Status.h` 一处**。 | XF_LINALG_SHAPE | `61` |
+| B65 | `docs/DEFECTS/D-10-dense-rulings.md:688` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | XF_LINALG_SHAPE | `153` |
+| B66 | `docs/DEFECTS/D-10-dense-rulings.md:711` | `src/Linalg/Solve/Solve.cpp:920` |  | XF_INVALID_DATA | `939` |
+| B67 | `docs/DEFECTS/D-10-dense-rulings.md:711` | `src/Linalg/Solve/Solve.cpp:1249` | /// ⚠ **只读因子**：本函数与它的调用者**不写因子任何字段** ⇒ 同一矩阵的因子 | XF_INVALID_DATA | `939` |
+| B68 | `docs/DEFECTS/D-10-dense-rulings.md:724` | `src/Linalg/Eigen/Eigen.cpp:1787` | return w; | XF_NOT_IMPLEMENTED | `14` |
+| B69 | `docs/DEFECTS/D-10-dense-rulings.md:733` | `include/XF/Mesh/Topology.h:76` | #include "XF/Mesh/Mesh.h" | #ifndef | `70` |
+| B70 | `docs/DEFECTS/D-10-dense-rulings.md:753` | `include/XF/Linalg/Oper.h:73` | * rev9 **一致** ⇒ 全仓该码的**定义处只剩 `Status.h` 一处**。 | XF_LINALG_SHAPE | `61` |
+| B71 | `docs/DEFECTS/D-10-dense-rulings.md:757` | `include/XF/Mesh/Repair.h:161` | * 返回 XF_MESH_NOT_SEWN。 | @warning | `135` |
+| B72 | `docs/DEFECTS/D-10-dense-rulings.md:758` | `include/XF/Field/DofReorder.h:343` | * `XfDofSubset_Remap` 显式造一个与本子集**同源**的映射，再交给 | @note | `123` |
+| B73 | `docs/DEFECTS/D-10-dense-rulings.md:817` | `src/Linalg/Precond/Precond.cpp:2759` | /// ⚠ **粗化停止条件**（三者任一即停）：本层规模 ≤ coarseNums（粗到阈值即直解）、 | Create | `77` |
+| B74 | `docs/DEFECTS/D-10-dense-rulings.md:824` | `tests/Unit/Linalg/TestPrecond.cpp:425` | /// （拒绝 + 出参不改写）——**判据是迁移，不是删除，也不是翻断言**。 | TestPrecondAmg | `629` |
+| B75 | `docs/DEFECTS/D-10-dense-rulings.md:850` | `src/Linalg/Eigen/Eigen.cpp:996` | /// @return XF_OK | 归一（标准问题：欧氏 2-范数） | `705` |
+| B76 | `docs/DEFECTS/D-10-dense-rulings.md:854` | `src/Linalg/Eigen/Eigen.cpp:1784` | } | XF_NOT_IMPLEMENTED | `14` |
+| B77 | `docs/DEFECTS/D-10-dense-rulings.md:1073` | `include/XF/Solver/Fluid.h:218` | * @note **顺序固定是确定性的前提**：面通量与归约都按体号升序做，线程数 | XfConvergeFault | `310` |
+| B78 | `docs/DEFECTS/D-10-dense-rulings.md:1131` | `include/XF/Solver/Spectral.h:124` | int32_t status; ///< XfStatus 值 | @return | `138` |
+| B79 | `docs/DEFECTS/D-10-dense-rulings.md:1172` | `include/XF/Solver/Fatigue.h:165` | * @note **必须内部拷贝**：曲线数据来自宿主（可能是模型文件解析出的临时缓冲）， | @return | `150` |
+| B80 | `docs/DEFECTS/D-10-dense-rulings.md:1175` | `include/XF/Solver/Convergence.h:157` | XF_ACT_REVIEW_MESH = 10, ///< 检查网格（畸变/加密热点） | XfConvergeFault | `12` |
+| B81 | `docs/DEFECTS/D-10-dense-rulings.md:1184` | `src/Math/Tensor/Tensor.cpp:225` | return XF_MATH_NO_CONVERGE; | XfEigen_Symmetric3 | `31` |
+| B82 | `docs/DEFECTS/D-10-dense-rulings.md:1185` | `src/Math/Quadrature/Quadrature.cpp:432` | return XF_MATH_NO_CONVERGE; // 触顶：合法数值结果，不写出参 | XfQuad_SimpsonAdaptive | `33` |
+| B83 | `docs/DEFECTS/D-10-dense-rulings.md:1188` | `include/XF/Solver/Transient.h:117` | double strainEn; ///< 应变能（SI J） | 数值失败不走状态码 | `147` |
+| B84 | `docs/DEFECTS/D-10-dense-rulings.md:1235` | `include/XF/Solver/Analysis.h:100` | /// 分析步规格（**版本化结构体**） | fault | `30` |
+| B85 | `docs/DEFECTS/D-10-dense-rulings.md:1267` | `include/XF/Core/Status.h:239` | * ──────────────────────────────────────────────────────────… | XF_OOM | `104` |
+| B86 | `docs/DEFECTS/D-10-dense-rulings.md:1273` | `include/XF/Solver/Spectral.h:124` | int32_t status; ///< XfStatus 值 | XfSpectral_Solve | `240` |
+| B87 | `docs/DEFECTS/D-10-dense-rulings.md:1277` | `include/XF/Linalg/Sparse.h:364` | int32_t iterativeMax; ///< 迭代法最大迭代数（直解法忽略） | XF_LINALG_NO_CONVERGE | `514` |
+| B88 | `docs/DEFECTS/D-10-dense-rulings.md:1476` | `src/Linalg/Eigen/Eigen.cpp:1704` | // ── 收尾（**与单向量路径同一套**）── | self->opts = *opts; | `2106` |
+| B89 | `docs/DEFECTS/D-10-dense-rulings.md:1535` | `include/XF/Solver/Coupled.h:171` | * @brief 填充共仿真默认值。[STABLE] | 放错了会得到 | `201` |
+| B90 | `docs/DEFECTS/D-10-dense-rulings.md:1546` | `include/XF/Runtime/Domain.h:172` | const XfHaloCommVtable* comm, XfHaloPackFn pack); | @param[out] total | `178` |
+| B91 | `docs/DEFECTS/D-10-dense-rulings.md:1548` | `include/XF/Solver/Fatigue.h:137` | int32_t criticalFound; ///< 1 = 找到控制平面/热点 | *必须内部拷贝** | `165` |
+| B92 | `docs/DEFECTS/D-10-dense-rulings.md:1549` | `src/Core/Service/Field.cpp:93` | /// ⚠ 句柄的**低位是世代号、中位是槽位** ⇒ 直接取低位会拿到同一槽位的 | 不同世代挤在一起 | `94` |
+| B93 | `docs/DEFECTS/D-10-dense-rulings.md:1555` | `txt/XF/14_疲劳与寿命设计.md:620` | **XF 的裁定**：残余应力与软化**都是"用户选数据卡 + 输出残余应力"**， | txt/XF/14:616 | `616` |
+| B94 | `docs/DEFECTS/D-10-dense-rulings.md:1570` | `include/XF/Solver/Optimization.h:155` | * @note 设计变量的更新由上层提供映射（元素 → 密度/截面）；本函数只做 | 优化上下文 ctx-confined | `34` |
+| B95 | `docs/DEFECTS/D-10-dense-rulings.md:1575` | `include/XF/Solver/Coupled.h:174` | * @note 默认 XF 为**从**（外部主控决定步长）：这是共仿真的常见拓扑，因为 | XfOverset_Create(XfArena*, …) | `40` |
+| B96 | `docs/DEFECTS/D-10-dense-rulings.md:1578` | `include/XF/Solver/Fault.h:56` | #include "XF/Core/Status.h" | 层内上下文的首字段 | `63` |
+| B97 | `docs/DEFECTS/D-10-dense-rulings.md:1588` | `include/XF/Material/MaterialModel.h:142` | int32_t count; ///< data 元素数 | XfMatlCtx | `29` |
+| B98 | `docs/DEFECTS/D-10-dense-rulings.md:1590` | `include/XF/Core/Entity.h:9` | *-----------------------------------------------------------… | 实体句柄一律不透明 | `111` |
+| B99 | `docs/DEFECTS/D-10-dense-rulings.md:1594` | `include/XF/Solver/Coupled.h:124` | } XfCosiCfg; | int32_t | `95` |
+| B100 | `docs/DEFECTS/D-10-dense-rulings.md:1614` | `include/XF/Solver/Convergence.h:154` | XF_ACT_USE_ARCLEN = 7, ///< 改用弧长法 | NOT_IMPLEMENTED` 是正常的 | `57` |
+| B101 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Linalg/Precond.h:466` |  | 失败状态码 | `147` |
+| B102 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Solver/Fault.h:126` | * @see XfSolver_ReportVerdict() | 失败状态码 | `47` |
+| B103 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Solver/Fatigue.h:217` | * @note 角度扫描用**固定步长**（默认 36 步）而不是自适应细分：自适应会让 | 失败状态码 | `268` |
+| B104 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Linalg/Sparse.h:456` | * @param[in] opts 求解选项。 | 失败状态码 | `504` |
+| B105 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Mesh/Sew.h:282` | * @note 清单被 `opts->maxBreakNums` 截断时，`XfSewReport.breakTrunc… | 失败状态码 | `296` |
+| B106 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Mesh/Topology.h:290` | */ | 失败状态码 | `297` |
+| B107 | `docs/DEFECTS/D-10-dense-rulings.md:1617` | `include/XF/Field/DofReorder.h:418` | * @see XfField_AskSpec() | 失败状态码 | `425` |
+| B108 | `docs/DEFECTS/D-10-dense-rulings.md:1658` | `include/XF/Solver/Coupled.h:128` | int32_t structSize; ///< **首字段，必须 == sizeof(XfCoupledConfig)… | ctx-confined | `43` |
+| B109 | `docs/DEFECTS/D-10-dense-rulings.md:1659` | `include/XF/Solver/Fault.h:85` | * @note 本入口**不分配内存**：故障槽是定长内嵌的 ⇒ 诊断路径零分配。 | *首字段必须是 `XfFaultCtx`** | `135` |
+| B110 | `docs/DEFECTS/D-10-dense-rulings.md:2377` | `tests/Unit/Solver/TestAnalysis.cpp:681` | XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx)); | asserts=306 failed=3 | `621` |
+| B111 | `docs/DEFECTS/D-10-dense-rulings.md:2740` | `docs/DEFECTS/D-10-dense-rulings.md:2716` | - ⇒ **来源在宿主那边**（材料曲线库是**宿主的资产**）⇒ ⇒ **内核不得自造**（自造 = 造一个假曲线名 … | HEAD 版已含 3 处 U+FFFD | `2740` |
+| B112 | `docs/DEFECTS/D-10-dense-rulings.md:2801` | `include/XF/Linalg/Eigen.h:191` | #define XF_EIGEN_WHICH_LARGE 'L' ///< 取 **L** 端（最大特征值侧，如屈曲） | tol=1e-10 | `231` |
+| B113 | `docs/DEFECTS/D-10-dense-rulings.md:2801` | `include/XF/Linalg/Eigen.h:206` | int32_t howMany; ///< 需要特征对个数（对称 = 最小阶数；非对称 = 每侧） | residRel | `231` |
+| B114 | `docs/DEFECTS/D-10-dense-rulings.md:2809` | `src/Linalg/Solve/Solve.cpp:1191` | } | XfMat_Solve | `6` |
+| B115 | `docs/DEFECTS/D-10-dense-rulings.md:2896` | `src/Linalg/Solve/Solve.cpp:636` | } | TriSolve | `1198` |
+| B116 | `docs/DEFECTS/D-10-dense-rulings.md:2900` | `src/Linalg/Solve/Solve.cpp:1192` |  | TriSolve | `1198` |
+| B117 | `docs/DEFECTS/D-10-dense-rulings.md:2900` | `src/Linalg/Precond/Precond.cpp:628` | /// 模式取 A 的严格下三角模式（IC(0)：不引入任何填充）；求和项只取 | p->diag[k] | `661` |
+| B118 | `docs/DEFECTS/D-10-dense-rulings.md:2900` | `src/Linalg/Dense/DenseFactor.cpp:396` | for (int64_t i = 0; i < n; ++i) { // 前代：L·z = b（L 对角为 1） | XfDense_LdltSolve | `38` |
+| B119 | `docs/DEFECTS/D-10-dense-rulings.md:2901` | `src/Linalg/Precond/Precond.cpp:2359` | const int64_t rb = next->rowPtr[a]; | DenseCholesky | `2892` |
+| B120 | `docs/DEFECTS/D-10-dense-rulings.md:2991` | `src/Linalg/Ordering/Ordering.cpp:1141` | const int32_t beg = seg[si]; | deep=1 | `168` |
+| … | *（余 816 处，见 §8 复核命令全量导出）* | | | | |
+
+#### 表 C · 活指针漂移（写出时对、现已漂移 ⇒ 结论仍成立、定位器失效）（428 处）
+
+| # | 引用位置 | 引用的目标 | 被引行实际内容（前 60 字） | 文档断言 | 订正候选（实测行号） |
+|---|---|---|---|---|---|
+| C1 | `docs/BACKLOG/queue.json:2167` | `include/XF/Elem/Eval.h:91` | #ifndef XF_ELEM_GEOM_MISMATCH | XfStatus | `212` |
+| C2 | `docs/BACKLOG/queue.json:2195` | `include/XF/Core/Status.h:135` | #define XF_MESH_DEGENERATE XF_MAKE_STATUS(XF_SEG_MESH, 3) //… | XF_MAKE_STATUS(XF_SEG_ELEM, 4) | `144` |
+| C3 | `docs/BACKLOG/queue.json:4706` | `src/Linalg/Solve/Solve.cpp:1189` | *outFactor = f; | XfCsr_LdltCheckPositive(XfMat mat, int32… | `1574` |
+| C4 | `docs/DEFECTS/D-01-linalg-sparse-crash.md:65` | `src/Core/Service/Mem.cpp:335` | return nullptr; | memset(*out, 0, size) | `377` |
+| C5 | `docs/DEFECTS/D-10-dense-rulings.md:647` | `src/Linalg/Sparse/Csr.cpp:1061` | return XF_OVERFLOW; | XfVec_DotRaw | `1041` |
+| C6 | `docs/DEFECTS/D-10-dense-rulings.md:1571` | `include/XF/Core/Entity.h:111` | /// ⚠ **勿与 `Solver/LayerCtx.h` 的 `XfSolverCtx` 混用**：那是**层内上下… | typedef XfHandle XfSolver; | `114` |
+| C7 | `docs/DEFECTS/D-10-dense-rulings.md:3428` | `include/XF/Solver/Analysis.h:277` | * XfAnalysis_AskStep XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_… | XF_MESH_NOT_FOUND | `211` |
+| C8 | `docs/DEFECTS/adr_draft_d04_d06.md:82` | `include/XF/Linalg/Precond.h:276` | int32_t structSize; ///< **首字段，必须 == sizeof(XfAmgConfig)**（属… | version | `324` |
+| C9 | `docs/DEFECTS/adr_draft_d04_d06.md:107` | `include/XF/Core/Status.h:152` | * ──────────────────────────────────────────────────────────… | 段内码对账 | `156` |
+| C10 | `docs/DEFECTS/adr_draft_d04_d06.md:230` | `include/XF/Linalg/Precond.h:66` | * 裁定 16「同层同错两码」）：L2 层同一类错误此前有 | XF_LINALG_PRECOND_APPLIC | `142` |
+| C11 | `docs/DEFECTS/adr_draft_d04_d06.md:230` | `include/XF/Core/Status.h:152` | * ──────────────────────────────────────────────────────────… | XF_LINALG_PRECOND_APPLIC | `156` |
+| C12 | `docs/DEFECTS/adr_draft_d04_d06.md:438` | `include/XF/Linalg/Precond.h:66` | * 裁定 16「同层同错两码」）：L2 层同一类错误此前有 | XF_LINALG_PRECOND_APPLIC | `142` |
+| C13 | `docs/DEFECTS/adr_draft_d04_d06.md:438` | `include/XF/Core/Status.h:152` | * ──────────────────────────────────────────────────────────… | XF_LINALG_PRECOND_APPLIC | `156` |
+| C14 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:25` | `tools/abi.py:105` | # 变更: | old == cur | `683` |
+| C15 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:37` | `tools/abi.py:34` | # 只对**成员行内注释**成立，而它**本来就该**计入（它就是契约文本）。 | FIELD_RE | `44` |
+| C16 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:37` | `tools/abi.py:68` | # **【rev3】`FL` 维数口径：从「只记符号」升级为「记符号 + 解析出的整数值」**： | FIELD_RE | `44` |
+| C17 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:232` | `tools/abi.py:105` | # 变更: | old == cur | `683` |
+| C18 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:275` | `docs/BACKLOG/queue.json:5364` | "priority": 4, | 改 ⇒ `FL` 的**字段类型**也不再被冻结 ⇒ **放松**了字段布局的检… | `5379` |
+| C19 | `docs/DEFECTS/evidence/callback_fault_outlet.md:50` | `include/XF/Solver/Coupled.h:128` | int32_t structSize; ///< **首字段，必须 == sizeof(XfCoupledConfig)… | typedef int32_t (*XfBlockSolveFn)(void* … | `158` |
+| C20 | `docs/DEFECTS/evidence/callback_fault_outlet.md:117` | `src/Solver/Fault/Fault.cpp:107` | if (fault->code == XF_CONV_F_NONE) { | ReportVerdict | `76` |
+| C21 | `docs/DEFECTS/evidence/convergence_pure_impl.md:182` | `include/XF/Solver/Convergence.h:70` | * ② **G11（NONE 的出参语义）**：`XfSolver_NextAction` 在 `code == XF_… | XF_CONV_F_NONE = 0 | `118` |
+| C22 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:4` | `docs/BACKLOG/queue.json:3013` | "include/XF/Solver/Convergence.h", | CONVERGENCE-RULE-GAPS | `2869` |
+| C23 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:100` | `src/Solver/Convergence/Convergence.cpp:308` | // 规则 16（rev2 新增 · 弧长参数族 · **不得**给 USE_ARCLEN） | RuleKind::kChurnRate | `270` |
+| C24 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:130` | `src/Solver/Convergence/Convergence.cpp:298` | XF_ACT_REDUCE_TOLERANCE, | 共享单元 | `294` |
+| C25 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:57` | `src/Core/Service/Status.cpp:170` | // ── 逐码登记（见文件头：严禁按段推断） ──────────────────────────────── | ILL_COND | `183` |
+| C26 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:70` | `src/Linalg/LinalgInternal.h:142` | /// 对称感知 SpMV 内核（**展开逻辑只在 Csr.cpp 一处**；`symMode` 透传） | XfVec_AxpyRaw/ScalRaw/DotRaw | `6` |
+| C27 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:71` | `include/XF/Linalg/Oper.h:319` | * 报错——装配顺序里本入口可以先于 `XfMat_SetRowOwner` 调用。 | XfVec_Dot | `417` |
+| C28 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:71` | `include/XF/Linalg/Oper.h:215` | * （别名返回 `XF_BAD_PARAM`，rev4 补写）。 | CheckSymmetry | `539` |
+| C29 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:71` | `include/XF/Linalg/Oper.h:294` | * @retval XF_BAD_PARAM 归属数组含越界域号，或 `domainNums` 与建模式时声明不符 | alpha == 0 | `369` |
+| C30 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:109` | `include/XF/Core/Status.h:100` | * 通用状态码（Core 段，段内序号自 1 起单调递增） | uplo | `103` |
+| C31 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:110` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | m < n | `153` |
+| C32 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:111` | `include/XF/Core/Status.h:123` | /* ─────────────────────────────────────────────────────────… | XF_LINALG_SINGULAR | `126` |
+| C33 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:112` | `include/XF/Core/Status.h:105` | #define XF_STALE_HANDLE XF_MAKE_STATUS(XF_SEG_CORE, 3) ///< … | XF_OVERFLOW | `108` |
+| C34 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:113` | `include/XF/Core/Status.h:101` | * ──────────────────────────────────────────────────────────… | XF_OOM | `104` |
+| C35 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:116` | `src/Core/Service/Status.cpp:170` | // ── 逐码登记（见文件头：严禁按段推断） ──────────────────────────────── | XF_LINALG_ILL_COND | `183` |
+| C36 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:133` | `include/XF/Linalg/Sparse.h:312` | * **只含下三角/对角**部分，长度 = `colIdxNums`）。 | 求解失败绝不清零解向量 | `440` |
+| C37 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:172` | `include/XF/Linalg/Oper.h:319` | * 报错——装配顺序里本入口可以先于 `XfMat_SetRowOwner` 调用。 | XfVec_Dot | `417` |
+| C38 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:173` | `include/XF/Linalg/Oper.h:215` | * （别名返回 `XF_BAD_PARAM`，rev4 补写）。 | XfMat_CheckSymmetry | `539` |
+| C39 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:174` | `include/XF/Linalg/Oper.h:294` | * @retval XF_BAD_PARAM 归属数组含越界域号，或 `domainNums` 与建模式时声明不符 | alpha == 0` 是合法输入 | `369` |
+| C40 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:220` | `tests/Unit/Linalg/TestSolve.cpp:425` | void CaseSpdReconcile() | cond < 1e3 | `438` |
+| C41 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:310` | `include/XF/Linalg/Oper.h:294` | * @retval XF_BAD_PARAM 归属数组含越界域号，或 `domainNums` 与建模式时声明不符 | alpha == 0 | `369` |
+| C42 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:400` | `src/Linalg/LinalgInternal.h:142` | /// 对称感知 SpMV 内核（**展开逻辑只在 Csr.cpp 一处**；`symMode` 透传） | XfVec_* | `6` |
+| C43 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:423` | `tests/Unit/Linalg/TestSolve.cpp:58` | #include "Assert.h" | extern "C" | `68` |
+| C44 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:550` | `src/Linalg/Oper/Oper.cpp:281` | } | tol <= 0 | `276` |
+| C45 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:551` | `include/XF/Linalg/Oper.h:204` | * @param[out] yBlock 输出向量场数组（长度 ≥ `blockNums`）。 | XfDense_CheckSymmetry | `61` |
+| C46 | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:553` | `tests/Unit/Linalg/TestSolve.cpp:58` | #include "Assert.h" | extern "C" | `68` |
+| C47 | `docs/DEFECTS/evidence/dense_contract_research.md:5` | `docs/BACKLOG/queue.json:250` | { | docs/DEFECTS/evidence/ | `139` |
+| C48 | `docs/DEFECTS/evidence/dense_contract_research.md:19` | `include/XF/Core/Status.h:123` | /* ─────────────────────────────────────────────────────────… | XF_LINALG_ILL_COND | `128` |
+| C49 | `docs/DEFECTS/evidence/dense_contract_research.md:35` | `include/XF/Linalg/Sparse.h:239` | * `XfCsr_LdltApplyRaw`）——那不是公共面入口。 | XfMat_Factorize | `516` |
+| C50 | `docs/DEFECTS/evidence/dense_contract_research.md:35` | `include/XF/Linalg/Sparse.h:270` | XF_ITER_BICGSTAB = 4, ///< 预条件双共轭稳定法（流固弱耦合常用） | XfMat_Solve | `511` |
+| C51 | `docs/DEFECTS/evidence/dense_contract_research.md:44` | `include/XF/Linalg/Sparse.h:126` | * 必须同码（D-06 裁定 4「以冻结头为准」+ D-08 裁定 16 | == sizeof(X) | `458` |
+| C52 | `docs/DEFECTS/evidence/dense_contract_research.md:44` | `include/XF/Linalg/Precond.h:87` | * `XF_BAD_PARAM`（理由写的是「头文件冻结，只列 | == sizeof(X) | `394` |
+| C53 | `docs/DEFECTS/evidence/dense_contract_research.md:64` | `include/XF/Linalg/Oper.h:88` | #ifndef XF_LINALG_OPER_H | XF_OVERFLOW | `352` |
+| C54 | `docs/DEFECTS/evidence/dense_contract_research.md:105` | `include/XF/Linalg/Oper.h:101` | /* ── L2 段状态码 `XF_LINALG_SHAPE`（序号 4，永不复用）──────────────────… | XfMat_SpMV | `402` |
+| C55 | `docs/DEFECTS/evidence/dense_contract_research.md:105` | `include/XF/Linalg/Oper.h:172` | */ | XfMat_SpMV | `402` |
+| C56 | `docs/DEFECTS/evidence/dense_contract_research.md:105` | `include/XF/Linalg/Backend.h:73` | * `NOT_IMPLEMENTED` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；… | XfBackendKind | `35` |
+| C57 | `docs/DEFECTS/evidence/dense_contract_research.md:123` | `include/XF/Linalg/Oper.h:101` | /* ── L2 段状态码 `XF_LINALG_SHAPE`（序号 4，永不复用）──────────────────… | XfMat_SpMV(mat, x, y, alpha, beta) | `130` |
+| C58 | `docs/DEFECTS/evidence/dense_contract_research.md:144` | `include/XF/Linalg/Sparse.h:109` | * ④ **连带订正 @warning**：本层**无后端注册表** ⇒ 超限**不降级** | Symv | `259` |
+| C59 | `docs/DEFECTS/evidence/dense_contract_research.md:144` | `include/XF/Linalg/Oper.h:94` | #include "XF/Math/Value.h" // XfScalar（L1 标量别名；公共签名禁裸 double… | 对称正定（结构刚度）——直解只存下三角，内存/时间近半 | `150` |
+| C60 | `docs/DEFECTS/evidence/dense_contract_research.md:160` | `include/XF/Linalg/Oper.h:129` | * @param[out] y 输出/累加向量场（`beta == 0` 时覆写，否则累加）。 | @warning | `280` |
+| C61 | `docs/DEFECTS/evidence/dense_contract_research.md:180` | `include/XF/Core/Status.h:123` | /* ─────────────────────────────────────────────────────────… | XF_LINALG_SINGULAR | `126` |
+| C62 | `docs/DEFECTS/evidence/dense_contract_research.md:184` | `include/XF/Linalg/Sparse.h:266` | XF_DIRECT_LU = 0, ///< 多frontal 直接法（超节点 LU）——大规模稀疏主力 | 内存超限返回 XF_OOM（**不静默降级**） | `506` |
+| C63 | `docs/DEFECTS/evidence/dense_contract_research.md:185` | `include/XF/Linalg/Sparse.h:251` | #endif | 求解失败绝不清零解向量 | `440` |
+| C64 | `docs/DEFECTS/evidence/dense_contract_research.md:196` | `include/XF/Linalg/Oper.h:211` | * @note **每列仍是独立 SpMV**，列间不共享累加器：AMG 粗层求解要把多右端摊到 | XfMat_CheckSymmetry | `539` |
+| C65 | `docs/DEFECTS/evidence/dense_contract_research.md:196` | `include/XF/Linalg/Sparse.h:245` | #include "XF/Core/Handle.h" | XfMat_CheckSymmetry | `31` |
+| C66 | `docs/DEFECTS/evidence/dense_contract_research.md:225` | `include/XF/Linalg/Oper.h:172` | */ | XfMat_SpMVTranspose | `410` |
+| C67 | `docs/DEFECTS/evidence/dense_contract_research.md:226` | `include/XF/Linalg/Precond.h:205` | #include "XF/Core/Mem.h" | XfPrecond_Apply | `553` |
+| C68 | `docs/DEFECTS/evidence/dense_contract_research.md:239` | `include/XF/Linalg/Oper.h:211` | * @note **每列仍是独立 SpMV**，列间不共享累加器：AMG 粗层求解要把多右端摊到 | XfMat_CheckSymmetry | `539` |
+| C69 | `docs/DEFECTS/evidence/dense_contract_research.md:240` | `include/XF/Linalg/Oper.h:176` | * @brief 多右端块乘 Y ← A·X（逐列独立，Y 的列序与 X 的列序一一对应）。[STABLE] | XfMat_CheckSymmetry | `539` |
+| C70 | `docs/DEFECTS/evidence/dense_contract_research.md:258` | `include/XF/Linalg/Oper.h:290` | * @param[in] domainNums 域数（须与建模式时声明的 `XfMatDesc.domainNums` … | alpha == 0 | `369` |
+| C71 | `docs/DEFECTS/evidence/dense_contract_research.md:264` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | 矩阵形状/行归属不满足调用方前提 | `153` |
+| C72 | `docs/DEFECTS/evidence/dense_contract_research.md:266` | `include/XF/Linalg/Oper.h:337` | * `XfMat_RowOwner` 逐行判定，而不是改写归属数组。 | 它允许写出已算出的部分结果，因为溢出后部分结果比原值更有诊断价值 | `352` |
+| C73 | `docs/DEFECTS/evidence/dense_contract_research.md:274` | `include/XF/Linalg/Oper.h:89` | #define XF_LINALG_OPER_H | XF_LINALG_SHAPE | `61` |
+| C74 | `docs/DEFECTS/evidence/dense_contract_research.md:291` | `tools/plancheck.py:150` | """P005/P006：「导出」清单与实际声明双向一致（幽灵 API 的静态前置检查） | \b(Xf[A-Za-z0-9_]+)\b | `164` |
+| C75 | `docs/DEFECTS/evidence/dense_contract_research.md:320` | `include/XF/Linalg/Precond.h:181` | * 落在 `Linalg/PrecondRaw.h`（ITER-VTABLE2 新头）⇒ | XfPrecond_Create(arena, ..., pre) | `423` |
+| C76 | `docs/DEFECTS/evidence/dense_contract_research.md:335` | `include/XF/Linalg/Sparse.h:285` | const int32_t* rowOwner; ///< 行→域归属（可空；长度 == rowNums，值 ∈ [0,… | XfMat_Destroy | `41` |
+| C77 | `docs/DEFECTS/evidence/dense_contract_research.md:351` | `include/XF/Linalg/Oper.h:315` | * @param[out] domain 出参归属域号（0 .. domainNums-1）。 | XfVec_Dot | `417` |
+| C78 | `docs/DEFECTS/evidence/dense_contract_research.md:556` | `include/XF/Core/Status.h:123` | /* ─────────────────────────────────────────────────────────… | ），也不是 `ILL_COND`（ | `128` |
+| C79 | `docs/DEFECTS/evidence/dense_contract_research.md:557` | `include/XF/Linalg/Sparse.h:285` | const int32_t* rowOwner; ///< 行→域归属（可空；长度 == rowNums，值 ∈ [0,… | XfMat_Destroy | `499` |
+| C80 | `docs/DEFECTS/evidence/dense_contract_research.md:557` | `include/XF/Linalg/Precond.h:32` | * 决策表靠因子字节判断直解是否可行），故 `XfPrecond_EstimateMemory` 给出 | 不提供单独析构 | `35` |
+| C81 | `docs/DEFECTS/evidence/dense_contract_research.md:558` | `include/XF/Linalg/Oper.h:211` | * @note **每列仍是独立 SpMV**，列间不共享累加器：AMG 粗层求解要把多右端摊到 | XF_LINALG_ILL_COND | `61` |
+| C82 | `docs/DEFECTS/evidence/dense_contract_research.md:558` | `include/XF/Linalg/Oper.h:200` | * @brief 分块 SpMV：Y ← α·A·X + β·Y（供 AMG 与显式推进的并行路径）。[STABLE] | ILL_COND | `61` |
+| C83 | `docs/DEFECTS/evidence/dense_contract_research.md:558` | `include/XF/Linalg/Sparse.h:245` | #include "XF/Core/Handle.h" | XfMat_Solve | `511` |
+| C84 | `docs/DEFECTS/evidence/dense_contract_research.md:558` | `include/XF/Core/Status.h:125` | * ──────────────────────────────────────────────────────────… | ILL_COND | `128` |
+| C85 | `docs/DEFECTS/evidence/dense_contract_research.md:558` | `include/XF/Linalg/Oper.h:195` | */ | XF_LINALG_ILL_COND | `61` |
+| C86 | `docs/DEFECTS/evidence/dense_contract_research.md:558` | `include/XF/Linalg/Sparse.h:239` | * `XfCsr_LdltApplyRaw`）——那不是公共面入口。 | XF_LINALG_ILL_COND | `534` |
+| C87 | `docs/DEFECTS/evidence/dense_contract_research.md:559` | `include/XF/Linalg/Oper.h:315` | * @param[out] domain 出参归属域号（0 .. domainNums-1）。 | XfDense_Dot | `417` |
+| C88 | `docs/DEFECTS/evidence/dense_contract_research.md:560` | `include/XF/Linalg/Oper.h:311` | /** | 本层**不复用** L4 的 `XfField_Norm`…范数类需求由 L4 … | `391` |
+| C89 | `docs/DEFECTS/evidence/dense_contract_research.md:564` | `include/XF/Math/Value.h:49` | typedef double XfScalar; | 全内核内部恒为双精度 | `48` |
+| C90 | `docs/DEFECTS/evidence/dense_contract_research.md:565` | `include/XF/Linalg/Precond.h:66` | * 裁定 16「同层同错两码」）：L2 层同一类错误此前有 | PRECOND_APPLIC | `142` |
+| C91 | `docs/DEFECTS/evidence/dense_contract_research.md:565` | `include/XF/Linalg/Backend.h:70` | * 本条把两层拉齐：**矩阵块一字未动**，只改散文。 | NO_BACKEND | `35` |
+| C92 | `docs/DEFECTS/evidence/dense_contract_research.md:565` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | BACKEND_CAP | `158` |
+| C93 | `docs/DEFECTS/evidence/dense_contract_research.md:565` | `include/XF/Core/Status.h:145` |  | 条件编译守卫 | `43` |
+| C94 | `docs/DEFECTS/evidence/dense_contract_research.md:596` | `include/XF/Linalg/Oper.h:172` | */ | XfMat_SpMVTranspose | `410` |
+| C95 | `docs/DEFECTS/evidence/dense_contract_research.md:596` | `include/XF/Linalg/Backend.h:216` | const char* provider; ///< 提供方标识（"builtin" 或插件名） | 同名拒绝覆盖 | `243` |
+| C96 | `docs/DEFECTS/evidence/dense_contract_research.md:598` | `include/XF/Linalg/Sparse.h:126` | * 必须同码（D-06 裁定 4「以冻结头为准」+ D-08 裁定 16 | == sizeof(X) | `458` |
+| C97 | `docs/DEFECTS/evidence/dense_contract_research.md:598` | `include/XF/Linalg/Precond.h:87` | * `XF_BAD_PARAM`（理由写的是「头文件冻结，只列 | == sizeof(X) | `394` |
+| C98 | `docs/DEFECTS/evidence/dense_contract_research.md:601` | `include/XF/Linalg/Sparse.h:246` | #include "XF/Core/Mem.h" | XfIter_Solve | `479` |
+| C99 | `docs/DEFECTS/evidence/dense_contract_research.md:613` | `include/XF/Linalg/Oper.h:200` | * @brief 分块 SpMV：Y ← α·A·X + β·Y（供 AMG 与显式推进的并行路径）。[STABLE] | XF_LINALG_ILL_COND | `61` |
+| C100 | `docs/DEFECTS/evidence/dense_contract_research.md:613` | `include/XF/Linalg/Sparse.h:245` | #include "XF/Core/Handle.h" | XF_LINALG_ILL_COND | `173` |
+| C101 | `docs/DEFECTS/evidence/dense_impl_design.md:890` | `include/XF/Linalg/Oper.h:287` | * @brief 设置行→域归属（装配的**并行纪律底座**）。[STABLE] | XfVec_Dot | `417` |
+| C102 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:67` | `src/CMakeLists.txt:101` | Linalg/Dense/DenseBlas.cpp | xf_linalg | `157` |
+| C103 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:74` | `docs/BACKLOG/queue.json:1459` | "priority": 2, | DENSE-TRANS | `1390` |
+| C104 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:74` | `src/CMakeLists.txt:101` | Linalg/Dense/DenseBlas.cpp | DENSE-TRANS | `121` |
+| C105 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:87` | `docs/BACKLOG/queue.json:1597` | "tests/Unit/Linalg/TestDenseWhitebox.cpp" | DENSE-CASES-WB | `1590` |
+| C106 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:87` | `tests/CMakeLists.txt:308` | # 判据核心：数值失败**也返 XF_OK**（判定 + 结构化故障写 ctx 故障槽）· **MATH | unit_linalg_dense_whitebox | `446` |
+| C107 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:112` | `tests/CMakeLists.txt:308` | # 判据核心：数值失败**也返 XF_OK**（判定 + 结构化故障写 ctx 故障槽）· **MATH | unit_linalg_dense_whitebox | `446` |
+| C108 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:119` | `tests/CMakeLists.txt:387` | # DCW-03 残差 **2.775558e-17**、DCW-04 ∏dᵢ **7.865521e+06** vs … | numeric_solveragreement | `529` |
+| C109 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:140` | `include/XF/Linalg/Eigen.h:194` | /// 重正交策略（Lanczos 伪迹修正的对症手段，`04 篇 §8.2`）[STABLE] | LOBPCG | `417` |
+| C110 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:147` | `docs/BACKLOG/queue.json:891` | "owner": "worker-amg", | PRECOND-AMG | `888` |
+| C111 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:155` | `docs/BACKLOG/queue.json:1252` | ] | unit_linalg_precond | `227` |
+| C112 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:161` | `docs/BACKLOG/queue.json:945` | "owner": "worker-iter", | ITER-IMPL | `998` |
+| C113 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:212` | `docs/BACKLOG/queue.json:1005` | "owner": "worker-amg-quality", | 19:92 | `1988` |
+| C114 | `docs/DEFECTS/evidence/doc_crosscheck_report.md:237` | `docs/BACKLOG/queue.json:1252` | ] | 19:92 | `1988` |
+| C115 | `docs/DEFECTS/evidence/eigen_general_precheck.md:48` | `include/XF/Form/Constraint.h:191` | * @param[in] condPivotMax 凝聚允许的最大主元条件数倒数下界（>0）。 | double condPivotMax | `204` |
+| C116 | `docs/DEFECTS/evidence/eigen_general_seam.md:93` | `src/Linalg/Solve/Solve.cpp:750` | if (a > mx) { | symOp | `1005` |
+| C117 | `docs/DEFECTS/evidence/eigen_general_seam.md:95` | `include/XF/Linalg/Oper.h:253` | * （`XfMat_SpMV` 等）。 | XfMat_CheckSymmetry | `539` |
+| C118 | `docs/DEFECTS/evidence/eigen_general_seam.md:107` | `src/Linalg/Precond/Precond.cpp:131` | * 两套表**互不串台**（v1 表进不了 v2 入口，反之亦然）； | 层内私有头 | `168` |
+| C119 | `docs/DEFECTS/evidence/eigen_general_seam.md:107` | `src/Linalg/Dense/DenseBlas.cpp:46` | #include "LinalgInternal.h" | 层内私有头 | `33` |
+| C120 | `docs/DEFECTS/evidence/eigen_general_seam.md:116` | `src/Linalg/Solve/Solve.cpp:491` | /// | lVal | `611` |
+| … | *（余 308 处，见 §8 复核命令全量导出）* | | | | |
+
+#### 表 D · 历史引用（**故意不改**）（31 处，全量）
+
+| # | 引用位置 | 引用的目标 | 被引行实际内容（前 60 字） | 文档断言 | 当时（基准 commit）该行内容 | 判据 |
+|---|---|---|---|---|---|---|
+| D1 | `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:147` | `docs/DEFECTS/README.md:184` | > ⚠ **若将来要放开**（让枚举成员注释不进入 ABI）⇒ ⇒ 那是**判据变更** ⇒ ⇒ 须走 | *枚举成员行**（= ABI 变更 ⇒ 走公共面变更流程）· **结… | > **枚举成员行**（= ABI 变更 ⇒ 走公共面变更流程）· **结构体字段行**（可改 · 不进 ABI）。 >… | 文档自述行号以 cd0a2868 为准 |
+| D2 | `docs/DEFECTS/evidence/abi_layout_fingerprint.md:29` | `tools/abi.py:87` | # **多个公共头**、名字**既是宏又是枚举成员**、名字在**条件块**里 | TOOL_VERSION = "rev2" | TOOL_VERSION = "rev2" | 文档自述行号以 e6c03c40 为准 |
+| D3 | `docs/DEFECTS/evidence/abi_layout_fingerprint.md:167` | `tools/abi.py:92` | # 本身就是**维数变化** ⇒ **复用既有「[字段·维数变化]」诊断** | FIELD_RE | # ⚠ **rev2 只把 rev1 的捕获组改成具名组**（`FIELD_RE` 的**匹配集合与 rev1 # 逐条… | 文档自述行号以 e6c03c40 为准 |
+| D4 | `docs/DEFECTS/evidence/abi_layout_fingerprint.md:385` | `tools/abi.py:92` | # 本身就是**维数变化** ⇒ **复用既有「[字段·维数变化]」诊断** | FIELD_RE | # ⚠ **rev2 只把 rev1 的捕获组改成具名组**（`FIELD_RE` 的**匹配集合与 rev1 # 逐条… | 文档自述行号以 e6c03c40 为准 |
+| D5 | `docs/DEFECTS/evidence/abi_layout_fingerprint.md:388` | `tools/abi.py:393` | ⚠ **歧义 ⇒ 不解析**（规则 6，不许挑一个 ⇒ 保证确定性）： | -selftest | ap.add_argument("--selftest", action="store_true", help="跑门禁… | 文档自述行号以 e6c03c40 为准 |
+| D6 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:80` | `include/XF/Solver/Fatigue.h:227` | * @warning 法向符号不唯一（n 与 −n 等价）：本层约定"使第三剪应变为正"的 | XF_OVERFLOW | /* ---------------------------------------------------------… | 文档自述行号以 d8e15cbf 为准 |
+| D7 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:84` | `include/XF/Solver/Fatigue.h:138` | int32_t _pad0; ///< 显式填充至 8 字节对齐 | XfStatus XfFatigue_Defaults(XfFati… | XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg); | 文档自述行号以 d8e15cbf 为准 |
+| D8 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:93` | `include/XF/Solver/Fatigue.h:154` | * @see XfFatigue_Life() | XfStatus XfFatigue_RegisterCurve(c… | XfStatus XfFatigue_RegisterCurve(const char* name, const XfF… | 文档自述行号以 d8e15cbf 为准 |
+| D9 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:100` | `include/XF/Solver/Fatigue.h:169` | * 入口 · 不随分析释放）⇒ **新代码不得**用它登记将要参与分析的曲线。 | XfStatus XfFatigue_AskCurve(const … | XfStatus XfFatigue_AskCurve(const char* name, const XfFatigu… | 文档自述行号以 d8e15cbf 为准 |
+| D10 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:112` | `include/XF/Solver/Fatigue.h:235` |  | XF_BAD_PARAM | * XfFatigue_Life XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH… | 文档自述行号以 d8e15cbf 为准 |
+| D11 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:127` | `include/XF/Solver/Fatigue.h:236` | /** | XF_BAD_PARAM | * XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED … | 文档自述行号以 d8e15cbf 为准 |
+| D12 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:142` | `include/XF/Solver/Fatigue.h:237` | * @brief Miner 累积损伤（**多载荷谱**）。[STABLE] | XF_BAD_PARAM | * XfFatigue_Damage XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MA… | 文档自述行号以 d8e15cbf 为准 |
+| D13 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:153` | `src/Solver/Fatigue/Stub.cpp:45` | XfStatus XfFatigue_AskCurve(const char* name, const XfFatigu… | XfFatigue_RegisterCurve | XfStatus XfFatigue_RegisterCurve(const char* name, const XfF… | 文档自述行号以 d8e15cbf 为准 |
+| D14 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:154` | `src/Solver/Fatigue/Stub.cpp:51` | XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cf… | XfFatigue_AskCurve | XfStatus XfFatigue_AskCurve(const char* name, const XfFatigu… | 文档自述行号以 d8e15cbf 为准 |
+| D15 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:165` | `include/XF/Solver/Fatigue.h:89` | /// 多轴处理方法 | XfFatigueCurve | typedef struct XfFatigueCurve { int32_t structSize; ///< **首… | 文档自述行号以 d8e15cbf 为准 |
+| D16 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:183` | `include/XF/Solver/Fatigue.h:180` | * @note 视图随注册表生命周期有效；XF 的材料曲线数量是几十量级，全量拷贝 | 结果元数据**必须**带网格尺寸 | * @warning 结果元数据**必须**带网格尺寸：局部应变法的寿命随网格细化而变， * 不带网格尺寸的寿命数值没有… | 文档自述行号以 d8e15cbf 为准 |
+| D17 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:282` | `src/Solver/Fault/Fault.cpp:76` | XfStatus XfSolver_ReportVerdict(void* ctx, int32_t outcome, … | XfSolver_AskFaultCtx | XfStatus XfSolver_ReportVerdict(void* ctx, int32_t outcome, … | 文档自述行号以 d8e15cbf 为准 |
+| D18 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:404` | `include/XF/Solver/Fatigue.h:192` | * @param[in] cfg 疲劳配置。 | 长度 = 时程数 × 6，Voigt 序 | * @param[in] stress 该点应力张量历程（**长度 = 时程数 × 6**，Voigt 序）。 | 文档自述行号以 d8e15cbf 为准 |
+| D19 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:421` | `src/Solver/Analysis/Analysis.cpp:1119` | XfStatus XfSolver_AskCtxFamilyState(XfSolverCtx* ctx, XfFami… | XfSolver_AskFamilyState | XfStatus XfSolver_AskCtxFamilyState(XfSolverCtx* ctx, XfFami… | 文档自述行号以 d8e15cbf 为准 |
+| D20 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:423` | `docs/BACKLOG/queue.json:4106` | "include/XF/Solver/Fatigue.h（**本项获授权改**：散文 + 矩阵块）", | L8-FAM-FATIGUE-VERDICT | "tests/Unit/Solver/TestFatigue.cpp" | 文档自述行号以 d8e15cbf 为准 |
+| D21 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:466` | `include/XF/Solver/Fatigue.h:184` | * 的只读视图）⇒ 同名曲线跨分析共用 ⇒ 新代码请走分析级入口。 | XfFatigue_Life | XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cf… | 文档自述行号以 d8e15cbf 为准 |
+| D22 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:682` | `include/XF/Solver/Fatigue.h:132` |  | XF_BAD_PARAM | * @return XF_OK；cfg 为 NULL 返回 XF_BAD_PARAM。 | 文档自述行号以 d8e15cbf 为准 |
+| D23 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:690` | `include/XF/Solver/Fatigue.h:217` | * @note 角度扫描用**固定步长**（默认 36 步）而不是自适应细分：自适应会让 | XF_MATH_DOMAIN | * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；曲线外推返回 * XF_MATH_D… | 文档自述行号以 d8e15cbf 为准 |
+| D24 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:692` | `include/XF/Solver/Fatigue.h:215` | * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；时程步数不足返回 | damage | * @param[out] damage 出参累积损伤（≥0；>1 即失效）。 | 文档自述行号以 d8e15cbf 为准 |
+| D25 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:728` | `include/XF/Solver/Fatigue.h:180` | * @note 视图随注册表生命周期有效；XF 的材料曲线数量是几十量级，全量拷贝 | @warning | * @warning 结果元数据**必须**带网格尺寸：局部应变法的寿命随网格细化而变， * 不带网格尺寸的寿命数值没有… | 文档自述行号以 d8e15cbf 为准 |
+| D26 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:728` | `include/XF/Solver/Fatigue.h:116` | } XfFatigueCurve; | 14 篇:410-421 | typedef struct XfFatigueResult { int32_t status; ///< XfStat… | 文档自述行号以 d8e15cbf 为准 |
+| D27 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:732` | `include/XF/Solver/Fatigue.h:95` | } XfMultiaxialMethod; | 14 篇:141 | double eModulus; ///< 弹性模量（SI Pa；应变寿命换算用） double nuRatio; //… | 文档自述行号以 d8e15cbf 为准 |
+| D28 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:782` | `include/XF/Solver/Fatigue.h:89` | /// 多轴处理方法 | XfFatigueCurve | typedef struct XfFatigueCurve { int32_t structSize; ///< **首… | 文档自述行号以 d8e15cbf 为准 |
+| D29 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:793` | `include/XF/Solver/Fatigue.h:211` | * @param[in] stress 该点应力张量历程（**长度 = 时程数 × 6**，Voigt 序）。 | 载荷谱（循环数 n_i 与应力幅 σ_a_i；**长度 = 谱长**… | * @param[in] loadSpectrum 载荷谱（循环数 n_i 与应力幅 σ_a_i；长度 = 谱长）。 | 文档自述行号以 d8e15cbf 为准 |
+| D30 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:820` | `include/XF/Solver/Fatigue.h:89` | /// 多轴处理方法 | XfFatigueCurve | typedef struct XfFatigueCurve { int32_t structSize; ///< **首… | 文档自述行号以 d8e15cbf 为准 |
+| D31 | `docs/DEFECTS/evidence/fatigue_family_wiring.md:867` | `include/XF/Solver/Fatigue.h:180` | * @note 视图随注册表生命周期有效；XF 的材料曲线数量是几十量级，全量拷贝 | 结果元数据**必须**带网格尺寸：局部应变法的寿命随网格细化而变，不… | * @warning 结果元数据**必须**带网格尺寸：局部应变法的寿命随网格细化而变， * 不带网格尺寸的寿命数值没有… | 文档自述行号以 d8e15cbf 为准 |
+
+#### 表 E · 疑似漂移（低置信，待人工判读）（267 处）
+
+| # | 引用位置 | 引用的目标 | 被引行实际内容（前 60 字） | 锚点 | 锚点实测行号 |
+|---|---|---|---|---|---|
+| E1 | `docs/BACKLOG/queue.json:162` | `tests/Unit/Math/TestMath.cpp:830` | // 二维张量积矩条件：∫∫ x^2 y^2 dA = (2/3)^2 = 4/9（须在缓冲被复用前算） | `CaseEigenKnownSpectrum` | 579,1114 |
+| E2 | `docs/BACKLOG/queue.json:802` | `include/XF/Linalg/Oper.h:61` | * 整表归一为**全名**（`XF_BAD_PARAM` / `XF_LINALG_ILL_COND` / `XF_LI… | `XF_NOT_IMPLEMENTED` | 49,79,84,142,554,558 |
+| E3 | `docs/BACKLOG/queue.json:802` | `include/XF/Mesh/Sew.h:63` | * 派工 brief（负责人已认账，登记为 D-10 裁定 156）⇒ | `XF_NOT_IMPLEMENTED` | 51,298,299,302,303,304 |
+| E4 | `docs/BACKLOG/queue.json:829` | `docs/ABI/XF_0.2.0-abi.txt:101` | FL capacity size_t ///< 容量字节 | `PrecondRaw` | 965 |
+| E5 | `docs/BACKLOG/queue.json:1311` | `src/Linalg/Precond/Precond.cpp:485` | while (split < re && colIdx[split] < i) { | `TestPrecondAmg` | 3388 |
+| E6 | `docs/BACKLOG/queue.json:1644` | `tests/Unit/Linalg/TestPrecond.cpp:425` | /// （拒绝 + 出参不改写）——**判据是迁移，不是删除，也不是翻断言**。 | `EstimateMemory` | 17,61,1001,1029,1033,1051 |
+| E7 | `docs/BACKLOG/queue.json:1644` | `tests/Unit/Linalg/TestIter.cpp:1045` | struct FamilyCase { | `XF_LINALG_PRECOND_APPLIC` | 34,1019,1041,1107,1109,1137 |
+| E8 | `docs/BACKLOG/queue.json:1644` | `tests/Unit/Linalg/TestIter.cpp:1329` | LogCode("SHAPE(值型错配)", st2); | `XF_LINALG_PRECOND_APPLIC` | 34,1019,1041,1107,1109,1137 |
+| E9 | `docs/BACKLOG/queue.json:1897` | `include/XF/Linalg/Backend.h:364` | * @note 本入口与 `XfSolveReport.fallback` 一致但不替代它：报告位供断言与门禁， | `INVALID_DATA` | 72 |
+| E10 | `docs/BACKLOG/queue.json:2195` | `tests/Unit/TestCore.cpp:93` | {"XF_OVERFLOW", XF_OVERFLOW, XF_SEG_CORE, 6}, | `XF_SEG_ELEM` | 131,132,133,134 |
+| E11 | `docs/BACKLOG/queue.json:2221` | `include/XF/Solver/Spectral.h:124` | int32_t status; ///< XfStatus 值 | `NOT_IMPLEMENTED` | 42 |
+| E12 | `docs/BACKLOG/queue.json:2242` | `include/XF/Linalg/Eigen.h:288` | * 移位求逆与直解路径共用同一套符号分解缓存、降级策略与内存上限 | `XF_NOT_IMPLEMENTED` | 54,69,85,93,102,110 |
+| E13 | `docs/BACKLOG/queue.json:2248` | `include/XF/Linalg/Oper.h:73` | * rev9 **一致** ⇒ 全仓该码的**定义处只剩 `Status.h` 一处**。 | `XF_LINALG_SHAPE` | 33,45,61,65,79,81 |
+| E14 | `docs/BACKLOG/queue.json:2248` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | `XF_LINALG_SHAPE` | 153 |
+| E15 | `docs/BACKLOG/queue.json:2402` | `include/XF/Linalg/Iter.h:48` | * 变更: | `NOT_IMPLEMENTED` | 52,66 |
+| E16 | `docs/BACKLOG/queue.json:2402` | `include/XF/Mesh/Sew.h:282` | * @note 清单被 `opts->maxBreakNums` 截断时，`XfSewReport.breakTrunc… | `MESH_BAD_ORIENTATION` | 76 |
+| E17 | `docs/BACKLOG/queue.json:2435` | `include/XF/Solver/Convergence.h:157` | XF_ACT_REVIEW_MESH = 10, ///< 检查网格（畸变/加密热点） | `XF_OK` | 71,203,217,224 |
+| E18 | `docs/BACKLOG/queue.json:2702` | `include/XF/Linalg/Ordering.h:3` | *-----------------------------------------------------------… | `XF_BAD_PARAM` | 72,133,139,164,166,186 |
+| E19 | `docs/BACKLOG/queue.json:2726` | `src/Linalg/Eigen/Eigen.cpp:1704` | // ── 收尾（**与单向量路径同一套**）── | `XfEigenOpts` | 187,614,639,765,1163,1339 |
+| E20 | `docs/BACKLOG/queue.json:2926` | `include/XF/Solver/Coupled.h:124` | } XfCosiCfg; | `int32_t` | 95,96,97,98,105,106 |
+| E21 | `docs/BACKLOG/queue.json:2971` | `src/Linalg/Sparse/Csr.cpp:1061` | return XF_OVERFLOW; | `XF_BAD_PARAM` | 165,169,172,175,178,181 |
+| E22 | `docs/BACKLOG/queue.json:3324` | `docs/DEFECTS/D-10-dense-rulings.md:120` | **对称入口**（`XfDense_Symv` / `XfDense_LdltFactor`）**不带** `uplo`… | `LayerCtx` | 1577,1636,1654,1656,1660,1671 |
+| E23 | `docs/BACKLOG/queue.json:3965` | `include/XF/Core/Status.h:120` | #define XF_MATH_NO_CONVERGE XF_MAKE_STATUS(XF_SEG_MATH, 2) /… | `XF_OK` | 33,36,64,102,288 |
+| E24 | `docs/BACKLOG/queue.json:4368` | `include/XF/Linalg/EigenGeneral.h:212` | * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 modes；尚未求解时返回 | `EigenGeneral` | 4 |
+| E25 | `docs/BACKLOG/queue.json:4419` | `src/Linalg/Eigen/Eigen.cpp:1784` | } | `XF_LINALG_SINGULAR` | 71,1858,2134 |
+| E26 | `docs/BACKLOG/queue.json:4481` | `tools/prose_matrix_check.py:212` | ) | `XfStatus` | 177,178,179,180,795 |
+| E27 | `docs/DEFECTS/D-01-linalg-sparse-crash.md:48` | `src/Core/Service/Mem.cpp:335` | return nullptr; | `XfArena_Calloc` | 373 |
+| E28 | `docs/DEFECTS/D-01-linalg-sparse-crash.md:49` | `src/Linalg/Ordering/Ordering.cpp:95` | * nnz(L) **逐字不变**。 | `ArenaCallocT` | 272,1927,1929 |
+| E29 | `docs/DEFECTS/D-01-linalg-sparse-crash.md:50` | `src/Linalg/Ordering/Ordering.cpp:1214` | int32_t DeepLeafSize(int32_t n) | `XfOrder_Create` | 42,117,121,189,1786,1844 |
+| E30 | `docs/DEFECTS/D-01-linalg-sparse-crash.md:51` | `tests/Unit/Linalg/TestSparse.cpp:465` | std::vector<double> x(g.n), t(g.n, 0.0), t2(g.n, 0.0); | `CaseOrderingDeterminism` | 646,876 |
+| E31 | `docs/DEFECTS/D-06-eigen-oper-criterion-rulings.md:73` | `include/XF/Core/Status.h:149` | * 序号 1–3 为 B2 冻结内容。4–11 为 B13 线代补全批次补入。 | `XF_LINALG_SHAPE` | 153 |
+| E32 | `docs/DEFECTS/D-08-precond-amg-iter-rulings.md:67` | `tests/Unit/Linalg/TestPrecond.cpp:593` | const XfMat mat1 = MakeRealMat(arena, c1, XF_MAT_GENERAL, 3)… | `XfPrecond` | 107,112,113,115,312,442 |
+| E33 | `docs/DEFECTS/D-10-dense-rulings.md:784` | `src/Linalg/Ordering/Ordering.cpp:2225` | std::memcpy(colIdx, ncol, static_cast<size_t>(nnz) * sizeof(… | `XF_PROPAGATE` | 1883,2057,2062,2075,2297 |
+| E34 | `docs/DEFECTS/D-10-dense-rulings.md:913` | `tools/failmatrix.py:436` | "落地且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED", | `DofReorder` | 195,1002 |
+| E35 | `docs/DEFECTS/D-10-dense-rulings.md:1211` | `include/XF/Solver/Nonlinear.h:159` | * @return XF_OK；参数非法返回 XF_BAD_PARAM；尚未求解返回 XF_NOT_IMPLEMENTE… | `XfNewton_AskReport` | 30,165,190 |
+| E36 | `docs/DEFECTS/D-10-dense-rulings.md:1541` | `CMakeLists.txt:39` | # ── 版本三元组与 ABI 标签：与 include/XF/XF.h 的宏严格一致（由 tests 断言对账）── | `SnapshotMain` | 149 |
+| E37 | `docs/DEFECTS/D-10-dense-rulings.md:1541` | `README.md:119` | XF.h 伞头 + 版本三元组 + ABI 常量 | `CMakeLists` | 73 |
+| E38 | `docs/DEFECTS/D-10-dense-rulings.md:1574` | `include/XF/Solver/Coupled.h:124` | } XfCosiCfg; | `XfBlockSolveFn` | 36,57,158,272 |
+| E39 | `docs/DEFECTS/D-10-dense-rulings.md:1597` | `include/XF/Core/Entity.h:110` | /// 求解后端句柄（**不透明**：注册于 `Solver/`；用于替换直解/迭代实现） | `MaterialModel` | 91 |
+| E40 | `docs/DEFECTS/D-10-dense-rulings.md:2250` | `tests/Unit/Solver/TestAnalysis.cpp:633` | res.outcome = 12345; | `CaseRunStepAllKinds` | 59,615,929 |
+| E41 | `docs/DEFECTS/D-10-dense-rulings.md:2752` | `include/XF/Solver/Fatigue.h:151` | * @note 默认取名义 S-N + **临界平面** + 不修正平均应力 + 36 个角度步。 | `XfFatigueCurve` | 31,107,108,116,161,172 |
+| E42 | `docs/DEFECTS/D-10-dense-rulings.md:2769` | `src/Linalg/Eigen/Eigen.cpp:702` | } | `SelectPicks` | 639,766,1325,1343 |
+| E43 | `docs/DEFECTS/D-10-dense-rulings.md:2903` | `src/Linalg/Eigen/Eigen.cpp:1784` | } | `XF_HANDLE_NULL` | 207,2003,2125,2147,2183,2186 |
+| E44 | `docs/DEFECTS/D-10-dense-rulings.md:2949` | `src/Linalg/Solve/Solve.cpp:960` | /// @param[in] doNumeric 是否做数值分解（false = 只做符号，供 Factorize 预热… | `XF_LINALG_ILL_COND` | 59,62,64,66,1352,1508 |
+| E45 | `docs/DEFECTS/D-10-dense-rulings.md:3153` | `tests/CMakeLists.txt:5` | # 模块: 构建 / tests | `FaultText` | 559 |
+| E46 | `docs/DEFECTS/D-10-dense-rulings.md:3352` | `docs/DEFECTS/evidence/contract5_l1_review.md:307` | \| **事实（F）** \| 仓内交叉引用**一律用「章号.节序」**：`04 篇:1129`「`03 篇 §14`」、`… | `XfConvergeFault` | 55,63,109,117,199,204 |
+| E47 | `docs/DEFECTS/D-10-dense-rulings.md:3409` | `tests/Unit/Solver/TestFatigueCurve.cpp:94` | c.logN[i] = 3.0 + static_cast<double>(i); | `XfFatigueCurve` | 87,89,91,104,106,110 |
+| E48 | `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:91` | `docs/DEFECTS/evidence/abi_fl_capture_width.md:19` | 1. 每条用例 = 从 `base/` 复制一份 `work/` → 施加**唯一一处**变异 → 重跑 | `abi_fl_capture_width` | 351 |
+| E49 | `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:133` | `docs/DEFECTS/evidence/abi_fl_capture_width.md:1` | # 取证报告 —— `ABI-FL-CAPTURE-WIDTH`：`tools/abi.py` 三采集器口径的能力边界 | `abi_fl_capture_width` | 351 |
+| E50 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:248` | `docs/DEFECTS/evidence/g15_pm001_ledger.md:157` | - **门禁影响（据判据推演，未做 A/B 实测：不得改头故无法复跑）**：G15 **PM001 16 → 2**；*… | `g14_warning_ledger` | 20,31,44,158,173 |
+| E51 | `docs/DEFECTS/evidence/abi_fl_capture_width.md:306` | `docs/BACKLOG/queue.json:3275` | "notes": "裁定 70 的落地项。⚠ **不收绝对宽度**（structSize 已由宿主按 sizeof 校验… | `abi_voidptr_impact` | 3036,3049,3050,3266,5443 |
+| E52 | `docs/DEFECTS/evidence/abi_layout_fingerprint.md:382` | `tools/abi.py:87` | # **多个公共头**、名字**既是宏又是枚举成员**、名字在**条件块**里 | `TOOL_VERSION` | 130 |
+| E53 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md:310` | `docs/DEFECTS/D-10-dense-rulings.md:3565` | ## 裁定 149：G5 `FL` 采集口径 **rev2** 落地验收（**净增 3 类检出、0 项放松**）· 既有… | `BREAKING` | 3583,3593,3649,3655,3694,3721 |
+| E54 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md:338` | `include/XF/Linalg/PrecondRaw.h:107` | void* ctx; ///< 实现私有上下文（回调期有效） | `XfPrecondVtableV2` | 21,41,87,102,103,114 |
+| E55 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md:384` | `docs/DEFECTS/evidence/abi_layout_fingerprint.md:132` | **受控实验 B9（实测）**：给 `typedef enum XfRegKind {` 加底层类型 `: int32_… | `abi_fl_capture_width` | 21 |
+| E56 | `docs/DEFECTS/evidence/contract5_l1_review.md:340` | `tools/prose_matrix_check.py:638` | msg, "warn")) | `is_file` | 653,655 |
+| E57 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:92` | `include/XF/Solver/Convergence.h:91` |  | `XF_ACT_REVIEW_CONSTRAINT` | 155 |
+| E58 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:99` | `include/XF/Solver/Convergence.h:138` | XF_CMODE_OPEN_CLOSE = 1, ///< 开闭反复切换（churn） | `XfSolver_FaultText` | 34,41,66,72,81,176 |
+| E59 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:100` | `src/Solver/Convergence/Convergence.cpp:332` | constexpr bool RulesMatchDesignTable() | `RuleKind` | 216,235,261,264,267,270 |
+| E60 | `docs/DEFECTS/evidence/convergence_rule_gaps.md:100` | `src/Solver/Convergence/Convergence.cpp:211` | } | `RuleKind` | 216,235,261,264,267,270 |
+| … | *（余 207 处）* | | | | |
+
+#### 表 F · 未能独立验证（REVIEW，无逐字断言且无锚点）（1071 处）· 按文档聚合
+
+| 文档 | 未能独立验证处数 |
+|---|---|
+| `docs/DEFECTS/D-10-dense-rulings.md` | 131 |
+| `docs/DEFECTS/evidence/fatigue_curve_channel.md` | 71 |
+| `docs/BACKLOG/queue.json` | 62 |
+| `docs/DEFECTS/evidence/dense_contract_research.md` | 57 |
+| `docs/DEFECTS/evidence/fatigue_result_struct_design.md` | 48 |
+| `docs/DEFECTS/evidence/abi_number_consistency_audit.md` | 44 |
+| `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md` | 43 |
+| `docs/DEFECTS/evidence/fatigue_family_wiring.md` | 39 |
+| `docs/DEFECTS/evidence/l8_ctx_source_design.md` | 38 |
+| `docs/DEFECTS/evidence/doc_crosscheck_report.md` | 37 |
+| `docs/DEFECTS/evidence/convergence_rule_gaps.md` | 31 |
+| `docs/DEFECTS/evidence/solver_fault_outlet.md` | 29 |
+| `docs/DEFECTS/evidence/matrix_outcol_policy.md` | 27 |
+| `docs/DEFECTS/evidence/math_noconverge_scope.md` | 26 |
+| `docs/DEFECTS/evidence/g14_b_class_plan.md` | 24 |
+| `docs/DEFECTS/evidence/g15_pm001_ledger.md` | 23 |
+| `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md` | 22 |
+| `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md` | 20 |
+| `docs/DEFECTS/evidence/eigen_howmany.md` | 18 |
+| `docs/DEFECTS/evidence/heat_noconverge_class.md` | 17 |
+| `docs/DEFECTS/D-08-precond-amg-iter-rulings.md` | 16 |
+| `docs/DEFECTS/evidence/eigen_general_design.md` | 15 |
+| `docs/DEFECTS/evidence/eigen_general_seam.md` | 15 |
+| `docs/DEFECTS/evidence/abi_fl_capture_width.md` | 14 |
+| `docs/DEFECTS/evidence/l8_fault_writeback_scope.md` | 12 |
+| `docs/DEFECTS/evidence/ilu_negpivot.md` | 11 |
+| `docs/DEFECTS/evidence/ilu_symmetry.md` | 11 |
+| `docs/DEFECTS/evidence/result_structsize_audit.md` | 11 |
+| `include/XF/Linalg/Sparse.h` | 11 |
+| `docs/DEFECTS/evidence/contract5_l1_review.md` | 10 |
+| `docs/DEFECTS/evidence/g14_warning_ledger.md` | 9 |
+| `docs/DEFECTS/evidence/solver_code_promotion.md` | 8 |
+| `docs/DEFECTS/evidence/ordering_symgraph_fix.md` | 7 |
+| `docs/DEFECTS/evidence/ilu_sym_gate_impl.md` | 6 |
+| `include/XF/Linalg/Eigen.h` | 6 |
+| `docs/DEFECTS/evidence/probe_pred_expect.cpp` | 5 |
+| `docs/DEFECTS/D-09-dense-contract-rulings.md` | 4 |
+| `docs/DEFECTS/evidence/abi_voidptr_impact.md` | 4 |
+| `docs/DEFECTS/evidence/dense_contract_cases_v1.md` | 4 |
+| `docs/DEFECTS/evidence/eigen_general_precheck.md` | 4 |
+| `docs/DEFECTS/evidence/fatigue_curve_ownership.md` | 4 |
+| `docs/DEFECTS/evidence/l8_ctx_impl.md` | 4 |
+| `docs/DEFECTS/evidence/nd_isolated_degen.md` | 4 |
+| `docs/DEFECTS/evidence/oracle_pred_fix.py` | 4 |
+| `docs/DEFECTS/evidence/abi_fl_dim_value.md` | 3 |
+| `docs/DEFECTS/evidence/callback_fault_outlet.md` | 3 |
+| `docs/DEFECTS/evidence/coupled_geom_code.md` | 3 |
+| `docs/DEFECTS/evidence/l8_ctx_binding_migrate.md` | 3 |
+| `docs/DEFECTS/evidence/order_bw_independent.md` | 3 |
+| `tools/prose_matrix_check.py` | 3 |
+| `docs/DEFECTS/D-03-predicate-expectation-rulings.md` | 2 |
+| `docs/DEFECTS/evidence/convergence_pure_impl.md` | 2 |
+| `docs/DEFECTS/evidence/dense_impl_design.md` | 2 |
+| `docs/DEFECTS/evidence/determinism_selftest.md` | 2 |
+| `docs/DEFECTS/evidence/fatigue_family_ruling.md` | 2 |
+| `docs/DEFECTS/evidence/l8_analysis_impl.md` | 2 |
+| `docs/DEFECTS/evidence/l8_fam_write_scope.md` | 2 |
+| `docs/DEFECTS/evidence/oracle_pred_3.py` | 2 |
+| `include/XF/Linalg/EigenGeneral.h` | 2 |
+| `include/XF/Linalg/Ordering.h` | 2 |
+| `src/Linalg/Ordering/Ordering.cpp` | 2 |
+| `tests/Unit/Math/TestTensor.cpp` | 2 |
+| `tools/matrix_geom.py` | 2 |
+| `txt/XF/21_架构决策记录.md` | 2 |
+| `docs/BACKLOG/README.md` | 1 |
+| `docs/DEFECTS/D-01-linalg-sparse-crash.md` | 1 |
+| `docs/DEFECTS/README.md` | 1 |
+| `docs/DEFECTS/evidence/Ordering.amd-fixed.cpp` | 1 |
+| `docs/DEFECTS/evidence/coupled_partial_field.md` | 1 |
+| `docs/DEFECTS/evidence/faulttext_status_design.md` | 1 |
+| `docs/DEFECTS/evidence/ghostapi_selftest.md` | 1 |
+| `docs/DEFECTS/evidence/order_nnz_independent.md` | 1 |
+| `docs/DEFECTS/evidence/solver_seg_table_reconcile.md` | 1 |
+| `include/XF/Linalg/Precond.h` | 1 |
+| `include/XF/Post/Result.h` | 1 |
+| `src/Linalg/Solve/Solve.cpp` | 1 |
+| `src/Math/Tensor/Tensor.cpp` | 1 |
+| `src/Solver/Fatigue/Fatigue.cpp` | 1 |
+| `tests/Unit/Linalg/TestEstimateFill.cpp` | 1 |
+| `tests/Unit/Solver/TestFatigue.cpp` | 1 |
+| `tools/lint.py` | 1 |
+| `txt/XF/00_总纲与架构设计.md` | 1 |
+| `txt/XF/09_非线性与线性求解设计.md` | 1 |
+
+#### 表 G · 正确（985 处）· 按文档聚合 + 置信度分层
+
+置信度分层：
+- 高（逐字断言命中被引行）：**898** 处
+- 中（标识符锚点命中被引行，无逐字断言）：**87** 处
+
+| 文档 | 正确处数 |
+|---|---|
+| `docs/DEFECTS/evidence/result_structsize_audit.md` | 285 |
+| `docs/DEFECTS/evidence/fatigue_curve_channel.md` | 68 |
+| `docs/DEFECTS/evidence/fatigue_family_wiring.md` | 43 |
+| `docs/DEFECTS/evidence/g15_pm001_ledger.md` | 40 |
+| `docs/DEFECTS/D-10-dense-rulings.md` | 33 |
+| `docs/DEFECTS/evidence/fatigue_result_struct_design.md` | 33 |
+| `docs/DEFECTS/evidence/dense_contract_research.md` | 32 |
+| `docs/DEFECTS/evidence/solver_code_promotion.md` | 32 |
+| `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md` | 27 |
+| `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md` | 27 |
+| `docs/DEFECTS/evidence/eigen_general_seam.md` | 24 |
+| `docs/DEFECTS/evidence/l8_ctx_source_design.md` | 24 |
+| `docs/DEFECTS/evidence/doc_crosscheck_report.md` | 22 |
+| `docs/DEFECTS/evidence/fatigue_curve_ownership.md` | 22 |
+| `docs/DEFECTS/evidence/convergence_rule_gaps.md` | 20 |
+| `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md` | 19 |
+| `docs/DEFECTS/evidence/g14_warning_ledger.md` | 18 |
+| `docs/DEFECTS/evidence/l8_fault_writeback_scope.md` | 18 |
+| `docs/DEFECTS/evidence/abi_fl_capture_width.md` | 17 |
+| `docs/DEFECTS/evidence/math_noconverge_scope.md` | 14 |
+| `docs/DEFECTS/evidence/eigen_general_design.md` | 13 |
+| `docs/BACKLOG/queue.json` | 12 |
+| `docs/DEFECTS/evidence/abi_fl_dim_value.md` | 12 |
+| `docs/DEFECTS/evidence/solver_fault_outlet.md` | 12 |
+| `docs/DEFECTS/evidence/abi_number_consistency_audit.md` | 11 |
+| `docs/DEFECTS/evidence/contract5_l1_review.md` | 11 |
+| `docs/DEFECTS/evidence/abi_layout_fingerprint.md` | 9 |
+| `docs/DEFECTS/evidence/abi_remaining_gaps.md` | 8 |
+| `docs/DEFECTS/evidence/callback_fault_outlet.md` | 7 |
+| `docs/DEFECTS/evidence/dense_contract_cases_v1.md` | 7 |
+| `docs/DEFECTS/evidence/eigen_general_precheck.md` | 7 |
+| `docs/DEFECTS/evidence/eigen_howmany.md` | 7 |
+| `docs/DEFECTS/evidence/solver_seg_table_reconcile.md` | 7 |
+| `docs/DEFECTS/evidence/g14_b_class_plan.md` | 6 |
+| `docs/DEFECTS/evidence/heat_noconverge_class.md` | 6 |
+| `docs/DEFECTS/evidence/coupled_partial_field.md` | 3 |
+| `docs/DEFECTS/evidence/dense_impl_design.md` | 3 |
+| `docs/DEFECTS/evidence/order_bw_independent.md` | 3 |
+| `docs/DEFECTS/README.md` | 2 |
+| `docs/DEFECTS/evidence/ilu_symmetry.md` | 2 |
+| `txt/XF/12_耦合与多物理场设计.md` | 2 |
+| `docs/DEFECTS/D-03-predicate-expectation-rulings.md` | 1 |
+| `docs/DEFECTS/D-06-eigen-oper-criterion-rulings.md` | 1 |
+| `docs/DEFECTS/D-08-precond-amg-iter-rulings.md` | 1 |
+| `docs/DEFECTS/D-09-dense-contract-rulings.md` | 1 |
+| `docs/DEFECTS/adr_draft_d04_d06.md` | 1 |
+| `docs/DEFECTS/evidence/codename_family_policy.md` | 1 |
+| `docs/DEFECTS/evidence/coupled_geom_code.md` | 1 |
+| `docs/DEFECTS/evidence/ilu_negpivot.md` | 1 |
+| `docs/DEFECTS/evidence/l8_ctx_binding_migrate.md` | 1 |
+| `docs/DEFECTS/evidence/l8_ctx_impl.md` | 1 |
+| `docs/DEFECTS/evidence/nd_isolated_degen.md` | 1 |
+| `docs/DEFECTS/evidence/order_nnz_independent.md` | 1 |
+| `docs/DEFECTS/evidence/order_scale_grid.md` | 1 |
+| `include/XF/Elem/Eval.h` | 1 |
+| `include/XF/Linalg/Sparse.h` | 1 |
+| `tools/deadopts.py` | 1 |
+| `txt/XF/09_非线性与线性求解设计.md` | 1 |
+
