@@ -339,14 +339,19 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_post_resultmodel CACHE INTERNAL "" FORCE)
 add_test(NAME unit_post_resultmodel COMMAND xf_tests_post_resultmodel)
 set_tests_properties(unit_post_resultmodel PROPERTIES TIMEOUT 900)
 
-# ── L8 疲劳族 **批 A + 批 B** 单测（裁定 139 口径 · 裁定 142 验收）────────────────
+# ── L8 疲劳族 **批 A + 批 B + 批 C** 单测（裁定 139/181 口径 · 裁定 142 验收）──
 # ✅ 2026-10-21 接线（负责人集成验证）：`Solver/Fatigue/Fatigue.cpp` 真实实现 ⇒
-#   同名桩由 `gen_stub.py` 重生成并**摘掉这 3 个**（其余 3 个入口的桩**仍在**）。
-#   判据核心：**闭式 oracle**（裁定 139 给定）· 确定性（两次调用逐位相同）·
-#   **4 组隔离变异每组单独判红**（归约次序 / 插值形式 / 单调性校验 / 扫描步数）·
-#   旋转不变性（`param` 逐位相同）· 失败路径出参保持原值。
-#   ⚠ **诚实边界**：本批三个入口**均无 `ctx` 形参** ⇒ **物理上无法写判定** ⇒
-#   判定纪律**不适用**（不伪造 ctx 通道、不改签名）。
+#   同名桩由 `gen_stub.py` 重生成并**摘掉**（其余 2 个入口的桩**仍在**）。
+# ✅ 2026-10-22 批 C 追加（裁定 138/181）：`XfFatigue_Life` 真实实现落地 ⇒
+#   **本文件无新增测试目标**（仍是 `xf_tests_solver_fatigue` 同一个可执行文件，
+#   新增 9 个用例进 `Unit/Solver/TestFatigue.cpp`）⇒ **接线零变更**。
+#   判据核心：**闭式 oracle**（裁定 139/181 给定 · Python 独立复算）· 确定性
+#   （两次调用逐位相同）· **9 组隔离变异每组单独判红**（含「去掉修正必须红」）·
+#   旋转不变性（`param` 逐位相同）· 失败路径出参保持原值 · 批 C-2 哨兵 `−1` 口径。
+#   ⚠ **诚实边界**：批 A/B 的三个入口**均无 `ctx` 形参** ⇒ 当时**物理上无法写
+#   判定** ⇒ 判定纪律**不适用**；批 C 的 `XfFatigue_Life` **有** `ctx` 载荷
+#   （`XfFatigueLoad`）⇒ 判定通道**存在** ⇒ 失败矩阵块逐条对拍（`XF_BAD_PARAM` /
+#   `XF_NOT_IMPLEMENTED` / `XF_STALE_HANDLE` / `XF_INVALID_DATA`）。
 add_executable(xf_tests_solver_fatigue Unit/Solver/TestFatigue.cpp)
 target_link_libraries(xf_tests_solver_fatigue PRIVATE xf_solver xf_core xf_math xf_linalg)
 target_include_directories(xf_tests_solver_fatigue PRIVATE

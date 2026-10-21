@@ -238,14 +238,19 @@ xf_add_library(xf_solver SOURCES
     Solver/Fault/Fault.cpp
     Solver/FaultText/FaultText.cpp
     Solver/Fatigue/Stub.cpp
-    # ✅ `Solver/Fatigue/Fatigue.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 142）：
-    #   疲劳族**批 A + 批 B** 真实实现（`XfFatigue_Defaults` / `XfFatigue_Damage` /
-    #   `XfFatigue_CriticalPlane`）⇒ 同名桩由 `gen_stub.py` 重生成并**摘掉这 3 个**
-    #   （其余 3 个入口 `XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` /
-    #   `XfFatigue_Life` 的桩**仍在** ⇒ 该头**尚未全族落地** ⇒ 桩**不整份删除**）。
-    #   判据核心（裁定 139 口径 · 零 ABI）：G-1 log10–log10 分段线性（σ 为自变量）·
+    # ✅ `Solver/Fatigue/Fatigue.cpp` **已接线**（2026-10-21 负责人集成验证 · 裁定 142；
+    #   2026-10-22 批 C 追加 · 裁定 138/181）：疲劳族**批 A + 批 B + 批 C** 真实实现
+    #   （`XfFatigue_Defaults` / `XfFatigue_Damage` / `XfFatigue_CriticalPlane` /
+    #   **`XfFatigue_Life`**）⇒ 同名桩由 `gen_stub.py` 重生成并**摘掉这 4 个**
+    #   （其余 2 个入口 `XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` 的桩**仍在**
+    #   ⇒ 该头**尚未全族落地** ⇒ 桩**不整份删除**）。
+    #   判据核心（裁定 139/181 口径）：G-1 log10–log10 分段线性（σ 为自变量）·
     #   G-2 交错谱 + `kf`＝寿命上限 + 表外**拒绝** + 归约次序写死 · G-13 **求值层**
-    #   单调性校验（严格递减）· G-3 固定 36 步（`[0,π)` 完备）+ G-3.0 固定主轴框架方向。
+    #   单调性校验（严格递减）· G-3 固定 36 步（`[0,π)` 完备）+ G-3.0 固定主轴框架方向 ·
+    #   批 C-1 **三种应力型平均应力修正**（Goodman / Gerber / Soderberg · 闭式 oracle）·
+    #   批 C-2 结果结构 S-2（`structSize` 置首）+ 三档寿命槽 + 保守性掩码与区间 ·
+    #   批 C-3 谱形因子 `D` 语义订正（**纯注释** · 载体已下沉到
+    #   `include/XF/Solver/CycleSpectrum.h` ⇒ **本文件无新增 .cpp** ⇒ **接线零变更**）。
     Solver/Fatigue/Fatigue.cpp
     # ✅ `Solver/FatigueCurve/FatigueCurve.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 130）：
     #   疲劳曲线的**分析级**登记与回读落地（裁定 115 丙-3）⇒ **`Solver/FatigueCurve/Stub.cpp`

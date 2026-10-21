@@ -40,6 +40,11 @@
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 115 丙-3 · `L8-FAM-FATIGUE-CURVE-IMPL`）：
  *                      分析级登记 + 回读两个入口的真实实现（摘生成桩）
+ *      2026-10-22  rev2  **深拷贝补上强度数据**（批 C-1 · 裁定 181）：曲线的
+ *                      `tensileUlt` / `yieldUlt`（σ_UTS / σ_YS）随曲线一起
+ *                      拷贝进内核 ⇒ 否则族侧拿到的曲线**静默**缺强度数据 ⇒
+ *                      平均应力修正「不可算」而宿主查不出原因（**零 ABI**：
+ *                      字段是既有字段，登记层只多拷两个 double）
  *============================================================================*/
 #include "XF/Solver/FatigueCurve.h"
 
@@ -149,6 +154,12 @@ XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name,
     entry.curve.fatigueLimit = curve->fatigueLimit;
     entry.curve.eModulus = curve->eModulus;
     entry.curve.nuRatio = curve->nuRatio;
+    // ⚠ **强度数据必须一起拷贝**（批 C-1）：`tensileUlt` / `yieldUlt` 是曲线的
+    //   **一部分**（Goodman/Gerber 需要 σ_UTS · Soderberg 需要 σ_YS）⇒ 漏拷
+    //   ⇒ 族侧拿到的曲线**静默**没有强度数据 ⇒ 平均应力修正会「不可算」而
+    //   宿主**查不出原因**（登记层与求值层的口径必须一致）。
+    entry.curve.tensileUlt = curve->tensileUlt;
+    entry.curve.yieldUlt = curve->yieldUlt;
     table->count += 1;
     return XF_OK;
 }

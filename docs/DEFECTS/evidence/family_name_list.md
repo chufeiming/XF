@@ -270,11 +270,15 @@
 | `XfConvergeAction` | `include/XF/Solver/Convergence.h` | 13 | `XF_ACT_` | XF_ACT_NONE XF_ACT_REDUCE_STEP XF_ACT_REDUCE_TOLERANCE XF_ACT_ENABLE_LINE_SEARCH XF_ACT_SWITCH_LINALG XF_ACT_RELAX_CONTACT XF_ACT_USE_DISP_CONTROL XF_ACT_USE_ARCLEN XF_ACT_REVIEW_CONSTRAINT XF_ACT_REVIEW_MATERIAL XF_ACT_REVIEW_MESH XF_ACT_REVIEW_LOADING XF_ACT_FIX_MODEL | NONE REDUCE_STEP REDUCE_TOLERANCE ENABLE_LINE_SEARCH SWITCH_LINALG RELAX_CONTACT USE_DISP_CONTROL USE_ARCLEN REVIEW_CONSTRAINT REVIEW_MATERIAL REVIEW_MESH REVIEW_LOADING FIX_MODEL |
 | `XfCouplingKind` | `include/XF/Solver/Coupled.h` | 4 | `XF_CPL_` | XF_CPL_SEQ_WEAK XF_CPL_STRONG XF_CPL_EXPLICIT XF_CPL_SEMI_IMPLICIT | SEQ_WEAK STRONG EXPLICIT SEMI_IMPLICIT |
 | `XfCosiMasterKind` | `include/XF/Solver/Coupled.h` | 2 | `XF_COSI_XF_` | XF_COSI_XF_MASTER XF_COSI_XF_SLAVE | MASTER SLAVE |
+| `XfCycleSpectrumKind` | `include/XF/Solver/CycleSpectrum.h` | 4 | `XF_CYCLE_` | XF_CYCLE_NONE XF_CYCLE_TIMEHIST XF_CYCLE_SPECTRUM XF_CYCLE_PSD | NONE TIMEHIST SPECTRUM PSD |
+| `XfCycleCountMethod` | `include/XF/Solver/CycleSpectrum.h` | 5 | `XF_CYCLEM_` | XF_CYCLEM_NONE XF_CYCLEM_RAINFLOW XF_CYCLEM_DIRLIK XF_CYCLEM_MORROW XF_CYCLEM_NARROWBAND | NONE RAINFLOW DIRLIK MORROW NARROWBAND |
 | `XfHourglassKind` | `include/XF/Solver/Explicit.h` | 5 | `XF_HG_` | XF_HG_NONE_VISCOUS XF_HG_VISCOUS XF_HG_BBAR XF_HG_BROYDEN XF_HG_STIFFENING | NONE_VISCOUS VISCOUS BBAR BROYDEN STIFFENING |
 | `XfExplicitContactAlg` | `include/XF/Solver/Explicit.h` | 3 | `XF_EXCONTACT_` | XF_EXCONTACT_PENALTY XF_EXCONTACT_TIE XF_EXCONTACT_LAG | PENALTY TIE LAG |
 | `XfFatigueKind` | `include/XF/Solver/Fatigue.h` | 6 | `XF_FAT_` | XF_FAT_SN XF_FAT_EPSN XF_FAT_WELD XF_FAT_CRITICAL XF_FAT_CRACK XF_FAT_TMF | SN EPSN WELD CRITICAL CRACK TMF |
 | `XfMultiaxialMethod` | `include/XF/Solver/Fatigue.h` | 4 | `XF_MPFA_` | XF_MPFA_EQUIV_STRESS XF_MPFA_CRITICAL_PLANE XF_MPFA_TENSOR XF_MPFA_USER | EQUIV_STRESS CRITICAL_PLANE TENSOR USER |
-| `XfMeanStressKind` | `include/XF/Solver/Fatigue.h` | 5 | `XF_MEAN_` | XF_MEAN_NONE XF_MEAN_MORROW XF_MEAN_SMITH XF_MEAN_GOODMAN XF_MEAN_USER | NONE MORROW SMITH GOODMAN USER |
+| `XfMeanStressKind` | `include/XF/Solver/Fatigue.h` | 7 | `XF_MEAN_` | XF_MEAN_NONE XF_MEAN_MORROW XF_MEAN_SMITH XF_MEAN_GOODMAN XF_MEAN_USER XF_MEAN_GERBER XF_MEAN_SODERBERG | NONE MORROW SMITH GOODMAN USER GERBER SODERBERG |
+| `XfFatigueDamageRule` | `include/XF/Solver/Fatigue.h` | 2 | `XF_DAMRULE_` | XF_DAMRULE_NONE XF_DAMRULE_MINER | NONE MINER |
+| `XfFatigueConservItem` | `include/XF/Solver/Fatigue.h` | 10 | `XF_CONSERV_` | XF_CONSERV_GOODMAN XF_CONSERV_SODERBERG XF_CONSERV_NOMINAL XF_CONSERV_HOTSPOT XF_CONSERV_MINER XF_CONSERV_VONMISES XF_CONSERV_RESIDUAL XF_CONSERV_DIRLIK XF_CONSERV_BASE_SN XF_CONSERV_GRID | GOODMAN SODERBERG NOMINAL HOTSPOT MINER VONMISES RESIDUAL DIRLIK BASE_SN GRID |
 | `XfFluidModel` | `include/XF/Solver/Fluid.h` | 3 | `XF_FLUID_` | XF_FLUID_INCOMPRESSIBLE XF_FLUID_WEAK_COMPRESS XF_FLUID_COMPRESSIBLE | INCOMPRESSIBLE WEAK_COMPRESS COMPRESSIBLE |
 | `XfPressureCoupling` | `include/XF/Solver/Fluid.h` | 4 | `XF_PC_` | XF_PC_SIMPLE XF_PC_SIMPLEC XF_PC_PISO XF_PC_ROSSI | SIMPLE SIMPLEC PISO ROSSI |
 | `XfTurbulenceKind` | `include/XF/Solver/Fluid.h` | 7 | `XF_TURB_` | XF_TURB_LAMINAR XF_TURB_STD_KE XF_TURB_RNG_KE XF_TURB_KW_SST XF_TURB_KW XF_TURB_LES XF_TURB_USER | LAMINAR STD_KE RNG_KE KW_SST KW LES USER |
@@ -621,15 +625,6 @@ F XfTimeSel include/XF/Post/Derived.h XF_TIME_LAST LAST
 F XfTimeSel include/XF/Post/Derived.h XF_TIME_PEAK PEAK
 F XfTimeSel include/XF/Post/Derived.h XF_TIME_RANGE_INTEG RANGE_INTEG
 F XfTimeSel include/XF/Post/Derived.h XF_TIME_RANGE_AVG RANGE_AVG
-F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_NONE NONE
-F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_TIMEHIST TIMEHIST
-F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_SPECTRUM SPECTRUM
-F XfCycleSpectrumKind include/XF/Post/Result.h XF_CYCLE_PSD PSD
-F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_NONE NONE
-F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_RAINFLOW RAINFLOW
-F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_DIRLIK DIRLIK
-F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_MORROW MORROW
-F XfCycleCountMethod include/XF/Post/Result.h XF_CYCLEM_NARROWBAND NARROWBAND
 F XfStepKind include/XF/Solver/Analysis.h XF_STEPKIND_STATIC STATIC
 F XfStepKind include/XF/Solver/Analysis.h XF_STEPKIND_TRANSIENT TRANSIENT
 F XfStepKind include/XF/Solver/Analysis.h XF_STEPKIND_MODAL MODAL
@@ -694,6 +689,15 @@ F XfCouplingKind include/XF/Solver/Coupled.h XF_CPL_EXPLICIT EXPLICIT
 F XfCouplingKind include/XF/Solver/Coupled.h XF_CPL_SEMI_IMPLICIT SEMI_IMPLICIT
 F XfCosiMasterKind include/XF/Solver/Coupled.h XF_COSI_XF_MASTER MASTER
 F XfCosiMasterKind include/XF/Solver/Coupled.h XF_COSI_XF_SLAVE SLAVE
+F XfCycleSpectrumKind include/XF/Solver/CycleSpectrum.h XF_CYCLE_NONE NONE
+F XfCycleSpectrumKind include/XF/Solver/CycleSpectrum.h XF_CYCLE_TIMEHIST TIMEHIST
+F XfCycleSpectrumKind include/XF/Solver/CycleSpectrum.h XF_CYCLE_SPECTRUM SPECTRUM
+F XfCycleSpectrumKind include/XF/Solver/CycleSpectrum.h XF_CYCLE_PSD PSD
+F XfCycleCountMethod include/XF/Solver/CycleSpectrum.h XF_CYCLEM_NONE NONE
+F XfCycleCountMethod include/XF/Solver/CycleSpectrum.h XF_CYCLEM_RAINFLOW RAINFLOW
+F XfCycleCountMethod include/XF/Solver/CycleSpectrum.h XF_CYCLEM_DIRLIK DIRLIK
+F XfCycleCountMethod include/XF/Solver/CycleSpectrum.h XF_CYCLEM_MORROW MORROW
+F XfCycleCountMethod include/XF/Solver/CycleSpectrum.h XF_CYCLEM_NARROWBAND NARROWBAND
 F XfHourglassKind include/XF/Solver/Explicit.h XF_HG_NONE_VISCOUS NONE_VISCOUS
 F XfHourglassKind include/XF/Solver/Explicit.h XF_HG_VISCOUS VISCOUS
 F XfHourglassKind include/XF/Solver/Explicit.h XF_HG_BBAR BBAR
@@ -717,6 +721,20 @@ F XfMeanStressKind include/XF/Solver/Fatigue.h XF_MEAN_MORROW MORROW
 F XfMeanStressKind include/XF/Solver/Fatigue.h XF_MEAN_SMITH SMITH
 F XfMeanStressKind include/XF/Solver/Fatigue.h XF_MEAN_GOODMAN GOODMAN
 F XfMeanStressKind include/XF/Solver/Fatigue.h XF_MEAN_USER USER
+F XfMeanStressKind include/XF/Solver/Fatigue.h XF_MEAN_GERBER GERBER
+F XfMeanStressKind include/XF/Solver/Fatigue.h XF_MEAN_SODERBERG SODERBERG
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_GOODMAN GOODMAN
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_SODERBERG SODERBERG
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_NOMINAL NOMINAL
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_HOTSPOT HOTSPOT
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_MINER MINER
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_VONMISES VONMISES
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_RESIDUAL RESIDUAL
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_DIRLIK DIRLIK
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_BASE_SN BASE_SN
+F XfFatigueConservItem include/XF/Solver/Fatigue.h XF_CONSERV_GRID GRID
+F XfFatigueDamageRule include/XF/Solver/Fatigue.h XF_DAMRULE_NONE NONE
+F XfFatigueDamageRule include/XF/Solver/Fatigue.h XF_DAMRULE_MINER MINER
 F XfFluidModel include/XF/Solver/Fluid.h XF_FLUID_INCOMPRESSIBLE INCOMPRESSIBLE
 F XfFluidModel include/XF/Solver/Fluid.h XF_FLUID_WEAK_COMPRESS WEAK_COMPRESS
 F XfFluidModel include/XF/Solver/Fluid.h XF_FLUID_COMPRESSIBLE COMPRESSIBLE

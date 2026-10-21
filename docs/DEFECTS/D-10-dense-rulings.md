@@ -3762,3 +3762,22 @@
 
 **关联章节**：`docs/DEFECTS/evidence/hdr_line_ref_audit.md`（1095 行）· `docs/DEFECTS/evidence/fatigue_family_wiring.md`（文档级历史声明的规范样本 · 26/31 条历史引用出自它）· `docs/BREAKING-CHANGES.md`（「以裁定号为准」的引用口径）· `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md`（D 轴样本）· `tools/ruling_ref_check.py`（裁定号引用的既有闭合门禁）。
 裁定 183。
+## 裁定 185：**疲劳族批 C**（载体下沉 + 批 C-1 应力型平均应力 + 批 C-2 结果结构 S-2 + 批 C-3 谱形因子 D）**验收通过** · **9 组突变注入全红** · 两处开口当场裁定（**`abi-ptr` 同批重基线** + **`XfFatigueLoad` 入冻结面**）· 裁定 **178~184** 的落地与**自订正 C**（号段预留）一并归档
+
+- **报出来源**：`FATIGUE-BATCH-C` 组员交稿（10 个文件 · 闭式 oracle + **9 组隔离突变** + 逐项 EN/FL 变更清单）⇒ ⇒ **我独立复核后才采信**。
+- **✅ 裁定 ①（`gate_abi_ptr` 唯一红项 ⇒ **同批重基线 `abi-ptr`**）**：批 C **新增了公共指针槽位**（`XfFatigueLoad.spectrum` = `const XfCycleSpectrum*`）⇒ ⇒ **指针契约确实变了** ⇒ ⇒ 「另 4 份基线 sha256 不变」那条约束的**前提**（*本批不改指针面*）**不成立** ⇒ ⇒ ⇒ ⇒ **这不是放松判据，是「前提失效」后的正确处置** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **裁：同批重基线 `docs/ABI/XF_0.2.0-abi-ptr.txt`**（`python3 tools/abi_ptr.py --accept --root .`）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⚠ **反向做法否决**（把载荷改成值传递 ⇒ 24.8 KB 结构按值拷贝 ⇒ 性能灾难）。
+- **✅ 裁定 ②（`XfFatigueLoad` **入冻结面** —— 我补规格，不是实现方越权）**：冻结规格与批 C-2 取证**均未**规定「循环历程如何进入 `XfFatigue_Life`」⇒ ⇒ `ctx` 载荷**无载体** ⇒ ⇒ **该入口物理上无法实现** ⇒ ⇒ ⇒ ⇒ **这是「规格缺了输入面」** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **裁：补进冻结规格**（`docs/DEFECTS/evidence/fatigue_batch_c_freeze.md` 补充节）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **结构**：`structSize`（首字段）+ `_pad0` + `analysis`（分析句柄）+ `spectrum`（**只读**指针）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⚠ **只能是指针**（`sizeof(XfCycleSpectrum) = 24776 B` ⇒ 按值嵌入不可行）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **自订正 D（规格缺陷）**。
+- **✅ 裁定 ③（ABI 变更的分类 —— 逐项核对组员的清单，我逐条确认）**：
+  - **`EN` 新增 12 条**（`XF_MEAN_GERBER=5` / `XF_MEAN_SODERBERG=6` / `XF_CONSERV_*` 10 个 / `XF_DAMRULE_*` 2 个）⇒ ⇒ **既有 5 个 `XF_MEAN_*` 的**值**逐字不动** ✓；
+  - **`EN` 改写 1 条（预期）**：`XF_MEAN_USER=4` 因追加成员补逗号 ⇒ 注释落到续行 ⇒ ⇒ **值未变** ✓（与裁定 179 裁定 ⑤ 预判的「追加枚举成员必然改写末位成员文本」**一致** ⇒ ⇒ 那条预判**被实测兑现**）；
+  - **`FL` 下沉 28 消失 + 28 新增**（`XfCycleSpectrum` 28 个字段从 `Post/Result.h` 移到 `Solver/CycleSpectrum.h` ⇒ **同名同类型同序** ⇒ ⇒ **不是增删**）✓；
+  - **`FL` 新增 20 条**（C-1 的 2 个强度字段 + C-2 的 18 个）✓；
+  - **`FL` 改写 1 条（预期）**：`foldDFactor[3]` 的**尾随注释**（字段名/类型/维数未动）⇒ ⇒ **属文档变更，不是 ABI 变更**（裁定 179 判定 ② 的「枚举成员行例外」同族：`FL` 字段行的尾随注释**自 rev2 起就在契约里** ⇒ ⇒ 改它**确实是**契约变更 ⇒ ⇒ 故如实登记）✓；
+  - **`FN` 零变更** ✓。
+- **✅ 裁定 ④（断言的牙齿 —— 9 组隔离突变全红）**：M1 去 Goodman / M2 去 Gerber / M3 去 Soderberg / M4 哨兵 `−1`→`0` / M5 部分缺失即拒算 / M9 去「所选修正缺强度 ⇒ `XF_BAD_PARAM`」/ M6 保守性掩码去「名义应力」位 / M7 均值 bin 取箱下界而非中心 / M8 曲线外推不再判「不可算」⇒ ⇒ **9/9 变红 ⇒ 9/9 还原复绿 ⇒ 9/9 还原逐字节一致** ⇒ ⇒ ⇒ **断言不是恒真** ✓ ⇒ ⇒ ⚠ 组员自陈 **M5 首轮靶点写错**（对夹具无行为差异 ⇒ 未变红）⇒ ⇒ **改用正确靶点复测才红** ⇒ ⇒ ⇒ **这条自陈本身是加分项**（而不是掩盖）。
+- **✅ 裁定 ⑤（组员自陈的两处自身缺陷 —— 已修且复验）**：① **测试夹具假阴性**：`MakeAnalysisWithCurve` 每次都**新建分析句柄** ⇒ 后注册的曲线**顶掉**前面的 ⇒ 查不到 ⇒ 族侧误报 `XF_NOT_IMPLEMENTED`（而非该报的 `XF_BAD_PARAM`）⇒ ⇒ 已改为「句柄只首次创建，后续只登记曲线」（登记层只禁同名）；② **`-Wconversion` 越界转换**：`static_cast<XfMeanStressKind>(99)` 触发「超枚举范围 ⇒ 转换未指定」⇒ ⇒ 改**同宽字节写入**构造越界值（语义等价 · 零告警）⇒ ⇒ ⇒ **两者都是「量具/夹具错，被测对象是对的」的同族** ⇒ ⇒ ⇒ 与本轮量具纪律的六次栽跟头**同源** ⇒ ⇒ ⇒ ⇒ **登记一条纪律：夹具也会骗人 ⇒ 断言红了先查夹具**。
+- **⚠ 登记（归负责人，本裁定只定方向）**：① `docs/BREAKING-CHANGES.md` 须补 **B-6**（载体下沉 = 头路径变更 ⇒ 宿主 `#include` 须改 ⇒ **但 0.2.0 未发布 ⇒ 对宿主零破坏**）⇒ ② 正本 `14 篇 §3.2` 的 Goodman 行缺 `= 1`（实现按**标准式**落地）⇒ ③ 正本 §3.2 裁定 1「默认 Goodman」与内核默认 `NONE` 的冲突 ⇒ 公共头已明写「宿主若要 Goodman 须**显式选**」与**偏乐观**反向风险 ④ 裁定 139 **G-11**（网格尺寸/敏感度）**本批未落地** ⇒ 登记仍有效 ⑤ 裁定 141 ⑧ 的 `G₁/G₂/G₃` 承载**未加字段** ⇒ 另批。
+- **✅ 裁定 ⑥（归档本轮的四条自订正）**：**自订正 C**（我写裁定 152/153 时**违反了自己刚裁的 151..177 预留段** ⇒ 改号 178..184）· **自订正 D**（冻结规格**缺输入面** ⇒ 补 `XfFatigueLoad`）⇒ ⇒ 另两条（裁定 179 连带订正 ① 的体积数字、裁定 182 的 `structSize` 缺口）已随各自裁定落台账 ⇒ ⇒ ⇒ **四条自订正全部有据可查**（不静默改写，原句均保留作考古线索）。
+
+**关联章节**：`docs/DEFECTS/evidence/fatigue_batch_c_freeze.md`（批 C 冻结规格 + 补充节）· `docs/DEFECTS/evidence/fatigue_result_struct_design.md`（批 C-2 取证）· `include/XF/Solver/CycleSpectrum.h`（**新增** · 载体下沉）· `include/XF/Solver/Fatigue.h`（rev5）· `include/XF/Post/Result.h`（rev5）· `src/Solver/Fatigue/Fatigue.cpp`（rev2）· `tests/Unit/Solver/TestFatigue.cpp`（rev2 · asserts=222）· `docs/ABI/XF_0.2.0-abi.txt`（2688 行 / 2213 条条目）· `docs/ABI/XF_0.2.0-abi-ptr.txt`（本裁定同批重基线）。
+裁定 138、裁定 139、裁定 178、裁定 179、裁定 180、裁定 181。

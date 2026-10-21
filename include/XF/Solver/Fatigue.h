@@ -20,19 +20,29 @@
  *      用局部应变 ε-N。混用会让寿命差 10 倍以上，而两者的输入数据（焊趾几何
  *      细节）看起来只是"多给了几个参数"。
  *
- *      **网格相关性的诚实登记**：局部应变法对网格尺寸敏感（应变集中区的
- *      峰值随网格细化而升）。**当前** `XfFatigueResult` **无网格尺寸字段**
- *      ⇒ 本层**不**输出网格尺寸 ⇒ **调用方须自行记录**，否则"寿命随网格收敛
- *      到无穷大"的静默失效无人察觉（该矛盾已登记 ⇒ 裁定 139 ⑤ 的 G-11；
- *      结构扩展留待批 C 与循环历程输入**同批**处理）。
+ *      **网格相关性的诚实登记**：局部应变法对网格尺寸敏感。**当前**
+ *      `XfFatigueResult` **无网格尺寸字段** ⇒ **调用方须自行记录**，否则
+ *      "寿命随网格收敛到无穷大"的静默失效无人察觉（该矛盾已登记 ⇒ 裁定 139 ⑤
+ *      的 G-11；⚠ **批 C 未加网格尺寸字段** ⇒ 登记**仍然有效** ⇒ 另批）。
+ *
+ *      **平均应力修正默认仍是不修正（批 C-1 · 裁定 181 ④）**：内核默认
+ *      `XF_MEAN_NONE` ⇒ **宿主若要 Goodman 须显式选** ⇒ **内核不替宿主决定
+ *      强度数据是否可信**。⚠ **反向风险**：正本 `14 篇 §3.2` 裁定 1 写「默认
+ *      Goodman」⇒ 宿主照正本写代码 ⇒ 得**未修正**寿命 ⇒ ⇒ **偏乐观** ⇒ 本头
+ *      明写（正本订正**归负责人**）。
+ *
+ *      **循环历程的输入通道（批 C）**：`XfFatigue_Life` 的 `ctx` 载荷是
+ *      `XfFatigueLoad` ⇒ 同时给出 ① **分析句柄**（取**分析级**材料曲线表）与
+ *      ② **循环历程载体**（`XF/Solver/CycleSpectrum.h` · 裁定 138 下沉到 L8）。
  *------------------------------------------------------------------------------
- *  依赖:   core/status、core/handle、core/mem、mesh/data、field/data
- *  导出:   XfFatigueKind、XfMultiaxialMethod、XfMeanStressKind、XfFatigueConfig、
- *          XfFatigueResult、XfFatigueCurve、XfFatigue_Defaults、
- *          XfFatigue_RegisterCurve、XfFatigue_AskCurve、XfFatigue_Life、
- *          XfFatigue_CriticalPlane、XfFatigue_Damage
- *  不变量: 寿命结果为正有限；Miner 累积损伤单调不减且 ≤ 1 时判失效；
- *          临界平面搜索的角度步长固定（保证确定性）
+ *  依赖:   core/status、core/handle、core/mem、core/entity、mesh/data、
+ *          field/data、solver/cyclespectrum
+ *  导出:   XfFatigueKind、XfMultiaxialMethod、XfMeanStressKind、
+ *          XfFatigueConfig、XfFatigueResult、XfFatigueCurve、
+ *          XfFatigueConservItem、XfFatigueDamageRule、XfFatigueLoad、
+ *          XfFatigue_Defaults、XfFatigue_RegisterCurve、XfFatigue_AskCurve、
+ *          XfFatigue_Life、XfFatigue_CriticalPlane、XfFatigue_Damage
+ *  不变量: 寿命结果为正有限；Miner 累积损伤单调不减且 ≤ 1 时判失效；临界平面搜索的角度步长固定（保证确定性）
  *  线程:   疲劳上下文 ctx-confined；材料曲线为只读视图
  *------------------------------------------------------------------------------
  *  变更:
@@ -45,7 +55,7 @@
  *                           29 列（入口名最长 23 字符 ⇒ 码列不可能早于第 29 列）⇒ 4 行
  *                           整体右移 1 列 ⇒ 全部码列落在第 29 列；② **出参列**：表头
  *                           标签与分隔线第三组同步落到第 88 列（表宽不变）；③ **码集合
- *                        与码文本一字未改**（本块 `224–231`）。
+ *                           与码文本一字未改**（本块 `224–231`）。
  *      2026-10-21  rev4  **裁定 142 接线批**：疲劳族**批 A + 批 B** 真实实现后的
  *                        **块 + 码 + 散文三者同批**（裁定 90 · 裁定 169 ③）——
  *                        **纯注释 / 纯空白级 ⇒ 接口、字段、枚举成员、宏一字未动
@@ -62,6 +72,27 @@
  *                           G-13）**与** G-11 的**散文降级**（`XfFatigueResult`
  *                           无网格尺寸字段 ⇒ 承诺改为「调用方须自行记录」⇒
  *                           结构扩展留待批 C 同批 ⇒ **零 ABI**）。
+ *      2026-10-22  rev5  **疲劳族批 C 公共面**（裁定 138 + 裁定 181 · **一个 ABI
+ *                        批次 = 一次重基线**）：
+ *                        ① **载体下沉**（裁定 138）：include L8 新公共头
+ *                           `XF/Solver/CycleSpectrum.h`（`XfCycleSpectrum` 与
+ *                           两个枚举已从 L9 `Post/Result.h` 迁来）⇒ **L8 可见**；
+ *                        ② **批 C-1**：`XfFatigueCurve` **末尾追加** `tensileUlt`
+ *                           / `yieldUlt`（**追加在 `_pad0` 之后** ⇒ 既有字段偏移
+ *                           逐字不动）；`XfMeanStressKind` **末尾追加**
+ *                           `XF_MEAN_GERBER = 5` / `XF_MEAN_SODERBERG = 6`
+ *                           （既有 5 个成员的值逐字不动）；
+ *                        ③ **批 C-2**：`XfFatigueResult` **补 `structSize` 置首**
+ *                           （S-2 ⇒ 旧宿主被**大声拒绝**而不是静默越界写）+
+ *                           三档修正寿命槽位 + 保守性掩码与逐项寿命区间 +
+ *                           `damageRule` + 外推拟合点数/距离；新增枚举
+ *                           `XfFatigueConservItem` / `XfFatigueDamageRule`；
+ *                        ④ **循环历程输入通道**：新增 `XfFatigueLoad`（`ctx` 的
+ *                           载荷：分析句柄 + 循环历程载体）——**设计缺口登记**见
+ *                           `XfFatigue_Life` 的 `@note`；
+ *                        ⑤ **默认不改**：仍是 `XF_MEAN_NONE`（裁定 181 ④）⇒
+ *                           公共头散文**明写**「宿主若要 Goodman 须显式选」与
+ *                           **偏乐观**的反向风险。
  *============================================================================*/
 #ifndef XF_SOLVER_FATIGUE_H
 #define XF_SOLVER_FATIGUE_H
@@ -69,8 +100,10 @@
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
 #include "XF/Core/Mem.h"
+#include "XF/Core/Entity.h"
 #include "XF/Mesh/Mesh.h"
 #include "XF/Field/Field.h"
+#include "XF/Solver/CycleSpectrum.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -95,13 +128,47 @@ typedef enum XfMultiaxialMethod {
 } XfMultiaxialMethod;
 
 /// 平均应力修正
+/// @note **口径（批 C-1 · 裁定 181）**：本枚举**只增不改** ⇒ 既有 5 个成员的
+///       **值逐字不动**；新增两个成员是**应力型**修正（只要强度数据 ⇒ 可落地）。
+///       ⚠ `XF_MEAN_MORROW` / `XF_MEAN_SMITH` 是**应变型**修正 ⇒ 其前置
+///       （ε-N 四参数 + 应变输入通道）**本批未就绪** ⇒ ⇒ 选它们 ⇒
+///       `XF_NOT_IMPLEMENTED`（**绝不静默降级为「不修正」** —— 那会让寿命
+///       **偏乐观** ⇒ 安全风险）；`XF_MEAN_USER`（用户回调）同理**未落地**。
 typedef enum XfMeanStressKind {
     XF_MEAN_NONE       = 0,  ///< 不修正
     XF_MEAN_MORROW     = 1,  ///< Morrow（塑性修正；常用）
     XF_MEAN_SMITH      = 2,  ///< Smith-Watson-Topper（应变寿命适用）
     XF_MEAN_GOODMAN    = 3,  ///< Goodman（脆性材料/焊接）
-    XF_MEAN_USER       = 4   ///< 用户修正（回调）
+    XF_MEAN_USER       = 4,  ///< 用户修正（回调）
+    XF_MEAN_GERBER     = 5,  ///< Gerber（抛物线；比 Goodman 不保守）
+    XF_MEAN_SODERBERG  = 6   ///< Soderberg（最保守；直线过屈服）
 } XfMeanStressKind;
+
+/// 保守性来源（**位序 = `14 篇 §12.2` 表的行序**；bit i ↔ 第 i+1 行）
+/// @note **本枚举只是「标记」，不得用于回改寿命**（`14 篇 §12.3`：保守性**只
+///       标记、不修正** ⇒ 把保守值"修正"回真实值是危险的，因为不知道保守多少）。
+/// @note **位序不可依赖「枚举末项」**（裁定 179 边界 ④）⇒ 掩码位序**逐条**写在
+///       `XfFatigueResult` 的 `conservatismMask` 字段注释里。
+typedef enum XfFatigueConservItem {
+    XF_CONSERV_GOODMAN   = 0,  ///< §12.2 第 1 行：Goodman 平均应力修正（保守）
+    XF_CONSERV_SODERBERG = 1,  ///< §12.2 第 2 行：Soderberg（很保守）
+    XF_CONSERV_NOMINAL   = 2,  ///< §12.2 第 3 行：不做局部修正（用名义应力）
+    XF_CONSERV_HOTSPOT   = 3,  ///< §12.2 第 4 行：线搜索式 hot-spot 外推
+    XF_CONSERV_MINER     = 4,  ///< §12.2 第 5 行：Miner 线性（不含过载松弛）
+    XF_CONSERV_VONMISES  = 5,  ///< §12.2 第 6 行：不计多轴（用 von Mises）
+    XF_CONSERV_RESIDUAL  = 6,  ///< §12.2 第 7 行：不计残余应力（取 0）
+    XF_CONSERV_DIRLIK    = 7,  ///< §12.2 第 8 行：Dirlik 经验公式
+    XF_CONSERV_BASE_SN   = 8,  ///< §12.2 第 9 行：用母材 S-N（未用焊态）
+    XF_CONSERV_GRID      = 9   ///< §12.2 第 10 行：网格未收敛（L0/L1）
+} XfFatigueConservItem;
+
+/// 损伤累积规则（**0 = 未声明**，不是"默认"）
+/// @note `14 篇 §12.1` 裁定：默认 **Miner 线性**；**必须在结果中注明所用规则**
+///       （不同规则给出的寿命可差 2–3 倍）⇒ ⇒ 结果面的 `damageRule` 字段。
+typedef enum XfFatigueDamageRule {
+    XF_DAMRULE_NONE  = 0,  ///< **未声明**
+    XF_DAMRULE_MINER = 1   ///< Miner 线性（默认）
+} XfFatigueDamageRule;
 
 /// 疲劳材料曲线（**只读静态数据**）
 typedef struct XfFatigueCurve {
@@ -113,7 +180,23 @@ typedef struct XfFatigueCurve {
     double   eModulus;     ///< 弹性模量（SI Pa；应变寿命换算用）
     double   nuRatio;      ///< 泊松比（–）
     double   _pad0;        ///< 显式填充至 8 字节对齐
+    double   tensileUlt;   ///< 抗拉强度 σ_uts（Pa）；**> 0**；Goodman/Gerber 需要
+    double   yieldUlt;     ///< 屈服强度 σ_ys（Pa）；**> 0**；Soderberg 需要
 } XfFatigueCurve;
+
+/// 疲劳评估的**输入载荷**（`XfFatigue_Life` 的 `ctx` 载荷）
+/// @note **为什么需要它**：寿命评估要两样东西 —— ① **材料曲线**（按名取自
+///       **分析级**曲线表 ⇒ 需要**分析句柄**）与 ② **循环历程**（带均值的
+///       循环谱 ⇒ 平均应力修正的输入）。`void* ctx` 只有一个 ⇒ ⇒ 两个来源
+///       **必须同处一个载荷结构** ⇒ 本类型就是那个载荷。
+/// @note **零分配、只读**：本结构体只持**指针**（不拷贝曲线、不拷贝谱）⇒
+///       宿主拥有两者的生命周期 ⇒ 本层**不持任何所有权**。
+typedef struct XfFatigueLoad {
+    int32_t              structSize; ///< **首字段，必须 == sizeof(XfFatigueLoad)**
+    int32_t              _pad0;      ///< 显式填充至 8 字节对齐
+    XfAnalysis           analysis;   ///< 分析句柄（曲线表的归属分析；**必填**）
+    const XfCycleSpectrum* spectrum; ///< 循环历程载体（**只读**；**必填**）
+} XfFatigueLoad;
 
 /// 疲劳配置
 typedef struct XfFatigueConfig {
@@ -132,16 +215,35 @@ typedef struct XfFatigueConfig {
 
 /// 疲劳评估结果
 typedef struct XfFatigueResult {
+    int32_t  structSize;    ///< **首字段，必须 == sizeof(XfFatigueResult)**（属 ABI）
     int32_t  status;        ///< XfStatus 值
     int32_t  kind;          ///< XfFatigueKind 取值（复述）
     int32_t  criticalFound; ///< 1 = 找到控制平面/热点
     int32_t  _pad0;         ///< 显式填充至 8 字节对齐
+    int32_t  _pad1;         ///< 显式填充至 8 字节对齐
     double   lifeMin;       ///< 最小寿命（循环数；模型内最小值）
     double   lifeAtMax;     ///< 最大位置寿命（循环数）
     double   damage;        ///< Miner 累积损伤（≤1 判失效）
     double   safetyUsed;    ///< 实际使用的安全系数
     double   planeAngle;    ///< 临界平面法向与主应力方向夹角（rad）
     int64_t  hotElemId;     ///< 控制热点单元号（−1 = 无）
+    double   lifeGoodman;   ///< Goodman 修正下的寿命（循环数；不可算 = −1）
+    double   lifeGerber;    ///< Gerber 修正下的寿命（循环数；不可算 = −1）
+    double   lifeSoderberg; ///< Soderberg 修正下的寿命（循环数；不可算 = −1）
+    double   extrapolateDistance; ///< 外推距离（SI m；未外推 = −1）
+    uint32_t meanStressAvail; ///< 位掩码：bit0=Goodman · bit1=Gerber · bit2=Soderberg
+    uint32_t damageRule;      ///< XfFatigueDamageRule 取值（所用损伤累积规则）
+    /// **保守性来源掩码**（bit i = `14 篇 §12.2` 第 i+1 行已启用；**位序逐条
+    /// 列下** ⇒ **不得依赖「枚举末项」**（裁定 179 边界 ④））：
+    /// bit0=Goodman · bit1=Soderberg · bit2=不做局部修正 · bit3=hot-spot 外推 ·
+    /// bit4=Miner 线性 · bit5=不计多轴 · bit6=不计残余应力 · bit7=Dirlik ·
+    /// bit8=母材 S-N · bit9=网格未收敛。
+    uint32_t conservatismMask; ///< 保守性来源掩码（**位序见上方注释**）
+    uint32_t conservatismRangeMask; ///< bit i = 第 i+1 行有寿命区间（区间在 conservatismLifeLo/Hi 的同下标槽；无区间 = −1）
+    int32_t  extrapolated;    ///< 1 = 应力经外推（`14 篇 §14.2` 规定 3）
+    int32_t  extrapolateFitNums; ///< 外推拟合点数（`14 篇 §14.2` 规定 1；未外推 = 0）
+    double   conservatismLifeLo[10]; ///< 第 i+1 行的寿命区间下界（不可算 = −1）
+    double   conservatismLifeHi[10]; ///< 第 i+1 行的寿命区间上界（不可算 = −1）
 } XfFatigueResult;
 
 /**
@@ -151,6 +253,11 @@ typedef struct XfFatigueResult {
  * @note 默认取名义 S-N + **临界平面** + 不修正平均应力 + 36 个角度步。
  *       临界平面是默认而非等效应力：等效应力在焊接区（占工业疲劳问题的大头）
  *       的误差可达数倍。
+ * @note ⚠ **平均应力默认仍是不修正**（`XF_MEAN_NONE` · 裁定 181 ④）⇒ ⇒
+ *       **宿主若要 Goodman 须显式选**（`cfg->meanStress = XF_MEAN_GOODMAN`）。
+ *       ⚠ **反向风险**：正本 `14 篇 §3.2` 裁定 1 写的是「默认 Goodman」⇒ ⇒
+ *       宿主若照正本写代码 ⇒ 在 XF 上得到**未修正**的寿命 ⇒ ⇒ **偏乐观** ⇒
+ *       ⇒ 这是**必须由宿主显式消除**的风险（内核不替宿主决定强度数据是否可信）。
  * @see XfFatigue_Life()
  */
 XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
@@ -167,6 +274,8 @@ XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
  * @note **规范路径是 `Solver/FatigueCurve.h` 的 `XfFatigueCurve_Register`**（分析级
  *       归属 · 曲线随分析存活与释放）；本入口**保留仅供 ABI 兼容**（进程级 · 无注销
  *       入口 · 不随分析释放）⇒ **新代码不得**用它登记将要参与分析的曲线。
+ * @note **强度数据随曲线一起登记**：`tensileUlt` / `yieldUlt` 是曲线的**一部分**
+ *       ⇒ 登记与回读**必须**带上它们 ⇒ 否则平均应力修正会静默拿不到强度数据。
  * @see XfFatigue_AskCurve()
  */
 XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
@@ -188,16 +297,49 @@ XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
 
 /**
  * @brief 寿命评估（**主入口**）。[STABLE]
- * @param[in]  ctx        疲劳上下文（含循环历程与应力场序列）。
+ * @param[in]  ctx        **循环历程载荷**（`XfFatigueLoad*`；**必填**）：给出
+ *                        分析句柄（取分析级材料曲线）与循环历程载体。
  * @param[in]  cfg        疲劳配置。
- * @param[in]  curveName  材料曲线名。
- * @param[out] result     出参结果（**必填**）。
+ * @param[in]  curveName  材料曲线名（**本分析内**登记的曲线）。
+ * @param[out] result     出参结果（**必填**；`structSize` 须等于
+ *                        sizeof(XfFatigueResult)）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 result；曲线未注册返回
- *         XF_NOT_IMPLEMENTED（MILD）；评估不收敛返回 XF_MATH_NO_CONVERGE。
+ *         XF_NOT_IMPLEMENTED（MILD）；选 `XF_MEAN_MORROW` / `XF_MEAN_SMITH` /
+ *         `XF_MEAN_USER` 返回 XF_NOT_IMPLEMENTED（该能力尚未落地）。
  * @note 输入必须是**循环历程**（经雨流计数），不是单次峰值——见文件头第一段。
- * @warning **网格尺寸当前不在结果元数据里**：`XfFatigueResult` **无网格尺寸
+ * @note **平均应力修正（批 C-1 · 裁定 181）**：修正**只在三种应力型**上生效 ——
+ *       `XF_MEAN_GOODMAN`（`σ_a/σ_f + σ_m/σ_UTS = 1` ⇒ 等效全反转幅
+ *       `σ_a/(1 − σ_m/σ_UTS)`）、`XF_MEAN_GERBER`
+ *       （`σ_a/σ_f + (σ_m/σ_UTS)² = 1` ⇒ `σ_a/√(1 − (σ_m/σ_UTS)²)`）、
+ *       `XF_MEAN_SODERBERG`（`σ_a/σ_f + σ_m/σ_YS = 1` ⇒ `σ_a/(1 − σ_m/σ_YS)`）。
+ *       ⇒ **三档寿命同时给出**（`lifeGoodman` / `lifeGerber` / `lifeSoderberg`），
+ *       **与默认是否修正无关**（裁定 181 裁定⑥ ③）⇒ ⇒ 默认 `XF_MEAN_NONE` 时
+ *       三档**仍有值**（前提：曲线的 `tensileUlt` / `yieldUlt` 存在）。
+ *       ⇒ **部分缺失不拒绝计算**（裁定 181 裁定⑥ ④）：某一档的强度数据缺失 ⇒
+ *       **该档不可算**（寿命 = `−1` 且 `meanStressAvail` 对应位清零）⇒ **其余档
+ *       照算**；只有**所选修正**所需数据缺失 ⇒ `XF_BAD_PARAM`。
+ *       ⚠ **正本 §3.2 的 Goodman 行写的是 `σ_a/σ_e(R) = σ_a/σ_f + σ_m/σ_UTS`**
+ *       （等号右侧缺 `= 1`）⇒ 本实现按**标准式** `σ_a/σ_f + σ_m/σ_UTS = 1`
+ *       落地 ⇒ **正本订正归负责人**。
+ * @note **循环历程的读法**：只消费 `XfCycleSpectrum` 的 **2D 幅-均值迟滞直方图**
+ *       （`hyst[m*256+i]`）⇒ 幅值 bin i = `binLo × binRatio^i`、均值 bin m 的
+ *       代表值取**箱中心** `meanLo + (meanHi − meanLo)·(m + 0.5)/meanBinCount`
+ *       ⇒ **残余段不计入**（§2.3 单列 ⇒ 是否计入由用户决定 ⇒ 本层**不**替用户
+ *       决定）；`count[]`（1D 幅值谱）是同一批循环的**边缘分布** ⇒ **不作为第二
+ *       真源**（避免两源不一致）。
+ * @note ⚠ **只接受 `XF_CYCLE_SPECTRUM` 形态**（其它形态 ⇒ `XF_BAD_PARAM`）⇒ ⇒
+ *       TIMEHIST 的 `time`/`value`、PSD 的 `freq`/`psd`/`m0`/`m1`、折算结果
+ *       `fold*`、半循环标记 `halfCycleCount` **本入口一律不消费** ⇒ ⇒ **宿主不必
+ *       为这些字段填数据**（填了也不影响结果 ⇒ 别把它们当"没生效"去查）。
+ * @note **「不可算」用哨兵 `−1` 表达，不用状态码**（裁定 181 裁定⑥ ⑤）：曲线
+ *       **外推**（修正后的等效幅值落在曲线表外）或**低于疲劳极限** ⇒ 该档寿命
+ *       = `−1` 且 `meanStressAvail` 对应位清零 ⇒ 调用方**必须**检查哨兵。
+ * @warning ⚠ **网格尺寸当前不在结果元数据里**：`XfFatigueResult` **无网格尺寸
  *          字段** ⇒ 调用方须**自行记录**网格尺寸，否则"寿命随网格收敛到
  *          无穷大"的静默失效无人察觉（该矛盾已登记 ⇒ 裁定 139 ⑤ 的 G-11）。
+ * @warning ⚠ **本入口不由本层求临界平面**（循环谱已按控制平面折算）⇒ ⇒
+ *          `criticalFound` 恒为 **0**、`planeAngle` 恒为 **−1**、`hotElemId` 恒为
+ *          **−1**（这三个值是"本层没做"，**不是**"没找到"）。
  * @see XfFatigue_CriticalPlane()
  */
 XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
@@ -266,36 +408,46 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块 · G14-B6 批次）
  *
  *   入口                      失败状态码                                                                出参
- *   ----------------------- -------------------------------------------------------------------- ------
- *   XfFatigue_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
- *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
- *   XfFatigue_AskCurve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
- *   XfFatigue_Life          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_NO_CONVERGE              保持原值
- *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
- *   XfFatigue_Damage        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN / XF_INVALID_DATA 保持原值
- *   ----------------------- -------------------------------------------------------------------- ------
+ *   ----------------------- --------------------------------------------------------------------- ------
+ *   XfFatigue_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfFatigue_AskCurve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfFatigue_Life          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_STALE_HANDLE / XF_INVALID_DATA 保持原值
+ *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfFatigue_Damage        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN / XF_INVALID_DATA  保持原值
+ *   ----------------------- --------------------------------------------------------------------- ------
  *
  *  共同纪律（对全表成立）：
  *  · **码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码，**并**补
- *    `XF_NOT_IMPLEMENTED` —— 本层 6 个入口中**3 个已真实实现**
- *    （`XfFatigue_Defaults` / `XfFatigue_Damage` / `XfFatigue_CriticalPlane` ⇒
- *    `src/Solver/Fatigue/Fatigue.cpp`），**3 个仍是生成桩**
- *    （`XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` / `XfFatigue_Life` ⇒
+ *    `XF_NOT_IMPLEMENTED` —— 本层 6 个入口中**4 个已真实实现**
+ *    （`XfFatigue_Defaults` / `XfFatigue_Damage` / `XfFatigue_CriticalPlane` /
+ *    `XfFatigue_Life` ⇒ `src/Solver/Fatigue/Fatigue.cpp`），**2 个仍是生成桩**
+ *    （`XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` ⇒
  *    `src/Solver/Fatigue/Stub.cpp` 恒返该码）⇒ 桩换真实实现后若不列该码，
  *    头与实现就会失同步 ⇒ 每行**一律**列它（裁定 156 ⑥）。
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；
  *    「保持原值」是项目总则的复述，不是本层新增的契约（裁定 157 ③）。
  *  · `XF_BAD_PARAM` = **参数本身非法**（空指针、`structSize` 不符、越界枚举、
- *    数据点非升序、时程步数不足、同名重复注册）。
- *  · `XF_NOT_IMPLEMENTED` = 曲线未注册（MILD，可换曲线重试）或**该能力尚未落地**。
- *  · `XF_MATH_NO_CONVERGE` = 寿命评估**不收敛**（`XfFatigue_Life`）—— 数值结果，
- *    不是内核失败；调用方的动作是放松判据/换模型，不是重建 Analysis。
+ *    数据点非升序、时程步数不足、同名重复注册、**循环谱的形态/分箱/非有限值
+ *    非法**、**所选平均应力修正所需的强度数据缺失**、**`yieldUlt > tensileUlt`**
+ *    （数据自相矛盾））。
+ *  · `XF_NOT_IMPLEMENTED` = 曲线未注册（MILD，可换曲线重试）或**该能力尚未落地**
+ *    （选 `XF_MEAN_MORROW` / `XF_MEAN_SMITH` / `XF_MEAN_USER` ⇒ 应变型或回调
+ *    修正**本批未就绪** ⇒ ⇒ **绝不静默降级为「不修正」** —— 那会让寿命
+ *    **偏乐观** ⇒ 安全风险）。
+ *  · `XF_STALE_HANDLE` = 分析句柄**世代号不匹配**（分析已销毁 ⇒ 曲线随它释放 ⇒
+ *    取曲线必然失败）—— **原样外传**（`XfFatigue_Life` 取分析级曲线表时）。
+ *  · `XF_MATH_NO_CONVERGE` = 迭代类数值失败（**本表无入口会返回它**）——
+ *    `XfFatigue_Life` 是**闭式归约**（无迭代）⇒ ⇒ 不会不收敛；该码由**别的头**
+ *    的迭代类入口使用。
  *  · `XF_MATH_DOMAIN` = **曲线外推**（`XfFatigue_Damage`）—— **不是错误**：外推段
  *    本就不该用，需换曲线；它与 `XF_BAD_PARAM` 的调用方动作不同（换曲线 vs 改
  *    参数本身），故独立成码（`Core/Status.h` 的粒度判据）。
- *  · `XF_INVALID_DATA` = **数据不变量被破坏**（`XfFatigue_Damage`）—— 曲线
- *    **不自洽**（如 `logN[]` 非严格递减 ⇒ S-N 曲线折返）⇒ 属**数据**问题
- *    （不是参数本身非法）⇒ 故与 `XF_BAD_PARAM` 独立成码（`Core/Status.h` 的
+ *    ⚠ `XfFatigue_Life` 的"曲线外推"**不走状态码**：它用**哨兵 `−1`** 表达
+ *    「该档不可算」（裁定 181 裁定⑥ ⑤）⇒ ⇒ 数值上"算不出来"**不是状态码**。
+ *  · `XF_INVALID_DATA` = **数据不变量被破坏**（`XfFatigue_Damage` / `XfFatigue_Life`）
+ *    —— 曲线**不自洽**（如 `logN[]` 非严格递减 ⇒ S-N 曲线折返）⇒ 属**数据**问题
+ *    （不是参数本身非法）⇒ ⇒ 故与 `XF_BAD_PARAM` 独立成码（`Core/Status.h` 的
  *    粒度判据）；**出参保持原值**。
  *  · 本表**不列 `XF_OK`**（失败矩阵只列失败码）。
  * ------------------------------------------------------------------------- */

@@ -1800,22 +1800,6 @@ FN XfStatus XfResult_AskStep(XfResult* res, int64_t index, XfResultStep* step);
 FN XfStatus XfResult_EnergyCheck(XfResult* res, int64_t index, XfEnergyCheck* chk);
 FN XfStatus XfResult_AskExtreme(XfResult* res, int64_t index, const char* name, int32_t kind, XfExtreme* ext);
 FN void XfResult_Destroy(XfResult* res);
-EN XfCycleSpectrumKind.XF_CYCLE_NONE     = 0
-EN XfCycleSpectrumKind.///< **未声明**（0 不代表"默认"；同 `Post/Derived.h` 纪律）
-    XF_CYCLE_TIMEHIST = 1
-EN XfCycleSpectrumKind.///< 离散时间历程（`14 篇 §2.1`：rainflow 的输入）
-    XF_CYCLE_SPECTRUM = 2
-EN XfCycleSpectrumKind.///< 计数结果：1D 幅值谱 + 2D 幅-均值迟滞直方图（`14 篇 §2.2`）
-    XF_CYCLE_PSD      = 3   ///< 频域 PSD（`14 篇 §10.1`：频域修正路径的输入）
-EN XfCycleCountMethod.XF_CYCLEM_NONE       = 0
-EN XfCycleCountMethod.///< **未声明**
-    XF_CYCLEM_RAINFLOW   = 1
-EN XfCycleCountMethod.///< 时域 rainflow 计数（ASTM E1049；`14 篇 §2.1`）
-    XF_CYCLEM_DIRLIK     = 2
-EN XfCycleCountMethod.///< Dirlik 频域修正（`14 篇 §10.3`；默认路径）
-    XF_CYCLEM_MORROW     = 3
-EN XfCycleCountMethod.///< Morrow 频域修正（`14 篇 §10.3` 裁定 2：对照输出）
-    XF_CYCLEM_NARROWBAND = 4   ///< 窄带解析（Rice；`14 篇 §10.4`：窄带输入的默认路径）
 FL stepId int32_t ///< 分析步序号
 FL incId int64_t ///< 增量序号
 FL tau double ///< 步内归一化时间
@@ -1855,34 +1839,6 @@ FL dofId int64_t ///< 节点自由度号（−1 = 无对应节点）
 FL value double[6] ///< 极值分量
 FL pos double[3] ///< 极值位置坐标 [m]
 FL reduced double ///< 是否走了单元内极值搜索（0 = 退化到积分点）
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfCycleSpectrum)**（属 ABI）
-FL kind int32_t ///< 承载形态（XfCycleSpectrumKind 取值；**0 = 未声明**）
-FL itemCount int32_t ///< 本型条目数（TIMEHIST=采样点数；SPECTRUM=幅值 bin 数；PSD=频率点数）
-FL meanBinCount int32_t ///< 迟滞谱均值轴分箱数（`14 篇 §2.2` 均值配对；仅 SPECTRUM 有意义）
-FL halfCycleCount int32_t ///< 半循环数（`14 篇 §2.2` 必答①：**输出时必须标记**）
-FL foldCount int32_t ///< PSD 折算条目数（≤ 3；`14 篇 §10.3` 裁定 2/4：三者对照）
-FL foldMethod int32_t[3] ///< 每条折算的方法（XfCycleCountMethod；`14 篇 §10.3` 裁定 1）
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL binLo double ///< 幅值分箱下界（对数分箱起点，SI Pa；`14 篇 §2.2`）
-FL binRatio double ///< 相邻幅值 bin 的公比（对数分箱，>1；`14 篇 §2.2`）
-FL meanLo double ///< 迟滞谱均值轴下界（SI Pa）
-FL meanHi double ///< 迟滞谱均值轴上界（SI Pa）
-FL residualAmp double ///< 残余段幅值（`14 篇 §2.3` residualHalfCycle）
-FL residualMean double ///< 残余段均值（`14 篇 §2.3`）
-FL residualCount double ///< 残余段循环数（`14 篇 §2.3`：默认 0.5；是否计入由用户决定）
-FL m0 double ///< PSD 零频矩（= RMS²；`14 篇 §10.3`）
-FL m1 double ///< PSD 一阶矩（`14 篇 §10.3`）
-FL freqLo double ///< 窄带判据下界频率（Hz；`14 篇 §10.4`）
-FL freqHi double ///< 窄带判据上界频率（Hz；`14 篇 §10.4`）
-FL foldSigmaEq double[3] ///< 每条折算的等效应力幅（SI Pa；`14 篇 §10.3`）
-FL foldNEq double[3] ///< 每条折算的等效循环数（`14 篇 §10.3`）
-FL foldDFactor double[3] ///< 每条折算的谱形因子 D（`14 篇 §10.3` 裁定 1：必须标注所用 D）
-FL time double[256] ///< 时程采样时刻（SI s；`14 篇 §2.1`）
-FL value double[256] ///< 时程采样值（SI Pa；`14 篇 §2.1`）
-FL count double[256] ///< 1D 幅值谱第 i 个 bin 的循环数（幅值 = binLo×binRatio^i；`14 篇 §2.2`）
-FL hyst double[256 * 8] ///< 2D 幅-均值迟滞直方图计数（行主序 · 步距 256：`hyst[m*256+i]`）
-FL freq double[128] ///< PSD 频率（Hz；`14 篇 §10.1`）
-FL psd double[128] ///< PSD 值（(SI)²/Hz；`14 篇 §10.1`）
 # include/XF/Runtime/Domain.h
 FN XfStatus XfDomain_Plan(int64_t totalItems, int32_t domainNums, XfDomainLayout* layout);
 FN XfStatus XfDomain_AskRange(const XfDomainLayout* layout, int32_t domain, int64_t* begin, int64_t* count);
@@ -2179,6 +2135,51 @@ FL maxIterNums int32_t ///< 迭代上限（复述，便于报告自足）
 FL residRatio double ///< 末次迭代的最大归一化残差
 FL residTolerance double ///< 对应准则的容差（复述）
 FL actionHint char[XF_DIAG_TEXT_MAX=96] ///< 建议动作的文字补充
+# include/XF/Solver/CycleSpectrum.h
+EN XfCycleSpectrumKind.XF_CYCLE_NONE     = 0
+EN XfCycleSpectrumKind.///< **未声明**（0 不代表"默认"；同 `Post/Derived.h` 纪律）
+    XF_CYCLE_TIMEHIST = 1
+EN XfCycleSpectrumKind.///< 离散时间历程（`14 篇 §2.1`：rainflow 的输入）
+    XF_CYCLE_SPECTRUM = 2
+EN XfCycleSpectrumKind.///< 计数结果：1D 幅值谱 + 2D 幅-均值迟滞直方图（`14 篇 §2.2`）
+    XF_CYCLE_PSD      = 3   ///< 频域 PSD（`14 篇 §10.1`：频域修正路径的输入）
+EN XfCycleCountMethod.XF_CYCLEM_NONE       = 0
+EN XfCycleCountMethod.///< **未声明**
+    XF_CYCLEM_RAINFLOW   = 1
+EN XfCycleCountMethod.///< 时域 rainflow 计数（ASTM E1049；`14 篇 §2.1`）
+    XF_CYCLEM_DIRLIK     = 2
+EN XfCycleCountMethod.///< Dirlik 频域修正（`14 篇 §10.3`；默认路径）
+    XF_CYCLEM_MORROW     = 3
+EN XfCycleCountMethod.///< Morrow 频域修正（`14 篇 §10.3` 裁定 2：对照输出）
+    XF_CYCLEM_NARROWBAND = 4   ///< 窄带解析（Rice；`14 篇 §10.4`：窄带输入的默认路径）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfCycleSpectrum)**（属 ABI）
+FL kind int32_t ///< 承载形态（XfCycleSpectrumKind 取值；**0 = 未声明**）
+FL itemCount int32_t ///< 本型条目数（TIMEHIST=采样点数；SPECTRUM=幅值 bin 数；PSD=频率点数）
+FL meanBinCount int32_t ///< 迟滞谱均值轴分箱数（`14 篇 §2.2` 均值配对；仅 SPECTRUM 有意义）
+FL halfCycleCount int32_t ///< 半循环数（`14 篇 §2.2` 必答①：**输出时必须标记**）
+FL foldCount int32_t ///< PSD 折算条目数（≤ 3；`14 篇 §10.3` 裁定 2/4：三者对照）
+FL foldMethod int32_t[3] ///< 每条折算的方法（XfCycleCountMethod；`14 篇 §10.3` 裁定 1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL binLo double ///< 幅值分箱下界（对数分箱起点，SI Pa；`14 篇 §2.2`）
+FL binRatio double ///< 相邻幅值 bin 的公比（对数分箱，>1；`14 篇 §2.2`）
+FL meanLo double ///< 迟滞谱均值轴下界（SI Pa）
+FL meanHi double ///< 迟滞谱均值轴上界（SI Pa）
+FL residualAmp double ///< 残余段幅值（`14 篇 §2.3` residualHalfCycle）
+FL residualMean double ///< 残余段均值（`14 篇 §2.3`）
+FL residualCount double ///< 残余段循环数（`14 篇 §2.3`：默认 0.5；是否计入由用户决定）
+FL m0 double ///< PSD 零频矩（= RMS²；`14 篇 §10.3`）
+FL m1 double ///< PSD 一阶矩（`14 篇 §10.3`）
+FL freqLo double ///< 窄带判据下界频率（Hz；`14 篇 §10.4`）
+FL freqHi double ///< 窄带判据上界频率（Hz；`14 篇 §10.4`）
+FL foldSigmaEq double[3] ///< 每条折算的等效应力幅（SI Pa；`14 篇 §10.3`）
+FL foldNEq double[3] ///< 每条折算的等效循环数（`14 篇 §10.3`）
+FL foldDFactor double[3] ///< **已废止**（`14 篇 §10.5` / 裁定 141 ⑧：XF **不使用单一谱形因子 D** ⇒ 生产者**必须填 0**）
+FL time double[256] ///< 时程采样时刻（SI s；`14 篇 §2.1`）
+FL value double[256] ///< 时程采样值（SI Pa；`14 篇 §2.1`）
+FL count double[256] ///< 1D 幅值谱第 i 个 bin 的循环数（幅值 = binLo×binRatio^i；`14 篇 §2.2`）
+FL hyst double[256 * 8] ///< 2D 幅-均值迟滞直方图计数（行主序 · 步距 256：`hyst[m*256+i]`）
+FL freq double[128] ///< PSD 频率（Hz；`14 篇 §10.1`）
+FL psd double[128] ///< PSD 值（(SI)²/Hz；`14 篇 §10.1`）
 # include/XF/Solver/Explicit.h
 FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
 FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
@@ -2254,7 +2255,33 @@ EN XfMeanStressKind.///< Morrow（塑性修正；常用）
 EN XfMeanStressKind.///< Smith-Watson-Topper（应变寿命适用）
     XF_MEAN_GOODMAN    = 3
 EN XfMeanStressKind.///< Goodman（脆性材料/焊接）
-    XF_MEAN_USER       = 4   ///< 用户修正（回调）
+    XF_MEAN_USER       = 4
+EN XfMeanStressKind.///< 用户修正（回调）
+    XF_MEAN_GERBER     = 5
+EN XfMeanStressKind.///< Gerber（抛物线；比 Goodman 不保守）
+    XF_MEAN_SODERBERG  = 6   ///< Soderberg（最保守；直线过屈服）
+EN XfFatigueConservItem.XF_CONSERV_GOODMAN   = 0
+EN XfFatigueConservItem.///< §12.2 第 1 行：Goodman 平均应力修正（保守）
+    XF_CONSERV_SODERBERG = 1
+EN XfFatigueConservItem.///< §12.2 第 2 行：Soderberg（很保守）
+    XF_CONSERV_NOMINAL   = 2
+EN XfFatigueConservItem.///< §12.2 第 3 行：不做局部修正（用名义应力）
+    XF_CONSERV_HOTSPOT   = 3
+EN XfFatigueConservItem.///< §12.2 第 4 行：线搜索式 hot-spot 外推
+    XF_CONSERV_MINER     = 4
+EN XfFatigueConservItem.///< §12.2 第 5 行：Miner 线性（不含过载松弛）
+    XF_CONSERV_VONMISES  = 5
+EN XfFatigueConservItem.///< §12.2 第 6 行：不计多轴（用 von Mises）
+    XF_CONSERV_RESIDUAL  = 6
+EN XfFatigueConservItem.///< §12.2 第 7 行：不计残余应力（取 0）
+    XF_CONSERV_DIRLIK    = 7
+EN XfFatigueConservItem.///< §12.2 第 8 行：Dirlik 经验公式
+    XF_CONSERV_BASE_SN   = 8
+EN XfFatigueConservItem.///< §12.2 第 9 行：用母材 S-N（未用焊态）
+    XF_CONSERV_GRID      = 9   ///< §12.2 第 10 行：网格未收敛（L0/L1）
+EN XfFatigueDamageRule.XF_DAMRULE_NONE  = 0
+EN XfFatigueDamageRule.///< **未声明**
+    XF_DAMRULE_MINER = 1   ///< Miner 线性（默认）
 FL structSize int32_t ///< **首字段，必须 == sizeof(XfFatigueCurve)**
 FL points int32_t ///< 数据点数（≥3）
 FL logN double[32] ///< 对数循环数（base 10）
@@ -2263,6 +2290,12 @@ FL fatigueLimit double ///< 疲劳极限（低于此循环数视为无限寿命�
 FL eModulus double ///< 弹性模量（SI Pa；应变寿命换算用）
 FL nuRatio double ///< 泊松比（–）
 FL _pad0 double ///< 显式填充至 8 字节对齐
+FL tensileUlt double ///< 抗拉强度 σ_uts（Pa）；**> 0**；Goodman/Gerber 需要
+FL yieldUlt double ///< 屈服强度 σ_ys（Pa）；**> 0**；Soderberg 需要
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFatigueLoad)**
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL analysis XfAnalysis ///< 分析句柄（曲线表的归属分析；**必填**）
+FL spectrum const XfCycleSpectrum* ///< 循环历程载体（**只读**；**必填**）
 FL structSize int32_t ///< **首字段，必须 == sizeof(XfFatigueConfig)**
 FL kind XfFatigueKind ///< 评估类型
 FL multiaxial XfMultiaxialMethod ///< 多轴处理方法
@@ -2274,16 +2307,30 @@ FL kT double ///< 应力集中系数（名义法用）
 FL safetyFactor double ///< 安全系数（≥1）
 FL useFpm int32_t ///< 1 = 启用场投影法（大规模加速）
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFatigueResult)**（属 ABI）
 FL status int32_t ///< XfStatus 值
 FL kind int32_t ///< XfFatigueKind 取值（复述）
 FL criticalFound int32_t ///< 1 = 找到控制平面/热点
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
 FL lifeMin double ///< 最小寿命（循环数；模型内最小值）
 FL lifeAtMax double ///< 最大位置寿命（循环数）
 FL damage double ///< Miner 累积损伤（≤1 判失效）
 FL safetyUsed double ///< 实际使用的安全系数
 FL planeAngle double ///< 临界平面法向与主应力方向夹角（rad）
 FL hotElemId int64_t ///< 控制热点单元号（−1 = 无）
+FL lifeGoodman double ///< Goodman 修正下的寿命（循环数；不可算 = −1）
+FL lifeGerber double ///< Gerber 修正下的寿命（循环数；不可算 = −1）
+FL lifeSoderberg double ///< Soderberg 修正下的寿命（循环数；不可算 = −1）
+FL extrapolateDistance double ///< 外推距离（SI m；未外推 = −1）
+FL meanStressAvail uint32_t ///< 位掩码：bit0=Goodman · bit1=Gerber · bit2=Soderberg
+FL damageRule uint32_t ///< XfFatigueDamageRule 取值（所用损伤累积规则）
+FL conservatismMask uint32_t ///< 保守性来源掩码（**位序见上方注释**）
+FL conservatismRangeMask uint32_t ///< bit i = 第 i+1 行有寿命区间（区间在 conservatismLifeLo/Hi 的同下标槽；无区间 = −1）
+FL extrapolated int32_t ///< 1 = 应力经外推（`14 篇 §14.2` 规定 3）
+FL extrapolateFitNums int32_t ///< 外推拟合点数（`14 篇 §14.2` 规定 1；未外推 = 0）
+FL conservatismLifeLo double[10] ///< 第 i+1 行的寿命区间下界（不可算 = −1）
+FL conservatismLifeHi double[10] ///< 第 i+1 行的寿命区间上界（不可算 = −1）
 # include/XF/Solver/FatigueCurve.h
 FN XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);
 FN XfStatus XfFatigueCurve_Ask(XfAnalysis* ana, const char* name, const XfFatigueCurve** curve);

@@ -8,7 +8,7 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **本文件是「真实实现」，不是桩**：三个入口从「恒返 XF_NOT_IMPLEMENTED」
+ *      **本文件是「真实实现」，不是桩**：六个入口从「恒返 XF_NOT_IMPLEMENTED」
  *      变成可验证的数值实现（闭式 oracle 见 `tests/Unit/Solver/TestFatigue.cpp`）。
  *
  *      **口径逐条对应裁定 139**（`docs/DEFECTS/evidence/fatigue_family_ruling.md`），
@@ -18,18 +18,26 @@
  *      ③ 归约次序**写死**（幅值降序 → 循环数降序 → 原下标升序 ⇒ 全序 ⇒ 逐位
  *      可复现；零分配、零 RNG、无文件作用域可变状态）；④ G-13 单调性 = **严格
  *      递减**（只在**求值层**校验 ⇒ 违反即 `XF_INVALID_DATA`）；⑤ G-6/G-5 能力
- *      边界 = 本波**只支持 `XF_FAT_SN` + 临界平面 + 不修正平均应力**，其余
- *      `XF_NOT_IMPLEMENTED`（**不用名义应力近似**平均应力修正）。
+ *      边界 = **名义 S-N** + **临界平面** + **四种平均应力口径**（不修正 / 三种
+ *      应力型修正），其余 `XF_NOT_IMPLEMENTED`（**不用名义应力近似**平均应力
+ *      修正 ⇒ 绝不静默降级）。
+ *
+ *      **批 C-1 的平均应力修正（裁定 181）**：三种**应力型**修正落在**循环谱的
+ *      2D 幅-均值直方图**上 ⇒ 每个格子给出一对 (σ_a, σ_m) ⇒ 修正后的**等效
+ *      全反转幅** σ_eq 代入同一条 S-N 求值 ⇒ ⇒ 三档寿命与「不修正」档共用
+ *      **同一条**求值路径 ⇒ ⇒ 差异**只**来自修正式本身（可逐条核对）。
  *
  *      **判定纪律不适用**（诚实边界）：`Defaults` / `Damage` 的原型**没有 ctx
  *      形参**；`CriticalPlane` 的 ctx 按裁定**不消费** ⇒ ⇒ 物理上无法写判定 ⇒
  *      **不伪造 ctx 通道**、不改签名（冻结头一字未动 ⇒ 零 ABI）。
  *
- *      **本文件与 `src/Solver/Fatigue/Stub.cpp` 暂时并存** ⇒ 链接期重复符号由
+ *      **本文件与 `src/Solver/Fatigue/Stub.cpp` 并存**：链接期重复符号由
  *      负责人接线摘桩时解决（本波不改 `src/CMakeLists.txt`）。
  *------------------------------------------------------------------------------
- *  依赖:   solver/fatigue（include/XF/Solver/Fatigue.h）
- *  导出:   XfFatigue_Defaults、XfFatigue_Damage、XfFatigue_CriticalPlane
+ *  依赖:   solver/fatigue（include/XF/Solver/Fatigue.h）、
+ *          solver/fatiguecurve（include/XF/Solver/FatigueCurve.h · 分析级曲线表）
+ *  导出:   XfFatigue_Defaults、XfFatigue_Damage、XfFatigue_CriticalPlane、
+ *          XfFatigue_Life
  *  不变量: 同一输入 ⇒ 出参逐位可复现；失败一律**不写出参**（保持原值）；
  *          损伤 ≥ 0；寿命 ≥ 0 且 ≤ kf；临界平面法向为单位向量
  *  线程:   immutable（无族私有状态 ⇒ 纯函数式计算；调用方可并发调用）
@@ -37,8 +45,21 @@
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 139 · `FATIGUE-IMPL-AB`）：三个入口的
  *                      真实实现（默认值 / Miner 累积损伤 + 寿命反解 / 临界平面）
+ *      2026-10-22  rev2  **批 C-1 + 批 C-2 的实现落地**（裁定 181 · 与载体下沉
+ *                      合批 ⇒ **一个 ABI 批次 = 一次重基线**）：
+ *                      ① `XfFatigue_Life` 由生成桩变成**真实实现**（摘桩 ⇒ 同名
+ *                      桩由 `gen_stub.py` 重生成并摘掉；其余 2 个入口的桩仍在）；
+ *                      ② 三种**应力型**平均应力修正（Goodman / Gerber /
+ *                      Soderberg）落在**循环谱的 2D 幅-均值直方图**上 ⇒ 三档
+ *                      寿命与「不修正」档共用同一条 S-N 求值路径；
+ *                      ③ 「不可算」一律用**哨兵 `−1`**（不用状态码、不用
+ *                      NaN）⇒ 曲线外推 / 低于疲劳极限 / 强度数据缺失 ⇒ 该档
+ *                      不可算（**部分缺失不拒绝计算** ⇒ 裁定 181 裁定⑥ ④）；
+ *                      ④ 归约次序写死：**幅值 bin 降序 ⇒ 同幅值内均值 bin
+ *                      升序**（= 原下标升序）⇒ 全序 ⇒ 逐位可复现。
  *============================================================================*/
 #include "XF/Solver/Fatigue.h"
+#include "XF/Solver/FatigueCurve.h"
 
 #include <cmath>
 #include <cstdint>
@@ -246,6 +267,204 @@ private:
     bool          hasLast_;///< 是否已有上一键
     SpecKey       last_;   ///< 上一键
 };
+
+// ── 批 C-1：平均应力修正（**应力型三种**）──────────────────────────────────
+
+/// 平均应力模型（**四种口径**：不修正 + 三种应力型修正）
+enum class MeanModel {
+    kNone      = 0,  ///< 不修正（`XF_MEAN_NONE`）
+    kGoodman   = 1,  ///< Goodman（`XF_MEAN_GOODMAN`）
+    kGerber    = 2,  ///< Gerber（`XF_MEAN_GERBER`）
+    kSoderberg = 3   ///< Soderberg（`XF_MEAN_SODERBERG`）
+};
+
+/// 循环谱的**幅值 bin 数**上限（`XfCycleSpectrum.count[]` / `hyst[]` 的列数）
+constexpr int32_t kSpecAmpBins = 256;
+/// 循环谱的**均值 bin 数**上限（`XfCycleSpectrum.hyst[]` 的行数）
+constexpr int32_t kSpecMeanBins = 8;
+/// 保守性来源的**条目数**（`14 篇 §12.2` 的 10 行 ⇒ 掩码 10 位）
+constexpr int32_t kConservItems = 10;
+
+/// 修正后的**等效全反转幅**（σ_eq）；返回 false = 该模型在本格上**不可算**
+///
+/// @param[in]  model      平均应力模型。
+/// @param[in]  sigmaA     应力幅（Pa）。
+/// @param[in]  sigmaM     平均应力（Pa；可负 = 压缩循环）。
+/// @param[in]  tensileUlt 抗拉强度（Pa；≤ 0 = 未提供）。
+/// @param[in]  yieldUlt   屈服强度（Pa；≤ 0 = 未提供）。
+/// @param[out] outAmp     出参等效全反转幅（Pa）。
+/// @return true = 可算；false = **不可算**（强度数据缺失 / 分母 ≤ 0）。
+///
+/// ⚠ **公式（`14 篇 §3.2` 的三行）**：
+///   · Goodman   `σ_a/σ_f + σ_m/σ_UTS = 1`   ⇒ σ_eq = σ_a/(1 − σ_m/σ_UTS)
+///   · Gerber    `σ_a/σ_f + (σ_m/σ_UTS)² = 1` ⇒ σ_eq = σ_a/√(1 − (σ_m/σ_UTS)²)
+///   · Soderberg `σ_a/σ_f + σ_m/σ_YS = 1`    ⇒ σ_eq = σ_a/(1 − σ_m/σ_YS)
+/// ⇒ 修正式把「带平均应力的循环」折算成**等效全反转循环** ⇒ 再用**同一条** S-N
+///   求值 ⇒ ⇒ 四档之间的差异**只**来自修正式本身（可逐条核对）。
+/// ⚠ **两种不可算**：① 强度数据缺失（≤ 0 ⇒ 未提供）；② 分母 ≤ 0
+///   （σ_m ≥ σ_UTS / σ_YS ⇒ 物理上不可能 ⇒ 折算幅发散）。
+bool CorrectedAmplitude(MeanModel model, double sigmaA, double sigmaM,
+                        double tensileUlt, double yieldUlt, double* outAmp)
+{
+    switch (model) {
+    case MeanModel::kNone:
+        *outAmp = sigmaA;
+        return true;
+    case MeanModel::kGoodman: {
+        if (!(tensileUlt > 0.0)) {
+            return false;            // σ_UTS 未提供 ⇒ 该档不可算
+        }
+        const double r = 1.0 - sigmaM / tensileUlt;
+        if (!(r > 0.0)) {
+            return false;            // σ_m ≥ σ_UTS ⇒ 分母 ≤ 0 ⇒ 不可算
+        }
+        *outAmp = sigmaA / r;
+        return true;
+    }
+    case MeanModel::kGerber: {
+        if (!(tensileUlt > 0.0)) {
+            return false;            // σ_UTS 未提供 ⇒ 该档不可算
+        }
+        const double q = sigmaM / tensileUlt;
+        const double r = 1.0 - q * q;
+        if (!(r > 0.0)) {
+            return false;            // |σ_m| ≥ σ_UTS ⇒ 根号内 ≤ 0 ⇒ 不可算
+        }
+        *outAmp = sigmaA / std::sqrt(r);
+        return true;
+    }
+    case MeanModel::kSoderberg: {
+        if (!(yieldUlt > 0.0)) {
+            return false;            // σ_YS 未提供 ⇒ 该档不可算
+        }
+        const double r = 1.0 - sigmaM / yieldUlt;
+        if (!(r > 0.0)) {
+            return false;            // σ_m ≥ σ_YS ⇒ 分母 ≤ 0 ⇒ 不可算
+        }
+        *outAmp = sigmaA / r;
+        return true;
+    }
+    }
+    return false;                    // 理论不可达（枚举已穷举）
+}
+
+/// **循环谱的可消费子集**（`XF_CYCLE_SPECTRUM` 形态：本入口**只认这一种形态**）
+///
+/// ⚠ **为什么收窄成「子集」而不是收整个 `XfCycleSpectrum*`**：本入口
+///   **只消费 2D 幅-均值迟滞直方图** ⇒ TIMEHIST 的 `time`/`value`、PSD 的
+///   `freq`/`psd`/`m0`/`m1`、折算结果 `fold*`、残余段 `residual*`、半循环标记
+///   `halfCycleCount` **一律不消费**（且 `XF_CYCLE_TIMEHIST` / `XF_CYCLE_PSD`
+///   两种形态**直接被拒** ⇒ `XF_BAD_PARAM`）⇒ ⇒ 求值路径**只**接住真正被读的
+///   几个字段 ⇒ **契约只写实际消费的东西**（宿主不必为不消费的字段填数据）。
+struct SpectrumView {
+    int32_t       itemCount;    ///< 幅值 bin 数（`14 篇 §2.2`）
+    int32_t       meanBinCount; ///< 均值 bin 数（`14 篇 §2.2` 均值配对）
+    double        binLo;        ///< 幅值分箱下界（Pa）
+    double        binRatio;     ///< 幅值分箱公比（> 1）
+    double        meanLo;       ///< 均值轴下界（Pa）
+    double        meanHi;       ///< 均值轴上界（Pa）
+    const double* hyst;         ///< 2D 直方图（行主序；步距 256：`hyst[m*256+i]`）
+};
+
+/// 由**循环谱**与**模型**算出寿命（循环数）与 Miner 损伤
+///
+/// @param[in]  curve      材料曲线（只读；已通过结构与单调性校验）。
+/// @param[in]  view       循环谱的**可消费子集**（只读；`kind` 必须是 SPECTRUM）。
+/// @param[in]  model      平均应力模型。
+/// @param[in]  tensileUlt 抗拉强度（Pa；≤ 0 = 未提供）。
+/// @param[in]  yieldUlt   屈服强度（Pa；≤ 0 = 未提供）。
+/// @param[out] life       出参寿命（循环数）。
+/// @param[out] damage     出参 Miner 损伤。
+/// @return true = 算得出（两个出参有效）；false = **不可算**（曲线外推 / 低于
+///         疲劳极限 / 强度数据缺失 / 谱里没有循环）⇒ **两个出参都不写**。
+///
+/// ⚠ **归约次序（写死 ⇒ 逐位可复现）**：**幅值 bin 降序** ⇒ **同幅值内均值 bin
+///   升序**（= 直方图的原下标升序）⇒ 全序（同一格唯一）⇒ 与裁定 139 的
+///   「幅值降序 → … → 原下标升序」同族（分箱形态下没有「循环数」并列项）。
+/// ⚠ **不计入残余段**（`14 篇 §2.3`：残余段单列，是否计入由用户决定 ⇒ 本层
+///   **不**替用户决定）⇒ 残余段的循环**不参与**损伤与寿命。
+/// ⚠ **只消费 2D 直方图**（`hyst`）⇒ `count[]`（1D 幅值谱）是同一批循环的
+///   边缘分布 ⇒ 不作第二真源（1D/2D 互检是**生产者义务** ⇒ 裁定 137）。
+bool LifeFromSpectrum(const XfFatigueCurve* curve, const SpectrumView& view,
+                      MeanModel model, double tensileUlt, double yieldUlt,
+                      double* life, double* damage)
+{
+    const int32_t items = view.itemCount;
+    const int32_t means = view.meanBinCount;
+
+    // 幅值 bin 的**幅值**（`binLo × binRatio^i`）：**按下标升序递推**（⇒ 零
+    //   libm 依赖 ⇒ 逐位可复现；⇒ 二进制公比时**逐位精确**）
+    double amp[kSpecAmpBins] = {0.0};
+    double a = view.binLo;
+    for (int32_t i = 0; i < items; ++i) {
+        amp[i] = a;
+        a *= view.binRatio;
+    }
+
+    double sumDamage = 0.0;      // 累计损伤
+    double sumCycles = 0.0;      // 累计循环数
+    double lifeOut = 0.0;        // 反解出的寿命
+    bool   lifeFixed = false;    // 是否已在谱内定位到 D = 1 的交点
+    double lastLife = 0.0;       // 末条的 N（末条按比例时用）
+    double lastDamageBefore = 0.0;
+    double lastCyclesBefore = 0.0;
+    bool   anyCell = false;      // 谱里是否至少有一个循环
+
+    for (int32_t i = items - 1; i >= 0; --i) {              // **幅值降序**
+        const double sigmaA = amp[i];
+        for (int32_t m = 0; m < means; ++m) {               // **均值 bin 升序**
+            const double n = view.hyst[m * kSpecAmpBins + i];
+            if (!(n > 0.0)) {
+                continue;
+            }
+            // 均值 bin 的**代表值 = 箱中心**（等宽线性分箱；裁定 137 的口径）
+            const double sigmaM = view.meanLo +
+                (view.meanHi - view.meanLo) *
+                (static_cast<double>(m) + 0.5) / static_cast<double>(means);
+            double sigmaEq = 0.0;
+            if (!CorrectedAmplitude(model, sigmaA, sigmaM, tensileUlt, yieldUlt,
+                                    &sigmaEq)) {
+                return false;        // 不可算（强度缺失 / 分母 ≤ 0）
+            }
+            if (sigmaEq < curve->stress[0] ||
+                sigmaEq > curve->stress[curve->points - 1]) {
+                return false;        // 曲线外推 ⇒ 不可算（哨兵 −1，**不**返状态码）
+            }
+            if (sigmaEq < curve->fatigueLimit) {
+                return false;        // 低于疲劳极限（应力阈值）⇒ 不可算
+            }
+            const double nLife = LifeAtStress(curve, sigmaEq);
+            const double d = n / nLife;               // 该条的损伤
+            if (!lifeFixed && sumDamage + d >= 1.0) {
+                // **逐条线性插值定位**：本条内使累计损伤到 1 所需的循环数
+                lifeOut = sumCycles + nLife * (1.0 - sumDamage);
+                lifeFixed = true;
+            }
+            lastLife = nLife;
+            lastDamageBefore = sumDamage;
+            lastCyclesBefore = sumCycles;
+            sumDamage += d;
+            sumCycles += n;
+            anyCell = true;
+        }
+    }
+    if (!anyCell) {
+        return false;            // 谱里没有循环 ⇒ 不可算
+    }
+    if (!lifeFixed) {
+        // **末条按比例**：整条谱的损伤不足 1 ⇒ 末条按剩余损伤比例外推
+        lifeOut = lastCyclesBefore + lastLife * (1.0 - lastDamageBefore);
+    }
+    if (sumDamage > 1.0) {
+        lifeOut = 0.0;                       // 寿命已耗尽（D > 1 ⇒ life = 0）
+    }
+    if (lifeOut < 0.0) {
+        lifeOut = 0.0;
+    }
+    *life = lifeOut;
+    *damage = sumDamage;
+    return true;
+}
 
 /// **对称 3×3 的 Jacobi 特征分解**（循环 Jacobi；固定旋转次序 ⇒ 确定性）
 ///
@@ -518,6 +737,254 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
 
     *damage = sumDamage;
     *lifeTotal = life;
+    return XF_OK;
+}
+
+XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
+                        const char* curveName, XfFatigueResult* result)
+{
+    // ── ① 参数校验（失败 ⇒ **出参保持原值**：一个字节都不写）──────────────
+    if (ctx == nullptr || cfg == nullptr || curveName == nullptr || result == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    if (result->structSize != static_cast<int32_t>(sizeof(XfFatigueResult))) {
+        return XF_BAD_PARAM;      // 版本化结构体（S-2）：尺寸必须逐字相符
+    }
+    if (cfg->structSize != 0 &&
+        cfg->structSize != static_cast<int32_t>(sizeof(XfFatigueConfig))) {
+        return XF_BAD_PARAM;
+    }
+    const XfFatigueLoad* load = static_cast<const XfFatigueLoad*>(ctx);
+    if (load->structSize != static_cast<int32_t>(sizeof(XfFatigueLoad))) {
+        return XF_BAD_PARAM;      // 载荷结构体的版本必须逐字相符
+    }
+    if (load->spectrum == nullptr) {
+        return XF_BAD_PARAM;      // 循环历程载体必填
+    }
+    const XfCycleSpectrum* spec = load->spectrum;
+
+    // ── ② 能力边界（**绝不静默降级为「不修正」** ⇒ 那会让寿命**偏乐观**）──
+    if (cfg->kind != XF_FAT_SN) {
+        return XF_NOT_IMPLEMENTED;    // ε-N / 焊接 / 临界平面 / 裂纹 / TMF
+    }
+    MeanModel model = MeanModel::kNone;
+    switch (cfg->meanStress) {
+    case XF_MEAN_NONE:
+        model = MeanModel::kNone;
+        break;
+    case XF_MEAN_GOODMAN:
+        model = MeanModel::kGoodman;
+        break;
+    case XF_MEAN_GERBER:
+        model = MeanModel::kGerber;
+        break;
+    case XF_MEAN_SODERBERG:
+        model = MeanModel::kSoderberg;
+        break;
+    case XF_MEAN_MORROW:
+    case XF_MEAN_SMITH:
+    case XF_MEAN_USER:
+        // 应变型（Morrow / SWT）与用户回调修正**本批未就绪**（裁定 181 ①）
+        // ⇒ ⇒ 绝不降级为「不修正」⇒ ⇒ 宿主必须**显式**改选 NONE 或应力型
+        return XF_NOT_IMPLEMENTED;
+    default:
+        return XF_BAD_PARAM;          // 越界枚举
+    }
+
+    // ── ③ 循环谱的结构合法性（**生产者义务的兜底校验**）────────────────────
+    if (spec->structSize != static_cast<int32_t>(sizeof(XfCycleSpectrum))) {
+        return XF_BAD_PARAM;
+    }
+    if (spec->kind != XF_CYCLE_SPECTRUM) {
+        return XF_BAD_PARAM;      // 只有 SPECTRUM 形态带 2D 幅-均值直方图
+    }
+    if (spec->itemCount < 1 || spec->itemCount > kSpecAmpBins) {
+        return XF_BAD_PARAM;
+    }
+    if (spec->meanBinCount < 1 || spec->meanBinCount > kSpecMeanBins) {
+        return XF_BAD_PARAM;
+    }
+    if (!(spec->binRatio > 1.0) || !(spec->binLo > 0.0)) {
+        return XF_BAD_PARAM;      // 对数分箱：公比 > 1、下界 > 0
+    }
+    if (!(spec->meanHi > spec->meanLo)) {
+        return XF_BAD_PARAM;
+    }
+    if (!std::isfinite(spec->binLo) || !std::isfinite(spec->binRatio) ||
+        !std::isfinite(spec->meanLo) || !std::isfinite(spec->meanHi)) {
+        return XF_BAD_PARAM;      // 非有限值（生产者本应报 XF_OVERFLOW）
+    }
+
+    // ── ④ 取**分析级**材料曲线（按名；查不到 ⇒ XF_NOT_IMPLEMENTED）────────
+    //    ⚠ 句柄是**值类型**（`XfHandle` = uint64）⇒ 取一份**本地副本**再取地址
+    //    （`Ask` 的形参是 `XfAnalysis*` ⇒ 非 const；不改公共头签名）。
+    XfAnalysis ana = load->analysis;
+    const XfFatigueCurve* curve = nullptr;
+    const XfStatus st = XfFatigueCurve_Ask(&ana, curveName, &curve);
+    if (st != XF_OK) {
+        return st;                // XF_NOT_IMPLEMENTED / XF_STALE_HANDLE（原样外传）
+    }
+    if (!CurveDataValid(curve)) {
+        return XF_BAD_PARAM;      // 尺寸不符 / 点数越界 / 应力幅非升序
+    }
+    if (!LogNStrictlyDecreasing(curve)) {
+        return XF_INVALID_DATA;   // 数据不变量被破坏（裁定 139 的 G-13）
+    }
+
+    // ── ⑤ 强度数据（**所选修正所需**缺失 ⇒ 拒绝计算；其余档 ⇒ 该档不可算）──
+    const double tensileUlt = curve->tensileUlt;
+    const double yieldUlt = curve->yieldUlt;
+    if (tensileUlt > 0.0 && yieldUlt > 0.0 && yieldUlt > tensileUlt) {
+        return XF_BAD_PARAM;      // 数据自相矛盾（屈服强度不可能大于抗拉强度）
+    }
+    if ((model == MeanModel::kGoodman || model == MeanModel::kGerber) &&
+        !(tensileUlt > 0.0)) {
+        return XF_BAD_PARAM;      // 所选修正所需的强度数据缺失（调用方前提不满足）
+    }
+    if (model == MeanModel::kSoderberg && !(yieldUlt > 0.0)) {
+        return XF_BAD_PARAM;      // 同上
+    }
+
+    // ── ⑥ 四条口径的寿命与损伤（**同一求值路径** ⇒ 差异只来自修正式）──────
+    //    ⚠ 只把**真正被消费**的字段交给求值路径（TIMEHIST / PSD / 折算 / 残余段
+    //    **不消费** ⇒ 宿主不必为它们填数据）。
+    const SpectrumView view{spec->itemCount, spec->meanBinCount, spec->binLo,
+                            spec->binRatio, spec->meanLo, spec->meanHi,
+                            spec->hyst};
+    double baseLife = 0.0;
+    double baseDamage = 0.0;
+    const bool baseOk = LifeFromSpectrum(curve, view, MeanModel::kNone,
+                                         0.0, 0.0, &baseLife, &baseDamage);
+    double goodmanLife = 0.0;
+    double goodmanDamage = 0.0;
+    const bool goodmanOk = LifeFromSpectrum(curve, view, MeanModel::kGoodman,
+                                            tensileUlt, yieldUlt,
+                                            &goodmanLife, &goodmanDamage);
+    double gerberLife = 0.0;
+    double gerberDamage = 0.0;
+    const bool gerberOk = LifeFromSpectrum(curve, view, MeanModel::kGerber,
+                                           tensileUlt, yieldUlt,
+                                           &gerberLife, &gerberDamage);
+    double soderbergLife = 0.0;
+    double soderbergDamage = 0.0;
+    const bool soderbergOk = LifeFromSpectrum(curve, view, MeanModel::kSoderberg,
+                                              tensileUlt, yieldUlt,
+                                              &soderbergLife, &soderbergDamage);
+
+    // 所选口径的寿命与损伤（**不可算 ⇒ 哨兵 −1**，不用状态码、不用 NaN）
+    double selLife = -1.0;
+    double selDamage = -1.0;
+    switch (model) {
+    case MeanModel::kNone:
+        if (baseOk) {
+            selLife = baseLife;
+            selDamage = baseDamage;
+        }
+        break;
+    case MeanModel::kGoodman:
+        if (goodmanOk) {
+            selLife = goodmanLife;
+            selDamage = goodmanDamage;
+        }
+        break;
+    case MeanModel::kGerber:
+        if (gerberOk) {
+            selLife = gerberLife;
+            selDamage = gerberDamage;
+        }
+        break;
+    case MeanModel::kSoderberg:
+        if (soderbergOk) {
+            selLife = soderbergLife;
+            selDamage = soderbergDamage;
+        }
+        break;
+    }
+
+    // ── ⑦ 保守性标记（**只标记、不修正** ⇒ 不得用于回改寿命）──────────────
+    uint32_t mask = 0u;
+    if (cfg->meanStress == XF_MEAN_GOODMAN) {
+        mask |= (1u << XF_CONSERV_GOODMAN);   // §12.2 第 1 行已启用
+    }
+    if (cfg->meanStress == XF_MEAN_SODERBERG) {
+        mask |= (1u << XF_CONSERV_SODERBERG); // §12.2 第 2 行已启用
+    }
+    mask |= (1u << XF_CONSERV_NOMINAL);       // 本入口走名义 S-N ⇒ 不做局部修正
+    mask |= (1u << XF_CONSERV_MINER);         // 损伤累积 = Miner 线性
+
+    // 「平均应力修正的选择」的**寿命区间** = 三档的最小/最大（≥ 2 档可算时）
+    double lo[kConservItems];
+    double hi[kConservItems];
+    for (int32_t i = 0; i < kConservItems; ++i) {
+        lo[i] = -1.0;
+        hi[i] = -1.0;
+    }
+    uint32_t rangeMask = 0u;
+    double tierMin = 0.0;
+    double tierMax = 0.0;
+    int32_t tierNums = 0;
+    if (goodmanOk) {
+        tierMin = goodmanLife;
+        tierMax = goodmanLife;
+        tierNums = 1;
+    }
+    if (gerberOk) {
+        if (tierNums == 0) {
+            tierMin = gerberLife;
+            tierMax = gerberLife;
+        } else {
+            if (gerberLife < tierMin) { tierMin = gerberLife; }
+            if (gerberLife > tierMax) { tierMax = gerberLife; }
+        }
+        tierNums += 1;
+    }
+    if (soderbergOk) {
+        if (tierNums == 0) {
+            tierMin = soderbergLife;
+            tierMax = soderbergLife;
+        } else {
+            if (soderbergLife < tierMin) { tierMin = soderbergLife; }
+            if (soderbergLife > tierMax) { tierMax = soderbergLife; }
+        }
+        tierNums += 1;
+    }
+    if (tierNums >= 2) {
+        lo[XF_CONSERV_GOODMAN] = tierMin;
+        hi[XF_CONSERV_GOODMAN] = tierMax;
+        lo[XF_CONSERV_SODERBERG] = tierMin;
+        hi[XF_CONSERV_SODERBERG] = tierMax;
+        rangeMask |= (1u << XF_CONSERV_GOODMAN) | (1u << XF_CONSERV_SODERBERG);
+    }
+
+    // ── ⑧ 写回结果（**先清零** ⇒ 填充字节也是 0 ⇒ 出参逐位可复现）────────
+    std::memset(result, 0, sizeof(*result));
+    result->structSize = static_cast<int32_t>(sizeof(XfFatigueResult));
+    result->status = static_cast<int32_t>(XF_OK);
+    result->kind = static_cast<int32_t>(cfg->kind);
+    result->criticalFound = 0;               // 本入口不由本层求控制平面/热点
+    result->lifeMin = selLife;
+    result->lifeAtMax = selLife;             // 一次只评估一个循环谱 ⇒ 只有一个位置
+    result->damage = selDamage;
+    result->safetyUsed = cfg->safetyFactor;
+    result->planeAngle = -1.0;               // 本入口不求临界平面
+    result->hotElemId = -1;                  // 本入口无单元号
+    result->lifeGoodman = goodmanOk ? goodmanLife : -1.0;
+    result->lifeGerber = gerberOk ? gerberLife : -1.0;
+    result->lifeSoderberg = soderbergOk ? soderbergLife : -1.0;
+    result->extrapolateDistance = -1.0;      // 本入口**不做外推**
+    result->meanStressAvail = 0u;
+    if (goodmanOk) { result->meanStressAvail |= 1u; }
+    if (gerberOk) { result->meanStressAvail |= 2u; }
+    if (soderbergOk) { result->meanStressAvail |= 4u; }
+    result->damageRule = static_cast<uint32_t>(XF_DAMRULE_MINER);
+    result->conservatismMask = mask;
+    result->conservatismRangeMask = rangeMask;
+    result->extrapolated = 0;                // 未外推
+    result->extrapolateFitNums = 0;          // 未外推 ⇒ 无拟合点
+    for (int32_t i = 0; i < kConservItems; ++i) {
+        result->conservatismLifeLo[i] = lo[i];
+        result->conservatismLifeHi[i] = hi[i];
+    }
     return XF_OK;
 }
 

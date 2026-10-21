@@ -166,6 +166,8 @@ P XfCosiCfg.guid slot=5 kind=const char
 P XfCoupledConfig.linalgOpts slot=12 kind=const XfSolverOpts
 # include/XF/Solver/Explicit.h
 P XfExplicitConfig.linalgOpts slot=12 kind=const XfSolverOpts
+# include/XF/Solver/Fatigue.h
+P XfFatigueLoad.spectrum slot=4 kind=const XfCycleSpectrum
 # include/XF/Solver/Fault.h
 P XfFaultVerdict.fault slot=5 kind=const XfConvergeFault
 # include/XF/Solver/Fluid.h

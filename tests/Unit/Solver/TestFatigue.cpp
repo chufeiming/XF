@@ -39,7 +39,8 @@
  *      时**扫描族依赖任意基** ⇒ 结果**不是**旋转等变的
  *      （`CaseCriticalPlaneDegenerateBasis` 把这条盲区显式钉住）。
  *------------------------------------------------------------------------------
- *  依赖:   xf/solver/fatigue.h、tests/framework/assert
+ *  依赖:   xf/solver/analysis.h、xf/solver/fatigue.h、xf/solver/fatiguecurve.h、
+ *          tests/framework/assert
  *  导出:   （无；测试目标只提供 main）
  *  不变量: 本文件全部断言通过
  *  线程:   non-thread-safe
@@ -47,8 +48,22 @@
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 139 · `FATIGUE-IMPL-AB`：疲劳族三个
  *                      入口的契约测试：默认值 / 累积损伤 + 寿命反解 / 临界平面）
+ *      2026-10-22  rev2  **批 C-1 / 批 C-2 的契约测试**（裁定 181）：`XfFatigue_Life`
+ *                      落地 ⇒ 新增 9 个用例：① **三档应力型修正的闭式 oracle**
+ *                      （Goodman / Gerber / Soderberg，期望值由 Python 独立复算）
+ *                      ② **所选修正生效**（正控 · 突变注入的靶心）③ **部分缺失
+ *                      不拒绝计算**（裁定 181 裁定⑥ ④）④ 错误口径逐条（空指针 /
+ *                      `structSize` / 越界枚举 / 曲线未注册 / 应变型未就绪）
+ *                      ⑤ **强度数据缺失与自相矛盾** ⑥ **「不可算」哨兵 `−1`**
+ *                      ⑦ 循环谱结构非法 ⑧ **确定性**（整个结果结构逐位相同）
+ *                      ⑨ **矩阵块另两条码**（`XF_STALE_HANDLE` 分析已销毁 ·
+ *                      `XF_INVALID_DATA` `logN[]` 非严格递减）—— **出参保持原值**。
  *============================================================================*/
+#include "XF/Solver/Analysis.h"
 #include "XF/Solver/Fatigue.h"
+#include "XF/Solver/FatigueCurve.h"
+
+#include "XF/Core/Handle.h"
 
 #include "Assert.h"
 
@@ -78,6 +93,18 @@ XfFatigueCurve MakeSnCurve()
     c.eModulus = 2.1e11;
     c.nuRatio = 0.3;
     return c;
+}
+
+/// 构造**越界枚举值**（`99`）：`static_cast<XfMeanStressKind>(99)` 会触发
+/// `-Wconversion`（「超出枚举取值范围 ⇒ 转换结果未指定」）⇒ 改用**同宽字节写入**，
+/// 语义等价（枚举底层类型宽度 ≥ 1 字节，低字节写 `99` ⇒ 值 = `99`）。
+XfMeanStressKind InvalidMeanKind()
+{
+    XfMeanStressKind kind = XF_MEAN_NONE;
+    unsigned char raw[sizeof(XfMeanStressKind)] = {0};
+    raw[0] = 99u;
+    std::memcpy(&kind, raw, sizeof(kind));
+    return kind;
 }
 
 /// 相对误差（用于闭式 oracle 的容差比较）
@@ -492,6 +519,484 @@ void CaseDeterminism()
     XF_ASSERT_TRUE(std::memcmp(p1, p2, sizeof(p1)) == 0);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  批 C-1 / 批 C-2：`XfFatigue_Life` 的**应力型平均应力修正**（裁定 181）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// 造一份**带强度数据**的 S-N 曲线（批 C-1 夹具：σ_UTS = 400 Pa · σ_YS = 250 Pa）
+///
+/// ⚠ `MakeSnCurve()` 的曲线是 `stress={100,200,300}` / `logN={9,7,5}` ⇒ 与本套件
+///   既有的插值夹具**同一张表** ⇒ 期望值可直接与 `CaseInterpolation` 对照。
+XfFatigueCurve MakeSnCurveWithStrength(double tensileUlt, double yieldUlt)
+{
+    XfFatigueCurve c = MakeSnCurve();
+    c.tensileUlt = tensileUlt;
+    c.yieldUlt = yieldUlt;
+    return c;
+}
+
+/// 造一份**合法的循环谱**（1 个幅值 bin · 1 个均值 bin · 1 个循环）
+///
+/// ⚠ **均值 bin 的代表值 = 箱中心**（等宽线性分箱 · 裁定 137）⇒ `meanLo=0`、
+///   `meanHi=200` ⇒ 中心 = **100 Pa**（= 本套件要的 σ_m）。
+/// ⚠ `count[]`（1D 边缘分布）与 `hyst[]`（2D 直方图）**保持一致**（裁定 137 的
+///   互检不变量）⇒ 但本层**只消费 2D**（不设第二真源）。
+XfCycleSpectrum MakeSpectrum()
+{
+    XfCycleSpectrum s{};
+    std::memset(&s, 0, sizeof(s));
+    s.structSize = static_cast<int32_t>(sizeof(XfCycleSpectrum));
+    s.kind = XF_CYCLE_SPECTRUM;
+    s.itemCount = 1;
+    s.meanBinCount = 1;
+    s.binLo = 100.0;          // 幅值 bin0 的幅值 = 100 Pa
+    s.binRatio = 2.0;         // 对数分箱公比（> 1）
+    s.meanLo = 0.0;           // 均值轴下界
+    s.meanHi = 200.0;         // 均值轴上界 ⇒ bin0 中心 = 100 Pa
+    s.hyst[0] = 1.0;          // 2D 直方图：1 个循环（均值 bin0 × 幅值 bin0）
+    s.count[0] = 1.0;         // 1D 边缘分布（与 2D 一致；本层不消费）
+    return s;
+}
+
+/// 造一个分析并登记一条曲线（**分析级表** ⇒ 族侧按名可查）
+///
+/// ⚠ **同一个分析可挂多条曲线**（`XfFatigueCurve_Register` 只禁**同名**）⇒
+///   分析句柄**只在首次调用时创建** ⇒ 后续调用**只登记曲线**。
+///   ⚠ 若每次都新建分析 ⇒ 后一条曲线把前一条**顶掉**（旧句柄被覆盖）⇒ 前面的
+///   名字**查不到** ⇒ 族侧误报 `XF_NOT_IMPLEMENTED`（而**不是**本该报的
+///   `XF_BAD_PARAM`）⇒ 夹具自身制造假阴性。
+bool MakeAnalysisWithCurve(XfAnalysis* ana, const char* name, const XfFatigueCurve& curve)
+{
+    if (*ana == XF_HANDLE_NULL) {
+        XfAnalysisSpec spec{};
+        std::memset(&spec, 0, sizeof(spec));
+        spec.structSize = static_cast<int32_t>(sizeof(XfAnalysisSpec));
+        spec.mesh = XF_HANDLE_NULL;            // 网格可空（本项不校验网格活性）
+        spec.domainNums = 1;
+        spec.stepReserve = 0;
+        spec.parallel.structSize = static_cast<int32_t>(sizeof(XfParallelConfig));
+        spec.parallel.threadNums = 1;
+        spec.parallel.pinCore = 1;
+        spec.parallel.balancedChunks = 1;
+        spec.parallel.numaAware = 0;
+        if (XfAnalysis_Create(&spec, ana) != XF_OK) {
+            return false;
+        }
+    }
+    return XfFatigueCurve_Register(ana, name, &curve) == XF_OK;
+}
+
+/// 造一份**循环历程载荷**（`XfFatigue_Life` 的 ctx）
+XfFatigueLoad MakeLoad(XfAnalysis ana, const XfCycleSpectrum* spectrum)
+{
+    XfFatigueLoad load{};
+    std::memset(&load, 0, sizeof(load));
+    load.structSize = static_cast<int32_t>(sizeof(XfFatigueLoad));
+    load.analysis = ana;
+    load.spectrum = spectrum;
+    return load;
+}
+
+/// 造一份**合法的结果结构**（`structSize` 必须逐字相符 ⇒ S-2 的拒收口径）
+XfFatigueResult MakeResult()
+{
+    XfFatigueResult r{};
+    std::memset(&r, 0, sizeof(r));
+    r.structSize = static_cast<int32_t>(sizeof(XfFatigueResult));
+    return r;
+}
+
+/// ★ **三档应力型修正的闭式 oracle**（批 C-1 · 裁定 181）
+///
+/// 期望值由 Python 独立复算（`build/_batchc_expected.py` · 同一公式 · 同一
+/// IEEE double）：σ_eq(Goodman) = 133.333… · σ_eq(Gerber) = 103.2795…
+/// · σ_eq(Soderberg) = 166.666… ⇒ 再用**同一条** log10–log10 插值求 N。
+void CaseLifeThreeTiers()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res));
+    XF_ASSERT_EQ(res.status, static_cast<int32_t>(XF_OK));
+    XF_ASSERT_EQ(res.structSize, static_cast<int32_t>(sizeof(XfFatigueResult)));
+    XF_ASSERT_EQ(res.kind, static_cast<int32_t>(XF_FAT_SN));
+    XF_ASSERT_EQ(res.criticalFound, 0);
+
+    // 「不修正」档 = N(100) = 1e9（**闭式**：表节点 ⇒ 插值不引入舍入）
+    XF_ASSERT_TRUE(RelDiff(res.lifeMin, 1.0e9) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.lifeAtMax, 1.0e9) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.damage, 1.0e-9) <= 1.0e-12);
+
+    // 三档（**闭式**）：默认 NONE 时三档**仍有值**（裁定 181 裁定⑥ ③）
+    XF_ASSERT_TRUE(RelDiff(res.lifeGoodman, 147885298.21647188) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.lifeGerber, 807031702.9259523) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.lifeSoderberg, 33579081.43097637) <= 1.0e-12);
+    XF_ASSERT_EQ(res.meanStressAvail, 7u);
+
+    // 保守性：**未选** Goodman/Soderberg ⇒ 它们的位**不清**；名义应力 + Miner ⇒ 置位
+    XF_ASSERT_EQ(res.conservatismMask, (1u << 2) | (1u << 4));
+    // 保守性区间 = 三档的最小/最大（Soderberg 最短 · Gerber 最长）
+    XF_ASSERT_EQ(res.conservatismRangeMask, 3u);
+    XF_ASSERT_TRUE(RelDiff(res.conservatismLifeLo[0], 33579081.43097637) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.conservatismLifeHi[0], 807031702.9259523) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.conservatismLifeLo[1], 33579081.43097637) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.conservatismLifeHi[1], 807031702.9259523) <= 1.0e-12);
+    // 其余保守性来源**没有区间**（本层算不出 ⇒ 哨兵 −1）
+    XF_ASSERT_TRUE(res.conservatismLifeLo[4] == -1.0);
+    XF_ASSERT_TRUE(res.conservatismLifeHi[4] == -1.0);
+
+    // 损伤规则（§12.1）+ 外推标记（§14.2：本入口**不外推**）
+    XF_ASSERT_EQ(res.damageRule, static_cast<uint32_t>(XF_DAMRULE_MINER));
+    XF_ASSERT_EQ(res.extrapolated, 0);
+    XF_ASSERT_EQ(res.extrapolateFitNums, 0);
+    XF_ASSERT_TRUE(res.extrapolateDistance == -1.0);
+    // 本入口**不求**控制平面/热点 ⇒ 三个字段是「本层没做」
+    XF_ASSERT_TRUE(res.planeAngle == -1.0);
+    XF_ASSERT_TRUE(res.hotElemId == -1);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **所选修正生效**（正控）：选 Goodman ⇒ 报出的寿命**就是** Goodman 档
+///
+/// ⚠ 这条是「突变注入」的靶心：把修正**去掉**（⇒ 报出不修正的寿命）⇒ 本用例
+///   **必须变红** ⇒ ⇒ 它证明修正**真的**进了报出的值。
+void CaseLifeSelectedCorrection()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+    cfg.meanStress = XF_MEAN_GOODMAN;
+
+    XfFatigueResult res = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res));
+    // 报出的寿命 = Goodman 档（**不是**不修正档）
+    XF_ASSERT_TRUE(RelDiff(res.lifeMin, 147885298.21647188) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.damage, 6.7619973862189985e-09) <= 1.0e-12);
+    // **物理方向**：平均应力为拉 ⇒ 修正后寿命**必须更短**
+    XF_ASSERT_TRUE(res.lifeMin < 1.0e9);
+    // 保守性标记：Goodman 那一行**已启用**
+    XF_ASSERT_EQ(res.conservatismMask, (1u << 0) | (1u << 2) | (1u << 4));
+
+    // 换 Soderberg ⇒ 报出的寿命换成 Soderberg 档（**最保守** ⇒ 最短）
+    XfFatigueConfig sod = cfg;
+    sod.meanStress = XF_MEAN_SODERBERG;
+    XfFatigueResult res2 = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &sod, "sn", &res2));
+    XF_ASSERT_TRUE(RelDiff(res2.lifeMin, 33579081.43097637) <= 1.0e-12);
+    XF_ASSERT_TRUE(res2.lifeMin < res.lifeMin);
+    XF_ASSERT_EQ(res2.conservatismMask, (1u << 1) | (1u << 2) | (1u << 4));
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **部分缺失不拒绝计算**（裁定 181 裁定⑥ ④）+ **所选修正缺数据 ⇒ 拒绝**
+void CaseLifePartialStrength()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    // 有 σ_UTS（400）· **无** σ_YS（0 = 未提供）
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 0.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    // **不拒绝计算**：Goodman / Gerber 可算 · Soderberg 不可算（哨兵 −1）
+    XfFatigueResult res = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res));
+    XF_ASSERT_TRUE(RelDiff(res.lifeGoodman, 147885298.21647188) <= 1.0e-12);
+    XF_ASSERT_TRUE(RelDiff(res.lifeGerber, 807031702.9259523) <= 1.0e-12);
+    XF_ASSERT_TRUE(res.lifeSoderberg == -1.0);
+    XF_ASSERT_EQ(res.meanStressAvail, 3u);          // bit0 | bit1（**无** bit2）
+    // 「不修正」档**照算**（部分缺失与默认档无关）
+    XF_ASSERT_TRUE(RelDiff(res.lifeMin, 1.0e9) <= 1.0e-12);
+
+    // **所选**修正缺数据 ⇒ XF_BAD_PARAM（**出参保持原值**）
+    XfFatigueConfig sod = cfg;
+    sod.meanStress = XF_MEAN_SODERBERG;
+    XfFatigueResult bad = MakeResult();
+    bad.lifeMin = 12345.0;
+    XF_ASSERT_ST(XfFatigue_Life(&load, &sod, "sn", &bad), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(bad.lifeMin == 12345.0);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **错误口径逐条对冻结头的失败矩阵块**（批 C-1 裁定③）
+void CaseLifeBadPaths()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    res.lifeMin = 999.0;                       // 哨兵：失败时必须**保持原值**
+
+    // 空指针 ⇒ XF_BAD_PARAM
+    XF_ASSERT_ST(XfFatigue_Life(nullptr, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 999.0);
+    XF_ASSERT_ST(XfFatigue_Life(&load, nullptr, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, nullptr, &res), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", nullptr), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 999.0);
+
+    // `structSize` 不符（S-2 的拒收口径）⇒ XF_BAD_PARAM
+    XfFatigueResult odd = MakeResult();
+    odd.structSize = static_cast<int32_t>(sizeof(XfFatigueResult)) + 1;
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &odd), XF_BAD_PARAM);
+    XfFatigueLoad oddLoad = load;
+    oddLoad.structSize = static_cast<int32_t>(sizeof(XfFatigueLoad)) + 1;
+    XF_ASSERT_ST(XfFatigue_Life(&oddLoad, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 999.0);
+
+    // 曲线未注册 ⇒ XF_NOT_IMPLEMENTED（MILD）
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "nope", &res), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_TRUE(res.lifeMin == 999.0);
+
+    // 应变型 / 用户回调修正**本批未就绪** ⇒ XF_NOT_IMPLEMENTED
+    //   ⚠ **绝不静默降级为「不修正」**（那会让寿命**偏乐观** ⇒ 安全风险）
+    const XfMeanStressKind kinds[3] = {XF_MEAN_MORROW, XF_MEAN_SMITH, XF_MEAN_USER};
+    for (int32_t k = 0; k < 3; ++k) {
+        XfFatigueConfig c2 = cfg;
+        c2.meanStress = kinds[k];
+        XF_ASSERT_ST(XfFatigue_Life(&load, &c2, "sn", &res), XF_NOT_IMPLEMENTED);
+        XF_ASSERT_TRUE(res.lifeMin == 999.0);
+    }
+
+    // 越界枚举 ⇒ XF_BAD_PARAM
+    XfFatigueConfig bad = cfg;
+    bad.meanStress = InvalidMeanKind();
+    XF_ASSERT_ST(XfFatigue_Life(&load, &bad, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 999.0);
+
+    // 非 `XF_FAT_SN` 档位 ⇒ XF_NOT_IMPLEMENTED（能力边界）
+    XfFatigueConfig epsn = cfg;
+    epsn.kind = XF_FAT_EPSN;
+    XF_ASSERT_ST(XfFatigue_Life(&load, &epsn, "sn", &res), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_TRUE(res.lifeMin == 999.0);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **所选修正缺强度数据** ⇒ XF_BAD_PARAM；**数据自相矛盾** ⇒ XF_BAD_PARAM
+void CaseLifeStrengthErrors()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    // σ_UTS 缺失（0 = 未提供）
+    const XfFatigueCurve noTensile = MakeSnCurveWithStrength(0.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "notensile", noTensile));
+    // σ_YS 缺失
+    const XfFatigueCurve noYield = MakeSnCurveWithStrength(400.0, 0.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "noyield", noYield));
+    // 自相矛盾：σ_YS > σ_UTS
+    const XfFatigueCurve bad = MakeSnCurveWithStrength(400.0, 500.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "bad", bad));
+
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    res.lifeMin = 777.0;
+
+    // Goodman / Gerber 需要 σ_UTS ⇒ 缺失 ⇒ XF_BAD_PARAM（**出参保持原值**）
+    XfFatigueConfig goodman = cfg;
+    goodman.meanStress = XF_MEAN_GOODMAN;
+    XF_ASSERT_ST(XfFatigue_Life(&load, &goodman, "notensile", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 777.0);
+    XfFatigueConfig gerber = cfg;
+    gerber.meanStress = XF_MEAN_GERBER;
+    XF_ASSERT_ST(XfFatigue_Life(&load, &gerber, "notensile", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 777.0);
+    // Soderberg 需要 σ_YS
+    XfFatigueConfig soderberg = cfg;
+    soderberg.meanStress = XF_MEAN_SODERBERG;
+    XF_ASSERT_ST(XfFatigue_Life(&load, &soderberg, "noyield", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 777.0);
+    // σ_YS > σ_UTS ⇒ **数据自相矛盾** ⇒ XF_BAD_PARAM（与所选修正无关）
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "bad", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 777.0);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **「不可算」用哨兵 `−1`**（裁定 181 裁定⑥ ⑤）：曲线外推 ⇒ 该档不可算
+///
+/// ⚠ 数值上"算不出来"**不是状态码**（XF 纪律）⇒ 调用成功、寿命 = `−1`。
+void CaseLifeNotComputable()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+
+    // 幅值 400 Pa（**超出**曲线表上限 300 Pa）⇒ 修正档与不修正档**都**不可算
+    XfCycleSpectrum out = MakeSpectrum();
+    out.binLo = 400.0;
+    XfFatigueLoad load = MakeLoad(ana, &out);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res));
+    XF_ASSERT_TRUE(res.lifeMin == -1.0);
+    XF_ASSERT_TRUE(res.lifeAtMax == -1.0);
+    XF_ASSERT_TRUE(res.damage == -1.0);           // 同样用哨兵（**不是** 0）
+    XF_ASSERT_TRUE(res.lifeGoodman == -1.0);
+    XF_ASSERT_EQ(res.meanStressAvail, 0u);
+    // 保守性区间：不足两档 ⇒ **没有区间**（哨兵 −1）
+    XF_ASSERT_EQ(res.conservatismRangeMask, 0u);
+    XF_ASSERT_TRUE(res.conservatismLifeLo[0] == -1.0);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **循环谱的结构非法** ⇒ XF_BAD_PARAM（生产者义务的兜底校验）
+void CaseLifeSpectrumInvalid()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    res.lifeMin = 555.0;
+
+    // `structSize` 不符
+    XfCycleSpectrum s = MakeSpectrum();
+    s.structSize = static_cast<int32_t>(sizeof(XfCycleSpectrum)) + 1;
+    XfFatigueLoad load = MakeLoad(ana, &s);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 555.0);
+
+    // 形态不是 SPECTRUM
+    s = MakeSpectrum();
+    s.kind = XF_CYCLE_TIMEHIST;
+    load = MakeLoad(ana, &s);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 555.0);
+
+    // bin 数越界
+    s = MakeSpectrum();
+    s.itemCount = 0;
+    load = MakeLoad(ana, &s);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_BAD_PARAM);
+    s = MakeSpectrum();
+    s.meanBinCount = 0;
+    load = MakeLoad(ana, &s);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 555.0);
+
+    // 分箱公比 ≤ 1（非对数分箱）
+    s = MakeSpectrum();
+    s.binRatio = 1.0;
+    load = MakeLoad(ana, &s);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 555.0);
+
+    // 非有限值
+    s = MakeSpectrum();
+    s.meanHi = std::nan("");
+    load = MakeLoad(ana, &s);
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_BAD_PARAM);
+    XF_ASSERT_TRUE(res.lifeMin == 555.0);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **确定性**：同一输入两次调用 ⇒ 整个结果结构**逐位相同**
+void CaseLifeDeterminism()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+    cfg.meanStress = XF_MEAN_GOODMAN;
+
+    XfFatigueResult r1 = MakeResult();
+    XfFatigueResult r2 = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &r1));
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &r2));
+    XF_ASSERT_TRUE(std::memcmp(&r1, &r2, sizeof(r1)) == 0);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **矩阵块里另两条码**：`XF_STALE_HANDLE`（分析已销毁）与 `XF_INVALID_DATA`
+///   （`logN[]` 非严格递减）—— `XfFatigue_Life` 的正控（**出参保持原值**）
+///
+/// ⚠ 这两条码**只在真走通那条分支**时才有意义 ⇒ 必须**实测**（不许照抄实现）。
+void CaseLifeStaleAndInvalidData()
+{
+    // ── ① 分析销毁 ⇒ XF_STALE_HANDLE（曲线随分析释放 ⇒ 查表必然失败）──────
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    res.lifeMin = 555.0;                       // 哨兵：失败时必须**保持原值**
+
+    XfAnalysis_Destroy(&ana);                 // 分析销毁 ⇒ 句柄悬空（世代号不匹配）
+    XF_ASSERT_ST(XfFatigue_Life(&load, &cfg, "sn", &res), XF_STALE_HANDLE);
+    XF_ASSERT_TRUE(res.lifeMin == 555.0);
+
+    // ── ② `logN[]` 非严格递减 ⇒ XF_INVALID_DATA（数据不变量被破坏）───────
+    //    ⚠ 登记层**只**校验结构与应力幅升序 ⇒ 这张**反的**曲线能登记进去
+    //    ⇒ 校验**必须**发生在求值层（裁定 139 的 G-13）。
+    XfAnalysis ana2 = XF_HANDLE_NULL;
+    XfFatigueCurve bad = MakeSnCurveWithStrength(400.0, 250.0);
+    bad.logN[1] = 9.0;                         // 与 logN[0] 相等 ⇒ 非严格递减
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana2, "bad", bad));
+    XfFatigueLoad load2 = MakeLoad(ana2, &spectrum);
+    XfFatigueResult res2 = MakeResult();
+    res2.lifeMin = 666.0;
+    XF_ASSERT_ST(XfFatigue_Life(&load2, &cfg, "bad", &res2), XF_INVALID_DATA);
+    XF_ASSERT_TRUE(res2.lifeMin == 666.0);
+
+    XfAnalysis_Destroy(&ana2);
+}
+
 }  // namespace
 
 int main()
@@ -511,6 +1016,15 @@ int main()
     CaseCriticalPlaneDegenerateBasis();
     CaseCriticalPlaneBadPaths();
     CaseDeterminism();
+    CaseLifeThreeTiers();
+    CaseLifeSelectedCorrection();
+    CaseLifePartialStrength();
+    CaseLifeBadPaths();
+    CaseLifeStrengthErrors();
+    CaseLifeNotComputable();
+    CaseLifeSpectrumInvalid();
+    CaseLifeDeterminism();
+    CaseLifeStaleAndInvalidData();
     XfTest::Report("Unit/Solver/Fatigue");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }

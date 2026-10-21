@@ -118,3 +118,27 @@ typedef enum XfMeanStressKind {
 - [ ] `XfFatigue_Defaults` 的默认**未变** ⇒ `XF_MEAN_NONE`。
 - [ ] 失败路径**出参保持原值**。
 - [ ] 门禁：15 道 rc=0 · ctest 全绿 · `abi.py --check` 一致（重基线 1 份）· 另 4 份基线 sha256 不变。
+
+---
+
+## 补充（裁定 185 · 2026-10-22）—— `XfFatigueLoad` **入冻结面**
+
+⚠ **为什么补**：冻结规格与 `fatigue_result_struct_design.md` **均未**规定「循环历程如何进入
+`XfFatigue_Life`」⇒ ⇒ `ctx` 载荷**无载体** ⇒ ⇒ 该入口**物理上无法实现** ⇒ ⇒
+⇒ **这不是「实现方越权改设计」，是「规格缺了输入面」** ⇒ ⇒ ⇒ **负责人补**。
+
+```c
+/// 疲劳评估的**输入载荷**（`XfFatigue_Life` 的 `ctx` 载荷）
+typedef struct XfFatigueLoad {
+    int32_t          structSize;  ///< **首字段，必须 == sizeof(XfFatigueLoad)**
+    int32_t          _pad0;       ///< 显式填充至 8 字节对齐
+    XfAnalysis       analysis;    ///< 分析句柄（族侧据此取族私有状态）
+    const XfCycleSpectrum* spectrum; ///< 循环历程（**只读** · 载体 24.8 KB ⇒ **只能指针**）
+} XfFatigueLoad;
+```
+
+⚠ **为什么必须是指针**：`sizeof(XfCycleSpectrum) = 24776 B` ⇒ ⇒ **按值嵌入不可行**
+⇒ ⇒ ⇒ ⇒ **指针是唯一可行形态** ⇒ ⇒ ⇒ ⇒ 而「公共面新增指针槽位」**必然**使
+`docs/ABI/XF_0.2.0-abi-ptr.txt` 变化 ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **「另 4 份基线不变」那条约束的
+**前提**（本批不改指针面）**不成立** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **不是放松判据，是前提失效后的
+正确处置** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **同批重基线 `abi-ptr`**（见裁定 185 裁定 ①）。
