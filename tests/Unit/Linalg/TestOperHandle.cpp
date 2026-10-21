@@ -4,7 +4,7 @@
  *  文件:   TestOperHandle.cpp
  *  模块:   tests / unit / linalg（L2 句柄级运算入口）
  *  职责:   `Oper.h` 的 8 个冻结句柄级入口的逐条对账：句柄级 vs Raw 级逐位
- *          相同、对称展开由声明驱动、负路径不写出参、确定性
+ *          相同、对称展开由声明驱动、负路径不写出参、确定性、**值型错配码**
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  * 说明:
@@ -27,6 +27,15 @@
  *------------------------------------------------------------------------------
  * 变更:
  *      2026-10-20  rev1  初版（OPER-HANDLE-IMPL：8 个冻结的句柄级入口）
+ *      2026-10-21  rev2  **判据 7：值型错配 ⇒ `XF_LINALG_SHAPE`**（`OPER-VALUETYPE`）：
+ *                        新增 `BuildMatF32`（F32 数值段的矩阵，**独立 float 缓冲**
+ *                        ⇒ 不可复用 `BuildMat` 的 double 拷贝）与 `CaseValueTypeMismatch`
+ *                        ⇒ 钉住 `AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`
+ *                        **三处**独立改码点（缺一条 ⇒ 实现退回旧码时仍可能全绿）。
+ *                        ⚠ **既有断言一条未改**（本文件 rev1 **无**任何值型错配断言
+ *                        ⇒ 本判据的断言**全部是新增**）⇒ 判据只增不减。
+ *                        ⚠ 另钉一条**严重级**断言（`XF_LINALG_SHAPE` = SERIOUS）⇒
+ *                        把「MILD → SERIOUS = 变严」这一事实钉在可执行处。
  *============================================================================*/
 #include "XF/Linalg/Oper.h"
 #include "XF/Linalg/Sparse.h"
@@ -174,6 +183,45 @@ XfStatus BuildMat(const Base& b, XfMatSymmetry sym, XfArena* arena, XfMat* mat)
         return st2;
     }
     std::memcpy(data, b.val.data(), b.val.size() * sizeof(double));
+    return XfMat_Assemble(*mat, 0);
+}
+
+/// 按同一份模式建一个 **F32 数值段**的矩阵句柄（值型错配负路径用）。
+///
+/// ⚠ **与 `BuildMat` 不共用**：F32 的数值段是 `nnz * 4` 字节，把 `double` 数组
+///   拷进去会**越界写坏 Arena 邻块** ⇒ 必须是**独立的 float 缓冲 + 独立拷贝**。
+///   （本函数只服务于**值型错配**的负路径：矩阵建好后本层在**取数阶段**就判
+///   失败 ⇒ 数值内容不参与任何计算，只需把段写满合法值。）
+///
+/// @return 首个失败的原样状态码（口径同 `BuildMat`）。
+XfStatus BuildMatF32(const Base& b, XfMatSymmetry sym, XfArena* arena, XfMat* mat)
+{
+    XfMatDesc desc;
+    std::memset(&desc, 0, sizeof(desc));
+    desc.structSize = static_cast<int32_t>(sizeof(XfMatDesc));
+    desc.symmetry = sym;
+    desc.valueKind = XF_VALUE_F32;
+    desc.rowNums = b.n;
+    desc.rowPtrNums = b.n + 1;
+    desc.colIdxNums = static_cast<int64_t>(b.colIdx.size());
+    desc.rowPtr = b.rowPtr.data();
+    desc.colIdx = b.colIdx.data();
+    desc.domainNums = 1;
+    desc.rowOwner = nullptr;
+    const XfStatus st = XfMat_CreatePattern(arena, &desc, mat);
+    if (st != XF_OK) {
+        return st;
+    }
+    void* data = nullptr;
+    const XfStatus st2 = XfMat_Data(*mat, &data);
+    if (st2 != XF_OK) {
+        return st2;
+    }
+    std::vector<float> v32(b.val.size());
+    for (size_t i = 0; i < b.val.size(); ++i) {
+        v32[i] = static_cast<float>(b.val[i]);
+    }
+    std::memcpy(data, v32.data(), v32.size() * sizeof(float));
     return XfMat_Assemble(*mat, 0);
 }
 
@@ -726,6 +774,109 @@ void CaseNegativePaths()
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  判据 7：值型错配 ⇒ `XF_LINALG_SHAPE`（**与长度错配同码** · 变严）
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  ⚠ **本文件 rev1 时没有任何值型错配断言** ⇒ 本判据的断言**全部是新增**
+//    （**不是**「改既有断言」）⇒ 既有断言**一条未改**。
+//  ⚠ **三条取数路径各钉一条**（三处是**独立**的改码点，缺一条就有一处没被
+//    钉住 ⇒ 实现退回旧码时仍可能全绿）：
+//    ① `AcquireMatView`    —— 矩阵的数值段值型非 F64；
+//    ② `AcquireVecView`    —— **只读**通道的场值型非 F64；
+//    ③ `AcquireVecViewMut` —— **可写**通道的场值型非 F64。
+//  ⚠ **出参保持原值**：值型错配在**任何写入之前**判定 ⇒ 失败后出参逐位未变。
+//  ⚠ **严重级变化（MILD → SERIOUS）**：值型错配此前报 `XF_NOT_IMPLEMENTED`
+//    （**MILD** = 「可忽略的降级」）⇒ 本项换到 `XF_LINALG_SHAPE`（**SERIOUS**）
+//    ⇒ **变严**（调用方须更重视）⇒ 下面一条断言把该事实**钉在可执行处**。
+void CaseValueTypeMismatch()
+{
+    XfArena* arena = nullptr;
+    XF_REQUIRE_ST("XfArena_Create", XfArena_Create(1u << 20, &arena));
+    const Base b = MakeBase(4);
+    const int64_t n = b.n;
+
+    // F64 矩阵（正常对照）与 F32 矩阵（值型错配用）
+    XfMat mat64 = XF_HANDLE_NULL;
+    XF_REQUIRE_ST("create F64", BuildMat(b, XF_MAT_SYMMETRIC, arena, &mat64));
+    XfMat mat32 = XF_HANDLE_NULL;
+    XF_REQUIRE_ST("create F32", BuildMatF32(b, XF_MAT_SYMMETRIC, arena, &mat32));
+
+    // 场：F64 对照 + F32（值型错配用）。哨兵先填，失败后必须**逐位未变**。
+    const double kSentinel64 = -777.0;
+    const float  kSentinel32 = -777.0f;
+    std::vector<double> x64(static_cast<size_t>(n), 0.0);
+    for (int64_t i = 0; i < n; ++i) {
+        x64[static_cast<size_t>(i)] = Sample(i + 3);
+    }
+    std::vector<double> y64(static_cast<size_t>(n), kSentinel64);
+    std::vector<float>  x32(static_cast<size_t>(n), kSentinel32);
+    std::vector<float>  y32(static_cast<size_t>(n), kSentinel32);
+
+    const XfField hx64 = MakeFieldHandle(7801u);
+    const XfField hy64 = MakeFieldHandle(7802u);
+    const XfField hx32 = MakeFieldHandle(7803u);
+    const XfField hy32 = MakeFieldHandle(7804u);
+    XF_REQUIRE_ST("bind hx64", XfField_BindData(hx64, x64.data(), n, XF_VALUE_F64));
+    XF_REQUIRE_ST("bind hy64", XfField_BindData(hy64, y64.data(), n, XF_VALUE_F64));
+    XF_REQUIRE_ST("bind hx32", XfField_BindData(hx32, x32.data(), n, XF_VALUE_F32));
+    XF_REQUIRE_ST("bind hy32", XfField_BindData(hy32, y32.data(), n, XF_VALUE_F32));
+
+    // ① 矩阵值型错配（`AcquireMatView`）⇒ 形状错（调用方前提不满足）
+    XF_ASSERT_ST(XfMat_SpMV(mat32, hx64, hy64, 1.0, 0.0), XF_LINALG_SHAPE);
+    for (size_t i = 0; i < y64.size(); ++i) {
+        XF_ASSERT_EQ(y64[i], kSentinel64);
+    }
+    // ② 只读通道的场值型错配（`AcquireVecView`）
+    XF_ASSERT_ST(XfMat_SpMV(mat64, hx32, hy64, 1.0, 0.0), XF_LINALG_SHAPE);
+    for (size_t i = 0; i < y64.size(); ++i) {
+        XF_ASSERT_EQ(y64[i], kSentinel64);
+    }
+    // ③ 可写通道的场值型错配（`AcquireVecViewMut`）
+    XF_ASSERT_ST(XfMat_SpMV(mat64, hx64, hy32, 1.0, 0.0), XF_LINALG_SHAPE);
+    for (size_t i = 0; i < y32.size(); ++i) {
+        XF_ASSERT_EQ(y32[i], kSentinel32);
+    }
+    // ④ 转置入口同一口径
+    XF_ASSERT_ST(XfMat_SpMVTranspose(mat32, hx64, hy64, 1.0, 0.0), XF_LINALG_SHAPE);
+    XF_ASSERT_ST(XfMat_SpMVTranspose(mat64, hx32, hy64, 1.0, 0.0), XF_LINALG_SHAPE);
+    for (size_t i = 0; i < y64.size(); ++i) {
+        XF_ASSERT_EQ(y64[i], kSentinel64);
+    }
+    // ⑤ 向量级三入口：可写通道（Axpy 的 y / Scal）与只读通道（Dot 的 a）
+    XF_ASSERT_ST(XfVec_Axpy(1.0, hy32, hx64), XF_LINALG_SHAPE);
+    XF_ASSERT_ST(XfVec_Scal(hy32, 1.0), XF_LINALG_SHAPE);
+    XF_ASSERT_ST(XfVec_Dot(hx32, hx64, nullptr), XF_BAD_PARAM);  // 前置：出参空 ⇒ 参数错
+    XfScalar dot = 0.0;
+    XF_ASSERT_ST(XfVec_Dot(hx32, hx64, &dot), XF_LINALG_SHAPE);
+    for (size_t i = 0; i < y32.size(); ++i) {
+        XF_ASSERT_EQ(y32[i], kSentinel32);
+    }
+    // ⑥ 块入口：某一列值型错配 ⇒ 整块失败，且**任何一列都不得被写**
+    XfField hxBlock[1];
+    XfField hyBlock[1];
+    hxBlock[0] = hx32;      // F32 列
+    hyBlock[0] = hy64;
+    XF_ASSERT_ST(XfMat_MulVecBlock(mat64, hxBlock, 1, hyBlock), XF_LINALG_SHAPE);
+    XF_ASSERT_ST(XfMat_SpMVBlock(mat64, hxBlock, 1, hyBlock, 1.0, 0.0),
+                 XF_LINALG_SHAPE);
+    for (size_t i = 0; i < y64.size(); ++i) {
+        XF_ASSERT_EQ(y64[i], kSentinel64);
+    }
+    // ⑦ 严重级登记（本项**变严**：MILD → SERIOUS）
+    XF_ASSERT_TRUE(XfStatus_Severity(XF_LINALG_SHAPE) == XF_SEV_SERIOUS);
+    XF_ASSERT_FALSE(XF_SUCCEEDED(XF_LINALG_SHAPE));
+
+    std::printf("  [C7] 值型错配（矩阵 F32 / 场 F32）⇒ XF_LINALG_SHAPE"
+                "（严重级 SERIOUS，与长度错配同码）\n");
+
+    XfField_UnbindData(hx64);
+    XfField_UnbindData(hy64);
+    XfField_UnbindData(hx32);
+    XfField_UnbindData(hy32);
+    XfArena_Destroy(arena);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  判据 6：确定性（同一输入两次运行逐位相同）
 // ═══════════════════════════════════════════════════════════════════════════
 void CaseDeterminism()
@@ -795,6 +946,7 @@ int main()
     CaseVecOps();
     CaseBlock();
     CaseNegativePaths();
+    CaseValueTypeMismatch();
     CaseDeterminism();
     XfTest::Report("[Unit/Linalg/OperHandle]");
     return XfTest::FailCount() == 0 ? 0 : 1;

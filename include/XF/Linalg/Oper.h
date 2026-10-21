@@ -71,6 +71,19 @@
  *                           「上游一旦合流」的前提**早已不成立**（权威定义就在
  *                           `Core/Status.h`）⇒ 守卫失去存在理由；③ 口径与 `Precond.h`
  *                           rev9 **一致** ⇒ 全仓该码的**定义处只剩 `Status.h` 一处**。
+ *      2026-10-21  rev10  **值型错配码统一**（D-10 裁定 145 · `OPER-VTABLE2` 批次）——
+ *                        **纯注释 / 纯空白级 ⇒ 接口、字段、枚举成员、宏一字未动
+ *                        ⇒ ABI 快照零变化**（`abi.py --check` 仍 2626 条一致）：
+ *                        ① **失败矩阵块**：`AcquireMatView` / `AcquireVecView` /
+ *                           `AcquireVecViewMut` 三处**值型错配**的码由
+ *                           `XF_NOT_IMPLEMENTED` 改为 `XF_LINALG_SHAPE`（**变严**：
+ *                           MILD「可忽略的降级」→「SERIOUS」）⇒ `XfVec_Scal` 行**补**
+ *                           `XF_LINALG_SHAPE`（它原本没有）⇒ **出参列 8 行一律
+ *                           `保持原值`（不变）** ⇒ **块标题一字未动**（改标题 ⇒ 门禁对
+ *                           三块表失明）；
+ *                        ② **共同纪律散文**同步（原 `XF_NOT_IMPLEMENTED` 那条 ⇒
+ *                           `XF_LINALG_SHAPE`，并写明「值型错配与**长度错配同码**」）；
+ *                        ③ **长度错配的 5 条路径未动**（`Oper.cpp` 的 5 处仍是原码）。
  *============================================================================*/
 #ifndef XF_LINALG_OPER_H
 #define XF_LINALG_OPER_H
@@ -117,15 +130,18 @@ typedef struct XfSymmetryProbe {
  * @param[in]  alpha 标量因子（`beta == 0` 时忽略）。
  * @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
  * @return XF_OK；句柄或向量为空返回 XF_BAD_PARAM；**矩阵句柄失效**或**场未绑定
- *         数据段**返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回
- *         `XF_NOT_IMPLEMENTED`；x/y 长度与阶数不符返回 `XF_LINALG_SHAPE`；出现
+ *         数据段**返回 `XF_STALE_HANDLE`；**矩阵或场的数据段值型非 F64** 返回
+ *         `XF_LINALG_SHAPE`；x/y 长度与阶数不符返回 `XF_LINALG_SHAPE`；出现
  *         非有限值返回 XF_OVERFLOW。
  * @retval XF_STALE_HANDLE 矩阵句柄悬空/失效，或 x/y 场**从未绑定或已注销**数据段
  *         （不是伪成功、也不清零 y —— 调用方该查的是绑定生命周期，不是参数值）。
- * @retval XF_NOT_IMPLEMENTED 场的数据段值型不是 F64（把 F32 段当 `double` 读会
- *         得到**静默错误**的乘积 —— 比报错糟得多 ⇒ 本层不代为转换）。
- * @retval XF_LINALG_SHAPE x/y 长度不等于矩阵阶数（长度错配是本层最常见的
- *         调用错误，且在超大模型上表现为越界读，必须在入口拦）。
+ * @retval XF_LINALG_SHAPE **两类「调用方前提不满足」同码**：① x/y 长度不等于
+ *         矩阵阶数（长度错配是本层最常见的调用错误，且在超大模型上表现为越界
+ *         读，必须在入口拦）；② **矩阵或场的数据段值型不是 F64**（把 F32 段当
+ *         `double` 读会得到**静默错误**的乘积 —— 比报错糟得多 ⇒ 本层不代为
+ *         转换）。⚠ 值型错配**原口径**报 `XF_NOT_IMPLEMENTED`（**MILD** = 可忽略
+ *         的降级）⇒ 语义与实情不符（能力并非未实现，是调用方传错了值型）⇒
+ *         与长度错配同码 = **变严**（`XF_LINALG_SHAPE` = **SERIOUS**）。
  * @note **确定性契约**：每行累加严格按 `colIdx` 升序串行执行，**无并行归约
  *       树**；跨域部分按域号升序折叠（`04 篇 §9.3`）。线程数不参与任何分支，
  *       故结果与线程数无关（门禁 G8）。
@@ -145,8 +161,9 @@ XfStatus XfMat_SpMV(XfMat mat, XfField x, XfField y,
  * @param[in]  x   输入向量场（长度 == 矩阵阶数）。
  * @param[out] y   输出向量场（**覆写**）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**或**场未绑定数据段**
- *         返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；
- *         长度错配返回 `XF_LINALG_SHAPE`；非有限值返回 XF_OVERFLOW。
+ *         返回 `XF_STALE_HANDLE`；**矩阵或场的数据段值型非 F64** 返回
+ *         `XF_LINALG_SHAPE`；长度错配返回 `XF_LINALG_SHAPE`；非有限值返回
+ *         XF_OVERFLOW。
  * @note 本入口是 `XfMat_SpMV` 的转发 ⇒ 失败码集合与它**逐条相同**。
  * @note 单右端热路径（GMRES 每个基向量、AMG 每次平滑都走这里）不应再带两个
  *       标量走通用分支：小 n 时分支预测成本占比不可忽略。
@@ -162,8 +179,9 @@ XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y);
  * @param[in]  blockNums 右端个数（≥1）。
  * @param[out] yBlock    输出向量场数组（长度 ≥ `blockNums`，逐个覆写）。
  * @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；**矩阵句柄失效**
- *         或**任一场未绑定数据段**返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回
- *         `XF_NOT_IMPLEMENTED`；任一向量长度错配返回 `XF_LINALG_SHAPE`；
+ *         或**任一场未绑定数据段**返回 `XF_STALE_HANDLE`；**矩阵或场的数据段
+ *         值型非 F64** 返回 `XF_LINALG_SHAPE`；任一向量长度错配返回
+ *         `XF_LINALG_SHAPE`；
  *         **`xBlock[k]` 与 `yBlock[k]` 指向同一场（别名）返回 XF_BAD_PARAM**
  *         （rev4 补写）；非有限值返回 XF_OVERFLOW。
  * @note **结果与逐个调用 `XfMat_MulVec` 逐位相同**：块乘只是把同一循环按列
@@ -187,8 +205,8 @@ XfStatus XfMat_MulVecBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
  * @param[in]  alpha     标量因子（`beta == 0` 时忽略）。
  * @param[in]  beta      标量因子（0 = 覆写，1 = 累加）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**或**任一场未绑定
- *         数据段**返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回
- *         `XF_NOT_IMPLEMENTED`；长度错配返回 `XF_LINALG_SHAPE`；非有限值返回
+ *         数据段**返回 `XF_STALE_HANDLE`；**矩阵或场的数据段值型非 F64** 返回
+ *         `XF_LINALG_SHAPE`；长度错配返回 `XF_LINALG_SHAPE`；非有限值返回
  *         XF_OVERFLOW。
  * @note **每列仍是独立 SpMV**，列间不共享累加器：AMG 粗层求解要把多右端摊到
  *       超节点面板上（BLAS-3 路径），而确定性要求列内顺序不变。真正的跨列
@@ -208,8 +226,9 @@ XfStatus XfMat_SpMVBlock(XfMat mat, const XfField* xBlock, int32_t blockNums,
  * @param[in]  alpha 标量因子（`beta == 0` 时忽略）。
  * @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM；**矩阵句柄失效**或**场未绑定数据段**
- *         返回 `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；
- *         长度错配返回 `XF_LINALG_SHAPE`；非有限值返回 XF_OVERFLOW。
+ *         返回 `XF_STALE_HANDLE`；**矩阵或场的数据段值型非 F64** 返回
+ *         `XF_LINALG_SHAPE`；长度错配返回 `XF_LINALG_SHAPE`；非有限值返回
+ *         XF_OVERFLOW。
  * @note 实现须走**转置访问**（按列扫行），**不得**显式构造 Aᵀ 再乘：后者在
  *       3D 规模上多占一份矩阵本体（`Mem.h` 的 17 GB 量级），并让模式与数值
  *       出现第二份真相。
@@ -230,7 +249,8 @@ XfStatus XfMat_SpMVTranspose(XfMat mat, XfField x, XfField y,
  *         不写 probe；**矩阵句柄失效**返回 `XF_STALE_HANDLE` 且不写 probe；
  *         抽样中出现非有限值返回 XF_OVERFLOW 且不写 probe。
  * @note 本入口**不检查矩阵的数值值型**（只抽样比对称性）⇒ 不返
- *       `XF_NOT_IMPLEMENTED`；值型受限的是走数值通道的入口（`XfMat_SpMV` 等）。
+ *       `XF_LINALG_SHAPE`（值型错配码）；值型受限的是走数值通道的入口
+ *       （`XfMat_SpMV` 等）。
  * @note **抽样向量按行号的固定散列生成**（无状态、逐位可复现），刻意**不用
  *       RNG**：RNG 的种子与调用次序会成为新的不可复现来源。散列只用于决定取样
  *       哪些元素，不用于定序——后者才是确定性风险所在（`04 篇 §5.4` 禁的是
@@ -328,7 +348,7 @@ XfStatus XfMat_AskDomainRange(XfMat mat, int32_t domain, int64_t* begin, int64_t
  * @param[in,out] y     累加向量场。
  * @param[in]     x     输入向量场（长度须与 y 一致）。
  * @return XF_OK；参数为空返回 XF_BAD_PARAM；**场未绑定数据段**返回
- *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；长度不等
+ *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_LINALG_SHAPE`；长度不等
  *         返回 `XF_LINALG_SHAPE`；出现非有限值返回 XF_OVERFLOW。
  * @note 逐元素串行累加，**无归约**故与线程数无关。直解的行更新（frontal 内的
  *       Schur 补回写）走同一循环，故本入口也承载稀疏直解的行更新不并行归约
@@ -344,7 +364,7 @@ XfStatus XfVec_Axpy(XfScalar alpha, XfField y, XfField x);
  * @param[in,out] x     向量场（原地缩放）。
  * @param[in]     alpha 标量因子。
  * @return XF_OK；参数为空返回 XF_BAD_PARAM；**场未绑定数据段**返回
- *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；出现非有限值
+ *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_LINALG_SHAPE`；出现非有限值
  *         返回 XF_OVERFLOW。
  * @note `alpha == 0` 是**合法输入**（把向量清零）且必须成功——把它当参数错误
  *       拦掉会在残差清零这类路径上制造假失败。
@@ -360,7 +380,7 @@ XfStatus XfVec_Scal(XfField x, XfScalar alpha);
  * @param[in]  b     右向量场（长度须与 a 一致）。
  * @param[out] value 出参点积（标量）。
  * @return XF_OK；参数为空返回 XF_BAD_PARAM；**场未绑定数据段**返回
- *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_NOT_IMPLEMENTED`；长度不等
+ *         `XF_STALE_HANDLE`；**场值型非 F64** 返回 `XF_LINALG_SHAPE`；长度不等
  *         返回 `XF_LINALG_SHAPE`；出现非有限值返回 XF_OVERFLOW。
  * @note **确定性是本入口存在的理由**：点积是典型的可并行归约算子，而并行归约树
  *       的折叠顺序随线程调度变化 ⇒ 结果逐位不同 ⇒ G8 门禁红。XF 的做法是
@@ -379,22 +399,142 @@ XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value);
  *
  *   入口                      失败状态码                                                 出参
  *   ----------------------- ----------------------------------------------------- --------
- *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
- *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
- *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
- *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
- *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
- *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
- *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
  *                           XF_OVERFLOW
- *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_NOT_IMPLEMENTED / 保持原值
- *                           XF_LINALG_SHAPE / XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMV              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVec            XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_MulVecBlock       XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVBlock         XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfMat_SpMVTranspose     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Axpy              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *   XfVec_Scal              XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
+ *                           XF_LINALG_SHAPE
+ *   XfVec_Dot               XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE /    保持原值
+ *                           XF_OVERFLOW
  *   XfMat_ProbeSymmetry     XF_BAD_PARAM / XF_STALE_HANDLE / XF_OVERFLOW          保持原值
  *   XfMat_CheckSymmetry     XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_ILL_COND / 无出参
  *                           XF_OVERFLOW
@@ -403,13 +543,17 @@ XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value);
  *   XfMat_AskDomainRange    XF_BAD_PARAM / XF_STALE_HANDLE / XF_LINALG_SHAPE      保持原值
  *   ----------------------- ----------------------------------------------------- --------
  *
- *  ⚠ **rev3 补写的两个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
+ *  ⚠ **两个特别说明的码**（依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
  *  · `XF_STALE_HANDLE` —— **句柄失效 / 场未绑定数据段**。这不是「参数值非法」：
  *    调用方该查的是**绑定生命周期**（场建了没？绑了没？注销了没？），而不是
  *    「参数传错了」⇒ 与 `XF_BAD_PARAM` 分开，排查路径完全不同。
- *  · `XF_NOT_IMPLEMENTED` —— **场的数据段值型不是 F64**。本层数值内核是
+ *  · `XF_LINALG_SHAPE` —— **场的数据段值型不是 F64**（与**长度错配同码**：同属
+ *    「形状/前提不符」⇒ 调用方查的是「场的形状对不对」）。本层数值内核是
  *    `double`，把 F32 段当 `double` 读会得到**静默错误**的乘积（比报错糟得多）
- *    ⇒ 本层不代为转换，明确报「不支持」。
+ *    ⇒ 本层不代为转换，明确报「形状/前提不符」。
+ *    ⚠ **口径变更（裁定 145）**：此码原先是 `XF_NOT_IMPLEMENTED`（**MILD**「可忽略的
+ *    降级」）⇒ 用它报「值型错配」是**误用**（值型错配是**前提不满足**，不是可忽略的
+ *    降级）⇒ ⇒ 统一为 `XF_LINALG_SHAPE`（**SERIOUS**）⇒ **变严** ⇒ 调用方须更重视。
  *  ⚠ 对称性查询/校验两个入口**不**检查数值值型（只抽样比对称性）⇒ 不返
  *    `XF_NOT_IMPLEMENTED`；它们只经矩阵句柄路径拿 `XF_STALE_HANDLE`。
  *

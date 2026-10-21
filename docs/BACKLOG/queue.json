@@ -1254,8 +1254,8 @@
     {
       "id": "OPER-VALUETYPE",
       "title": "统一 Oper 层的值型错配码（当前走 XF_NOT_IMPLEMENTED(MILD)，与 Solve 的 SHAPE(SERIOUS) 同类错误两码）",
-      "status": "ready",
-      "owner": null,
+      "status": "done",
+      "owner": "worker-ovt",
       "source": "docs/BACKLOG/queue.json 的 FAILMATRIX-02 遗留 2（组员核对 Oper.cpp 时发现）",
       "priority": 6,
       "owns": [
@@ -1276,7 +1276,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① `Oper.cpp` 的**值型错配**三处（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`）由 `XF_NOT_IMPLEMENTED` 改为 `XF_LINALG_SHAPE` ② 既有断言按新口径改，**逐条列出**（改前/改后期望码 + 依据）③ `Oper.h` 的失败矩阵同步 ④ 严重级变化**如实登记**（MILD → SERIOUS ⇒ 调用方须更重视 ⇒ 属**变严**）⑤ ctest 全绿、**ABI 2626 条一致**（⚠ 队列原文写的 2495 是陈旧数字 ⇒ 裁定 137 一次重基线 +44 ⇒ 当前基线 2626 ⇒ **以自己跑出来的数为准**）",
-      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Oper.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 **FAILMATRIX-01** 已 done ⇒ **阻塞已失效** ⇒ 本项**可开工**（负责人复核设计资料后确认）。\n【2026-10-21 负责人串行】本项与 `FAILMATRIX-02` **争用同一文件**（`include/XF/Linalg/Oper.h`）⇒ **同文件多写者必须串行** ⇒ 排在 `FAILMATRIX-02` 之后。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 `FAILMATRIX-02` **已 done** ⇒ 阻塞失效 ⇒ **可开工**。⚠ **公共面纪律**：`include/XF/Linalg/Oper.h` 是**冻结头** ⇒ 组员**只许**改**入口散文（`@return` / `@note`）**，**不得**动**失败矩阵块**（码集合 + 表内几何）· **导出清单** · **枚举成员行**（含 `///<` 尾随注释 ⇒ 那是 ABI 条目）⇒ ⇒ **矩阵块的码变更由负责人在同批做**（裁定 90：块 + 码 + 散文三者同批）⇒ ⇒ 组员须在报告里**逐条给出**矩阵块该改哪几行。",
+      "notes": "**为什么是缺陷**：`XF_NOT_IMPLEMENTED` 的语义是「该能力**未实现**」（MILD，可忽略）；而值型不匹配是「**调用方传错了值型**」⇒ 用 NOT_IMPLEMENTED 表达是**误用**。⚠ **本项会改变严重级**（MILD → SERIOUS）⇒ 比「同层同错同码」更强，属**变严**。⚠ 长度错配侧已核对：`Oper.cpp` 的 5 条长度路径**全部已是 `XF_LINALG_SHAPE`** ⇒ 无需动。 ⚠ **串行化（2026-10-20 负责人）**：必须等 `ADR-FINALIZE` 交还 `include/XF/Linalg/Oper.h`（ADR 项的 owns 覆盖该头）⇒ 并行会互相覆盖。 【2026-10-20 解锁】ADR-FINALIZE 已关闭（ADR-0027~0031 入库）⇒ 本项的文件所有权不再与负责人活冲突。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 **FAILMATRIX-01** 已 done ⇒ **阻塞已失效** ⇒ 本项**可开工**（负责人复核设计资料后确认）。\n【2026-10-21 负责人串行】本项与 `FAILMATRIX-02` **争用同一文件**（`include/XF/Linalg/Oper.h`）⇒ **同文件多写者必须串行** ⇒ 排在 `FAILMATRIX-02` 之后。\n【2026-10-21 负责人解阻塞】原 `blockedBy` 的 `FAILMATRIX-02` **已 done** ⇒ 阻塞失效 ⇒ **可开工**。⚠ **公共面纪律**：`include/XF/Linalg/Oper.h` 是**冻结头** ⇒ 组员**只许**改**入口散文（`@return` / `@note`）**，**不得**动**失败矩阵块**（码集合 + 表内几何）· **导出清单** · **枚举成员行**（含 `///<` 尾随注释 ⇒ 那是 ABI 条目）⇒ ⇒ **矩阵块的码变更由负责人在同批做**（裁定 90：块 + 码 + 散文三者同批）⇒ ⇒ 组员须在报告里**逐条给出**矩阵块该改哪几行。\n【2026-10-21 裁定 145 关闭】组员交稿 ⇒ **我独立复核后才采信**：三处值型错配（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`）由 `XF_NOT_IMPLEMENTED`（MILD）统一为 `XF_LINALG_SHAPE`（SERIOUS）⇒ **变严**（值型错配是**前提不满足**，不是可忽略的降级 ⇒ 且同层 `Solve`/`Iter`/`Precond` 已用 SHAPE ⇒ 同类错误两码本身是缺陷）⇒ **长度错配的 5 条路径未动**。**隔离树**（`git archive HEAD` + 仅其 patch）实测 **ABI 2626 条一致 / 8 项门禁全绿 / ctest 63/63 全绿**；**反向验证**成立（只把三处退回旧码 ⇒ `unit_linalg_oper` **asserts=355 failed=10**、ctest 红 ⇒ 恰是本项断言、其余 345 条仍绿）⇒ 断言有牙、**既有断言一条未改未放宽**（该文件 rev1 零值型断言 ⇒ 本批为新增判据）。⚠ **组员自曝**：`plancheck` P004 判他加的说明段把 `Oper.cpp` 盒式头的「线程」字段挤出 46 行窗口 ⇒ 已合并回 2 行、字段复位 L46 ⇒ **门禁当场抓住版式违规**。✅ **我做的施工**（块+码+散文同批）：`Oper.h` **rev10** —— 矩阵块 8 行删码 + `XfVec_Scal` 补 `XF_LINALG_SHAPE`（**这正是 PM001 1 处**）+ 出参列一律 `保持原值` + **块标题一字未动** ⇒ 几何按**实测列位**（码列 29 / 出参列 83）**程序化重排**（不手抄）⇒ 共同纪律散文同步（「值型错配与**长度错配同码**」）+ rev 条目 ⇒ 复跑 `matrix_geom` **0 违规** · `prose_matrix_check` **PM001 归零** · `plancheck` 0 · `lint` 0。",
       "blockedBy": []
     },
     {
@@ -5363,6 +5363,28 @@
       ],
       "acceptCriteria": "**先裁**要不要改口径，再谈实现：① 现状是「`EN` 含尾随注释 · `FL` 不含」⇒ ⇒ **改字段注释零 ABI**、**改枚举成员注释 = ABI 变更** ⇒ ⇒ 这个**不对称**本身要不要改？（正反两面：改 ⇒ `FL` 的**字段类型**也不再被冻结 ⇒ **放松**了字段布局的检测力 ⇒ 与「判据只许变严」**冲突**；不改 ⇒ 保持现状 ⇒ ⇒ **本项的结论很可能是「不改」** ⇒ ⇒ 但必须**显式裁**并登记理由）② 若裁「改」⇒ ⇒ 须走**判据变更**流程：登记进 `docs/DEFECTS/README.md` **经验 6**（唯一放宽索引）⇒ ⇒ **带正控**（真阳性不漏：改字段类型 ⇒ 快照**必须**变）⇒ ⇒ **同批**重基线 4 份基线 ⇒ ⇒ 且**不得**反向（改成更松）③ 若裁「不改」⇒ ⇒ 把「`EN`/`FL` 采集口径不对称」**如实登记**在 `docs/DEFECTS/README.md` 经验区（作为经验 7 的**补充事实**）⇒ ⇒ 明确写「**字段尾随注释不在 ABI 里**⇒ ⇒ 改字段注释**不受** ABI 门禁保护 ⇒ 靠**代码评审**兜」",
       "notes": "裁定 144 登记（低优先）。⚠ 本项的**默认结论很可能是「不改」**（改 `FL` 采集会**放松**字段布局的检测力 ⇒ 与「判据只许变严」冲突）⇒ ⇒ 派工重点是**把不对称性查清并显式裁决**，不是去改它。",
+      "blockedBy": []
+    },
+    {
+      "id": "PRECONDRAW-V1-MIGRATION",
+      "title": "登记（取舍代价）：`PrecondRaw` v2 **强制 v1 的场级 `apply` 槽为 NULL** ⇒ v1→v2 的用户须把场级实现**改写**为裸通道实现 ⇒ 须在**破坏性变更公告**里写明迁移要求",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 145 附属裁定 ② 的反向风险",
+      "owns": [
+        "docs/DEFECTS/"
+      ],
+      "readScope": [
+        "include/XF/Linalg/PrecondRaw.h（只读 · v2 的 `apply` 槽退役约定）",
+        "include/XF/Linalg/Precond.h（只读 · v1 的 `apply` 槽语义）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 145 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "把 v1→v2 的**迁移要求**写进 **0.1.0→0.2.0 破坏性变更公告**（与该公告合并 ⇒ 不新开文件）：① v2 表的**场级 `apply` 槽必须置 NULL**（保留它 = 静默陷阱）；② 用户须把场级实现改写为**裸缓冲实现**（`applyRaw`）⇒ 给出**改写前后的最小示例**；③ 说明**为什么**内核不代为转换（场级通道由裸通道零拷贝派生 ⇒ 逐位相同是**可证事实**）；④ ⚠ 注明这是**取舍**不是疏漏（取「保证」而非「兼容」⇒ 理由：静默陷阱 + 逐位相同须由内核保证）。",
+      "notes": "裁定 145 登记。⚠ **不阻塞**（v2 还没接线、还没冻结 ⇒ 公告可与接线同批）。⚠ 与 `0.1.0→0.2.0 破坏性变更公告`（既有待办）**同批**。",
       "blockedBy": []
     }
   ]

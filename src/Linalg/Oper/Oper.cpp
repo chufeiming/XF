@@ -20,8 +20,8 @@
  *      ⚠ **对称性只由声明驱动**：`XF_MAT_SYMMETRIC` ⇒ 展开（描述符推导后
  *        透传给 `Csr.cpp` 的对称感知内核），其余按存储原样；**不猜存储形状**。
  *      ⚠ **句柄未绑定 ⇒ `XF_STALE_HANDLE`**（不伪成功、不清零输出）。
- *      ⚠ **长度错配 ⇒ `XF_LINALG_SHAPE`**（冻结头 `Oper.h` 的 `@retval` 与
- *        失败矩阵都这么写；该码已归档进 `Status.h`）。
+ *      ⚠ **长度错配 / 值型错配 ⇒ `XF_LINALG_SHAPE`**（该码已归档进
+ *        `Status.h`；冻结头 `Oper.h` 的 `@retval` 与失败矩阵都这么写）。
  *      ⚠ **展开逻辑只有一处**：`Csr.cpp` 的 `SpMVExpanded`；句柄级只**透传**
  *        `symMode`，不自写镜像补全（两套实现必然漂移，漂移方向恰是
  *        「静默回到半三角乘积」）⇒ 句柄级与 Raw 级**同参数逐位相同**。
@@ -61,6 +61,20 @@
  *                        补长度校验（错配 ⇒ `XF_LINALG_SHAPE`）后**转发**到
  *                        同一批 Raw 级内核 ⇒ 句柄级与 Raw 级同参数逐位相同。
  *                        ⚠ 冻结头 `Oper.h` **未改**（签名与状态码一字未动）。
+ *      2026-10-21  rev4  **值型错配三处改判 `XF_LINALG_SHAPE`**（`OPER-VALUETYPE`）：
+ *                        `AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`
+ *                        的「值型不是 F64」分支由 `XF_NOT_IMPLEMENTED` 改为
+ *                        `XF_LINALG_SHAPE` ⇒ **值型错配与长度错配同码**。
+ *                        依据：① 值型错配同属「**调用方前提不满足**」（改声明/
+ *                        改请求即可继续）⇒ 与长度错配同处置路径；② 同层 `Solve`
+ *                        侧对同类错误已返 `XF_LINALG_SHAPE` ⇒ **同类错误两码**
+ *                        是本项的缺陷本身；③ `XF_NOT_IMPLEMENTED` 是 **MILD**
+ *                        （「可忽略的降级」），用它表达「传错了值型」是**误用**
+ *                        ⇒ 换码**变严**（MILD → **SERIOUS**，调用方须更重视）。
+ *                        ⚠ **ABI 零变化**（只改返回码与注释，不动任何签名/结构/
+ *                        枚举成员）⇒ `abi.py --check` 快照一致。
+ *                        ⚠ **本文件不含公共面**（公共头 `Oper.h` 的入口散文由
+ *                        负责人同批落地；失败矩阵块的码集合**不在**本批）。
  *============================================================================*/
 #include "XF/Linalg/Oper.h"
 #include "XF/Core/Diag.h"
@@ -121,8 +135,15 @@ struct MatView {
 
 /// 取矩阵的模式 + 数值 + 展开模式（句柄解析的唯一入口）。
 /// @return XF_OK；句柄非法/悬空返回 `XF_STALE_HANDLE`；值类型不是 F64 返回
-///         `XF_NOT_IMPLEMENTED`（本层数值内核是 `double`，把 F32 段当 `double`
+///         `XF_LINALG_SHAPE`（本层数值内核是 `double`，把 F32 段当 `double`
 ///         读会得到**静默错误**的乘积——比报错糟得多）。
+/// @note **值型错配与长度错配同码**（`XF_LINALG_SHAPE`）：二者同属「**调用方
+///       前提不满足**」⇒ 处置路径相同（改声明/改请求即可继续）⇒ 调用方不必
+///       区分两条失败路径。
+///       ⚠ rev4 前此处返 `XF_NOT_IMPLEMENTED`（**MILD** = 「可忽略的降级」）
+///       ⇒ 语义与实情不符（能力**并非未实现**，是调用方传错了值型；且同层
+///       `Solve` 侧对同类错误已返 `XF_LINALG_SHAPE` ⇒ 同类错误两码）⇒ 换码
+///       属**变严**（`XF_LINALG_SHAPE` = **SERIOUS** ⇒ 调用方须更重视）。
 XfStatus AcquireMatView(XfMat mat, MatView* v)
 {
     const int64_t* rowPtr = nullptr;
@@ -133,7 +154,7 @@ XfStatus AcquireMatView(XfMat mat, MatView* v)
     XF_PROPAGATE(XfCsr_PatternView(mat, &rowPtr, &colIdx, &n, nullptr,
                                    &symmetry, &valueKind));
     if (valueKind != static_cast<int32_t>(XF_VALUE_F64)) {
-        return XF_NOT_IMPLEMENTED;
+        return XF_LINALG_SHAPE;
     }
     const void* data = nullptr;
     XF_PROPAGATE(XfCsr_ValueView(mat, &data, nullptr));
@@ -155,9 +176,9 @@ XfStatus AcquireMatView(XfMat mat, MatView* v)
 /// @param[out] nums  出参元素个数（= 自由度总数 × 每自由度分量数）。
 /// @return XF_OK；句柄形态非法（NULL / 域 0 / 槽位 0）返回 XF_BAD_PARAM；
 ///         句柄**未绑定**数据段（从未绑定或已注销）返回 `XF_STALE_HANDLE`；
-///         值类型不是 F64 返回 `XF_NOT_IMPLEMENTED`（口径与 `AcquireMatView`
+///         值类型不是 F64 返回 `XF_LINALG_SHAPE`（口径与 `AcquireMatView`
 ///         一致：把 F32 段当 `double` 读会得到**静默错误**的乘积——比报错
-///         糟得多）。
+///         糟得多；且与长度错配同码 ⇒ 属「调用方前提不满足」）。
 /// @note **只读通道的出参是 `const void**`**：本层**不**用 `const_cast` 把它
 ///       变成可写（`-Wcast-qual` 是硬告警，且那等于把「只读」变成谎言）。
 ///       需要写权限的场一律走 `AcquireVecViewMut`。
@@ -168,7 +189,7 @@ XfStatus AcquireVecView(XfField field, const double** data, int64_t* nums)
     XfValueKind kind = XF_VALUE_F64;
     XF_PROPAGATE(XfField_View(field, &raw, &cnt, &kind));
     if (kind != XF_VALUE_F64) {
-        return XF_NOT_IMPLEMENTED;
+        return XF_LINALG_SHAPE;
     }
     *data = static_cast<const double*>(raw);
     *nums = cnt;
@@ -181,7 +202,8 @@ XfStatus AcquireVecView(XfField field, const double** data, int64_t* nums)
 /// @param[out] data  出参数据段首地址（**可写**）。
 /// @param[out] nums  出参元素个数。
 /// @return XF_OK；句柄形态非法返回 XF_BAD_PARAM；句柄**未绑定**数据段返回
-///         `XF_STALE_HANDLE`；值类型不是 F64 返回 `XF_NOT_IMPLEMENTED`。
+///         `XF_STALE_HANDLE`；值类型不是 F64 返回 `XF_LINALG_SHAPE`（口径与
+///         `AcquireMatView` 一致：与长度错配同码 ⇒ 属「调用方前提不满足」）。
 /// @note **写权限是合同授予的**：调用方只写自己负责的行区间（halo 区由 L4 的
 ///       `XfField_HaloExchange` 统一更新）——L0 不做区域判定。
 XfStatus AcquireVecViewMut(XfField field, double** data, int64_t* nums)
@@ -191,7 +213,7 @@ XfStatus AcquireVecViewMut(XfField field, double** data, int64_t* nums)
     XfValueKind kind = XF_VALUE_F64;
     XF_PROPAGATE(XfField_ViewMut(field, &raw, &cnt, &kind));
     if (kind != XF_VALUE_F64) {
-        return XF_NOT_IMPLEMENTED;
+        return XF_LINALG_SHAPE;
     }
     *data = static_cast<double*>(raw);
     *nums = cnt;
@@ -206,8 +228,9 @@ XfStatus AcquireVecViewMut(XfField field, double** data, int64_t* nums)
 /// @param[in] yBlock    输出向量场数组（长度 ≥ `blockNums`）。
 /// @return XF_OK；数组为空或 `blockNums <= 0` 返回 XF_BAD_PARAM；某列句柄
 ///         形态非法返回 XF_BAD_PARAM；某列句柄**未绑定**返回
-///         `XF_STALE_HANDLE`；某列值类型非 F64 返回 `XF_NOT_IMPLEMENTED`；
-///         某列长度 ≠ 阶数返回 `XF_LINALG_SHAPE`；`xBlock[k]` 与 `yBlock[k]`
+///         `XF_STALE_HANDLE`；某列值类型非 F64 返回 `XF_LINALG_SHAPE`；
+///         某列长度 ≠ 阶数返回 `XF_LINALG_SHAPE`（**值型与长度错配同码**）；
+///         `xBlock[k]` 与 `yBlock[k]`
 ///         **别名**（同一数据段）返回 XF_BAD_PARAM。
 ///
 /// @note **为什么要单独一遍**：块乘是「多出参」入口，若边校验边写，第 k 列
@@ -356,7 +379,7 @@ extern "C" {
 /// @param[in]  alpha 标量因子。
 /// @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
 /// @return XF_OK；x/y 为空返回 XF_BAD_PARAM；句柄非法/悬空返回
-///         `XF_STALE_HANDLE`；值类型非 F64 返回 `XF_NOT_IMPLEMENTED`；
+///         `XF_STALE_HANDLE`；值类型非 F64 返回 `XF_LINALG_SHAPE`；
 ///         出现非有限值返回 XF_OVERFLOW（**唯一豁免「不写出参」的码**：
 ///         部分结果比原值更有诊断价值，故不回滚 y）。
 ///
@@ -443,7 +466,7 @@ extern "C" {
 /// @param[in]  alpha 标量因子（`beta == 0` 时忽略）。
 /// @param[in]  beta  标量因子（0 = 覆写，1 = 累加）。
 /// @return XF_OK；句柄形态非法返回 XF_BAD_PARAM；句柄**未绑定**数据段返回
-///         `XF_STALE_HANDLE`；值类型非 F64 返回 `XF_NOT_IMPLEMENTED`；
+///         `XF_STALE_HANDLE`；值类型非 F64 返回 `XF_LINALG_SHAPE`；
 ///         x/y 长度 ≠ 阶数返回 `XF_LINALG_SHAPE`；出现非有限值返回
 ///         XF_OVERFLOW（**唯一豁免「不写出参」的码**：部分结果比原值更有
 ///         诊断价值，故不回滚 y）。

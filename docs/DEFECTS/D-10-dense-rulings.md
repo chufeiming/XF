@@ -3504,3 +3504,16 @@
 
 **关联章节**：`tools/abi.py`（`EN`/`FL` 两个采集段）· `docs/ABI/XF_0.2.0-abi.txt`（2626 条 · `FL` 带注释行 **0** 条 · `EN` 带注释 **487** 条）· `docs/DEFECTS/README.md`（经验 7）· `docs/DEFECTS/D-10-dense-rulings.md`（裁定 138 第二条事实 · 裁定 141 原处订正标注 · 本裁定）· `build/_aecs_report.md`（组员报告）。
 裁定 137、裁定 138、裁定 141。
+
+## 裁定 145：`Oper` 层**值型错配码统一**验收通过（`XF_NOT_IMPLEMENTED`/MILD → `XF_LINALG_SHAPE`/SERIOUS ⇒ **变严**）· **块 + 码 + 散文三者同批**由我落地（矩阵块**程序化重排** · `XfVec_Scal` 行补码 ⇒ PM001 归零）· 附属裁定：`PrecondRaw` v2 的 `applyRaw` **必填** + v1 的 `apply` 槽**退役** ⇒ 取「**保证**」而非「**兼容**」
+
+- **报出来源**：`OPER-VALUETYPE` 组员交稿（`src/Linalg/Oper/Oper.cpp` + `tests/Unit/Linalg/TestOperHandle.cpp` + `include/XF/Linalg/Oper.h` 的**入口散文**）⇒ **我独立复核后才采信**。
+- **✅ 验收（实测）**：三处值型错配（`AcquireMatView` / `AcquireVecView` / `AcquireVecViewMut`）的码由 `XF_NOT_IMPLEMENTED` 改为 **`XF_LINALG_SHAPE`** ⇒ 理由：值型错配是**调用方前提不满足**（与长度错配同处置路径），而 `XF_NOT_IMPLEMENTED` 是 **MILD**「可忽略的降级」⇒ 用它报「传错值型」是**误用**（`Status.h:233-236` 明写）⇒ ⇒ 且同层 `Solve`/`Iter`/`Precond` **已用** `SHAPE` ⇒ 同类错误两码**本身是缺陷** ⇒ ⇒ **变严**（调用方须更重视）⇒ **长度错配的 5 条路径未动**。
+- **✅ 断言与反向验证**：组员的**隔离树**（`git archive HEAD` + 仅其 patch）实测 **ABI 2626 条一致 / 8 项门禁全绿 / ctest 63/63 全绿**（120.41 s）⇒ ⇒ **反向验证**成立（隔离树 C：只把三处退回旧码 ⇒ `unit_linalg_oper` **asserts=355 failed=10**、ctest 红 ⇒ **恰是**本项新增的 10 条，其余 345 条仍绿）⇒ ⇒ **断言有牙**、**既有断言一条未改未放宽**（该测试文件 rev1 **零**值型断言 ⇒ 本批为**新增**判据）。
+- **✅ 我做的施工（块 + 码 + 散文三者同批 · 裁定 90）**：`include/XF/Linalg/Oper.h` **rev10** —— ① **失败矩阵块**：8 个入口行删 `XF_NOT_IMPLEMENTED`、**`XfVec_Scal` 行补 `XF_LINALG_SHAPE`**（它原本没有 ⇒ 这正是 `prose_matrix_check` 的 **PM001 1 处**）⇒ **出参列 8 行一律 `保持原值`（不变）** ⇒ **块标题一字未动**（改标题 ⇒ 门禁对三块表失明）⇒ ⚠ 几何按**实测列位**（码列 29 / 出参列 83）**程序化重排**（不手抄 ⇒ 不会抄错缩进）⇒ ② **共同纪律散文**同步（原 `XF_NOT_IMPLEMENTED` 那条 ⇒ `XF_LINALG_SHAPE`，并写明「**值型错配与长度错配同码**」）③ **rev 变更条目**（纯注释/纯空白 ⇒ **ABI 零变化**）⇒ ⇒ 复跑：`matrix_geom` **0 违规** · `prose_matrix_check` **rc=0（PM001 归零）** · `plancheck` **0** · `lint` **0**。
+- **✅ 附属裁定（`PrecondRaw` v2 · `ITER-VTABLE2` 批次）**：① **`applyRaw` ＝ 必填** ⇒ 采纳组员依据（v1 的可空槽**每个**都有「缺席时的良定义」；`applyRaw` 没有 ⇒ 唯一兜底是「不预条件」⇒ **静默降级迭代** ⇒ 不可接受）；② **v1 的场级 `apply` 槽在 v2 中强制 `NULL`** ⇒ **采纳** ⇒ 理由：保留一个「填了也不被调用」的槽是**静默陷阱**；且**只有**强制 `apply == NULL`，「裸通道与场级通道**逐位相同**」才是**内核可保证**的事实（否则退化为用户侧约定、内核无从保证）⇒ ⇒ **我取「保证」而非「兼容」**。⇒ ⚠ **反向风险登记**：v1→v2 的用户须把场级实现**改写**为裸通道实现 ⇒ 这是本次取舍的代价。③ 头名 / 类型名 / 4 个入口名 / 版本常量名 / 矩阵码集合**全部按组员方案采纳、一字不改** ⇒ ⇒ **公共面冻结由我落**（`PrecondRaw.h` 草稿即冻结版）。
+- **✅ 组员的受控实验（可证事实）**：v2 = v1 末尾追加 `applyRaw` ⇒ v2 的前 10 个字段与 v1 **逐字同构** ⇒ 快照里 v1 条目**一个没动**（机器证据：ABI **只增 6 条**、**0 删除**）⇒ ⇒ **「ABI 只增不改」是构造性事实**，不是承诺。**探针牙齿自证**：去掉 `version` 防御后变异体立刻失败且 **ASan 报 `heap-buffer-overflow`（v1 表 64 B、v2 槽在偏移 64）** ⇒ 防御**承重**；防线的**唯一解引用点**（先判 `version != 2` 再取槽）⇒ 旧表**不被越界读取**。
+- **⚠ 组员自曝并已修的一处**：`plancheck` **P004** 判他加的说明段把 `Oper.cpp` 盒式头的「线程」字段挤出 **46 行窗口** ⇒ 已合并回 2 行、字段复位 L46 ⇒ ⇒ **门禁当场抓住交付物的版式违规**。
+
+**关联章节**：`src/Linalg/Oper/Oper.cpp` · `include/XF/Linalg/Oper.h`（rev10）· `tests/Unit/Linalg/TestOperHandle.cpp` · `include/XF/Linalg/PrecondRaw.h`（冻结版）· `src/Linalg/Precond/PrecondRaw.cpp` · `docs/DEFECTS/D-10-dense-rulings.md`（裁定 139 / 141 / 144）。
+裁定 90、裁定 139、裁定 141、裁定 144。
