@@ -101,6 +101,29 @@
 #          的定义与计数、退出码语义**一字未动**；失效提示**从来只是 ⚠ 告警**
 #          （从不判红）⇒ 本项**未放松任何判红条件**（非放宽）。
 #
+#      **「登记项到期」判定（W005 的**升级路径**）—— 判据由登记行自己声明**：
+#        `PROMISED` 的每一行可在**值文本的开头**声明它的**到期判据**（固定前缀
+#        `到期判据=<类别>:<参数> | `）⇒ 工具只读**声明**、**不猜**逐行到期条件。
+#        ⇒ **默认永不到期**：未声明 ⇒ 永不判红（保守 ⇒ 不会假红）。
+#        ⇒ **当前实现的唯一类别**是 `头rev`（参数 = `<公共头相对路径>><阈值>`）：
+#          **到期 = 该公共头的当前 rev 严格大于阈值**。
+#        ⚠ **到期判据的量必须是静态量**（**契约自身的版本**）⇒ 读的是**头文件
+#          文本里变更记录块的 rev 号** ⇒ **不依赖时间 / 运行时长 / 运行次数 /
+#          时钟 / 进程内计数** ⇒ 同一棵树重复运行必同解（不变量 ① 幂等性保持）
+#          ⇒ **明确拒绝**「日期」「运行时长」「进程内计数」等非静态量。
+#        ⇒ **逐项可豁免**：每个登记项单独声明（未声明者永不到期；声明者各自比
+#          各自的量）⇒ 豁免是**逐项**的，不是全表一刀切。
+#        ⇒ **升级路径**：W005 发现落到**已到期**的登记项 ⇒ 该发现从**告警栏**
+#          **升级为违规栏（判红）** ⇒ 退出码 1。登记项**仍照常打印**（消音不
+#          消迹）+ 单列计数不变 + `--strict` 仍判红 ⇒ **「登记 ≠ 豁免」的纪律
+#          一字未改**；到期只是**追加**一条判红理由。
+#        ⚠ **声明了却读不出来 ⇒ 永不到期 + 显式点出**（类别 token 不认识 /
+#          参数形态不对 / 阈值非整数 / 头路径不存在 / 不是公共头 / 读不到 rev）
+#          ⇒ 保守（不假红）+ 拼错不会静默漏检。⚠ 与 `RESERVED` 的差异（有意
+#          为之）：`RESERVED` 的「消零条件」是**参与失效判定的前提** ⇒ 缺失即
+#          点出；而本项的「到期判据」是**可选的加严项** ⇒ **完全不声明是合法
+#          的默认态**（永不到期）⇒ 不点出。
+#
 #      **已知覆盖缺口（宁可承认，不假装覆盖）**：
 #        ① **只查「有失败矩阵块」的头**：没有矩阵块的头（当前 61 个公共头里
 #           28 个）本门禁**不覆盖** —— 没有表就没有"表与码表对不上"这回事。
@@ -145,6 +168,9 @@
 #          ⑥ 预留码登记项照常打印且**单列计数**（与「待处理」告警分开）
 #          ⑦ W005（反向落差）**只告警、默认不判红**；已登记的前瞻性承诺
 #            （`PROMISED` 表）同样照常打印且**单列计数**（登记 ≠ 豁免）
+#          ⑧ 登记项的**到期判定只许用静态量**（公共头 rev 号 = 契约自身的
+#            版本）⇒ 不依赖时间 / 运行时长 / 运行次数 / 时钟 ⇒ 同一棵树重复
+#            运行必同解；**未声明到期判据的登记项永不到期**（默认保守）
 #  线程:   immutable（纯读，无共享可变状态）
 #------------------------------------------------------------------------------
 #  变更:
@@ -226,6 +252,25 @@
 #                          `PROMISED` 三表的「消音不消迹」行为**全部原样**；
 #                          失效提示**从来只是 ⚠ 告警、从不判红** ⇒ 本项
 #                          **未放松任何判红条件**（非放宽）。
+#      2026-10-21  rev8  **新增「登记项到期 ⇒ 判红」**（W005 的**升级路径**）：
+#                          `PROMISED` 登记行可在**值文本开头**声明**到期判据**
+#                          （固定前缀 `到期判据=<类别>:<参数> | `）⇒ 工具只读
+#                          **声明**、**不猜** ⇒ **默认永不到期**（未声明 ⇒ 永不
+#                          判红 ⇒ 保守不假红）⇒ **逐项可豁免**（每个登记项各自
+#                          声明）。当前唯一类别 `头rev`（参数 =
+#                          `<公共头相对路径>><阈值>`）⇒ **到期 = 该公共头的当前
+#                          rev 严格大于阈值**。⚠ **到期量必须是静态量**（契约自身
+#                          的版本）⇒ 读头文件变更记录块的 rev 号 ⇒ **不依赖
+#                          时间 / 运行次数 / 时钟**（日期 / 运行时长 / 进程内
+#                          计数一律拒绝）⇒ 幂等性保持。到期 ⇒ 该 W005 发现从
+#                          **告警栏升级为违规栏（判红，退出码 1）**；登记项仍
+#                          **照常打印**（消音不消迹）+ 单列计数不变 + `--strict`
+#                          仍判红 ⇒ **「登记 ≠ 豁免」的纪律一字未改**。
+#                          ⚠ **判据只许变严这条守住**：F001~F003/W001~W005 的
+#                          定义与计数、退出码语义、`ALIASES`/`RESERVED`/
+#                          `PROMISED` 三表的「消音不消迹」行为**全部原样**；
+#                          声明了却读不出来的到期判据 ⇒ **永不到期 + 显式
+#                          点出**（拼错不静默漏检）⇒ **未放松任何判红条件**。
 #==============================================================================
 from __future__ import annotations
 
@@ -488,6 +533,7 @@ SELFTEST_RESERVED = "XF_LINALG_SINGULAR"
 # =============================================================================
 PROMISED: dict = {
     "XF_SOLVER_NO_STEP":
+        "到期判据=头rev:include/XF/Solver/Analysis.h>4 | "
         "**前瞻性承诺（SOLVER 6，步序非法）**：裁定 137 登记的**非数值失败**类；"
         "`include/XF/Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行已**前瞻性列**"
         "本码（承诺该入口可能返它），但**步序校验判据尚未落地** ⇒ "
@@ -502,6 +548,151 @@ PROMISED: dict = {
 # 跑完即撤 ⇒ 登记机制（照常打印 / 单列计数 / `--strict` 判红 / 删行即恢复）
 # 始终有**反例**覆盖，哪怕将来上表各条全被消零。
 SELFTEST_PROMISED = "XF_MATH_SINGULAR"
+
+
+# =============================================================================
+# 登记项的「到期判据」（W005 的**升级路径**）—— 判据由**登记行自己声明**
+# -----------------------------------------------------------------------------
+# **与 `RESERVED` 的「消零条件自声明」同款思路**：工具只读**声明**、**不猜**
+# 逐行到期条件 ⇒ 假阳性的根被拔掉（工具猜 ⇒ 猜错即误报 ⇒ 门禁被整体忽略）。
+# 形态：登记行**值文本的开头**的固定前缀
+#       `到期判据=<类别>:<参数> | <理由正文>`
+# 当前实现的**唯一类别**：`头rev`，参数 = `<公共头相对路径>><阈值整数>`
+#   例：`到期判据=头rev:include/XF/Solver/Analysis.h>5 | **前瞻性承诺…**`
+# ⇒ **到期 = 该公共头的当前 rev 严格大于阈值**（「已超过」；**恰好等于** ⇒
+#   **未超** ⇒ 不判红）。
+# ⚠ **默认永不到期**：未声明 ⇒ 永不判红（保守 ⇒ 不会假红）。
+# ⚠ **到期量必须是静态量**（**契约自身的版本**）⇒ 读头文件**变更记录块**里
+#   的 rev 号 ⇒ **不依赖时间 / 运行时长 / 运行次数 / 时钟 / 进程内计数**
+#   ⇒ 同一棵树重复运行必同解（不变量 ① 幂等性保持）。
+#   ⇒ **明确拒绝**「日期」「运行时长」「进程内计数」等非静态量。
+# ⚠ **逐项可豁免**：每个登记项单独声明 ⇒ 未声明者永不到期；声明者各自比
+#   各自的量 ⇒ 豁免是**逐项**的，不是全表一刀切。
+# =============================================================================
+EXPIRY_DECL_RE = re.compile(r"^到期判据\s*=\s*([^\s|]+)\s*\|(.*)$", re.S)
+EXPIRY_CLASS_HEAD_REV = "头rev"
+EXPIRY_CLASSES = (EXPIRY_CLASS_HEAD_REV,)
+# 公共头的**当前 rev** = 变更记录**条目行**的 `revN` 最大值。
+# ⚠ **只认条目行**（` *  2026-10-21  rev3  …`）⇒ 散文里对别的 rev 的**提及**
+#   不会被当成当前 rev —— 实测 `include/XF/Mesh/Renumber.h` 与
+#   `include/XF/Mesh/Repair.h` 的变更记录只到 `rev1`，而正文里出现过 `rev4`
+#   （全文 token 法会把当前 rev 误报成 4 ⇒ **假红**）。
+REV_ENTRY_RE = re.compile(r"^\s*\*+\s*\d{4}-\d{2}-\d{2}\s+rev(\d+)\b")
+
+
+class Expiry:
+    """一个 `PROMISED` 登记项的**到期判定**结果（**静态量** ⇒ 同树必同解）。
+
+    字段：
+      · `declared`  —— 该行是否**声明**了到期判据（未声明 ⇒ **永不到期**）；
+      · `cls`       —— 声明的类别（`头rev`；不认识时是原样 token）；
+      · `param`     —— 声明的参数（`头rev` 类别下 = `<头相对路径>><阈值>`）；
+      · `body`      —— 登记理由正文（**剥掉**声明前缀后的部分；未声明时 = 原值）；
+      · `current`   —— 读到的**当前量**（头 rev 号；读不到 ⇒ `None`）；
+      · `threshold` —— 声明的阈值（整数；解析失败 ⇒ `None`）；
+      · `expired`   —— **是否到期**（`current is not None and current > threshold`）；
+      · `problem`   —— 声明**不可解析**的原因（空串 = 无问题 ⇒ 显式点出）。
+    """
+
+    __slots__ = ("declared", "cls", "param", "body", "current", "threshold",
+                 "expired", "problem")
+
+    def __init__(self, declared: bool, cls: str, param: str, body: str,
+                 current: int | None, threshold: int | None,
+                 expired: bool, problem: str) -> None:
+        self.declared = declared
+        self.cls = cls
+        self.param = param
+        self.body = body
+        self.current = current
+        self.threshold = threshold
+        self.expired = expired
+        self.problem = problem
+
+
+def _promised_expiry_declaration(value: str) -> tuple:
+    """把登记行（`PROMISED`）的**值文本**拆成 (类别, 参数, 理由正文, 原样 token)。
+
+    ⚠ **到期判据由登记行自己声明**（值文本的固定前缀 `到期判据=<类别>:<参数> | `）
+      ⇒ 工具**不猜**逐行到期条件 ⇒ 假阳性的根被拔掉。
+    返回：
+      · (类别, 参数, 理由正文, 类别 token) —— 声明**合法**；
+      · (None, None, 理由正文, 类别 token) —— **未声明**（无前缀 ⇒ token = ""）
+        或**类别 token 不认识**（token = 原样 token）⇒ 该登记项**永不到期**
+        （工具不猜 ⇒ 保守不报 ⇒ 不会假阳性），且被**显式点出**（拼错类别不会
+        静默漏检）。
+    """
+    m = EXPIRY_DECL_RE.match(value)
+    if not m:
+        return None, None, value, ""
+    spec = m.group(1)
+    body = m.group(2).strip()
+    cls, _sep, param = spec.partition(":")
+    if cls not in EXPIRY_CLASSES:
+        return None, None, body, cls
+    return cls, param, body, cls
+
+
+def _header_rev(path: pathlib.Path) -> int | None:
+    """该公共头的**当前 rev**（变更记录条目行的 `revN` 最大值）；读不到 ⇒ `None`。
+
+    ⚠ **只认变更记录条目行** ⇒ 散文里对别的 rev 的**提及**不会被当成当前 rev。
+    ⚠ 这是**纯文本常量**（写在头文件里）⇒ 静态可判 ⇒ 幂等。
+    """
+    best: int | None = None
+    for line in _read_lines(path):
+        m = REV_ENTRY_RE.match(line)
+        if not m:
+            continue
+        n = int(m.group(1))
+        if best is None or n > best:
+            best = n
+    return best
+
+
+def _evaluate_expiry(root: pathlib.Path, value: str) -> Expiry:
+    """按登记行**自声明**的到期判据，判定该登记项**是否已到期**。
+
+    ⚠ **静态量**：只读**当前树的公共头文件文本**（rev 号 = 契约自身的版本）
+      ⇒ 不依赖时间 / 运行次数 / 时钟 ⇒ 同一棵树重复运行必同解。
+    ⚠ **保守**：任何读不出来的地方 ⇒ **永不到期**（工具不猜 ⇒ 不会假红），
+      并把原因带出来（⇒ 显式点出 ⇒ 拼错不会静默漏检）。
+    """
+    cls, param, body, token = _promised_expiry_declaration(value)
+    if cls is None:
+        if token:
+            return Expiry(True, token, "", body, None, None, False,
+                          f"到期判据的类别 token「{token}」不在合法类别里"
+                          f"（合法类别：{'、'.join(EXPIRY_CLASSES)}）")
+        return Expiry(False, "", "", body, None, None, False, "")
+    # ── 类别 = `头rev` ⇒ 参数 = `<公共头相对路径>><阈值>` ──────────────────
+    if ">" not in param:
+        return Expiry(True, cls, param, body, None, None, False,
+                      f"到期判据的参数「{param}」不是 `<公共头相对路径>><阈值>` 形态")
+    rel_path, _sep, thr_txt = param.rpartition(">")
+    if not rel_path or not thr_txt.isdigit():
+        return Expiry(True, cls, param, body, None, None, False,
+                      f"到期判据的参数「{param}」的阈值不是非负整数")
+    threshold = int(thr_txt)
+    # 路径必须是**仓库内**的公共头（防路径穿越 + 守住「公共头 rev」口径）
+    if rel_path.startswith("/") or ".." in pathlib.PurePosixPath(rel_path).parts:
+        return Expiry(True, cls, param, body, None, threshold, False,
+                      f"到期判据的头路径「{rel_path}」不是仓库内的相对路径")
+    if not rel_path.startswith("include/"):
+        return Expiry(True, cls, param, body, None, threshold, False,
+                      f"到期判据的头路径「{rel_path}」不是公共头（不在 `include/` 下）")
+    hp = root / rel_path
+    if not hp.is_file():
+        return Expiry(True, cls, param, body, None, threshold, False,
+                      f"到期判据的头路径「{rel_path}」在当前树里不存在")
+    current = _header_rev(hp)
+    if current is None:
+        return Expiry(True, cls, param, body, None, threshold, False,
+                      f"到期判据的头「{rel_path}」读不到 rev"
+                      f"（变更记录里没有 `revN` 条目行）")
+    # ⚠ **严格大于**（「已超过」）⇒ 恰好等于阈值 ⇒ **未超** ⇒ 不判红。
+    return Expiry(True, cls, param, body, current, threshold,
+                  current > threshold, "")
 
 
 
@@ -1177,6 +1368,8 @@ def analyze(root: pathlib.Path) -> dict:
                 entry_impls.setdefault(name, []).append(rel_cpp)
 
     promised_hits: dict = {}
+    promised_expired: dict = {}     # 已到期 ⇒ 该 W005 发现**升级为违规**（判红）
+    promised_expiry_bad: dict = {}   # 声明了却读不出来 ⇒ **永不到期** + 显式点出
     for rel_h, entry, codes in matrix_promises:
         impls = entry_impls.get(entry)
         if not impls:
@@ -1194,11 +1387,35 @@ def analyze(root: pathlib.Path) -> dict:
             msg = (f"入口 `{entry}` 的失败矩阵列了 `{code}`，但实现该入口的"
                    f"文件（{files}）**从不返回**该码 ⇒ 头承诺了而实现不返"
                    f"（反向落差）")
+            expiry = None
             if reason is not None:
-                msg += ("（**已登记为前瞻性承诺** ⇒ 落地判据尚未落地，"
-                        "不是缺陷；消零条件见下方登记行）")
-                promised_hits[code] = (line, reason)
-            warnings.append(Finding(rel_h, line, ADV_PROMISE_UNBACKED, msg, "warn"))
+                # ⚠ **到期判据由登记行自己声明** ⇒ 工具**不猜** ⇒ 未声明者
+                #   **永不到期**（默认保守 ⇒ 不会假红）⇒ 只有**声明了且已超期**
+                #   的登记项才走下面的**升级路径**。
+                expiry = _evaluate_expiry(root, reason)
+                if expiry.expired:
+                    msg += (f"（**已登记为前瞻性承诺** ⇒ 落地判据尚未落地；"
+                            f"**且已到期**（到期判据 `{expiry.param}` ⇒ 当前 rev "
+                            f"{expiry.current} > 阈值 {expiry.threshold}）"
+                            f"⇒ **到期未落地 ⇒ 判红**）")
+                else:
+                    msg += ("（**已登记为前瞻性承诺** ⇒ 落地判据尚未落地，"
+                            "不是缺陷；消零条件见下方登记行）")
+                promised_hits[code] = (line, expiry.body, expiry)
+                if expiry.problem:
+                    promised_expiry_bad[code] = expiry.problem
+            if expiry is not None and expiry.expired:
+                # ⚠ **升级路径**：已到期的登记项 ⇒ 该发现从**告警栏**升到
+                #   **违规栏**（判红 ⇒ 退出码 1）。
+                #   ⚠ 登记项**仍照常打印**（消音不消迹）+ 单列计数不变 +
+                #   `--strict` 仍判红 ⇒ **「登记 ≠ 豁免」的纪律一字未改**；
+                #   到期只是**追加**一条判红理由，不是豁免。
+                promised_expired[code] = expiry
+                violations.append(Finding(rel_h, line, ADV_PROMISE_UNBACKED,
+                                          msg, "violation"))
+            else:
+                warnings.append(Finding(rel_h, line, ADV_PROMISE_UNBACKED,
+                                        msg, "warn"))
 
     return {
         "violations": violations,
@@ -1215,9 +1432,15 @@ def analyze(root: pathlib.Path) -> dict:
         "reserved_referenced": reserved_referenced,
         "reserved_undeclared": reserved_undeclared,
         # ── W005（反向落差）──────────────────────────────────────────────
-        "promise_unbacked": sum(1 for fd in warnings
+        # ⚠ **W005 的发现总数 = 告警栏 + 违规栏** ⇒ 「到期 ⇒ 升级为违规」**不改变
+        #   W005 的总数**（升级只改它落在哪一栏）⇒ 既有计数口径**一字未动**
+        #   （真实树上两项计数逐字不变）；新增的判红由**单列的**「已到期判红
+        #   N 项」标出 ⇒ 升级不掩盖任何发现。
+        "promise_unbacked": sum(1 for fd in warnings + violations
                                 if fd.rule == ADV_PROMISE_UNBACKED),
         "promised_hits": promised_hits,
+        "promised_expired": promised_expired,
+        "promised_expiry_bad": promised_expiry_bad,
     }
 
 
@@ -1252,6 +1475,9 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
     print(f"failmatrix: W005 反向落差（头列了码 / 实现从不返回）："
           f"{res['promise_unbacked']} 处"
           f"（其中登记为「前瞻性承诺」{len(res['promised_hits'])} 项）")
+    print(f"failmatrix: 登记项到期判定（**到期判据由登记行自声明** ⇒ 工具不猜 ⇒ "
+          f"**默认永不到期**）：已到期判红 {len(res['promised_expired'])} 项 · "
+          f"声明不可解析 {len(res['promised_expiry_bad'])} 项")
     print(f"failmatrix: 失效判定（**由登记行自声明**消零条件类型 ⇒ 工具不猜）："
           f"失效 {len(res['reserved_stale'])} 行 · "
           f"已引用未消零 {len(res['reserved_referenced'])} 行 · "
@@ -1263,8 +1489,16 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
             print(f"  ⚠ 登记别名 `{tok}` → `{name}`：{reason}")
         for code, (_line, cls, reason) in sorted(res["reserved_hits"].items()):
             print(f"  ⚠ 登记预留 `{code}`（消零条件类型：**{cls}**）：{reason}")
-    for code, (_line, reason) in sorted(res["promised_hits"].items()):
-        print(f"  ⚠ 登记前瞻承诺 `{code}`：{reason}")
+    for code, (_line, reason, expiry) in sorted(res["promised_hits"].items()):
+        if expiry is not None and expiry.expired:
+            print(f"  ⚠ 登记前瞻承诺 `{code}` **已到期**（到期判据 "
+                  f"`{expiry.param}` ⇒ 当前 rev {expiry.current} > 阈值 "
+                  f"{expiry.threshold}）⇒ **到期未落地 ⇒ 判红**：{reason}")
+        else:
+            print(f"  ⚠ 登记前瞻承诺 `{code}`：{reason}")
+    for code, problem in sorted(res["promised_expiry_bad"].items()):
+        print(f"  ⚠ 登记前瞻承诺 `{code}` 的**到期判据不可解析**：{problem}"
+              f" ⇒ 该行**永不到期**（工具**不猜** ⇒ 保守不报）")
     for code in res["reserved_stale"]:
         print(f"  ⚠ 登记预留 `{code}` **已被矩阵引用** ⇒ 该登记行**自声明**的消零"
               "条件**就是**「被矩阵引用」⇒ **消零条件已达成** ⇒ 该登记行**成死行**"
@@ -1449,6 +1683,38 @@ SAMPLE_HEADER_PROMISED = """/*==== 自测样本：头承诺了码 / 实现不返
 """
 
 SAMPLE_SRC_PROMISED = """/*==== 自测样本：实现（登记样本：从不返 XF_MATH_SINGULAR）====*/
+#include "XF/Linalg/Demo.h"
+int32_t XfDemo_Run(void)
+{
+    return XF_BAD_PARAM;
+}
+"""
+
+# ── 「登记项到期」样本（W005 的**升级路径**）────────────────────────────────
+# 头**带变更记录**（⇒ rev 可读，当前 rev = 3）+ 失败矩阵列了三个码而实现都**不返**
+# ⇒ 同一棵树里可验「默认不到期 / 到期即红 / 边界 / 逐项豁免」四条。
+# ⚠ 变更记录块**放在矩阵块之后** ⇒ 不会被矩阵解析器吃进表里（表以「空注释行
+#   或第二条分隔线」收尾）。
+SAMPLE_HEADER_EXPIRY = """/*==== 自测样本：登记项到期（头 rev 可读）====*/
+#ifndef XF_LINALG_DEMO_H
+#define XF_LINALG_DEMO_H
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵
+ *
+ *   入口              失败状态码                       出参
+ *   ---------------- ------------------------------- --------
+ *   XfDemo_Run        BAD_PARAM / XF_MATH_SINGULAR /   保持原值
+ *                     XF_LINALG_SINGULAR / XF_STALE_HANDLE
+ *   ---------------- ------------------------------- --------
+ * ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+ *  变更:
+ *      2026-10-21  rev3  自测样本：矩阵承诺了三个码，实现都不返。
+ * ========================================================================== */
+#endif
+"""
+
+SAMPLE_SRC_EXPIRY = """/*==== 自测样本：实现（登记项到期：从不返那三个码）====*/
 #include "XF/Linalg/Demo.h"
 int32_t XfDemo_Run(void)
 {
@@ -1830,6 +2096,170 @@ def selftest() -> int:
             print("  ✘ 删掉登记行后仍按登记项标注（删行即恢复失效）",
                   file=sys.stderr)
             ok = False
+
+        # ── 反例 ⑨：**登记项到期 ⇒ 判红**（W005 的**升级路径**）────────────
+        # ⚠ **到期判据由登记行自己声明**（与 `RESERVED` 的「消零条件自声明」同款
+        #   思路）⇒ 工具**不猜** ⇒ **默认永不到期**（保守 ⇒ 不会假红）。
+        # ⚠ **到期量必须是静态量**（公共头 rev 号 = 契约自身的版本）⇒ 不依赖
+        #   时间 / 运行次数 / 时钟 ⇒ 同一棵树重复运行必同解。
+        # ⚠ **登记项在运行时现造**（与 `ALIASES`/`RESERVED`/`PROMISED` 的自证
+        #   同款）⇒ 机制始终有反例覆盖，哪怕将来真实表里各条都被消零。
+        expiry_tree = _write_sample(base / "expiry", SAMPLE_STATUS,
+                                    SAMPLE_HEADER_EXPIRY, SAMPLE_SRC_EXPIRY)
+        # 反例 ⑨-A：**默认不到期**（未声明到期判据 ⇒ 永不判红）
+        PROMISED[SELFTEST_PROMISED] = ("自测用的登记项（**未声明**到期判据 ⇒ "
+                                       "默认永不到期 ⇒ 保守不报）")
+        try:
+            code_nd, res_nd = run(expiry_tree)
+            w005_nd = [fd for fd in res_nd["warnings"]
+                       if fd.rule == ADV_PROMISE_UNBACKED]
+            print(f"failmatrix --selftest: 到期样本（未声明到期判据）违规 "
+                  f"{len(res_nd['violations'])} 处 · W005 告警 {len(w005_nd)} 处"
+                  f" · 退出码 {code_nd}（应 0：默认永不到期）")
+            if code_nd != 0:
+                print("  ✘ 未声明到期判据的登记项被判红（默认必须永不到期）",
+                      file=sys.stderr)
+                ok = False
+            if res_nd["promised_expired"]:
+                print("  ✘ 未声明到期判据的登记项被判为已到期（默认必须永不到期）",
+                      file=sys.stderr)
+                ok = False
+            if not any(SELFTEST_PROMISED in fd.msg for fd in w005_nd):
+                print("  ✘ 未声明到期判据的登记项没被 W005 发现（发现本身丢了）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop(SELFTEST_PROMISED, None)
+        # 反例 ⑨-B：**到期即红**（声明了到期判据且**已超过** ⇒ 判红）
+        PROMISED["XF_LINALG_SINGULAR"] = (
+            "到期判据=头rev:include/XF/Linalg/Demo.h>2 | "
+            "自测用的登记项（当前 rev 3 > 阈值 2 ⇒ 已到期 ⇒ 判红）")
+        try:
+            code_ex, res_ex = run(expiry_tree)
+            viol_ex = [fd for fd in res_ex["violations"]
+                       if fd.rule == ADV_PROMISE_UNBACKED]
+            print(f"failmatrix --selftest: 到期样本（已超期）违规 {len(viol_ex)} 处"
+                  f" · 已到期 {len(res_ex['promised_expired'])} 项"
+                  f" · 退出码 {code_ex}（应 1）")
+            if code_ex != 1:
+                print("  ✘ 已到期的登记项未判红（升级路径没牙齿）", file=sys.stderr)
+                ok = False
+            if len(res_ex["promised_expired"]) != 1:
+                print("  ✘ 已到期项数不对（应恰为 1）", file=sys.stderr)
+                ok = False
+            if "XF_LINALG_SINGULAR" not in res_ex["promised_expired"]:
+                print("  ✘ 已到期的不是声明的那一项", file=sys.stderr)
+                ok = False
+            if not viol_ex:
+                print("  ✘ 已到期的发现没有落违规栏", file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop("XF_LINALG_SINGULAR", None)
+        # 反例 ⑨-C：**边界**（恰好等于声明值 ⇒ **未超** ⇒ 不判红）
+        PROMISED["XF_STALE_HANDLE"] = (
+            "到期判据=头rev:include/XF/Linalg/Demo.h>3 | "
+            "自测用的登记项（当前 rev 3 == 阈值 3 ⇒ 未超 ⇒ 不判红）")
+        try:
+            code_eq, res_eq = run(expiry_tree)
+            print(f"failmatrix --selftest: 到期样本（恰好等于阈值）违规 "
+                  f"{len(res_eq['violations'])} 处 · 已到期 "
+                  f"{len(res_eq['promised_expired'])} 项 · 退出码 {code_eq}（应 0）")
+            if code_eq != 0:
+                print("  ✘ 恰好等于声明值被判红（判定必须是**严格大于**）",
+                      file=sys.stderr)
+                ok = False
+            if res_eq["promised_expired"]:
+                print("  ✘ 恰好等于声明值被判为已到期（判定必须是**严格大于**）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop("XF_STALE_HANDLE", None)
+        # 反例 ⑨-D：**逐项豁免**（三个登记项同树并存：只有已到期的那个判红）
+        PROMISED[SELFTEST_PROMISED] = "自测：未声明到期判据 ⇒ 永不到期"
+        PROMISED["XF_LINALG_SINGULAR"] = (
+            "到期判据=头rev:include/XF/Linalg/Demo.h>2 | 自测：已到期")
+        PROMISED["XF_STALE_HANDLE"] = (
+            "到期判据=头rev:include/XF/Linalg/Demo.h>3 | 自测：未超期")
+        try:
+            code_mx, res_mx = run(expiry_tree)
+            expired = set(res_mx["promised_expired"])
+            viol_mx = [fd for fd in res_mx["violations"]
+                       if fd.rule == ADV_PROMISE_UNBACKED]
+            print(f"failmatrix --selftest: 逐项豁免样本 已到期 {sorted(expired)}"
+                  f" · 违规 {len(viol_mx)} 处 · 退出码 {code_mx}（应 1）")
+            if expired != {"XF_LINALG_SINGULAR"}:
+                print("  ✘ 逐项豁免被破坏（只有已到期的那一项该判红）",
+                      file=sys.stderr)
+                ok = False
+            if len(viol_mx) != 1:
+                print("  ✘ 违规栏里的到期项数不对（应恰为 1）", file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop(SELFTEST_PROMISED, None)
+            PROMISED.pop("XF_LINALG_SINGULAR", None)
+            PROMISED.pop("XF_STALE_HANDLE", None)
+        # 反例 ⑨-E：**声明了却读不出来** ⇒ 永不到期 + **显式点出**（拼错不静默）
+        PROMISED["XF_LINALG_SINGULAR"] = (
+            "到期判据=头rev:include/XF/Linalg/Nope.h>2 | 自测：头路径不存在")
+        try:
+            code_bad, res_bad = run(expiry_tree)
+            print(f"failmatrix --selftest: 到期样本（声明不可解析）违规 "
+                  f"{len(res_bad['violations'])} 处 · 不可解析 "
+                  f"{len(res_bad['promised_expiry_bad'])} 项 · 退出码 {code_bad}"
+                  f"（应 0：保守不报）")
+            if code_bad != 0:
+                print("  ✘ 不可解析的到期判据被判红（工具不该猜）",
+                      file=sys.stderr)
+                ok = False
+            if res_bad["promised_expired"]:
+                print("  ✘ 不可解析的到期判据被判为已到期（工具不该猜）",
+                      file=sys.stderr)
+                ok = False
+            if "XF_LINALG_SINGULAR" not in res_bad["promised_expiry_bad"]:
+                print("  ✘ 不可解析的到期判据未被点出（拼错会静默漏检）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop("XF_LINALG_SINGULAR", None)
+        # 反例 ⑨-F：**类别 token 不认识** ⇒ 永不到期 + **显式点出**
+        PROMISED["XF_LINALG_SINGULAR"] = (
+            "到期判据=契约版本:7 | 自测：类别 token 不认识")
+        try:
+            code_unk, res_unk = run(expiry_tree)
+            print(f"failmatrix --selftest: 到期样本（类别 token 不认识）违规 "
+                  f"{len(res_unk['violations'])} 处 · 不可解析 "
+                  f"{len(res_unk['promised_expiry_bad'])} 项 · 退出码 {code_unk}"
+                  f"（应 0：保守不报）")
+            if code_unk != 0:
+                print("  ✘ 类别 token 不认识的登记项被判红（工具不该猜）",
+                      file=sys.stderr)
+                ok = False
+            if res_unk["promised_expired"]:
+                print("  ✘ 类别 token 不认识的登记项被判为已到期（工具不该猜）",
+                      file=sys.stderr)
+                ok = False
+            if "XF_LINALG_SINGULAR" not in res_unk["promised_expiry_bad"]:
+                print("  ✘ 类别 token 不认识未被点出（拼错会静默漏检）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            PROMISED.pop("XF_LINALG_SINGULAR", None)
+        # 反例 ⑨-G：**静态可判**（同一棵树两次运行 ⇒ 到期判定逐字节相同）
+        # ⇒ 证明到期判定**不依赖**时间 / 运行次数 / 时钟（否则两次运行会不同）。
+        PROMISED["XF_LINALG_SINGULAR"] = (
+            "到期判据=头rev:include/XF/Linalg/Demo.h>2 | 自测：已到期")
+        try:
+            out_e1 = _capture(expiry_tree)
+            out_e2 = _capture(expiry_tree)
+            if out_e1 != out_e2:
+                print("  ✘ 到期判定不是静态的（两次运行输出不一致）",
+                      file=sys.stderr)
+                ok = False
+            else:
+                print("failmatrix --selftest: 到期判定静态性"
+                      "（两次运行输出逐字节相同）通过")
+        finally:
+            PROMISED.pop("XF_LINALG_SINGULAR", None)
 
         # 「基数为 0 ⇒ 判红」的自证（假绿纪律）
         empty = base / "empty"
