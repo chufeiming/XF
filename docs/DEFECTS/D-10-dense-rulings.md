@@ -3311,3 +3311,18 @@
 
 **关联章节**：`src/Linalg/Solve/Solve.cpp`（rev3 · 两处分支）· `include/XF/Linalg/Sparse.h`（**rev12**）· `tests/Unit/Linalg/TestSolve.cpp`（rev3 · asserts=221）· `tests/Unit/Linalg/TestLinalgSeam.cpp`（过期注释订正）· `docs/DEFECTS/evidence/eigen_general_design.md` + `eigen_general_precheck.md`（**版本注**）。
 裁定 120、裁定 132。
+---
+
+## 裁定 134：疲劳曲线「曲线名 → 曲线数据」通道**裁定**（取证组员交稿 · 733 行）—— **候选丙**（**原型不动 · 族经层内接缝按名解析** ⇒ **ABI 零影响**）⇒ 甲/乙**否决**（要改已发布签名）· **但裁定 113 的「编排路径保持未接线」不解除**（族侧还缺**循环历程载体**）· 顺带修掉**一处冻结头互相矛盾**
+
+- **报出来源**：疲劳曲线通道取证组员交稿（`docs/DEFECTS/evidence/fatigue_curve_channel.md`，733 行 · 118 处【事实】/17 处【推断】· 185 条 `文件:行号` · **只出事实不代裁**）。
+- **✅ 核心事实（采信 · 改变了我原先的判断）**：**层内通道早就存在** —— `XfSolver_AskCtxFamilyState(ctx, XF_FAMILY_FATIGUE, 0, &state)`（声明 `src/Solver/SolverInternal.h:309-310` · 实现 `src/Solver/Analysis/Analysis.cpp:1119-1152`）**按 ctx 反查归属分析** ⇒ 族可**按名**查分析级表 ⇒ ⇒ **零公共面变更、零 ABI 影响**（私有头 ⇒ 不入 ABI 快照）；**耦合族已在用这条路**（`CoupledFault.cpp:143`）⇒ ⇒ **通道不是我以为的「缺失」，它是我为耦合族建的那条**。
+  ⇒ ⇒ **真实缺口不是「有没有通道」，而是两条**（取证 §4.4）：① **族侧没写**（`src/Solver/Fatigue/` 下只有 `Stub.cpp` ⇒ 族今天**零数值行为** ⇒「登记 ⇒ 族里用上」这一段**根本不存在**）；② **族能算还需要「循环历程」⇒ 无载体**（F7 已登记）⇒ ⇒ **通道解决 ≠ 族能算**。
+- **✅ 裁定 ①（通道形态 = 候选丙）**：`XfFatigue_Life` 的 **`curveName` 形参不动**、族侧经**层内接缝按名解析**分析级表 ⇒ ⇒ **公共面零变化、ABI 零影响**（与耦合族 `rev4` 同款：唯一新增的契约是「`ctx` 必须是**分析层内嵌 ctx**」⇒ 可纯散文写）。
+  ⇒ ⇒ **候选甲/乙（改 `Fatigue.h` 已发布签名）否决**：① 要动 ABI 基线 ⇒ **minor 提升 + 接口评审**；② 族槽通路**已经存在且够用** ⇒ ⇒ 代价与收益不成比例；③ 裁定 115 明写「**不新增族入口、不改 `Fatigue.h`**」⇒ 候选甲/乙与**已落地的裁定**相悖。
+- **✅ 裁定 ②（**裁定 113 的「编排路径保持未接线」不因此解除**）**：通道通了 ≠ 族能算 ⇒ 族侧仍缺**循环历程载体**（F7）⇒ ⇒ ⇒ **`L8-FAM-FATIGUE-VERDICT` 维持 blocked**，但 **blocker 换成「族实现 + 循环历程载体」** ⇒ 新立 `L8-FAM-FATIGUE-CYCLE-CARRIER`（**owner = 负责人** ⇒ 公共面契约设计**不派组员**）⇒ ⇒ **公共面通道设计这一项（`L8-FAM-FATIGUE-CURVE-CHANNEL`）结案**：结论 = **不需要新的公共面通道**。
+- **✅ 裁定 ③（顺带修掉**一处冻结头互相矛盾**）**：取证发现 `include/XF/Solver/FatigueCurve.h` 的文件头原称「`Fatigue.h` 的 `XfFatigue_Life` **与** `XfFatigue_CriticalPlane` 的 `curveName` 形参指向本分析内登记的曲线」⇒ 但 `XfFatigue_CriticalPlane` 的原型（`Fatigue.h:204-207`）**没有** `curveName` 形参、且**完全不碰曲线** ⇒ ⇒ **两个冻结头互相矛盾** ⇒ ⇒ 已订正为只保留 `XfFatigue_Life` 一项（`FatigueCurve.h` **rev2** · **纯散文** ⇒ **ABI 条目逐字不动** ⇒ `abi --check` 仍 **2582 条**）。
+- **⚠ 登记（取证自曝，如实收下）**：① 族**数值行为今天不存在** ⇒ 「族需要哪些曲线字段」只能给**字段级需求**（【推断】级）⇒ 族实现批次的判据须按**字段需求**写、不得凭空定数值语义；② **F3**（判定类别映射）/ **F4/F5**（结果层元数据：网格尺寸 / 曲线名回填）**未取证** ⇒ 留待族实现批次；③ 取证的**三候选未排序、未推荐** ⇒ **排序与推荐归我**（已如上裁定）；④ 取证的 **ABI 绝对数**未重测（只报当前基线 2582 与「哪一行会动」）。
+
+**关联章节**：`docs/DEFECTS/evidence/fatigue_curve_channel.md`（733 行 · 取证）· `include/XF/Solver/FatigueCurve.h`（**rev2** · 矛盾订正）· `src/Solver/SolverInternal.h` + `src/Solver/Analysis/Analysis.cpp`（**层内接缝** `XfSolver_AskCtxFamilyState`）· `include/XF/Solver/Fatigue.h`（族入口清单）。
+裁定 78、裁定 113、裁定 115、裁定 130、裁定 131。

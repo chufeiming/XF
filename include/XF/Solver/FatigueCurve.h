@@ -31,9 +31,12 @@
  *      **族私有状态槽**，裁定 78 的 D2/D6：分配点唯一，族只填槽、不分配不
  *      释放）⇒ 进程级注册表（旧入口）不参与本入口的读路径，两者互不串台。
  *
- *      **与族侧的边界**：`Fatigue.h` 的 `XfFatigue_Life` 与
- *      `XfFatigue_CriticalPlane` 的 `curveName` 形参指向**本分析内**登记的
- *      曲线 ⇒ 本头**不新增族入口、不改 `Fatigue.h`**。
+ *      **与族侧的边界**：`Fatigue.h` 的 `XfFatigue_Life` 的 `curveName` 形参指向
+ *      **本分析内**登记的曲线 ⇒ 本头**不新增族入口、不改 `Fatigue.h`**。
+ *      ⚠ **裁定 134 订正**：原文把 `XfFatigue_CriticalPlane` 也列进来（称其有
+ *      `curveName` 形参）⇒ 但该入口的原型（`Fatigue.h`）**没有**此形参、且
+ *      **完全不碰曲线** ⇒ 两个冻结头**互相矛盾** ⇒ 本句订正（**纯散文** ⇒
+ *      ABI 条目逐字不动）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/entity、core/mem、solver/analysis、solver/fatigue
  *  导出:   XfFatigueCurve_Register、XfFatigueCurve_Ask
@@ -57,6 +60,13 @@
  *                      曲线**登记与回读**两个入口；旧 `XfFatigue_RegisterCurve`
  *                      保留但**冻结为非规范**（保留 ABI 兼容，不再表达规范语义）
  *                      ⇒ 新建**失败矩阵块**（`00 篇 §1.3`）
+ *      2026-10-21  rev2  **冻结后缺陷订正**（D-10 裁定 134；**纯散文** ⇒ 接口/字段/枚
+ *                        举/宏**一字未动** ⇒ ABI 条目逐字不动）：**订正一处与
+ *                        `Fatigue.h` 互相矛盾的表述** —— 文件头原称
+ *                        `XfFatigue_CriticalPlane` 也有 `curveName` 形参 ⇒ 但该入口
+ *                        **没有**此形参、且**完全不碰曲线** ⇒ 只保留
+ *                        `XfFatigue_Life` 一项（裁定 134 取证：
+ *                        `docs/DEFECTS/evidence/fatigue_curve_channel.md` §0-1/§8.2-①）。
  *============================================================================*/
 #ifndef XF_SOLVER_FATIGUECURVE_H
 #define XF_SOLVER_FATIGUECURVE_H
