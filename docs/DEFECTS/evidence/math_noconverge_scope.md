@@ -46,7 +46,7 @@
 
 ### 1.3 **非承诺**（`@note`/`@warning`/矩阵块）
 
-- `include/XF/Solver/Fatigue.h:222` — 失败矩阵行；**且该矩阵的码列口径自陈于 `Fatigue.h:228-231`**：「**码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码」⇒ **矩阵行 222 是从 `@return` 散文派生的产物，不是独立承诺**（这正是裁定 48 ⑥「矩阵照散文列」的机制）。
+- `include/XF/Solver/Fatigue.h:222` — 失败矩阵行；**且该矩阵的码列口径自陈于 `Fatigue.h:228-231`**：「**码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码」⇒ **矩阵行 222 是从 `@return` 散文派生的产物，不是独立承诺**（这正是裁定 160 ⑥「矩阵照散文列」的机制）。
 - `include/XF/Solver/Fatigue.h:237-238` — 矩阵块「共同纪律」里的解释条：「`XF_MATH_NO_CONVERGE` = 寿命评估**不收敛**（`XfFatigue_Life`）—— 数值结果，不是内核失败」⇒ **非承诺**，但**自陈该码表达的是「数值结果」**（与 `Status.h:24-30` 冲突，见 §3）。
 - `include/XF/Solver/Fluid.h:218`、`Solver/Optimization.h:220`、`Post/Result.h:203`、`Math/Tensor.h:260` — 同类矩阵行，**派生**；`include/XF/Solver/Coupled.h` **没有失败矩阵块**（文件在 `:249-253` 直接收尾；旁证 `tools/failmatrix.py:292`、`g14_warning_ledger.md:147`）。
 
@@ -158,7 +158,7 @@
 ## 6. **未能确定**（不猜）
 
 1. **`XF_MATH_NO_CONVERGE` 的登记严重级**：`Status.h:120` 只有语义注释、无严重级标注；`Status.cpp:158-176` 的逐码登记表未特判 ⇒ 实际为 `default` ⇒ SERIOUS。`04 篇:1091` 记为 SERIOUS（`04 篇` 不在 readScope，仅据命中行）⇒ **未能确定**它是否曾被显式登记过。
-2. **L8 头承诺它是「设计意图」还是「沿袭笔误」**：散文与矩阵一致、且 D-10 裁定 48 ⑥ 已认账（`docs/DEFECTS/D-10-dense-rulings.md:1067-1074`）⇒ 无从区分 ⇒ **未能确定**，须负责人裁定。
+2. **L8 头承诺它是「设计意图」还是「沿袭笔误」**：散文与矩阵一致、且 D-10 裁定 160 ⑥ 已认账（`docs/DEFECTS/D-10-dense-rulings.md:1067-1074`）⇒ 无从区分 ⇒ **未能确定**，须负责人裁定。
 3. **`Fatigue/Fluid/Coupled` 的 ctx 与 `XfSolver_AskFault(void* analysis, ...)` 的关系**：`include/XF/Solver/Analysis.h` 不在 readScope ⇒ **未能确定**。
 4. **`Post/Result.h` / `Math/Tensor.h` / `Math/Quadrature.h` / `Solver/Optimization.h` 的 `@return` 原文**：仅据全局搜命中行判为「承诺」，**未逐行核对上下文**（超 readScope）。
 5. **`00 篇 §1.1` 是否有分层限定**：已读 `00 篇:20-94`（§1.1 全段在 `:29-57`）⇒ **未见**分层限定；`00 篇` 其余章节未通读。
@@ -172,7 +172,7 @@
 | 文件 | 命中行 | readScope | 本报告覆盖 |
 |---|---|---|---|
 | `docs/BACKLOG/queue.json` | 3（`:2407`、`:2431`、`:2432`） | 外 | 任务来源（非事实） |
-| `docs/DEFECTS/D-10-dense-rulings.md` | 2（`:1068`、`:1072`） | **内** | 裁定 48 ⑥ 背景 |
+| `docs/DEFECTS/D-10-dense-rulings.md` | 2（`:1068`、`:1072`） | **内** | 裁定 160 ⑥ 背景 |
 | `docs/DEFECTS/evidence/g14_b_class_plan.md` | 1（`:243`） | 外 | §4.1 |
 | `docs/DEFECTS/evidence/g14_warning_ledger.md` | 9 | 外 | §1.3 / §3 / §5.3（`:143` W002-38、`:147` W002-42） |
 | `include/XF/Core/Status.h` | 1（`:120`） | **内** | 码定义、§3.1 |

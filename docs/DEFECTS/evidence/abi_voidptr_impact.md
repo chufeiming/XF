@@ -1,7 +1,7 @@
 # G5 ABI 门禁的 `void*` 字段盲点 —— 影响面分析（只读调研 · 不代裁）
 
 > **报出来源**：`docs/BACKLOG/queue.json` 的 `GATE-ABI-VOIDPTR` 条目（status=ready，owner=worker-abivoid）
-> **盲点登记原文**：`docs/DEFECTS/D-10-dense-rulings.md` 裁定 63 段（"⚠ `tools/abi.py` 的 `void*` 字段盲点 —— 登记（工具缺陷，本轮不修）"）
+> **盲点登记原文**：`docs/DEFECTS/D-10-dense-rulings.md` 裁定 175 段（"⚠ `tools/abi.py` 的 `void*` 字段盲点 —— 登记（工具缺陷，本轮不修）"）
 > **本轮性质**：**纯分析**。`tools/**`、`docs/ABI/**`、`include/**`、`src/**`、`tests/**`、`txt/**`、
 > `docs/BACKLOG/queue.json`、`docs/DEFECTS/D-10-dense-rulings.md` **一律零改动**；
 > `FIELD_RE` 未改、快照未重基线、未 `git add` / `commit` / `push` / `stash`。
@@ -65,7 +65,7 @@ FIELD_RE = re.compile(r"^\s{4}(?:int32_t|int64_t|uint32_t|uint64_t|double|float|
 
 ### 1.4 一条必须纠正的既有说法
 
-> D-10 裁定 63 原文：「`abi.py` 的 `FIELD_RE` **不含 `void*`** ⇒ `XfSolverCtx.familyState` **不进 ABI 快照**（快照内只有 `FL fault` / `FL structSize`）」
+> D-10 裁定 175 原文：「`abi.py` 的 `FIELD_RE` **不含 `void*`** ⇒ `XfSolverCtx.familyState` **不进 ABI 快照**（快照内只有 `FL fault` / `FL structSize`）」
 
 这句对 `XfSolverCtx.familyState` **成立**；但「`FIELD_RE` 不含 `void*`」的**泛化表述不准确** —— `const void*` 命中候选 `const \w+\*?`，**是进快照的**。实测：全仓 16 个 `void` 指针字段里，**4 个 `const void*` 被捕获、12 个非 const `void*` 在盲区**。
 
@@ -107,7 +107,7 @@ FIELD_RE = re.compile(r"^\s{4}(?:int32_t|int64_t|uint32_t|uint64_t|double|float|
 | 13 | `Mesh/Symmetry.h` | `XfSymmVtable` | `void* ctx` | 2 / 7 | **盲区** | 第 1 位（首） |
 | 14 | `Runtime/Domain.h` | `XfHaloCommVtable` | `void* ctx` | 5 / 8 | **盲区** | 第 1 位（首） |
 | 15 | `Solver/Fluid.h` | `XfTurbulenceVtable` | `void* ctx` | 6 / 6 | **盲区** | 第 1 位（首） |
-| 16 | `Solver/LayerCtx.h` | `XfSolverCtx` | `void* familyState` | 3 / 3 | **盲区** | 第 2 位（**非首**，裁定 63 ① 的显式例外） |
+| 16 | `Solver/LayerCtx.h` | `XfSolverCtx` | `void* familyState` | 3 / 3 | **盲区** | 第 2 位（**非首**，裁定 175 ① 的显式例外） |
 
 **计数**：含 `void` 指针字段的公共头 **12** 个 / 结构体 **12** 个 / 字段 **16** 个；
 其中 **`FIELD_RE` 已捕获 4 个**（全是 `const void*`）、**盲区 12 个**（全是非 const `void*`）。
@@ -296,7 +296,7 @@ XF 产出**静态库**（`CMakeLists.txt`：`add_library(${target} STATIC …)`�
    - `build/abi_voidptr_probe4.py`（`structSize` 尺寸防线分布）
    - `build/abi_voidptr_mutation.sh` + `build/abi_voidptr_mutate.py`（15 组变异对照）
    负责人可随时重跑复核；若要长期监视，建议把探针**收进 `docs/DEFECTS/evidence/`**（作为快照件）或并入某个门禁的 `--selftest`（G8/G9/G10 同款范式）。
-5. **与 G10 的同源性（裁定 63 ① 点名要求，一并指出）**：G10（`tools/deadopts.py`）的盲点是「整结构体拷贝未被计为读取 ⇒ 字段往返可读 ⇒ 不是死选项」（裁定 56① 判为**工具盲点**）；G5 的盲点是「字段记录粒度只到名字且按类型取舍候选」。两者**不同源但同族**（都源于"字段级信息在工具链里没有统一载体"）⇒ **合并修法的落点**：把「结构体字段清单（含类型、序号、所属结构体）」抽成**一个共享解析器**，供 G5 与 G10 共用 ⇒ 一处解析、两处消费 ⇒ 顺带消掉方案 B 提到的"第三套口径"风险。
+5. **与 G10 的同源性（裁定 175 ① 点名要求，一并指出）**：G10（`tools/deadopts.py`）的盲点是「整结构体拷贝未被计为读取 ⇒ 字段往返可读 ⇒ 不是死选项」（裁定 168① 判为**工具盲点**）；G5 的盲点是「字段记录粒度只到名字且按类型取舍候选」。两者**不同源但同族**（都源于"字段级信息在工具链里没有统一载体"）⇒ **合并修法的落点**：把「结构体字段清单（含类型、序号、所属结构体）」抽成**一个共享解析器**，供 G5 与 G10 共用 ⇒ 一处解析、两处消费 ⇒ 顺带消掉方案 B 提到的"第三套口径"风险。
    ⚠ 实测事实：**G10 看得见全部 `void*` 字段**（实测 14/14 目标字段被 `parse_header_structs` 收录，含 `XfSolverCtx.familyState`）⇒ **两门禁的盲点不重叠** ⇒ G5 修好前，G10 **不能**替代它（G10 查的是"写了从不读"，不是布局/存在性）。
 
 ---
@@ -468,7 +468,7 @@ ls: cannot access '...': No such file or directory      ← 纯净副本里没�
 | `docs/BACKLOG/queue.json` | 取 `GATE-ABI-VOIDPTR` 条目的 `acceptCriteria` 原文（= 本任务验收标准） | 只读（**未修改**） |
 | `docs/DEFECTS/evidence/README.md` | 取证据件索引体例与 §5「新增证据件必须登记」纪律 | 只读 |
 | `include/XF/**` 中 12 个带 `void*` 字段的头 + `Elem/ElemKernel.h`、`Core/Mem.h` 的相关段 | 逐字段核实结构体名 / 序号 / 语义 | 只读 |
-| `docs/DEFECTS/D-10-dense-rulings.md` | 定位裁定 63 的盲点登记原文（并顺读裁定 61/62 段以确认编号归属） | 只读（**未修改**） |
+| `docs/DEFECTS/D-10-dense-rulings.md` | 定位裁定 175 的盲点登记原文（并顺读裁定 173/62 段以确认编号归属） | 只读（**未修改**） |
 
 ⚠ **未读**：`src/**`、`tests/**`、`txt/**`（**故本报告对这些 `void*` 字段的「谁写、谁读、生命周期」不作断言**）⇒ §2.2 的后果分析**基于布局层面**的推理，不基于实现语义。
 ⚠ **未做**：真正修改 `FIELD_RE` 并 `--accept` 重基线（**明令不许改工具/不许重基线**）⇒ §3.1 的数字是**投影**（同一生成逻辑、只换正则、不落盘），并用"未改动正则跑出的文本与基线逐字相同（`True`）"锚定其可信度。

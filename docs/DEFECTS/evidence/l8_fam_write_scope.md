@@ -9,7 +9,7 @@
 ## 0. 结论速览（各一句）
 
 1. **九族现状（实测）**：9/9 族实现都是 `tools/gen_stub.py` 生成的桩（`XF_STUB_GENERATED` 哨兵），`src/Solver/**` 返 `NO_CONVERGE` 命中 **0**；**九族公共头对 `Solver/Fault.h` 与 `verdict` 的引用均为 0** ⇒ **没有任何一族在公共契约上承诺「把不收敛写进 ctx fault 槽」**；失败矩阵块 **7 有 / 2 无**（无块：`Coupled.h`、`Transient.h`）。
-2. **「撤 6 处承诺」**：**找到了**，逐条对应裁定 51①甲 登记的 6 个 `文件:行`，已在 §3 换成**符号名**并给出当前状态（其中 `Coupled` 占 4 处、且该头**无失败矩阵块** ⇒ 撤承诺必须连带建块）。
+2. **「撤 6 处承诺」**：**找到了**，逐条对应裁定 163①甲 登记的 6 个 `文件:行`，已在 §3 换成**符号名**并给出当前状态（其中 `Coupled` 占 4 处、且该头**无失败矩阵块** ⇒ 撤承诺必须连带建块）。
 3. **最小可行落地路径**：子项② 的**公共面需求为零**（`Solver/Fault.h` 四入口齐备且在 ABI 基线）；真正的门槛是**每族的形参是否有诚实来源**——实测只有 `Transient` / `Spectral` 两个族**既已接线、又能立即写槽**；`Fluid` / `Fatigue` / `Coupled` / `Nonlinear` 四族在**接线层面**就缺来源（`Analysis.cpp` 的 `CallSolveBackend` 注释逐条列了）。**本报告不代裁先后顺序**（§4）。
 4. **族私有状态挂 `familyState`**：挂载点今天**完全未用**（全仓唯一写入点是 `ctx->familyState = nullptr;`）⇒ 挂载点规则**无既有事实来源**，10 个必须先裁的决策点在 §5（每条给了问题 / 读法 / 后果 / 倾向）。
 5. **需要新公共面的只有三处**，且**都不是子项② 的必需项**：耦合回调边界（已另立项 `SOLVER-FAULT-CALLBACK`）、Optimization 两码区分（裁定 73① 已登记「另立裁定」）、以及「宿主观察族是否启用」（今天无此需求 ⇒ 不做）。
@@ -74,7 +74,7 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 [D] 失败矩阵块的共同纪律段是否声明「数值失败不是状态码」
       Fatigue 块=有 命中=0（其纪律段改用「XF_MATH_NO_CONVERGE = 数值结果，不是内核失败」）
       Fluid 块=有 命中=1   Coupled 块=无   Explicit 块=有 命中=1   Heat 块=有 命中=1
-      Transient 块=无   Spectral 块=有 命中=0（其纪律段改用裁定 53④ 的三段语义措辞）
+      Transient 块=无   Spectral 块=有 命中=0（其纪律段改用裁定 165④ 的三段语义措辞）
       Nonlinear 块=有 命中=1   Optimization 块=有 命中=1
 [E] Solver 头中无失败矩阵块者：include/XF/Solver/Coupled.h、include/XF/Solver/Transient.h
 [F] src/ 下的内核私有头（先例）：src/Linalg/LinalgInternal.h
@@ -104,15 +104,15 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 
 ### 3.1 检索方法（可复现）
 
-1. **按符号名**在 `docs/DEFECTS/D-10-dense-rulings.md` 搜「裁定 51」「裁定 52」「裁定 73」，取原始登记（**不按行号定位**）。
-   - 裁定 51①甲 原文：「把 L8 的 **6 处 `@return` 承诺**（`Solver/Fatigue.h:165` · `Solver/Fluid.h:187` · `Solver/Coupled.h:124/168/198/213`）**撤到 fault 通道**」。
-   - 裁定 52⑥ 把它定为**顺序硬约束**（撤承诺严禁早于承载落地）。
+1. **按符号名**在 `docs/DEFECTS/D-10-dense-rulings.md` 搜「裁定 163」「裁定 164」「裁定 73」，取原始登记（**不按行号定位**）。
+   - 裁定 163①甲 原文：「把 L8 的 **6 处 `@return` 承诺**（`Solver/Fatigue.h:165` · `Solver/Fluid.h:187` · `Solver/Coupled.h:124/168/198/213`）**撤到 fault 通道**」。
+   - 裁定 164⑥ 把它定为**顺序硬约束**（撤承诺严禁早于承载落地）。
    - 裁定 73① 复核并**维持 6 处**（「Optimization 不并入 ⇒ 清单维持 6 处，**不扩为 7**」）。
 2. **独立复核当前树**：`grep -rn 'XF_MATH_NO_CONVERGE' include/XF/Solver/` ⇒ 命中 **11** 处，分布在 **4** 个头。
 3. **矩阵块覆盖**：`grep -c '入口失败矩阵' include/XF/Solver/*.h` ⇒ `Coupled.h` / `Transient.h` = 0。
 4. **ABI 无关性**：`grep -c <7 个承载符号> docs/ABI/XF_0.1.0-abi.txt` ⇒ 各 1（§1）。
 
-### 3.2 定位结果：**找到 6 处**，逐条与裁定 51①甲 对应
+### 3.2 定位结果：**找到 6 处**，逐条与裁定 163①甲 对应
 
 | # | 文件 | 符号（主键） | 当前 `@return` 承诺 | 当前行 | 失败矩阵行 | 首参是不是 `void* ctx` | 实现现状 |
 |---|---|---|---|---|---|---|---|
@@ -123,14 +123,14 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 | **5** | `include/XF/Solver/Coupled.h` | **`XfCosi_Exchange`** | 外部模型不收敛 → `XF_MATH_NO_CONVERGE`（「原样透传，让上层决定是否切步」） | :198 | **无块** | ❌ 入参是 `XfCosiLink` | 桩 |
 | **6** | `include/XF/Solver/Coupled.h` | **`XfCoupled_Solve`** | 场间耦合不收敛 → `XF_MATH_NO_CONVERGE`（同行另承诺 `XF_LINALG_SINGULAR`） | :213 | **无块** | ✅ | 桩 |
 
-**行号漂移说明**：裁定 51①甲 记的是 `Fatigue.h:165` / `Fluid.h:187`，当前树是 **:172 / :193**（族头 rev 后移）；`Coupled.h` 的四处 **:124/168/198/213 未漂移**。⇒ **行号不可作主键，须以符号名为准**。
+**行号漂移说明**：裁定 163①甲 记的是 `Fatigue.h:165` / `Fluid.h:187`，当前树是 **:172 / :193**（族头 rev 后移）；`Coupled.h` 的四处 **:124/168/198/213 未漂移**。⇒ **行号不可作主键，须以符号名为准**。
 
 ### 3.3 两处**容易混进来但不属这 6 处**的（必须排除）
 
 | 位置 | 符号 | 为什么不在 6 处清单内 |
 |---|---|---|
 | `include/XF/Solver/Optimization.h` :153（矩阵行 :226） | `XfOpt_Solve` | 承诺的是 `XF_MATH_NO_CONVERGE`，但语义是「**无可行解**」⇒ 裁定 73① 判为「模型事实（不可行 ≠ 不收敛）」⇒ **不并入** ⇒ 清单维持 6 处 |
-| `include/XF/Solver/Spectral.h` :134-135（矩阵行 :189-190） | `XfSpectral_Solve` | 承诺的是 `XF_LINALG_NO_CONVERGE` ⇒ **LINALG 段码**（迭代未达容差，编排层透传有先例）⇒ 裁定 53③ / 裁定 73① ⇒ **允许双通道，不入清单** |
+| `include/XF/Solver/Spectral.h` :134-135（矩阵行 :189-190） | `XfSpectral_Solve` | 承诺的是 `XF_LINALG_NO_CONVERGE` ⇒ **LINALG 段码**（迭代未达容差，编排层透传有先例）⇒ 裁定 165③ / 裁定 73① ⇒ **允许双通道，不入清单** |
 
 ⇒ 对账式核验：全仓 `XF_MATH_NO_CONVERGE` 在 `include/XF/Solver/` 的 11 处命中 = **6 处的 @return（6）+ 3 处的矩阵/纪律段附带（`Fatigue.h` 矩阵行 :229、纪律段 :244；`Fluid.h` 矩阵行 :224）+ Optimization 的 2 处（:153、:226）** ⇒ 逐条可核。
 
@@ -246,7 +246,7 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 - **倾向 A**（与 `Fault.h` 头注的分工一致：槽 = 对外诊断；私有表 = 内核工作区）。
 
 **D9 收敛路径的「已检查且无故障」怎么表示？**
-- 事实：`XfSolver_ReportVerdict(ctx, XF_STEP_CONVERGED, nullptr)` **已被实现支持**（`Fault.cpp` :89-97：清故障、置 `hasVerdict = 1`）⇒ 裁定 52⑧ 的登记项**已由实现回答**：「已收敛 + 无故障」= `outcome == XF_STEP_CONVERGED && hasFault == 0`。
+- 事实：`XfSolver_ReportVerdict(ctx, XF_STEP_CONVERGED, nullptr)` **已被实现支持**（`Fault.cpp` :89-97：清故障、置 `hasVerdict = 1`）⇒ 裁定 164⑧ 的登记项**已由实现回答**：「已收敛 + 无故障」= `outcome == XF_STEP_CONVERGED && hasFault == 0`。
 - 剩余待裁：**族是否必须在收敛时也上报一次**？—— 事实是**必须**（否则 `AskVerdict` 返 `XF_NOT_IMPLEMENTED` ⇒ 分析层 `XF_BAD_PARAM` ⇒ 整步失败，§4.1 约束一）。
 - ⇒ 这条**不是读法分歧而是代码事实**；我把它列出来，是因为它**改变了「族侧写槽」的最小形态**（写侧强制 ≠ 只在失败时写）。
 
@@ -287,7 +287,7 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 
 ### 7.1 对账口径（`tools/prose_matrix_check.py` 自述）
 
-- **PM001** = 散文有·矩阵无（**唯一判红**的类；裁定 50⑤）⇒ 真实契约缺口。
+- **PM001** = 散文有·矩阵无（**唯一判红**的类；裁定 162⑤）⇒ 真实契约缺口。
 - **PM002** = 矩阵有·散文无 ⇒ 只读 `@return` 的调用方会漏码。
 - **PM003** = 矩阵有行·无散文可对账。
 - **PM004** = 矩阵**前瞻性列码**·散文未提（**已知约定**，照常打印、**不判红**）。
@@ -310,11 +310,11 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 
 ### 7.3 落地时的门禁判据（口径对账）
 
-1. **矩阵与散文必须同批改**（裁定 51③）⇒ 散文里不再提 `XF_MATH_NO_CONVERGE` 时，矩阵行必须同批删 ⇒ 否则该头既不产生 PM001 也不产生 PM002，但**语义失同步**（须靠人工对账，门禁不拦）。
+1. **矩阵与散文必须同批改**（裁定 163③）⇒ 散文里不再提 `XF_MATH_NO_CONVERGE` 时，矩阵行必须同批删 ⇒ 否则该头既不产生 PM001 也不产生 PM002，但**语义失同步**（须靠人工对账，门禁不拦）。
 2. **散文里不得新增未列进矩阵的状态码**（否则 PM001 判红）⇒ 子项② 若要在散文里提码，只能提已在矩阵里的码；fault 通道本身**不引入新状态码**（`Solver/Fault.h` 的四入口已在 ABI 基线且不新增码）⇒ **不产生 PM001**。
 3. **新建 `Coupled.h` / `Transient.h` 的块**时，行的码集合必须与各自 `@return` 散文**逐条对齐** ⇒ 否则新建即 PM001/PM002（`Coupled.h` 现有 4 处 `XF_MATH_NO_CONVERGE` 若在撤承诺时改掉，矩阵**同批**改）。
 4. **`failmatrix.py` W003**：族开始真返某个码时（例如真返 `XF_BAD_PARAM`），该头矩阵必须已列 ⇒ 本清单按现散文列全，**无需增行**。
-5. **不得**为「让门禁安静」而改判据（裁定 51⑥）⇒ 上述只用于**发现真实缺口**，不作「消音」用途。
+5. **不得**为「让门禁安静」而改判据（裁定 163⑥）⇒ 上述只用于**发现真实缺口**，不作「消音」用途。
 
 ---
 
@@ -338,10 +338,10 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 1. 九族 9/9 族实现是生成桩；`src/Solver/**` 返 `NO_CONVERGE` 命中 **0**。
 2. 九族公共头对 `Solver/Fault.h` / `verdict` 的引用 **0** ⇒ **零族承诺「写 ctx fault 槽」**。
 3. 失败矩阵块 **7 有 / 2 无**（`Coupled.h`、`Transient.h`）。
-4. 「撤 6 处承诺」**已定位到符号**，与裁定 51①甲 逐条对应；另两处易混项（`XfOpt_Solve`、`XfSpectral_Solve`）**不属清单**。
+4. 「撤 6 处承诺」**已定位到符号**，与裁定 163①甲 逐条对应；另两处易混项（`XfOpt_Solve`、`XfSpectral_Solve`）**不属清单**。
 5. `familyState` 全仓仅 4 类引用点，**唯一写入点是 `ctx->familyState = nullptr;`** ⇒ 挂载点完全未用。
 6. **族必须写判定，否则整步失败**（`Analysis.cpp` :788-791 + `Fault.cpp` :143-145）。
-7. `XfSolver_ReportVerdict` 支持「已收敛 + 无故障」（`Fault.cpp` :89-97）⇒ 裁定 52⑧ 的登记项已由实现回答。
+7. `XfSolver_ReportVerdict` 支持「已收敛 + 无故障」（`Fault.cpp` :89-97）⇒ 裁定 164⑧ 的登记项已由实现回答。
 8. 7 个承载符号**全在 ABI 基线**（各命中 1）⇒ 零 ABI 变化可行。
 9. `XF_CONV_F_NONE` 的故障会被 `ReportVerdict` 拒收（`Fault.cpp` :107-109）⇒ 族必须给**有判别力**的类别。
 10. `prose_matrix_check` 基线 **PM001 0**（对账是绿的）⇒ 子项② 落地**不要求新增状态码**。
@@ -366,7 +366,7 @@ Optimization  block=1 entry=6 ctxEntry=5 noConvCode=2 faultMention=0
 
 本项的 readScope（`docs/BACKLOG/queue.json` 的 `L8-CTX-FAM-WRITE-SCOPE`）与实际读取的差异：
 
-**在 readScope 内**：`include/XF/Solver/Fault.h`；`include/XF/Solver/LayerCtx.h`；九族族头 `{Transient,Heat,Spectral,Optimization,Nonlinear,Fluid,Coupled,Fatigue}.h`；`src/Solver/Analysis/Analysis.cpp`；`src/Solver/*/Stub.cpp`；`docs/DEFECTS/D-10-dense-rulings.md`（裁定 73 / 77 段，**另读了裁定 51 / 52 / 53 段**）；`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`；`tools/prose_matrix_check.py` 与 `tools/failmatrix.py`（**只读 + 运行，未改**）。
+**在 readScope 内**：`include/XF/Solver/Fault.h`；`include/XF/Solver/LayerCtx.h`；九族族头 `{Transient,Heat,Spectral,Optimization,Nonlinear,Fluid,Coupled,Fatigue}.h`；`src/Solver/Analysis/Analysis.cpp`；`src/Solver/*/Stub.cpp`；`docs/DEFECTS/D-10-dense-rulings.md`（裁定 73 / 77 段，**另读了裁定 163 / 52 / 53 段**）；`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`；`tools/prose_matrix_check.py` 与 `tools/failmatrix.py`（**只读 + 运行，未改**）。
 
 **在 readScope 外（披露）**：
 

@@ -4,7 +4,7 @@
  *  文件:   tests/Unit/Solver/TestLayerCtx.cpp
  *  模块:   tests / unit / solver / layerctx
  *  职责:   层内上下文公共面（`Solver/LayerCtx.h`）的契约测试
- *          （D-10 裁定 60：首字段约定 + 借用入口 + 与 `Solver/Fault.h` 的接缝）
+ *          （D-10 裁定 172：首字段约定 + 借用入口 + 与 `Solver/Fault.h` 的接缝）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -37,7 +37,7 @@
  *  线程:   non-thread-safe
  *------------------------------------------------------------------------------
  *  变更:
- *      2026-10-20  rev1  初版（D-10 裁定 60 承载实现回归）
+ *      2026-10-20  rev1  初版（D-10 裁定 172 承载实现回归）
  *      2026-10-20  rev2  **迁移**（`L8-CTX-BINDING-MIGRATE`）：借用入口改由
  *                        **分析对象**持有 ctx ⇒「假句柄也能借到」的旧模型必
  *                        然失效 ⇒ 改用真分析对象驱动；「绑定表填满 ⇒ XF_OOM」
@@ -62,9 +62,9 @@
 #include <cstdio>
 #include <cstring>
 
-// ── 布局的**静态**断言：编译期即钉死「故障槽是首个数据成员」（裁定 60 ①）──
+// ── 布局的**静态**断言：编译期即钉死「故障槽是首个数据成员」（裁定 172 ①）──
 static_assert(offsetof(XfSolverCtx, fault) == 0,
-              "故障槽必须是层内上下文的**首个数据成员**（裁定 60 ① 的硬约定）");
+              "故障槽必须是层内上下文的**首个数据成员**（裁定 172 ① 的硬约定）");
 static_assert(offsetof(XfSolverCtx, structSize) == offsetof(XfSolverCtx, fault) + sizeof(XfFaultCtx),
               "本上下文的 structSize 必须紧随故障槽之后");
 static_assert(offsetof(XfSolverCtx, familyState) >= offsetof(XfSolverCtx, structSize) + sizeof(int32_t),
@@ -364,7 +364,7 @@ void CaseBorrowManyAnalyses()
 
 int main()
 {
-    std::printf("=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 60）===\n");
+    std::printf("=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 172）===\n");
     CaseLayout();
     CaseInit();
     CaseAskNegative();

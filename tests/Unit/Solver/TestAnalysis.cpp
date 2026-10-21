@@ -45,13 +45,13 @@
  *  线程:   non-thread-safe
  *------------------------------------------------------------------------------
  *  变更:
- *      2026-10-20  rev1  初版（D-10 裁定 63 承载实现回归）
+ *      2026-10-20  rev1  初版（D-10 裁定 175 承载实现回归）
  *      2026-10-20  rev2  **技术债归一**（`L8-CTX-INIT-SINGLE` · D-10 裁定 72
  *                        登记的 G-7）：新增 `CaseCtxInitSingleSource` —— 把
  *                        「分析对象的 ctx」与「公共入口 `XfSolverCtx_Init` 的
  *                        产物」**逐字段**钉成等价（期望值 + 等价 + 毒值 +
  *                        确定性四组判据）；补 `static_assert` 钉死「故障槽
- *                        恒在偏移 0」（裁定 60 ①）。
+ *                        恒在偏移 0」（裁定 172 ①）。
  *      2026-10-20  rev3  **接线与故障读端**（`L8-CTX-WIRING` · D-10 裁定 73 子项 1）：
  *                        ① `CaseRunStep` 改写为 `CaseRunStepBackendNotWired`：断言
  *                           「后端未接入」是**明确失败**（`XF_NOT_IMPLEMENTED`）、
@@ -81,11 +81,11 @@
 #include <cstdio>
 #include <cstring>
 
-// ── 布局的**静态**断言（裁定 60 ① 的硬约定：故障槽恒在**偏移 0**）────────
+// ── 布局的**静态**断言（裁定 172 ① 的硬约定：故障槽恒在**偏移 0**）────────
 //   九族入口把 `void* ctx` 直接交给 `XfSolver_ReportVerdict` ⇒ 写的正是本
 //   上下文的故障槽 ⇒ 布局一旦漂移，故障会被写到别处（静默数据损坏）。
 static_assert(offsetof(XfSolverCtx, fault) == 0,
-              "故障槽必须是层内上下文的**首个数据成员**（裁定 60 ① 的硬约定）");
+              "故障槽必须是层内上下文的**首个数据成员**（裁定 172 ① 的硬约定）");
 static_assert(offsetof(XfSolverCtx, structSize) ==
                   offsetof(XfSolverCtx, fault) + sizeof(XfFaultCtx),
               "层内上下文的 structSize 必须紧随故障槽之后");
@@ -332,7 +332,7 @@ void CaseCtxInitSingleSource()
         return;
     }
 
-    // ★ 故障槽与上下文**同址**（偏移 0 的运行时可观测形式；裁定 60 ①）
+    // ★ 故障槽与上下文**同址**（偏移 0 的运行时可观测形式；裁定 172 ①）
     XF_ASSERT_TRUE(static_cast<const void*>(&ctx->fault) == static_cast<const void*>(ctx));
 
     // ── 判据①：逐字段的**期望值**（`XfSolverCtx` 的三个成员）────────────
@@ -640,7 +640,7 @@ void CaseRunStepAllKinds()
         XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
         XF_ASSERT_EQ(ctx->fault.hasVerdict, 1);
 
-        // **判定与故障成对解读**（裁定 52⑤）：读回的判定必须自带一致的故障视图
+        // **判定与故障成对解读**（裁定 164⑤）：读回的判定必须自带一致的故障视图
         XfFaultVerdict v{};
         std::memset(&v, 0, sizeof(v));
         XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
@@ -916,7 +916,7 @@ void CaseDeterminism()
 
 int main()
 {
-    std::printf("=== XF 单元测试 · L8 Analysis 族真实化（D-10 裁定 63）===\n");
+    std::printf("=== XF 单元测试 · L8 Analysis 族真实化（D-10 裁定 175）===\n");
     CaseCreateDestroy();
     CaseCreateNegative();
     CaseCtxUnique();

@@ -11,7 +11,7 @@
  *  说明:
  *      **本文件把「分析」从桩变成真实对象**：分析对象持有一份**定长内嵌**的
  *      层内上下文（`XfSolverCtx`）与自己的步序列 ⇒ 层内上下文随分析存活、
- *      **随分析销毁失效** ⇒「一分析一 ctx」由**对象布局**保证（裁定 60/63）。
+ *      **随分析销毁失效** ⇒「一分析一 ctx」由**对象布局**保证（裁定 172/63）。
  *
  *      **借用的绑定形态：向分析对象索取**。`XfSolver_AskCtx`（**公共头已声明**，
  *      本项**不新增任何公共声明**）在本文件实现：句柄 → 全局分析表 → 分析对象
@@ -45,12 +45,12 @@
  *  线程:   分析对象 ctx-confined；加步与销毁在**私有自旋锁**内串行化
  *------------------------------------------------------------------------------
  *  变更:
- *      2026-10-20  rev1  初版（D-10 裁定 63 承载实现：分析对象 + ctx 内嵌成员）
+ *      2026-10-20  rev1  初版（D-10 裁定 175 承载实现：分析对象 + ctx 内嵌成员）
  *      2026-10-20  rev2  **技术债归一**（`L8-CTX-INIT-SINGLE` · D-10 裁定 72
  *                        登记的 G-7）：删除自带的 `InitCtxInPlace`（与公共入口
  *                        逐行等价的**第二份实现**）⇒ 改为调用公共入口
  *                        `XfSolverCtx_Init` ⇒ ctx 初始化**一次实现、一次真值**；
- *                        补编译期断言钉死「故障槽恒在偏移 0」（裁定 60 ①）
+ *                        补编译期断言钉死「故障槽恒在偏移 0」（裁定 172 ①）
  *      2026-10-20  rev3  **求解后端接线**（`L8-CTX-WIRING` · D-10 裁定 73 子项 1）：
  *                        ① `RunStep` 的接入点由「注释标记」改为**真实调用**：按步类型
  *                           分派到族入口，**首参 = 本分析的内嵌 ctx**（族入口首参即
@@ -102,7 +102,7 @@
  *                        **数值失败码翻译成判定**（读回族写进同一 ctx 的成对判定
  *                        ⇒ 按判定推进 ⇒ 返 `XF_OK`）⇒ **族级码不外泄**；
  *                        ⚠ 若族返数值失败码却**没写判定** ⇒ 读回失败 ⇒
- *                        `XF_BAD_PARAM`（不伪装成功，裁定 52⑤）；
+ *                        `XF_BAD_PARAM`（不伪装成功，裁定 164⑤）；
  *                        ⚠ **白名单只列段语义正确的码** ⇒ **MATH 段**的
  *                        `XF_MATH_NO_CONVERGE`（裁定 78 类甲要撤的）**不在此列**
  *                        ⇒ 仍原样外泄。
@@ -147,7 +147,7 @@
 
 namespace {
 
-// ── 编译期硬约定（裁定 60 ①）──────────────────────────────────────────
+// ── 编译期硬约定（裁定 172 ①）──────────────────────────────────────────
 //   「故障槽是层内上下文的**首个数据成员**（偏移 0）」是硬约定：九族入口把
 //   `void* ctx` 直接交给 `XfSolver_ReportVerdict` 时，写的正是本上下文的故
 //   障槽 ⇒ 一旦布局漂移，故障会被写到别处（静默数据损坏）⇒ 编译期钉死。
@@ -155,7 +155,7 @@ namespace {
 //   Convergence.cpp` 同款）：文件作用域的顶层 `static_assert` 会被 G9 门禁
 //   误判成「散落接缝声明」（无头承载的顶层声明）。
 static_assert(offsetof(XfSolverCtx, fault) == 0,
-              "故障槽必须是层内上下文的**首个数据成员**（裁定 60 ① 的硬约定）");
+              "故障槽必须是层内上下文的**首个数据成员**（裁定 172 ① 的硬约定）");
 static_assert(offsetof(XfSolverCtx, structSize) ==
                   offsetof(XfSolverCtx, fault) + sizeof(XfFaultCtx),
               "层内上下文的 structSize 必须紧随故障槽之后");
@@ -952,7 +952,7 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
             //   ⇒ 本层把它**翻译**成判定：落到下面的判定读回（族已把成对判定写进
             //   同一 ctx）⇒ 按判定推进并返 `XF_OK`。
             //   ⚠ 若族返了数值失败码却**没写判定** ⇒ 下面的读回失败 ⇒
-            //   `XF_BAD_PARAM`（不得报成功，裁定 52⑤）⇒ **不伪装**。
+            //   `XF_BAD_PARAM`（不得报成功，裁定 164⑤）⇒ **不伪装**。
             if (!IsNumericFailureCode(bst)) {
                 return bst;                 // 族自身的失败（内核没把活干完）
             }
@@ -963,7 +963,7 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
         std::memset(&v, 0, sizeof(v));
         const XfStatus vs = XfSolver_AskVerdict(ctx, &v);
         if (vs != XF_OK) {
-            return XF_BAD_PARAM;            // 族未写判定 ⇒ 不得报成功（裁定 52⑤）
+            return XF_BAD_PARAM;            // 族未写判定 ⇒ 不得报成功（裁定 164⑤）
         }
         if (v.outcome == static_cast<int32_t>(XF_STEP_CONVERGED)) {
             if (v.hasFault != 0) {
@@ -1005,7 +1005,7 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
     //   且故障里**不再**是写死的占位值。
     if (outcome == static_cast<int32_t>(XF_STEP_CONVERGED)) {
         if (XfSolver_ReportVerdict(ctx, outcome, nullptr) != XF_OK) {
-            return XF_BAD_PARAM;        // 判定写不进 ctx ⇒ 不得报成功（裁定 52⑤）
+            return XF_BAD_PARAM;        // 判定写不进 ctx ⇒ 不得报成功（裁定 164⑤）
         }
     } else if (hasFamFault) {
         const double finalIncSize =
@@ -1013,7 +1013,7 @@ XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result)
         const XfConvergeFault ff = MergeStepFault(famFault, rec->stepId, committed, tryNums,
                                                   static_cast<double>(cutbackTotal), finalIncSize);
         if (XfSolver_ReportVerdict(ctx, outcome, &ff) != XF_OK) {
-            return XF_BAD_PARAM;        // 写不出故障就绝不能报成功（裁定 52⑤）
+            return XF_BAD_PARAM;        // 写不出故障就绝不能报成功（裁定 164⑤）
         }
     }
 

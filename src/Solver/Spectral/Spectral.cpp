@@ -11,7 +11,7 @@
  *      **最小落地契约**（D-10 裁定 78 的 D9）：族**每次返回 `XF_OK` 都必须
  *      写一次判定** —— 收敛写 `XF_STEP_CONVERGED` + **故障为空**；不收敛写
  *      **非 CONVERGED** 判定 + `code != XF_CONV_F_NONE` 的故障（否则上报被
- *      拒收 ⇒ 写不出故障就绝不能报成功，裁定 52⑤）。
+ *      拒收 ⇒ 写不出故障就绝不能报成功，裁定 164⑤）。
  *      **双通道（Spectral 的特别口径）**：迭代未达容差**既**返回状态码
  *      `XF_LINALG_NO_CONVERGE`（**LINALG 段** = 「Krylov/AMG 迭代未达容差」
  *      ⇒ 段语义正确 ⇒ 该码**保留**；公共头散文已承诺 ⇒ 实现必须兑现）**又**
@@ -327,7 +327,7 @@ XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg,
             tb.PutU64(static_cast<uint64_t>(kKrylovDimCap));
             tb.PutStr(": reduce batchSize or switch to a direct solver");
         }
-        // ★ 写判定：**写不出故障就绝不能报成功**（裁定 52⑤）
+        // ★ 写判定：**写不出故障就绝不能报成功**（裁定 164⑤）
         const XfStatus rs =
             XfSolver_ReportVerdict(ctx, static_cast<int32_t>(XF_STEP_TERM_NOSOLUTION),
                                    &fault);

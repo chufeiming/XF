@@ -262,7 +262,7 @@ failmatrix: 发现 0 处违规（0）；告警 1 处（W003 1 —— **既有**�
 
 ```
 $ /tmp/xf_l8ana/test_analysis
-=== XF 单元测试 · L8 Analysis 族真实化（D-10 裁定 63）===
+=== XF 单元测试 · L8 Analysis 族真实化（D-10 裁定 175）===
 [Unit/Solver/Analysis] asserts=178 failed=0
 （退出码 0）
 ```
@@ -339,7 +339,7 @@ Spectral / Nonlinear / Optimization）的实现是另一批。本项给出的是
    `python3 tools/gen_stub.py --root .` ⇒ `src/Solver/Analysis/Stub.cpp` 的 8 个桩自动摘除
    （生成器只认**构建内**的真实实现 ⇒ 接线顺序必须是「先加 CMake、后跑生成器」）。
 3. **G-1 裁定**（公共头三处 `**` → `*`）：裁定后本实现改 3 行（`Analysis.cpp` 三处出参解引用）。
-4. **3′（L8 写 fault + 强制 verdict 出参）** 与 **4（撤那 6 处承诺）**：按裁定 52⑥ 的顺序，**不得颠倒**。
+4. **3′（L8 写 fault + 强制 verdict 出参）** 与 **4（撤那 6 处承诺）**：按裁定 164⑥ 的顺序，**不得颠倒**。
 5. `tests/CMakeLists.txt` 注册本套件（`Unit/Solver/Analysis`）——归负责人。
 
 ---

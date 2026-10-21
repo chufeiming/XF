@@ -12,7 +12,7 @@
  *      `XF_OK` 都必须写一次判定** —— 收敛写 `XF_STEP_CONVERGED` + **故障为空**；
  *      不收敛写**非 CONVERGED** 判定 + `code != XF_CONV_F_NONE` 的结构化故障
  *      （否则 `XfSolver_ReportVerdict` 拒收 ⇒ 写不出故障就绝不能报成功，
- *      裁定 52⑤）。**Heat 的判据 = 模型病态**（**不照抄别族**）：不收敛 ⇒
+ *      裁定 164⑤）。**Heat 的判据 = 模型病态**（**不照抄别族**）：不收敛 ⇒
  *      **返 `XF_OK` + 写判定与故障**（**单通道**）⇒ 建议动作恒为
  *      **`XF_ACT_FIX_MODEL`**；判据两类：① **相变等效比热病态**（相变区间窄于
  *      **1e-3 K** ⇒ 等效比热 `L/(T_hi−T_lo)` 爆炸 ⇒ 焓账不可信 —— `11 篇
@@ -422,7 +422,7 @@ XfStatus XfHeat_Step(void* ctx, const XfHeatConfig* cfg, double time)
                 tb.PutStr(" uK: equivalent cp explodes (L/width); ");
                 tb.PutStr("widen the phase interval or change the material");
             }
-            // ★ 写判定：**写不出故障就绝不能报成功**（裁定 52⑤）
+            // ★ 写判定：**写不出故障就绝不能报成功**（裁定 164⑤）
             const XfStatus rs =
                 XfSolver_ReportVerdict(ctx, static_cast<int32_t>(XF_STEP_TERM_NOSOLUTION),
                                        &fault);

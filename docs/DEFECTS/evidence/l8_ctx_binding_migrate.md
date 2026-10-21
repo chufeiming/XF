@@ -220,7 +220,7 @@ rc=0 (链接)
 
 ```
 ===== ④ 运行 =====
-=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 60）===
+=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 172）===
 [Unit/Solver/LayerCtx] asserts=974 failed=0
 exit=0
 ```
@@ -330,7 +330,7 @@ gen_stub --check: 桩同步问题 0 处；公共头契约缺口 0 处（默认�
 | `plancheck` | **0 处** | 盒式 8 项齐全（P004）、注释块内无声明（P001）、导出清单一致（P005/P006，只查 `.h`） |
 | `abi --check` | **快照一致（2541 条）** | ★ **公共面零变化**的机器证据（`include/**` 一字未改） |
 | `enccheck` | **0 处** | 本项两个文件与本报告均无 U+FFFD、全 UTF-8 |
-| `depscan` | 0 违规 / **软阈告警 1** | 告警是 `include/XF/Solver` 头数 13 > 软阈 12 —— **既有**（裁定 63 已登记，与本项无关） |
+| `depscan` | 0 违规 / **软阈告警 1** | 告警是 `include/XF/Solver` 头数 13 > 软阈 12 —— **既有**（裁定 175 已登记，与本项无关） |
 | `failmatrix` | 0 违规 / **告警 1（W003）** / 登记 11 | W003 来自 `src/Linalg/Sparse/Csr.cpp` —— **既有**；11 条登记是 `Core/Status.h` 的预留码 —— **既有** |
 | `ghostapi --check` | **判红 0** | `XfSolver_AskCtx` 已由公共头声明 ⇒ 不构成「实现外泄」 |
 | `gen_stub --check` | **桩同步问题 0** | ★ 关键：`XfSolver_AskCtx` 的实现虽在 `src/Solver/Analysis/Analysis.cpp`（与声明它的头不同目录），但生成器按**构建清单**（`src/CMakeLists.txt`）判定「真实实现」⇒ 负责人把 `Solver/Analysis/Analysis.cpp` 接进构建后，生成器**不再**为它生成桩 ⇒ **不会**在 `src/Solver/LayerCtx/Stub.cpp` 造出重复符号 |
@@ -339,7 +339,7 @@ gen_stub --check: 桩同步问题 0 处；公共头契约缺口 0 处（默认�
 
 ```
 compile_rc=0
-=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 60）===
+=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 172）===
 [Unit/Solver/LayerCtx] asserts=974 failed=0
 run_exit=0
 ```
@@ -376,8 +376,8 @@ run_exit=0
   1. **G-7 裁定**（分析层改回调用 `XfSolverCtx_Init`）—— 消除两份等价初始化的漂移风险。
   2. **G-4 裁定**（`XF_OOM` 在 `LayerCtx.h` 矩阵里的口径）。
   3. **G-9 知会**（`xf_tests_solver_layerctx` 的接线依赖）。
-  4. 裁定 60 的**第 3′ 步**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）
-     与**第 4 步**（撤 6 处承诺）—— 顺序不得颠倒（裁定 52⑥）。
+  4. 裁定 172 的**第 3′ 步**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）
+     与**第 4 步**（撤 6 处承诺）—— 顺序不得颠倒（裁定 164⑥）。
 
 ---
 
@@ -406,7 +406,7 @@ run_exit=0
 `include/XF/Solver/LayerCtx.h` · `include/XF/Solver/Analysis.h` · `src/Solver/Analysis/Analysis.cpp` ·
 `tests/Unit/Solver/TestAnalysis.cpp` · `tests/Unit/Solver/TestLayerCtx.cpp` ·
 `docs/DEFECTS/evidence/l8_ctx_impl.md` · `docs/DEFECTS/evidence/l8_analysis_impl.md` ·
-`docs/DEFECTS/D-10-dense-rulings.md` 的裁定 60 / 63 段。**以上全部只读，未改一字。**
+`docs/DEFECTS/D-10-dense-rulings.md` 的裁定 172 / 63 段。**以上全部只读，未改一字。**
 
 **路权外、但为核实而**只读**的文件（逐个披露，均未改动）**：
 
@@ -424,7 +424,7 @@ run_exit=0
 | `tools/{abi,enccheck,depscan,failmatrix,ghostapi}.py` | 仅看调用方式与输出口径 —— **只读，未改** |
 | `tests/Framework/Assert.h` | 断言宏的语义（失败**不中断**套件 ⇒ 才有「先红后崩」的问题） |
 | `tests/Unit/Core/TestFieldView.cpp` 等（grep 抽样） | 确认「`if (ptr == nullptr) { … }` 守卫解引用」是仓内**既有**惯例（⇒ 我的守卫写法与仓内一致） |
-| `docs/DEFECTS/D-10-dense-rulings.md` 全文 grep | 裁定 60 / 63 的原文（迁移义务的措辞） |
+| `docs/DEFECTS/D-10-dense-rulings.md` 全文 grep | 裁定 172 / 63 的原文（迁移义务的措辞） |
 
 **未读**：与本项无关的层实现、`txt/` 设计资料全文、`docs/DEFECTS/evidence/` 的其余报告。
 **未改其中任何文件**（`git status` 可核：本项只动了 §1 表中的 3 个文件）。

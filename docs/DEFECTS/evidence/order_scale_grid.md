@@ -386,7 +386,7 @@ prose_matrix_check: 发现 309 处差异（PM001 0、PM002 12、PM003 1、PM004 
 prose_matrix_check: 逐码分布 `XF_NOT_IMPLEMENTED` 162、`XF_OVERFLOW` 134、`XF_BAD_PARAM` 11、`XF_MESH_NOT_FOUND` 1
 prose_matrix_check: PM002 逐码分布 `XF_BAD_PARAM` 11、`XF_MESH_NOT_FOUND` 1
 prose_matrix_check: PM004 逐码分布 `XF_NOT_IMPLEMENTED` 162、`XF_OVERFLOW` 134
-prose_matrix_check: 「共同纪律」段解析到声明的头 42 个（**逐头**判定 ⇒ 不用全局硬编码码集合；裁定 44 ⑥ 的 `XF_NOT_IMPLEMENTED` 另计）
+prose_matrix_check: 「共同纪律」段解析到声明的头 42 个（**逐头**判定 ⇒ 不用全局硬编码码集合；裁定 156 ⑥ 的 `XF_NOT_IMPLEMENTED` 另计）
 prose_matrix_check: 散文里的**非承诺提及** 6 处（否定式 1 / 历史引述·对比性 5） ⇒ 未计入承诺集（消音不消迹：计数在此，措辞表在文件内可查可改）
 === exit=0 ===
 ```

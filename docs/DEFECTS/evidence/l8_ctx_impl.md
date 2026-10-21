@@ -1,6 +1,6 @@
-# L8 层内上下文公共面落地（`L8-CTX-IMPL` · D-10 裁定 60 第 5.5 步）
+# L8 层内上下文公共面落地（`L8-CTX-IMPL` · D-10 裁定 172 第 5.5 步）
 
-> **快照**：2026-10-20 12:24–12:55 (+08:00)；仓库 `E:\MiniMax\XF`（WSL 路径 `/mnt/e/MiniMax/XF`）；HEAD = `7b580dd`（2026-10-20 12:2x +0800，裁定 60 落地当刻）。
+> **快照**：2026-10-20 12:24–12:55 (+08:00)；仓库 `E:\MiniMax\XF`（WSL 路径 `/mnt/e/MiniMax/XF`）；HEAD = `7b580dd`（2026-10-20 12:2x +0800，裁定 172 落地当刻）。
 > **工具链**：主开发环境是 WSL Ubuntu-26.04（Python 只在 WSL 可用）⇒ 全部命令以 `wsl -d Ubuntu-26.04 -- sh -c "cd /mnt/e/MiniMax/XF && …"` 执行。
 > **复现命令**（临时产物落系统临时目录 `/tmp/xf_layerctx/`，**不进仓库**）：
 > ```bash
@@ -23,10 +23,10 @@
 
 ## 0. 结论摘要（各一句）
 
-1. **公共面已就位**：新建 `include/XF/Solver/LayerCtx.h`，定义**唯一**的层内上下文类型 `XfSolverCtx`（**首个数据成员是 `XfFaultCtx fault`** ⇒ 裁定 55⑥④ 的「首字段」硬约定**首次有可验证的承载物**），并给出两个入口：`XfSolverCtx_Init`（零分配）与 `XfSolver_AskCtx`（**借用**入口）。
+1. **公共面已就位**：新建 `include/XF/Solver/LayerCtx.h`，定义**唯一**的层内上下文类型 `XfSolverCtx`（**首个数据成员是 `XfFaultCtx fault`** ⇒ 裁定 167⑥④ 的「首字段」硬约定**首次有可验证的承载物**），并给出两个入口：`XfSolverCtx_Init`（零分配）与 `XfSolver_AskCtx`（**借用**入口）。
 2. **九族公共入口签名一字未改**（仍是 `void* ctx`）⇒ 满足 `include/XF/XF.h:41-43`「本 minor 内只增不改」；`include/XF/Solver/{Analysis,Convergence,Fault}.h` **零改动**（借用入口与 ctx 类型**同头** ⇒ `Analysis.h` 不必动）。
 3. **与姊妹头 `Solver/Fault.h` 的接缝已跑通（实测）**：族入口把 `void* ctx` 直接交给 `XfSolver_ReportVerdict` 时，写的**正是**本上下文的故障槽（`offsetof(fault) == 0` ⇒ `static_cast<XfFaultCtx*>(ctx)` 合法），读回用 `XfSolver_AskVerdict` ⇒ 单测 `CaseFaultInterop` 断言 62 → 110 条全绿。
-4. **门禁实况**：`plancheck` 0 / `enccheck` 0 / `lint` 本项 0 / `failmatrix` 0 违规 / `prose_matrix_check` **PM001 0**（与基线逐项同）/ `deadopts` 违规 0 / `ghostapi` 判红 0 / `gen_stub` 0；**两处非零项均已定位根因并给出口径**：`depscan` D003（扇出软阈，被裁定 60 的新头直接顶破）与 `abi` 的**纯新增**（新公共头必然进快照 ⇒ 需负责人重基线）。
+4. **门禁实况**：`plancheck` 0 / `enccheck` 0 / `lint` 本项 0 / `failmatrix` 0 违规 / `prose_matrix_check` **PM001 0**（与基线逐项同）/ `deadopts` 违规 0 / `ghostapi` 判红 0 / `gen_stub` 0；**两处非零项均已定位根因并给出口径**：`depscan` D003（扇出软阈，被裁定 172 的新头直接顶破）与 `abi` 的**纯新增**（新公共头必然进快照 ⇒ 需负责人重基线）。
 5. **自检判据有牙齿**：单测基线 `asserts=110 failed=0`；3 个变异体分别被**运行期判据**（失败时写出参 → failed=1；绑定不唯一 → failed=1）与**编译期静态断言**（故障槽挪离偏移 0 → 编译失败 2 条）抓住；盒式头自检脚本对反例头报 2 处、对合规头报 0 处。
 
 ---
@@ -46,7 +46,7 @@
 |---|---|---|
 | 文件 | **4** | `LayerCtx.h` |
 | 模块 | **5** | `solver（L8 编排） / layerctx（层内上下文公共类型与借用入口）` |
-| 职责 | **6–8** | 承载「层内上下文」的公共契约：类型 + 初始化 + 借用入口（裁定 60） |
+| 职责 | **6–8** | 承载「层内上下文」的公共契约：类型 + 初始化 + 借用入口（裁定 172） |
 | 版权 | **9** | `Copyright (c) 2026 XF Project, Apache-2.0` |
 | 依赖 | **41** | `core/status`、`core/entity`、`solver/fault`（冻结契约，只引用不改） |
 | 导出 | **42** | `XfSolverCtx`、`XfSolverCtx_Init`、`XfSolver_AskCtx` |
@@ -78,18 +78,18 @@ typedef struct XfSolverCtx {
 
 | 字段 | 类型 | 含义 | 是否公开 | 偏移（实测） |
 |---|---|---|---|---|
-| `fault` | `XfFaultCtx` | **故障槽**（裁定 52 的 ctx 级 fault 通道）：层内不收敛时把结构化故障写在这里，调用方按**同一个 ctx** 读回 | **公开**（值内嵌，宿主**可**读 `hasVerdict`/`hasFault`/`outcome`） | **0**（`offsetof == 0`，静态断言钉死） |
+| `fault` | `XfFaultCtx` | **故障槽**（裁定 164 的 ctx 级 fault 通道）：层内不收敛时把结构化故障写在这里，调用方按**同一个 ctx** 读回 | **公开**（值内嵌，宿主**可**读 `hasVerdict`/`hasFault`/`outcome`） | **0**（`offsetof == 0`，静态断言钉死） |
 | `structSize` | `int32_t` | 本上下文的尺寸门：`== sizeof(XfSolverCtx)`，由 `XfSolverCtx_Init` 写入 | 公开（可读） | `sizeof(XfFaultCtx)`（紧随故障槽） |
 | `familyState` | `void*` | **内核私有族状态表**的挂载点：族私有状态**不进公共结构体**，布局由 `src/Solver/` 下的层内私有头定义（尚未落地）⇒ 公共面只承诺「为空或非空」 | 公开**字段**、**内容不透明**（宿主**不得解引用**） | `sizeof(XfFaultCtx) + 8`（8 字节对齐填充 4 字节） |
 
 **两个「首字段」惯例的冲突与处置**（**显式登记，不默默破例**）：
 
 - XF 的版本化结构体一律以 `structSize` 打头（`Fault.h:58`、`Convergence.h:126`、`Analysis.h:89/117`）。
-- 裁定 60 ① 要求「**首字段必须是 `XfFaultCtx fault;`**」（= 首个数据成员），且 `Solver/Fault.h` 的取槽实现（`src/Solver/Fault/Fault.cpp:41-51` 的 `SlotOf`：`static_cast<XfFaultCtx*>(ctx)`）**要求故障槽位于偏移 0** ⇒ 否则九族入口无法把 `void* ctx` 直接交给 `XfSolver_ReportVerdict`。
-- ⇒ **按裁定 60 取「故障槽在前」**，本结构体自己的 `structSize` 紧随其后；该例外写在头注的「structSize 首字段」段落里。
+- 裁定 172 ① 要求「**首字段必须是 `XfFaultCtx fault;`**」（= 首个数据成员），且 `Solver/Fault.h` 的取槽实现（`src/Solver/Fault/Fault.cpp:41-51` 的 `SlotOf`：`static_cast<XfFaultCtx*>(ctx)`）**要求故障槽位于偏移 0** ⇒ 否则九族入口无法把 `void* ctx` 直接交给 `XfSolver_ReportVerdict`。
+- ⇒ **按裁定 172 取「故障槽在前」**，本结构体自己的 `structSize` 紧随其后；该例外写在头注的「structSize 首字段」段落里。
 - **副作用（调用方须知）**：一个上下文里有**两个**尺寸字段 —— `ctx->structSize`（本上下文）与 `ctx->fault.structSize`（故障槽）⇒ **不可混用**。
 
-**族私有状态不进公共结构体**（裁定 60 ① 的反向风险 ①）：公共结构体只有 3 个字段（故障槽 + 尺寸门 + 1 个不透明挂载点）⇒ 族私有状态一律走 `familyState` 指向的内核私有表。
+**族私有状态不进公共结构体**（裁定 172 ① 的反向风险 ①）：公共结构体只有 3 个字段（故障槽 + 尺寸门 + 1 个不透明挂载点）⇒ 族私有状态一律走 `familyState` 指向的内核私有表。
 
 ---
 
@@ -117,7 +117,7 @@ typedef struct XfSolverCtx {
 | 跨分析使用 | **禁止**：一分析一 ctx（`XfSolver_AskFault` 的只读转发以「每分析唯一 ctx」为前提） |
 | 线程 | ctx-confined（一个 ctx 一个线程）；借用入口内部的绑定表操作被**私有自旋锁**串行化（仓内无互斥原语，见 `Core/Thread.h`） |
 
-**命名偏差登记（对裁定 60 ③）**：裁定 60 ③ 写的入口名是 `XfAnalysis_AskSolverCtx`；本项按**派工书**取 `XfSolver_AskCtx`，理由：① 必须与 ctx 类型**同头** ⇒ `include/XF/Solver/Analysis.h` **零改动**（`XfAnalysis_*` 系列的声明地就是 `Analysis.h`，放进去就得改那个头）；② 与仓内既有的 `XfSolver_Ask*` 族前缀一致（`Solver/Convergence.h` 的 `XfSolver_AskFault`、`Solver/Fault.h` 的 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict`，三者的首参都是 ctx/分析指针）⇒ 语义可类比。**请负责人确认该命名**。
+**命名偏差登记（对裁定 172 ③）**：裁定 172 ③ 写的入口名是 `XfAnalysis_AskSolverCtx`；本项按**派工书**取 `XfSolver_AskCtx`，理由：① 必须与 ctx 类型**同头** ⇒ `include/XF/Solver/Analysis.h` **零改动**（`XfAnalysis_*` 系列的声明地就是 `Analysis.h`，放进去就得改那个头）；② 与仓内既有的 `XfSolver_Ask*` 族前缀一致（`Solver/Convergence.h` 的 `XfSolver_AskFault`、`Solver/Fault.h` 的 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict`，三者的首参都是 ctx/分析指针）⇒ 语义可类比。**请负责人确认该命名**。
 
 ---
 
@@ -172,7 +172,7 @@ $ g++ -std=c++20 -Wall -Wextra -Werror -Iinclude -Itests -Itests/Framework \
       src/Core/Service/Status.cpp src/Core/Service/Handle.cpp \
       tests/Unit/Solver/TestLayerCtx.cpp -o /tmp/xf_layerctx/test_layerctx
 $ /tmp/xf_layerctx/test_layerctx
-=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 60）===
+=== XF 单元测试 · L8 层内上下文公共面（D-10 裁定 172）===
 [Unit/Solver/LayerCtx] asserts=110 failed=0
 ```
 
@@ -208,7 +208,7 @@ $ /tmp/xf_layerctx/test_layerctx
 > 纪律：`include/XF/Solver/{Analysis,Convergence,Fault}.h` 是**只读**的 ⇒ 下列缺口一律**只报告**；`tools/**`、`src/CMakeLists.txt`、`tests/CMakeLists.txt` 的接线与桩同步归**负责人** ⇒ 本项**未改**。
 
 **① `depscan` D003（扇出软阈）被本项顶破 —— 需负责人裁定**
-`include/XF/Solver/` 的头数 12 → **13** ⇒ 超过软阈 12 ⇒ `tools/depscan.py:117-118` 把它计入 findings ⇒ **判红**。根因是裁定 60 强制新公共头落在该目录（路径不可改）⇒ **不是设计错误**。另注：`depscan.py` 把「软阈」实现成了硬红（`return 1 if findings else 0`），与其自身头注「软阈告警」的措辞**不一致** ⇒ **工具口径问题**。请负责人二选一：接受该 D003 / 把软阈改成告警 / 调整阈值。**本项未改工具、未放宽判据。**
+`include/XF/Solver/` 的头数 12 → **13** ⇒ 超过软阈 12 ⇒ `tools/depscan.py:117-118` 把它计入 findings ⇒ **判红**。根因是裁定 172 强制新公共头落在该目录（路径不可改）⇒ **不是设计错误**。另注：`depscan.py` 把「软阈」实现成了硬红（`return 1 if findings else 0`），与其自身头注「软阈告警」的措辞**不一致** ⇒ **工具口径问题**。请负责人二选一：接受该 D003 / 把软阈改成告警 / 调整阈值。**本项未改工具、未放宽判据。**
 
 **② `abi.py --check` 必然漂移 —— 派工书的「应零漂移」预期不成立**
 新公共头 ⇒ 快照必然多出条目（实测：**纯新增 5 条、删除 0 条**，2536 → 2541 行）。「不改既有声明 ⇒ 零漂移」只在**不加新公共头**时成立。本项**未改任何既有声明** ⇒ 漂移是**纯新增**，与 `queue.json` 的「ABI 预计**纯新增**（由负责人重基线快照）」一致 ⇒ **重基线由负责人执行**（`abi.py --accept`）。
@@ -219,13 +219,13 @@ $ /tmp/xf_layerctx/test_layerctx
 ⇒ 请负责人**按「接线 → 重跑 gen_stub」的顺序**处理（**本项未删该文件**：桩同步是负责人的职责域，且删除会让 G11 在接线前变红）。
 
 **④ `tools/abi.py` 的 `FIELD_RE` 不覆盖 `void*` ⇒ `familyState` 不进 ABI 快照（工具盲点）**
-`tools/abi.py:34-35` 的字段类型表没有 `void*` ⇒ 新字段 `familyState` **未出现在快照**（实测快照内只有 `FL fault` / `FL structSize`）⇒ 该字段的布局变更**不被 G5 捕获**。先例同类盲点：G10 的「整结构体拷贝」盲点（裁定 56① 判为工具盲点并做过渡登记）。**本项未改工具**（登记在案，待负责人裁定是否补 `void*`）。
+`tools/abi.py:34-35` 的字段类型表没有 `void*` ⇒ 新字段 `familyState` **未出现在快照**（实测快照内只有 `FL fault` / `FL structSize`）⇒ 该字段的布局变更**不被 G5 捕获**。先例同类盲点：G10 的「整结构体拷贝」盲点（裁定 168① 判为工具盲点并做过渡登记）。**本项未改工具**（登记在案，待负责人裁定是否补 `void*`）。
 
-**⑤ `Fault.h` 的「structSize 首字段」惯例与裁定 60 ① 冲突 ⇒ 本头以裁定 60 为准（显式登记例外）**
+**⑤ `Fault.h` 的「structSize 首字段」惯例与裁定 172 ① 冲突 ⇒ 本头以裁定 172 为准（显式登记例外）**
 后果：一个上下文里有**两个**尺寸字段（`ctx->structSize` vs `ctx->fault.structSize`）⇒ 调用方不可混用。头注已写明该例外。**若负责人认为应反过来（`structSize` 在前）**，则 `Solver/Fault.h` 的取槽方式（`static_cast<XfFaultCtx*>(ctx)`）必须同步改（**破坏性变更**）⇒ 建议维持现状。
 
-**⑥ 任务书给的静态断言样例与裁定 60 ① 相反 —— 本项按裁定 60 取「故障槽在前」**
-样例 `offsetof(XfSolverCtx, fault) == offsetof(XfSolverCtx, structSize) + sizeof(int32_t)` 蕴含 `structSize` 在前；而裁定 60 ①（两次明写）+ `Fault.h:56` + `Fault.cpp` 的取槽方式共同要求**故障槽在偏移 0** ⇒ 本项的静态断言改写为 `offsetof(fault) == 0`（并附「`structSize` 紧随其后」的关系断言）。**不影响派工书要求的证明目标**（「证明 fault 是首个数据成员」）。
+**⑥ 任务书给的静态断言样例与裁定 172 ① 相反 —— 本项按裁定 172 取「故障槽在前」**
+样例 `offsetof(XfSolverCtx, fault) == offsetof(XfSolverCtx, structSize) + sizeof(int32_t)` 蕴含 `structSize` 在前；而裁定 172 ①（两次明写）+ `Fault.h:56` + `Fault.cpp` 的取槽方式共同要求**故障槽在偏移 0** ⇒ 本项的静态断言改写为 `offsetof(fault) == 0`（并附「`structSize` 紧随其后」的关系断言）。**不影响派工书要求的证明目标**（「证明 fault 是首个数据成员」）。
 
 **⑦ 过渡形态的绑定表（**本项唯一的模块级可变状态**）与它的已知上限**
 `XfAnalysis` 层当前是桩（`XfAnalysis_Create` 恒返 `XF_NOT_IMPLEMENTED`）⇒ **分析对象不存在**、无处安放层内上下文 ⇒ 本项用一张**固定容量 32、零分配、无回收路径**的绑定表承载「分析句柄 ↔ 上下文」。
@@ -238,7 +238,7 @@ $ /tmp/xf_layerctx/test_layerctx
 - `src/CMakeLists.txt` / `tests/CMakeLists.txt` / `src/Solver/Convergence/Stub.cpp` 已被他人改动（`Solver/Convergence/Convergence.cpp` 已接进 `xf_solver`）⇒ 本项**没有**改这三个文件。
 
 **⑨ 公共面已就位，但宿主今天仍拿不到真分析句柄**
-`XfAnalysis_Create` 仍是桩 ⇒ 宿主无法取得合法分析句柄 ⇒ 借用入口对宿主**暂不可用**（公共面就位，运行时接线待 Analysis 层落地）。裁定 60 的落地顺序 `0.5 → 5.5 → 3′ → 4` 中，本项只完成 **5.5**；**3′（L8 层把不收敛写进 ctx fault 槽）与 4（撤 6 处承诺）** 仍**严禁提前**（⇒ 伪成功，裁定 52⑥）。
+`XfAnalysis_Create` 仍是桩 ⇒ 宿主无法取得合法分析句柄 ⇒ 借用入口对宿主**暂不可用**（公共面就位，运行时接线待 Analysis 层落地）。裁定 172 的落地顺序 `0.5 → 5.5 → 3′ → 4` 中，本项只完成 **5.5**；**3′（L8 层把不收敛写进 ctx fault 槽）与 4（撤 6 处承诺）** 仍**严禁提前**（⇒ 伪成功，裁定 164⑥）。
 
 ---
 
@@ -249,5 +249,5 @@ $ /tmp/xf_layerctx/test_layerctx
 3. 跑 `python3 tools/gen_stub.py --root .`（**写模式**）⇒ 自动删除 `src/Solver/LayerCtx/Stub.cpp`（否则链接期重复符号，§6-③）。
 4. `python3 tools/abi.py --accept --root .` 重基线（2536 → 2541 条，**纯新增**，版本号**不提升**，仍 0.1.0）。
 5. 裁定 `depscan` D003（§6-①）与 `abi.py` 的 `void*` 字段盲点（§6-④）。
-6. 确认借用入口命名 `XfSolver_AskCtx`（对裁定 60 ③ 的 `XfAnalysis_AskSolverCtx` 的偏差，§3.2）。
+6. 确认借用入口命名 `XfSolver_AskCtx`（对裁定 172 ③ 的 `XfAnalysis_AskSolverCtx` 的偏差，§3.2）。
 7. **3′ 与 4 不得提前**（§6-⑨）。

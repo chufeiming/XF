@@ -39,7 +39,7 @@
 
 ### 2.1 两表撞名（族尾 ∩ 状态码末段）= 9 个
 
-裁定 87⑤：状态码登记表是**码域**，其全名化已由裁定 61 覆盖 ⇒ **这 9 个 tail
+裁定 87⑤：状态码登记表是**码域**，其全名化已由裁定 173 覆盖 ⇒ **这 9 个 tail
 在族域与码域之间撞名** ⇒ 逐条给出**域判定**（§4.5 · D1），并**登记待裁**（裁定 87⑥）。
 
 | tail | 候选族（族类型名 @ 声明头） | 可解析它的状态码（后缀命中） | 域判定（实测推导） | 表外散文引用 | 族锚 / 码锚 |
@@ -116,7 +116,7 @@
 | 散文记号命中（裸 token） | **858** 处（族简称 + 全名） |
 | 符号语境过滤后 | **565** 处（**门禁的判定面**） |
 | ├ 表外散文（PLAIN） | **489** 处 |
-| ├ 变更记录区（CHANGELOG） | **76** 处（裁定 61④「不改」⇒ 不判） |
+| ├ 变更记录区（CHANGELOG） | **76** 处（裁定 173④「不改」⇒ 不判） |
 | └ 表内（TABLE） | **0** 处（裁定 87②「表内不动」⇒ 不判） |
 | 表外散文里的**多词**简称记号 | **17** 处（**判红面**） |
 | 表外散文里的**单词**简称记号 | **472** 处（**只报不判**） |
@@ -151,7 +151,7 @@
 - **表内**（裁定 87②「表内不动」）：同一注释块内「**首条表分隔行～末条表分隔行**」之间的行
   （含表头行）。表分隔行 = **至少两段** `-` / `=` / `+` / `*` / `_` 组构成的列分隔行
   ⇒ 盒式头的单段 `-----` 分隔线**不算**（否则整个盒式头会被误判成表内）。
-- **变更记录区**（裁定 61④「变更记录不改」）：盒式头「变更:」标记**之后**的行，
+- **变更记录区**（裁定 173④「变更记录不改」）：盒式头「变更:」标记**之后**的行，
   以及任何含 `YYYY-MM-DD revN` 的行。
 - **表外散文** = 其余注释行 ⇒ **判定面**。
 
@@ -834,7 +834,7 @@ wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
 
 | 类别 | 文件 |
 |---|---|
-| **裁定依据与对照面**（只读） | `docs/DEFECTS/D-10-dense-rulings.md`（**按符号名搜「裁定 87」定位**，未按行号；另读裁定 48⑥ / 61 / 65 段）· `docs/DEFECTS/evidence/codename_family_policy.md`（全文 · 只读）· `tools/prose_matrix_check.py`（只读 · **未改**）· `tools/failmatrix.py`（`resolve_code` / `ALIASES` 范式段 · 只读 · **未改**）· `tools/abi_ptr.py`（**退出码与登记范式的对齐对象** · 只读 · **未改**）· `tools/typedef_prose.py`（**同族门禁的形态参照** · 只读 · **未改**）· `tools/lint.py` / `tools/plancheck.py`（只读 · **未改**）· `.gitignore`（确认 `build/` 被忽略） |
+| **裁定依据与对照面**（只读） | `docs/DEFECTS/D-10-dense-rulings.md`（**按符号名搜「裁定 87」定位**，未按行号；另读裁定 160⑥ / 61 / 65 段）· `docs/DEFECTS/evidence/codename_family_policy.md`（全文 · 只读）· `tools/prose_matrix_check.py`（只读 · **未改**）· `tools/failmatrix.py`（`resolve_code` / `ALIASES` 范式段 · 只读 · **未改**）· `tools/abi_ptr.py`（**退出码与登记范式的对齐对象** · 只读 · **未改**）· `tools/typedef_prose.py`（**同族门禁的形态参照** · 只读 · **未改**）· `tools/lint.py` / `tools/plancheck.py`（只读 · **未改**）· `.gitignore`（确认 `build/` 被忽略） |
 | **普查对象（全部读取）** | `include/XF/**` 全部 **63** 个公共头 |
 | **抽样逐行核读** | `include/XF/Linalg/{Precond,Iter,Sparse,Eigen,Backend,Ordering,Dense}.h` · `include/XF/Solver/{Analysis,Convergence}.h` · `include/XF/Elem/Eval.h` · `include/XF/Mesh/{Renumber,Sew}.h` · `include/XF/Comp/Registry.h` · `include/XF/Core/Status.h` |
 | **测试与基线的形态参照**（只读） | `tests/Unit/Gate/TestTypedefProse.py`（反例自测的形态参照）· `docs/ABI/XF_0.1.0-typedef-prose.txt`（基线快照的形态参照） |

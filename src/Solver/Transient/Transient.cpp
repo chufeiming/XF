@@ -13,7 +13,7 @@
  *      都必须写一次判定** —— 收敛写 `XF_STEP_CONVERGED` + **故障为空**；
  *      不收敛写**非 CONVERGED** 判定 + `code != XF_CONV_F_NONE` 的故障
  *      （否则 `XfSolver_ReportVerdict` 拒收 ⇒ 写不出故障就绝不能报成功，
- *      裁定 52⑤）。**族不写判定 ⇒ 分析层整步失败**（裁定 77 的兜底）。
+ *      裁定 164⑤）。**族不写判定 ⇒ 分析层整步失败**（裁定 77 的兜底）。
  *
  *      **诊断一律进公共槽**（D8）：判定与结构化故障写进 ctx 的故障槽
  *      （`Solver/Fault.h`）⇒ `XfFaultCtx` 是**唯一的诊断事实源**；族私有
@@ -273,7 +273,7 @@ XfStatus XfTransient_Step(void* ctx, const XfNewmarkConfig* cfg, double time,
         fault.dominantDofNums = 0;            // 无场 ⇒ 无自由度级定位
         fault.elementMinJac = 0.0;            // 无网格 ⇒ 不可知
         fault.contactPairNums = 0;
-        // ★ 写判定：**写不出故障就绝不能报成功**（裁定 52⑤）
+        // ★ 写判定：**写不出故障就绝不能报成功**（裁定 164⑤）
         const XfStatus rs =
             XfSolver_ReportVerdict(ctx, static_cast<int32_t>(XF_STEP_TERM_MININC),
                                    &fault);

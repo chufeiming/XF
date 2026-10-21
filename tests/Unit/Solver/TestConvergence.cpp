@@ -4,7 +4,7 @@
  *  文件:   tests/Unit/Solver/TestConvergence.cpp
  *  模块:   tests / unit / solver / convergence
  *  职责:   Convergence.h 两个纯函数入口（NextAction / FaultText）的契约测试
- *          （D-10 裁定 52 判据 4：fault 通道的纯函数半边必须真实化）
+ *          （D-10 裁定 164 判据 4：fault 通道的纯函数半边必须真实化）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -38,8 +38,8 @@
  *  线程:   non-thread-safe
  *------------------------------------------------------------------------------
  *  变更:
- *      2026-10-20  rev1  初版（D-10 裁定 52 判据 4 承载实现回归）
- *      2026-10-20  rev2  **对齐 09 篇 §7.4 rev2（15 条 ⇒ 20 条）**（裁定 64）：
+ *      2026-10-20  rev1  初版（D-10 裁定 164 判据 4 承载实现回归）
+ *      2026-10-20  rev2  **对齐 09 篇 §7.4 rev2（15 条 ⇒ 20 条）**（裁定 176）：
  *                        ① 新增 `CaseRuleTableRev2Exhaustive`（20 条规则逐条钉住）·
  *                           `CaseHitSurfaceBeforeAfter`（改前/改后命中面**逐行**钉住）·
  *                           `CaseEnergyNeverReducesTolerance` · `CaseArclenNeverUseArclen` ·
@@ -546,7 +546,7 @@ void CaseArclenNeverUseArclen()
     }
 }
 
-/// ★ **收紧 1**（裁定 64 G7 · 09 篇 §7.4 规则 19 的排除项）：接触类失败
+/// ★ **收紧 1**（裁定 176 G7 · 09 篇 §7.4 规则 19 的排除项）：接触类失败
 ///   （`contactMode != XF_CMODE_NONE`）**不给**「开线搜索」⇒ 落规则 20（减小增量）
 void CaseTighten1ContactNoLineSearch()
 {

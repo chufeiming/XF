@@ -11,7 +11,7 @@
  *      **本族的最小落地契约**（D-10 裁定 78 的 D9）：族**每次返回 `XF_OK`
  *      都必须写一次判定** —— 收敛写 `XF_STEP_CONVERGED` + **故障为空**；不收
  *      敛写**非 CONVERGED** 判定 + `code != XF_CONV_F_NONE` 的故障（否则
- *      `XfSolver_ReportVerdict` 拒收 ⇒ 写不出故障就绝不能报成功，裁定 52⑤）。
+ *      `XfSolver_ReportVerdict` 拒收 ⇒ 写不出故障就绝不能报成功，裁定 164⑤）。
  *      **族不写判定 ⇒ 分析层整步失败**（裁定 77 的兜底）。
  *
  *      **单通道（不返状态码）**：本族**没有**段语义正确、且编排层能翻译的
@@ -533,7 +533,7 @@ XfStatus XfFluid_Solve(void* ctx, const XfFvConfig* cfg, int32_t steps)
             tb.PutI64(ToI64(static_cast<double>(cfg->isoNums)));
             tb.PutStr("; set isoNums (11 doc 4.4) or choose another coupling");
         }
-        // ★ 写判定：**写不出故障就绝不能报成功**（裁定 52⑤）
+        // ★ 写判定：**写不出故障就绝不能报成功**（裁定 164⑤）
         const XfStatus rs =
             XfSolver_ReportVerdict(ctx, static_cast<int32_t>(XF_STEP_TERM_NOSOLUTION),
                                    &fault);

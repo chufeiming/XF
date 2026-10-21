@@ -151,7 +151,7 @@ if (mass != XF_HANDLE_NULL) {
 - `include/XF/Linalg/Precond.h`：`XfPrecondKind` 十族（`NONE`/`JACOBI`/`ILU0`/`ILUK`/`ILUT`/`ILUB`/`IC`/`SA_AMG`/`HM_AMG`/`USER`）；`Precond.h:186` 写明**对称问题上合法的族 = `NONE` / `JACOBI` / `IC` / `SA_AMG`**。
 - `include/XF/Solver/Spectral.h:71-76`：**已存在** `XfMassNorm` 枚举（`XF_MASSNORM_MASS` / `XF_MASSNORM_UNIT` / `XF_MASSNORM_STIFF`）⇒ **质量归一口径在 L4 已有归属**。
 - `include/XF/Elem/Eval.h:298`：质量矩阵派发口是「**一致质量**；未绑定则上层走**集中质量**」⇒ **B 既可能是稠密（一致质量）也可能是对角（集中质量）**。
-- `docs/DEFECTS/D-10-dense-rulings.md` 裁定 43⑥（`:846-856`）：`normalize` 属 **G10 死选项登记第 4 组**（`thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`），「⚠ **不改实现**（属新能力）⇒ 立 `EIGEN-GENERAL`」——即**本项就是那个立项的落点**。
+- `docs/DEFECTS/D-10-dense-rulings.md` 裁定 155⑥（`:846-856`）：`normalize` 属 **G10 死选项登记第 4 组**（`thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`），「⚠ **不改实现**（属新能力）⇒ 立 `EIGEN-GENERAL`」——即**本项就是那个立项的落点**。
 - `txt/XF/04_线性代数与稀疏求解设计.md` 中「广义」**全篇仅出现 1 次**（G-04-8 缺口行）⇒ **设计资料对广义特征值没有任何既有规定** ⇒ §4 的决策点**全部是开放项**，没有可援引的先例。
 
 ### 1.5 现状普查中实测到的 5 个「契约陷阱」
@@ -245,7 +245,7 @@ if (mass != XF_HANDLE_NULL) {
 - **数值性质**：良态 B 下最准（实测残差 8.1e-15、relerr 4.2e-15）；**精度随 `cond(B)` 快速退化**（B3 cond≈4 时参考谱已失真；B4 cond 1e8 时残差 17.9）。谱的相对间隔被 `cond(B)` 放大 ⇒ 收敛率变差。**相对残差判据仍可用**（在原坐标里算）。
 - **实现代价**：
   - **必须新增**一个稀疏 Cholesky/LDLᵀ 的调用路径——但**不是新分解器**：复用 `Sparse.h` 的 `XfMat_Factorize`（实测可用，`factorNums=36`）。
-  - 触及文件：`src/Linalg/Eigen/Eigen.cpp`（新增广义分支）+ 新的 `src/Linalg/Eigen/GenEigen.cpp`（新族实现）+ `src/CMakeLists.txt`（接线；**须跑 `tools/gen_stub.py`**，见 `D-10` 裁定 63④ 的成例）。
+  - 触及文件：`src/Linalg/Eigen/Eigen.cpp`（新增广义分支）+ 新的 `src/Linalg/Eigen/GenEigen.cpp`（新族实现）+ `src/CMakeLists.txt`（接线；**须跑 `tools/gen_stub.py`**，见 `D-10` 裁定 175④ 的成例）。
   - ⚠ **B 的分解与 `C` 的形成**：稀疏 C 的显式形成会炸填充 ⇒ 生产实现**必须用"算子式"实现**（`C·v = L⁻¹A(L⁻ᵀv)`，每次 Lanczos 步解两个三角系统），**不能显式组装 C**。探针 B 的稠密实现是"显式形成 C"，它在 cond(B)≳4 时失真正是这条陷阱的证据。
   - **B 的对称性声明耦合**：`XF_MAT_SYMMETRIC` 是硬前提 ⇒ 新入口必须**显式校验** B 的声明，否则 `XF_LINALG_ILL_COND`（FATAL）在下游才炸。
 - **失败模式**（各返回什么）：
@@ -368,7 +368,7 @@ XfStatus XfGenEigen_AskReport (const XfGenEigen*, XfGenEigenReport*);
 2. **`Eigen.h` 是已冻结头**（rev12），其失败矩阵块已与实现**逐条对账**（rev8~rev12 的工作量）⇒ 加新 kind / 新字段会动既有矩阵块 ⇒ **破坏 ABI 快照**。
 3. **【事实】`mass` 参数已被占用为「显式拒绝广义」的语义位**：`Eigen.cpp:1784-1787` 的 `XF_NOT_IMPLEMENTED` 已写进 `Eigen.h` rev9 的失败矩阵（`Eigen.h:403-406`）⇒ 若在 `Eigen.h` 里实现广义，**必须把既有承诺的 `XF_NOT_IMPLEMENTED` 拿掉** ⇒ 那是**改既有契约**（破坏性），而非"新增"。
 4. **广义路径的 B 分解有独立的生命周期语义**（缓存/复用/降级/`factorCalls` 口径）⇒ 独立头可独立演进，不污染 `Eigen.h` 的"移位族"语义。
-5. **工具纪律**：`tools/failmatrix.py` 按「**全文首次出现**『入口失败矩阵』字面串」锚定矩阵块（裁定 43⑨，`D-10:866-871`）⇒ **新头的变更记录里不得出现该字面串**（否则解析器锚到文件头、整段漏解析 ⇒ **假绿**）。本提案的失败矩阵块措辞统一写「失败矩阵块」。
+5. **工具纪律**：`tools/failmatrix.py` 按「**全文首次出现**『入口失败矩阵』字面串」锚定矩阵块（裁定 155⑨，`D-10:866-871`）⇒ **新头的变更记录里不得出现该字面串**（否则解析器锚到文件头、整段漏解析 ⇒ **假绿**）。本提案的失败矩阵块措辞统一写「失败矩阵块」。
 
 ### 3.6 若落地，`Eigen.h` 的「双层补写」清单（**执行人是负责人**）
 
@@ -448,8 +448,8 @@ XfStatus XfGenEigen_AskReport (const XfGenEigen*, XfGenEigenReport*);
 ### D10 · 失败矩阵的「双层补写」由谁在何时执行？
 
 - **读法 A**：**负责人**在新头冻结时一次性写全（散文 + 矩阵块）。后果：一次到位、无双写者冲突；符合 `Eigen.h` rev8~rev12 的做法。
-- **读法 B**：**实现落地后由实现者补写**（按 ADR-0028 对账）。后果：与 `D-10` 裁定 39⑥ 的批次做法一致；但历史上多次出现"头落后于实现"（`Eigen.h` rev6/rev7 的事后补记）。
-- **倾向**：**读法 A**（负责人写冻结头；实现者只交实现事实）——与"公共头冻结是负责人的职责"一致（ADR-0016）。**附带纪律**：新头变更记录**不得**出现「入口失败矩阵」字面串（裁定 43⑨ 的假绿坑）。
+- **读法 B**：**实现落地后由实现者补写**（按 ADR-0028 对账）。后果：与 `D-10` 裁定 151⑥ 的批次做法一致；但历史上多次出现"头落后于实现"（`Eigen.h` rev6/rev7 的事后补记）。
+- **倾向**：**读法 A**（负责人写冻结头；实现者只交实现事实）——与"公共头冻结是负责人的职责"一致（ADR-0016）。**附带纪律**：新头变更记录**不得**出现「入口失败矩阵」字面串（裁定 155⑨ 的假绿坑）。
 
 ---
 
@@ -512,7 +512,7 @@ B = U · diag(μ_i) · Uᵀ          （μ_i 固定写死；正例 μ_i > 0；�
 
 ### 5.5 反例（变异）设计 —— **确保判据有牙齿**
 
-> 原则：**每条变异都必须能让至少一条判据变红**；只测"正例能过"是不够的（这正是 `D-10` 裁定 63③「假契约」的教训）。
+> 原则：**每条变异都必须能让至少一条判据变红**；只测"正例能过"是不够的（这正是 `D-10` 裁定 175③「假契约」的教训）。
 
 | # | 变异 | 期望后果 | 能抓住谁的缺陷 |
 |---|---|---|---|
@@ -554,7 +554,7 @@ B = U · diag(μ_i) · Uᵀ          （μ_i 固定写死；正例 μ_i > 0；�
 | `src/Linalg/Eigen/Eigen.cpp` | 重点段：`697-1067`（`SolveLanczos` / `FinalizeRitz` / 选谱与残差）、`1208-1229`（`SolveBlockLanczos` 的 `mCap`）、`1640-1880`（`Create` / `BuildShifted` / `AttachFactor` / `Solve` / `Ask*`） |
 | `include/XF/Linalg/Sparse.h` | 全文（517 行，rev11） |
 | `src/Linalg/Solve/Solve.cpp` | 关键词扫描（`XF_DIRECT_LDLT` / `XF_DIRECT_LU` / `XF_NOT_IMPLEMENTED` / 排序选择）+ 头部设计说明 |
-| `docs/DEFECTS/D-10-dense-rulings.md` | 裁定 42 / 43（两份）/ 44 / 45 / 57 / 61 / 63 的相关段 |
+| `docs/DEFECTS/D-10-dense-rulings.md` | 裁定 154 / 43（两份）/ 44 / 45 / 57 / 61 / 63 的相关段 |
 
 ### 7.2 路权外（**披露**）—— 读了但**未改**，用于划清边界与取口径
 

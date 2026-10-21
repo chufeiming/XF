@@ -19,7 +19,7 @@
 
 ## 0. 结论速览（各一句）
 
-1. **九族清单**：L8 九个求解族 = Fatigue / Fluid / Coupled / Explicit / Heat / Transient / Spectral / Nonlinear / Optimization，共 **31 个 ctx 首参入口**（实测与裁定 60 的登记数**逐项一致**）。
+1. **九族清单**：L8 九个求解族 = Fatigue / Fluid / Coupled / Explicit / Heat / Transient / Spectral / Nonlinear / Optimization，共 **31 个 ctx 首参入口**（实测与裁定 172 的登记数**逐项一致**）。
 2. **当前就会把「不收敛」降级成状态码的族 = 5 族**（详见 §1.3）：**Fatigue · Fluid · Coupled · Optimization · Spectral**（其中前 4 家用的是 **MATH 段**码 ⇒ 用错段；Spectral 用 **LINALG 段**码 ⇒ 段语义正确、**不在撤承诺清单**）。另有 **Heat** 1 族把不收敛判为 `XF_BAD_PARAM`（按「模型病态」而非「数值结果」定性 ⇒ **归类待裁定**）。**Explicit** 本层不存在不收敛（无迭代）。
 3. **九族实现目前全是桩**：实测 `src/Solver/**` 下 `NO_CONVERGE` **0 命中** ⇒ **今天没有任何一族真的会返不收敛码** ⇒ 上述「降级」全部发生在**契约（散文）层**，实现层尚未兑现。
 4. **「强制 verdict 出参」有两个可分辨的界定方向**：**写侧强制**（每个不收敛出口必须过 `XfSolver_ReportVerdict`）vs **读侧强制**（每个可能不收敛的入口必须有一条 verdict 出参）。**前者零公共面变化，后者必然 ABI 破坏**（详见 §4）。
@@ -93,7 +93,7 @@
 |---|---|
 | 主入口 | `XfSpectral_Solve(void* ctx, const XfModalConfig* cfg, XfSpectralReport* report)` |
 | ① 拿得到不收敛的点 | **迭代未达容差**（`@return`）—— 谱求解的迭代（`XfSpectralReport.iterTotal` / `fallback`） |
-| ② 当前降级成什么 | **`XF_LINALG_NO_CONVERGE`**（**LINALG 段**）⇒ **段语义正确**。裁定 53③ 明定：LINALG 段码 = 「迭代未达容差」，**任何编排层可用**（先例 `Linalg/Sparse.h` 的 `XfMat_Solve` 对迭代族返同码）⇒ **不在裁定 51 甲的「撤 6 处」清单内**（台账 S1「扩到 7 处」**不成立**） |
+| ② 当前降级成什么 | **`XF_LINALG_NO_CONVERGE`**（**LINALG 段**）⇒ **段语义正确**。裁定 165③ 明定：LINALG 段码 = 「迭代未达容差」，**任何编排层可用**（先例 `Linalg/Sparse.h` 的 `XfMat_Solve` 对迭代族返同码）⇒ **不在裁定 163 甲的「撤 6 处」清单内**（台账 S1「扩到 7 处」**不成立**） |
 | ③ 写 ctx fault 槽缺什么 | ① 无 fault 写槽；② `XfSpectralReport.status` 是 **XfStatus**（不是 `XfStepOutcome`）⇒ 加字段 = ABI 破坏，走 ctx 槽 = 零破坏；③ 缺 `XF_CONV_F_*` 映射（迭代未达容差 ⇒ 最接近 `XF_CONV_F_ITER_LIMIT`）；④ ⚠ **口径要点**：3′ 若让 Spectral **额外**把迭代未达容差记进 ctx 槽（**附加**而非替换）⇒ 同一处不收敛**两条通道都报** ⇒ 是否允许，需裁定（§8 R5） |
 
 #### ⑥ Fatigue —— `include/XF/Solver/Fatigue.h`（**撤承诺清单内**）
@@ -103,7 +103,7 @@
 | 主入口 | `XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg, const char* curveName, XfFatigueResult* result)` |
 | ① 拿得到不收敛的点 | **评估不收敛**（`@return`）—— 寿命评估的迭代（临界平面搜索 + 雨流计数循环） |
 | ② 当前降级成什么 | **`XF_MATH_NO_CONVERGE`**（**MATH 段 ⇒ 用错段** ⇒ 在撤承诺清单内）。且 Fatigue.h 的共同纪律块**自陈该码「是数值结果，不是内核失败」** ⇒ 与总纲**直接冲突**；同时该头**没有**通用纪律句「不收敛不是状态码」 |
-| ③ 写 ctx fault 槽缺什么 | ① 无 fault 写槽；② `XfFatigueResult.status` 是 **XfStatus**（不是 `XfStepOutcome`）⇒ verdict 只能走 ctx 槽（零破坏）；③ 缺 `XF_CONV_F_*` 映射（寿命评估不收敛 ⇒ 最接近 `XF_CONV_F_ITER_LIMIT`）；④ 缺步级记账（ctx 无通道）；⑤ 撤承诺时 **矩阵行 + 解释条须同批改**（裁定 51③） |
+| ③ 写 ctx fault 槽缺什么 | ① 无 fault 写槽；② `XfFatigueResult.status` 是 **XfStatus**（不是 `XfStepOutcome`）⇒ verdict 只能走 ctx 槽（零破坏）；③ 缺 `XF_CONV_F_*` 映射（寿命评估不收敛 ⇒ 最接近 `XF_CONV_F_ITER_LIMIT`）；④ 缺步级记账（ctx 无通道）；⑤ 撤承诺时 **矩阵行 + 解释条须同批改**（裁定 163③） |
 
 #### ⑦ Fluid —— `include/XF/Solver/Fluid.h`（**撤承诺清单内**；**同文件自相矛盾**）
 
@@ -119,7 +119,7 @@
 | 项 | 内容 |
 |---|---|
 | 主入口 | `XfCoupled_Solve(void* ctx, const XfCoupledConfig* cfg, XfBlockSolveFn solve, XfField* fields)` |
-| ① 拿得到不收敛的点 | **场间耦合不收敛**（`@return`）—— 块 Jacobian 的收敛判据；**并经回调边界**：子问题不收敛由 `XfBlockSolveFn` 返回（回调 typedef，返回 `int32_t`，**不是 `XfStatus`** ⇒ **回调边界无 verdict 出参位置**；裁定 60⑪ 已把「改回调签名」登记为独立待裁项 `SOLVER-FAULT-CALLBACK`，**不在本裁定范围**） |
+| ① 拿得到不收敛的点 | **场间耦合不收敛**（`@return`）—— 块 Jacobian 的收敛判据；**并经回调边界**：子问题不收敛由 `XfBlockSolveFn` 返回（回调 typedef，返回 `int32_t`，**不是 `XfStatus`** ⇒ **回调边界无 verdict 出参位置**；裁定 172⑪ 已把「改回调签名」登记为独立待裁项 `SOLVER-FAULT-CALLBACK`，**不在本裁定范围**） |
 | ② 当前降级成什么 | **`XF_MATH_NO_CONVERGE`**（MATH 段 ⇒ 用错段 ⇒ 撤承诺清单内，**4 处中 3 处属本族**）。⚠ Coupled.h **无失败矩阵块** ⇒ 撤承诺时**无矩阵行可改** ⇒ 须**新建矩阵块** |
 | ③ 写 ctx fault 槽缺什么 | ① 无 fault 写槽；② 缺 `XF_CONV_F_*` 映射（耦合残差不收敛 ⇒ `XF_CONV_F_ITER_LIMIT`；接触耦合 ⇒ `XF_CONV_F_CONTACT_STATE`）；③ 缺 `contactMode`（`XF_CMODE_*`）来源 ⇒ Coupled 是**唯一**能填 `contactMode` 的族；④ ⚠ **回调边界**：子问题的 fault **无处可写**（回调只返 int32_t）⇒ 唯一的零破坏解法是：**回调返回的码由 `XfCoupled_Solve` 代为转写进 ctx fault 槽**（回调不自己写槽）⇒ ctx 通道的第二个优势（**父层代报**）；⑤ `XfCoupled_Solve` **无任何 out-param** ⇒ 走「出参」路线必须加参数（破坏性）；⑥ ⚠ 本族 4 处承诺中，**`XfOverset_Create`（插值搜索失败）与 `XfCosi_Exchange`（外部模型不收敛）不接 ctx** ⇒ **ctx 通道对这两处不成立**（见 §6） |
 
@@ -129,7 +129,7 @@
 |---|---|
 | 主入口 | `XfOpt_Solve(void* ctx, const XfOptConfig* cfg, XfOptResult* result)` |
 | ① 拿得到不收敛的点 | **无可行解**（`@return`）—— 头注自述外层「反复试探而永不收敛」 |
-| ② 当前降级成什么 | **`XF_MATH_NO_CONVERGE`**（MATH 段 ⇒ 用错段）⇒ ⚠ **不在裁定 51 甲的「6 处」清单内**（清单 = Fatigue 1 + Fluid 1 + Coupled 4）⇒ **清单缺口**：按裁定 53④ 的「**按段语义用码**」规则，Optimization 这一处与那 6 处**是同现象**（L8 承诺 MATH 段码）⇒ 建议负责人裁定是否**扩到 7 处**。且 Optimization.h 的共同纪律同样写「不收敛不是状态码」⇒ **与 Fluid 同型的同文件自相矛盾** |
+| ② 当前降级成什么 | **`XF_MATH_NO_CONVERGE`**（MATH 段 ⇒ 用错段）⇒ ⚠ **不在裁定 163 甲的「6 处」清单内**（清单 = Fatigue 1 + Fluid 1 + Coupled 4）⇒ **清单缺口**：按裁定 165④ 的「**按段语义用码**」规则，Optimization 这一处与那 6 处**是同现象**（L8 承诺 MATH 段码）⇒ 建议负责人裁定是否**扩到 7 处**。且 Optimization.h 的共同纪律同样写「不收敛不是状态码」⇒ **与 Fluid 同型的同文件自相矛盾** |
 | ③ 写 ctx fault 槽缺什么 | ① 无 fault 写槽；② `XfOptResult` 有 `status`（XfStatus）/ `feasible` / `iters` ⇒ 缺 `XfStepOutcome` 与 fault；③ 缺 `XF_CONV_F_*` 映射（优化不收敛 ⇒ `XF_CONV_F_ITER_LIMIT`；「无可行解」⇒ 最接近 `XF_CONV_F_LINE_SEARCH`，**语义不严格，待裁定**）；④ Optimization.h **有**失败矩阵块（撤承诺时有矩阵行可改） |
 
 ### 1.3 汇总：当前就会把「不收敛」降级成状态码的族（**最要紧的一张表**）
@@ -140,7 +140,7 @@
 | **Fluid** | `XF_MATH_NO_CONVERGE` | MATH | ❌ 用错段 | ✅（第 2 处） | 同上 |
 | **Coupled** | `XF_MATH_NO_CONVERGE` | MATH | ❌ 用错段 | ✅（第 3–6 处） | 同上 |
 | **Optimization** | `XF_MATH_NO_CONVERGE` | MATH | ❌ 用错段 | ⚠ **清单缺口**（建议扩到 7 处） | 同上 |
-| **Spectral** | `XF_LINALG_NO_CONVERGE` | LINALG | ✅ 段语义正确 | ❌ **不在清单内**（裁定 53③ 明定） | 同上 |
+| **Spectral** | `XF_LINALG_NO_CONVERGE` | LINALG | ✅ 段语义正确 | ❌ **不在清单内**（裁定 165③ 明定） | 同上 |
 | **Heat** | `XF_BAD_PARAM` | — | ⚠ 定性为「模型病态」 | ❌ 不在清单内 | 同上；**归类待裁定** |
 | **Nonlinear** | —（`XF_OK` + `report->outcome`） | — | ✅ 正面先例 | — | ✅ |
 | **Transient** | —（`XF_OK` + `stepInfo` 失败计数） | — | ✅ 正面先例 | — | ✅ |
@@ -160,10 +160,10 @@
 | `XfSolver_ReportVerdict(void* ctx, int32_t outcome, const XfConvergeFault* fault)` | `include/XF/Solver/Fault.h`（**`[INTERNAL]`**：「调用方是求解层，不是宿主」） | **写侧入口已存在**；「强制」若取「写侧强制」⇒ **零公共面变化** |
 | `XfSolver_AskVerdict(void* ctx, XfFaultVerdict* verdict)` | `include/XF/Solver/Fault.h`（**`[STABLE]`**） | **读侧入口已存在**；`src/` 中零消费者 ⇒ 3′ 需补读端（宿主侧或 Analysis 侧转发） |
 | `XfSolver_AskFaultCtx(void* ctx, const XfConvergeFault** fault)` | `include/XF/Solver/Fault.h`（**`[STABLE]`**） | 同上；且是**步驱动二次合并**（读回 + 覆盖步级记账 + 再写）的合法通道 |
-| `XfSolver_AskFault(void* analysis, const XfConvergeFault** fault)` | `include/XF/Solver/Convergence.h`（`[STABLE]`） | ⚠ **仍是生成桩** ⇒ Analysis 句柄侧读端**至今不通**（裁定 60 解锁项，**未兑现**）⇒ 建议 3′ 顺带真实化（**零 ABI 变化**：入口已在基线，只是实现换真） |
+| `XfSolver_AskFault(void* analysis, const XfConvergeFault** fault)` | `include/XF/Solver/Convergence.h`（`[STABLE]`） | ⚠ **仍是生成桩** ⇒ Analysis 句柄侧读端**至今不通**（裁定 172 解锁项，**未兑现**）⇒ 建议 3′ 顺带真实化（**零 ABI 变化**：入口已在基线，只是实现换真） |
 | `XfSolver_NextAction` / `XfSolver_FaultText` | `include/XF/Solver/Convergence.h` | ✅ **已真实化**（`src/Solver/Convergence/Convergence.cpp`）⇒ `solver_fault_outlet.md` §3 判据④「可读级」**已满足** |
-| `XfConvergeFault`（15 个 `XF_CONV_F_*` 类别 + `contactMode` + `action` + 步级记账 + `dominantDof[8]` + `actionHint[]`） | `include/XF/Solver/Convergence.h` | **冻结结构体，一律不改**（裁定 52④）⇒ 3′ **只能往里填，不能改它** |
-| `XfStepResult`（`outcome` 等）**无 fault 字段** | `include/XF/Solver/Analysis.h` | 裁定 52⑦ 已定「fault 只存 Analysis 内部，公共面零破坏」⇒ 3′ 不动它 |
+| `XfConvergeFault`（15 个 `XF_CONV_F_*` 类别 + `contactMode` + `action` + 步级记账 + `dominantDof[8]` + `actionHint[]`） | `include/XF/Solver/Convergence.h` | **冻结结构体，一律不改**（裁定 164④）⇒ 3′ **只能往里填，不能改它** |
+| `XfStepResult`（`outcome` 等）**无 fault 字段** | `include/XF/Solver/Analysis.h` | 裁定 164⑦ 已定「fault 只存 Analysis 内部，公共面零破坏」⇒ 3′ 不动它 |
 | `XfSolverCtx_Init` / `XfSolver_AskCtx` | `include/XF/Solver/LayerCtx.h` | ctx 的创建与借用**已就位**；`XfSolver_AskCtx` 由分析层实现（`Analysis.cpp`）⇒ **一分析一 ctx** |
 
 ---
@@ -175,9 +175,9 @@
 | 入口 | 头标注记 | 合法调用者（头注口径） | `src/` 现状（实测） | 应当调用者 |
 |---|---|---|---|---|
 | `XfSolver_ReportVerdict` | **`[INTERNAL]`** | 「**层内**专用：调用方是**求解层**，不是宿主」 | **仅步驱动 2 处**（`Analysis.cpp` 的 `RunStep`）；**九族 0 个** | ① 步驱动（**已有**）；② 九族中会产生不收敛的族（Nonlinear / Transient（代 Newton）/ Fatigue / Fluid / Coupled / Optimization / Spectral（可选）/ Heat（待定性）/ Explicit（不适用）） |
-| `XfSolver_AskVerdict` | **`[STABLE]`** | 公共读端 | **零消费者**（仅单测） | **宿主**（读回判定）+ **Analysis 侧转发**（裁定 60 解锁项，至今未实现） |
+| `XfSolver_AskVerdict` | **`[STABLE]`** | 公共读端 | **零消费者**（仅单测） | **宿主**（读回判定）+ **Analysis 侧转发**（裁定 172 解锁项，至今未实现） |
 | `XfSolver_AskFaultCtx` | **`[STABLE]`** | 公共读端 | **零消费者**（仅单测） | 同上 + 步驱动二次合并 |
-| `XfSolver_AskFault(analysis)` | **`[STABLE]`** | 公共读端（按 Analysis 句柄） | **仍是桩** | Analysis 侧转发到 ctx 槽（裁定 60 解锁项） |
+| `XfSolver_AskFault(analysis)` | **`[STABLE]`** | 公共读端（按 Analysis 句柄） | **仍是桩** | Analysis 侧转发到 ctx 槽（裁定 172 解锁项） |
 
 ### 3.2 界定方式 **A**：**写侧强制**（每个不收敛出口都必须经过 `XfSolver_ReportVerdict`）
 
@@ -193,15 +193,15 @@
 ### 3.3 界定方式 **B**：**读侧强制 / 出参强制**（每个可能不收敛的入口都必须有一条 verdict 出参）
 
 - **含义**：族入口**必须**新增或复用一个**直接出参**承载 verdict（`int32_t* outcome`（`XfStepOutcome`）或结果结构体里的 `outcome` 字段），且该出参**必填**（`NULL` ⇒ `XF_BAD_PARAM`）。
-- **载体**：`XfNewtonReport.outcome` 的同构形态（裁定 52② 引为「同构先例」）。
+- **载体**：`XfNewtonReport.outcome` 的同构形态（裁定 164② 引为「同构先例」）。
 - **代价**：
-  1. **改族入口签名 ⇒ ABI 漂移**（`FN` 行变）⇒ 须 **minor 提升 + `abi.py --accept` + 接口评审**（裁定 52④ 明写「三个方案都新增公开符号或改签名 ⇒ 落地时须走 minor 提升 + `--accept`」）。
-  2. 与裁定 60④「九族公共入口签名**一字不改**」**直接冲突**（该条是为 5.5 步写的，3′ 是新步骤 ⇒ **规则是否延续需负责人裁定**）。
+  1. **改族入口签名 ⇒ ABI 漂移**（`FN` 行变）⇒ 须 **minor 提升 + `abi.py --accept` + 接口评审**（裁定 164④ 明写「三个方案都新增公开符号或改签名 ⇒ 落地时须走 minor 提升 + `--accept`」）。
+  2. 与裁定 172④「九族公共入口签名**一字不改**」**直接冲突**（该条是为 5.5 步写的，3′ 是新步骤 ⇒ **规则是否延续需负责人裁定**）。
   3. 与「零公共面变化」目标**直接矛盾**。
   4. 收益：**宿主不必查槽**，verdict 直接到手 ⇒ 观感风险消失；且**调用方不可能漏看**。
   5. 逐族载体不同：有的族有结果结构体可加字段（`XfNewtonReport` / `XfOptResult` / `XfSpectralReport` / `XfFatigueResult`）⇒ 但**加字段同样是 ABI 破坏**（`FL` 行新增；且 `structSize` 语义 = `sizeof` ⇒ 旧二进制的拷贝方**静默破坏**）；有的族无结构体（Heat / Coupled）⇒ 只能加参数。
   6. 须先定「哪些入口会不收敛」的**子集清单**（31 个 ctx 入口里只是子集）。
-  7. **回调边界无解**：`XfBlockSolveFn` 返回 `int32_t`（非 `XfStatus`）⇒ 加 verdict 出参 = **改已发布回调签名** ⇒ 破坏性（裁定 60⑪ 已把该问题登记为独立待裁项 `SOLVER-FAULT-CALLBACK`）。
+  7. **回调边界无解**：`XfBlockSolveFn` 返回 `int32_t`（非 `XfStatus`）⇒ 加 verdict 出参 = **改已发布回调签名** ⇒ 破坏性（裁定 172⑪ 已把该问题登记为独立待裁项 `SOLVER-FAULT-CALLBACK`）。
 - **变体 B′（零破坏的读侧强化）**：**不加新出参**，而是把「宿主必须读槽」写成**契约义务** ⇒ 实际等价于 A + 一条读端纪律（见 §3.4）。
 
 ### 3.4 界定方式 **C**：**A + B 的分层组合**（写侧强制 + 读端义务 + Analysis 侧兜底）
@@ -209,7 +209,7 @@
 - **含义**：① 写侧 = A（每个不收敛出口必过 `XfSolver_ReportVerdict`）；② 读端**义务化**：宿主在步末**必须**调 `XfSolver_AskVerdict(ctx,&v)`（`Analysis` 侧可在 `RunStep` 末自动做一次，宿主只读 `XfStepResult`）；③ Analysis 侧**兜底**：若判定为「不收敛」但槽内**无 fault** ⇒ 内部判为契约违反。
 - **代价**：
   1. 兜底若要**对外**表达 ⇒ `RunStep` 的返回码语义要变（现为「数值不收敛不产生错误码」）⇒ 需裁定（可改为**内部诊断 + 不改返回码**，则对外不可见 ⇒ 兜底价值打折）。
-  2. `XfStepResult` **无 fault 字段**（裁定 52⑦）⇒ 宿主要么查槽、要么 Analysis 侧在 `RunStep` 内校验 ⇒ 宿主侧仍需一次读。
+  2. `XfStepResult` **无 fault 字段**（裁定 164⑦）⇒ 宿主要么查槽、要么 Analysis 侧在 `RunStep` 内校验 ⇒ 宿主侧仍需一次读。
   3. 读端义务无强制机制（公共头无「未读 ⇒ 报错」的可能）⇒ 仍是**纪律**而非**机制** ⇒ 需靠单测/文档。
   4. **公共面零变化**（全部用已有符号）。
 - **收益**：在**零 ABI 变化**的前提下把「宿主漏看」的风险压到最低；且对 §6 的 3 处无 ctx 载体承诺**不产生新问题**（它们本来就不走 ctx）。
@@ -224,11 +224,11 @@
 | 跨层传递（Newton→Transient） | **天然成立** | 需各层各自出参 | 天然成立 |
 | 回调边界（Coupled） | 部分成立（父层代报） | **无解**（改回调签名） | 部分成立 |
 | 步级记账 | 需二次合并或填 `-1` | 步驱动侧合并（更自然） | 需二次合并 |
-| 与裁定 60④「签名一字不改」 | ✅ 不冲突 | ❌ 冲突（需裁定） | ✅ 不冲突 |
+| 与裁定 172④「签名一字不改」 | ✅ 不冲突 | ❌ 冲突（需裁定） | ✅ 不冲突 |
 | 落地工作量 | 中（九族写槽 + 接线 + 单测） | 中偏大（九族签名 + 评审 + 兼容期） | 中偏大（+ 读端纪律 + 兜底裁定） |
 
-**建议（不代裁）**：若「零公共面变化」是硬约束（裁定 52④ 的精神 + 裁定 60④），则取 **A（或 C）**；若「宿主不可漏看」是硬约束，则取 **B**，并接受 minor 提升 + 接口评审 + 回调边界另立项。
-**⚠ 本报告不代裁**：A/B/C 的取舍、是否延续裁定 60④ 的签名纪律、是否把 Optimization 扩进清单 ⇒ **请负责人裁定**。
+**建议（不代裁）**：若「零公共面变化」是硬约束（裁定 164④ 的精神 + 裁定 172④），则取 **A（或 C）**；若「宿主不可漏看」是硬约束，则取 **B**，并接受 minor 提升 + 接口评审 + 回调边界另立项。
+**⚠ 本报告不代裁**：A/B/C 的取舍、是否延续裁定 172④ 的签名纪律、是否把 Optimization 扩进清单 ⇒ **请负责人裁定**。
 
 ---
 
@@ -252,7 +252,7 @@
 |---|---|---|
 | 给族入口加 `int32_t* outcome` 等 verdict 出参（界定方式 B） | `FN` 行变 ⇒ **破坏性** ⇒ minor 提升 + `--accept` + 接口评审 | 若选 B 则**必须** |
 | 给 `XfNewtonReport` / `XfOptResult` / `XfSpectralReport` / `XfFatigueResult` 加 `fault` 字段 | `FL` 行新增 ⇒ **破坏性**（且 `structSize` = `sizeof` ⇒ 旧二进制拷贝方**静默破坏**） | **不必须**（ctx 槽可替代） |
-| 给 `XfStepResult` 加 fault 字段 | 同上；且与裁定 52⑦ 已定「fault 只存 Analysis 内部，公共面零破坏」**冲突** | **不必须** |
+| 给 `XfStepResult` 加 fault 字段 | 同上；且与裁定 164⑦ 已定「fault 只存 Analysis 内部，公共面零破坏」**冲突** | **不必须** |
 | 新增公共入口 | 纯新增 ⇒ 仍需重基线（`abi.py` 对追加也判红） | **不必须**（A/C 不需要） |
 | `XfSolver_AskFault(analysis)` 由桩换真转发 | **零变化**（入口已在基线，只是实现换真）⇒ **强烈建议优先做这一件** | — |
 | 把族私有状态挂到 `XfSolverCtx::familyState` | ⚠ **ABI 工具看不见**（`abi.py` 的字段类型表不覆盖 `void*` ⇒ 工具盲点，`l8_ctx_impl.md` §6④ 已登记）⇒ 布局变更**不被 ABI 门禁捕获** ⇒ 判据须靠单测 | — |
@@ -261,13 +261,13 @@
 
 ## 5. 与第 4 步（撤 6 处承诺）的关系
 
-### 5.1 将被撤的 6 处（裁定 51①甲 + 裁定 52⑥；行号成稿时刻实测）
+### 5.1 将被撤的 6 处（裁定 163①甲 + 裁定 164⑥；行号成稿时刻实测）
 
 | # | 头 | 入口 | 现承诺（`@return`） | 该入口**接不接 ctx** | ctx 通道能否承载 |
 |---|---|---|---|---|---|
 | 1 | `Solver/Fatigue.h` | `XfFatigue_Life` | `XF_MATH_NO_CONVERGE`（评估不收敛） | ✅ `void* ctx` | ✅ |
 | 2 | `Solver/Fluid.h` | `XfFluid_Solve` | `XF_MATH_NO_CONVERGE`（外迭代超限） | ✅ | ✅ |
-| 3 | `Solver/Coupled.h` | `XfBlockSolveFn`（**回调 typedef**） | `XF_MATH_NO_CONVERGE`（子问题不收敛，原样透传） | ⚠ 回调返回值是 `int32_t`，**不是 `XfStatus`** | ⚠ **不成立**（回调边界无 verdict 出参位置；改签名 = 破坏性，裁定 60⑪ 已另立项） |
+| 3 | `Solver/Coupled.h` | `XfBlockSolveFn`（**回调 typedef**） | `XF_MATH_NO_CONVERGE`（子问题不收敛，原样透传） | ⚠ 回调返回值是 `int32_t`，**不是 `XfStatus`** | ⚠ **不成立**（回调边界无 verdict 出参位置；改签名 = 破坏性，裁定 172⑪ 已另立项） |
 | 4 | `Solver/Coupled.h` | `XfOverset_Create` | `XF_MATH_NO_CONVERGE`（**插值搜索失败**） | ❌ **不接 ctx**（入参是 `XfArena*` + 两个 mesh） | ❌ **不成立** |
 | 5 | `Solver/Coupled.h` | `XfCosi_Exchange` | `XF_MATH_NO_CONVERGE`（**外部模型不收敛**，原样透传） | ❌ **不接 ctx**（入参是 `XfCosiLink`） | ❌ **不成立** |
 | 6 | `Solver/Coupled.h` | `XfCoupled_Solve` | `XF_MATH_NO_CONVERGE`（场间耦合不收敛） | ✅ | ✅（含**父层代报**子问题 fault） |
@@ -278,13 +278,13 @@
 
 | # | 前置 | 现状（实测） | 判据 |
 |---|---|---|---|
-| P1 | **承载实现落地**（裁定 52⑥ 硬约束：撤承诺严禁早于承载落地） | 九族**全为桩**；`src/Solver/**` 返 `NO_CONVERGE` **0 命中** | `solver_fault_outlet.md` §3 的**四条判据**全部可验：头级 grep=0 / 语义级 verdict 非空 / 出口级「写不出 ⇒ `XF_BAD_PARAM`」/ 可读级三入口真实化（**④ 已满足**） |
+| P1 | **承载实现落地**（裁定 164⑥ 硬约束：撤承诺严禁早于承载落地） | 九族**全为桩**；`src/Solver/**` 返 `NO_CONVERGE` **0 命中** | `solver_fault_outlet.md` §3 的**四条判据**全部可验：头级 grep=0 / 语义级 verdict 非空 / 出口级「写不出 ⇒ `XF_BAD_PARAM`」/ 可读级三入口真实化（**④ 已满足**） |
 | P2 | ⚠ **接线**：族入口必须**拿到分析的内嵌 ctx** | 实测 `src/` 中**没有任何代码**把 `&impl->ctx` 传给族入口；`Analysis.cpp` 的 `RunStep` 只有一处**注释标记**的「求解后端接入点」 | 接线后：族调 `ReportVerdict` **返 `XF_OK`**（返回 `XF_BAD_PARAM` 即为槽不可用）⇒ **这是 3′ 最容易被漏掉的一步** |
 | P3 | **#3 #4 #5 三处逐处定性** | 未定性 | 每处给出「是否属 XF 的求解步不收敛」的结论；不属者改语义（外部/几何失败另有其码）或走别的承载 |
-| P4 | **矩阵与散文同批改**（裁定 51③） | `Fatigue.h` 有矩阵行 + 解释条；`Fluid.h` 有矩阵行；`Coupled.h` **无矩阵块**（须新建）；`Transient.h` 亦无矩阵块（但不承诺该码） | `python3 tools/failmatrix.py --root .` **0 违规**；散文↔矩阵差异计数**逐项不变** |
-| P5 | **`XfSolver_AskFault(analysis)` 只读转发真实化**（裁定 60 解锁项） | ⚠ **仍是生成桩** ⇒ 按 Analysis 句柄读故障**至今不通** | 桩摘除 + 单测（转发到 ctx 槽）⇒ **零 ABI 变化** |
-| P6 | **同文件自相矛盾消解**（裁定 51③④） | `Fluid.h`：`@return` + 矩阵行 ↔ 共同纪律「不收敛不是状态码」；`Optimization.h`：同型 | 散文自洽 |
-| P7 | **口径对账**（裁定 51①乙 / 裁定 52⑥） | `00 篇 §1.1` 与 `Status.h` 头注的**分层限定**、ADR-2「L1 除外」据 `solver_fault_outlet.md` §5 尚未改 | 与实现**并行**，不阻断（`03 篇:41` 已是对的 ⇒ 不改） |
+| P4 | **矩阵与散文同批改**（裁定 163③） | `Fatigue.h` 有矩阵行 + 解释条；`Fluid.h` 有矩阵行；`Coupled.h` **无矩阵块**（须新建）；`Transient.h` 亦无矩阵块（但不承诺该码） | `python3 tools/failmatrix.py --root .` **0 违规**；散文↔矩阵差异计数**逐项不变** |
+| P5 | **`XfSolver_AskFault(analysis)` 只读转发真实化**（裁定 172 解锁项） | ⚠ **仍是生成桩** ⇒ 按 Analysis 句柄读故障**至今不通** | 桩摘除 + 单测（转发到 ctx 槽）⇒ **零 ABI 变化** |
+| P6 | **同文件自相矛盾消解**（裁定 163③④） | `Fluid.h`：`@return` + 矩阵行 ↔ 共同纪律「不收敛不是状态码」；`Optimization.h`：同型 | 散文自洽 |
+| P7 | **口径对账**（裁定 163①乙 / 裁定 164⑥） | `00 篇 §1.1` 与 `Status.h` 头注的**分层限定**、ADR-2「L1 除外」据 `solver_fault_outlet.md` §5 尚未改 | 与实现**并行**，不阻断（`03 篇:41` 已是对的 ⇒ 不改） |
 
 ### 5.3 顺序（不得颠倒）
 
@@ -309,7 +309,7 @@
 | R1 | ⚠ **接线漏**：族入口拿不到分析 ctx | 族写不进槽（`ReportVerdict` 返 `XF_BAD_PARAM`）⇒ 静默失败（直到单测才暴露） | 接线列为 3′ 的**第一个**子项；单测断言「族内 `ReportVerdict` 返 `XF_OK`」 |
 | R2 | **步级记账无源**：`XfConvergeFault` 的 `stepId`/`incId`/`tryNums`/`cutbackCount`/`incSize` 属步驱动，族不知道 | fault 定位不到「哪一步哪一增量」⇒ 诊断价值腰斩 | 二选一：族填 `-1`（明示降级）/ **步驱动二次合并**（`AskFaultCtx` 读回 → 覆盖 → 再 `ReportVerdict`；零公共面） |
 | R3 | **主导自由度不可得**：`dominantDof[8]` 需按归一化残差排序的自由度 | **任何族当前都没有** ⇒ 首版 `dominantDofNums = 0` ⇒ **「定位到自由度级」这一 XF 卖点名存实亡** | 首版**明示**「只到步级 / 准则级」；自由度级另立项 |
-| R4 | **码映射无权威**：族内收敛判据 ↔ 15 个 `XF_CONV_F_*` 无映射表 | 各族自选 ⇒ 语义漂移（`action` 字段同理：裁定 64 口径 α 是「生产方自判」，**权威建议是 `XfSolver_NextAction`**） | 先出一张**映射表**再写代码；`action` 保持 `XF_ACT_NONE`（规则表才是权威） |
+| R4 | **码映射无权威**：族内收敛判据 ↔ 15 个 `XF_CONV_F_*` 无映射表 | 各族自选 ⇒ 语义漂移（`action` 字段同理：裁定 176 口径 α 是「生产方自判」，**权威建议是 `XfSolver_NextAction`**） | 先出一张**映射表**再写代码；`action` 保持 `XF_ACT_NONE`（规则表才是权威） |
 | R5 | **双通道并存**：3′ 只写槽、暂不撤承诺 | 同一处不收敛**既**返状态码**又**有 fault ⇒ 两条通道重复报 | 撤承诺前明确「3′ 期间双通道是**过渡态**」；或先撤（风险见 DR4） |
 | R6 | **回调边界**：Coupled 的子问题不收敛仍无处可写 | `XfBlockSolveFn` 覆盖不到 | 父层代报（`XfCoupled_Solve` 把回调返回码转写进槽）⇒ 覆盖「父层可见」的那部分；回调自身仍需另立项（`SOLVER-FAULT-CALLBACK`） |
 | R7 | **「已检查且无故障」的表示未裁定** | `XF_CONV_F_NONE` 语义是「**调用方不填**」，不是「已检查且确认无故障」⇒ 收敛路径无法在槽里表达该状态 | 只能用 `outcome == XF_STEP_CONVERGED && hasFault == 0` 组合判定 ⇒ 可行，但须把该组合**写进契约**（否则读端无法区分「没查过」与「查过没问题」） |
@@ -321,7 +321,7 @@
 
 | ID | 反向风险 | 说明 |
 |---|---|---|
-| DR1 | 若为了「强制 verdict 出参」给族入口加出参 | ⇒ **公共面变化 + ABI 破坏 + minor 提升 + 接口评审** ⇒ 与裁定 60④ 及「零公共面变化」冲突（§3.3 B） |
+| DR1 | 若为了「强制 verdict 出参」给族入口加出参 | ⇒ **公共面变化 + ABI 破坏 + minor 提升 + 接口评审** ⇒ 与裁定 172④ 及「零公共面变化」冲突（§3.3 B） |
 | DR2 | ⚠ 若 3′ 只做「九族桩真实化」而**不接 fault** | 步驱动 `RunStep` 仍自己造 `XF_CONV_F_ITER_LIMIT` 的占位故障（原因写死为「求解后端未接入」）⇒ **fault 里永远不是真诊断** ⇒ 撤承诺后宿主拿到的是**假诊断** |
 | DR3 | 若 3′ 写槽但**不提供读端** | 宿主无路可读（`AskVerdict` 零消费者）⇒ 通道等于没建 |
 | DR4 | 若 3′ 之后**立刻撤 6 处** | #3 #4 #5 无 ctx 载体 ⇒ **伪成功**（直接违反裁定 52⑤「写不出故障的路径必须返回 `XF_BAD_PARAM`，绝不降级成 XF_OK」） |
@@ -456,7 +456,7 @@ src/Solver/Convergence/Convergence.cpp:11: *      **本文件只承担两个纯�
 src/Solver/Convergence/Stub.cpp:23: *  导出:   XfSolver_AskFault
 src/Solver/Convergence/Stub.cpp:38:XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault)
 
-=== [H] 九族 ctx 首参入口计数（裁定 60 登记：31 入口）===
+=== [H] 九族 ctx 首参入口计数（裁定 172 登记：31 入口）===
   Fatigue.h : ctx首参入口=2
   Fluid.h : ctx首参入口=3
   Coupled.h : ctx首参入口=2
@@ -576,13 +576,13 @@ abi: 快照一致（版本 0.1.0，2541 条）
 ## 8. 未能确定 / 不确定项（**不猜**）
 
 1. **Heat 的定性**：把「时间步降到下限仍不收敛」判为 `XF_BAD_PARAM`（模型病态）是否成立 ⇒ 决定 Heat 是否属 3′ 必做项。**本报告不代裁。**
-2. **Optimization 是否并入撤承诺清单**（MATH 段码 ⇒ 按裁定 53④ 的「按段语义用码」规则与那 6 处同现象，但**不在**裁定 51 甲的清单内）⇒ **需负责人裁定**（建议扩到 7 处；未裁定前不动）。
+2. **Optimization 是否并入撤承诺清单**（MATH 段码 ⇒ 按裁定 165④ 的「按段语义用码」规则与那 6 处同现象，但**不在**裁定 163 甲的清单内）⇒ **需负责人裁定**（建议扩到 7 处；未裁定前不动）。
 3. **Spectral 是否允许「既返 `XF_LINALG_NO_CONVERGE` 又写 ctx fault 槽」**（双通道并存）⇒ **需负责人裁定**。
-4. **「强制」的界定取 A / B / C**；是否延续裁定 60④「九族入口签名一字不改」⇒ **需负责人裁定**。
+4. **「强制」的界定取 A / B / C**；是否延续裁定 172④「九族入口签名一字不改」⇒ **需负责人裁定**。
 5. **`XfBlockSolveFn` 回调边界**：`SOLVER-FAULT-CALLBACK` 独立立项的进度与本项的边界 ⇒ **需负责人裁定**（本报告不越界）。
 6. **步级记账的填充口径**：族填 `-1` 还是步驱动二次合并 ⇒ 影响 fault 的定位价值 ⇒ **需负责人裁定**。
 7. **`dominantDof[]` 首版是否恒为 0**：本报告的判断是「任何族当前都拿不到」⇒ 若第一版就要求自由度级定位，则 3′ 的工作量性质改变（需残差向量通道）⇒ **需负责人裁定**。
-8. **`00 篇 §1.1` / `Status.h` 头注 / ADR-2 的分层限定是否已改**：`solver_fault_outlet.md` §5 列出这三处待改；本报告未读 `txt/**` ⇒ **未能确定**其当前状态（裁定 52⑥ 明写该项「可与实现并行，不阻断」）。
+8. **`00 篇 §1.1` / `Status.h` 头注 / ADR-2 的分层限定是否已改**：`solver_fault_outlet.md` §5 列出这三处待改；本报告未读 `txt/**` ⇒ **未能确定**其当前状态（裁定 164⑥ 明写该项「可与实现并行，不阻断」）。
 9. **九族的实际收敛判据细节**（各族的判据公式、阈值、失败分支）**不可从公共头确定**（九族是桩，无实现可读）⇒ 本报告的「① 拿得到不收敛的点」是**契约层**描述，落地时须以族实现为准。
 
 ---
@@ -593,7 +593,7 @@ abi: 快照一致（版本 0.1.0，2541 条）
 - `include/XF/Solver/Fault.h` · `LayerCtx.h` · `Convergence.h` · `Analysis.h`
 - `src/Solver/Analysis/Analysis.cpp`（**只读**）
 - `docs/DEFECTS/evidence/solver_fault_outlet.md` · `l8_analysis_impl.md` · `l8_ctx_impl.md`
-- `docs/DEFECTS/D-10-dense-rulings.md` 的**裁定 52 / 60 / 72**（另读了**裁定 51 / 53 / 68 / 65 订正**段以确定承诺清单与顺序 ⇒ **同文件内超出点名段落**，在此声明）
+- `docs/DEFECTS/D-10-dense-rulings.md` 的**裁定 164 / 60 / 72**（另读了**裁定 163 / 53 / 68 / 65 订正**段以确定承诺清单与顺序 ⇒ **同文件内超出点名段落**，在此声明）
 
 **路权外但**为核实事实而只读**的文件（逐条；**均未修改**）**：
 
@@ -606,7 +606,7 @@ abi: 快照一致（版本 0.1.0，2541 条）
 | `src/Solver/Convergence/Convergence.cpp` + `src/Solver/Convergence/Stub.cpp` | 核实 `NextAction`/`FaultText` 是否真实化、`XfSolver_AskFault(analysis)` 是否仍是桩 | grep + 定点读 |
 | `docs/DEFECTS/evidence/math_noconverge_scope.md` | 「6 处承诺」的**原始清单与口径**来源 | 全读 |
 | `docs/DEFECTS/evidence/g15_pm001_ledger.md` | 核实「Spectral 是否算第 7 处」的争议 | **仅 grep 命中行** |
-| `docs/DEFECTS/evidence/convergence_rule_gaps.md` | 核实 `action` 字段的口径（裁定 64 口径 α） | **仅 grep 命中行** |
+| `docs/DEFECTS/evidence/convergence_rule_gaps.md` | 核实 `action` 字段的口径（裁定 176 口径 α） | **仅 grep 命中行** |
 | `docs/ABI/XF_0.1.0-abi.txt` | 核实 6 个关键符号**是否已在 ABI 基线内**（零变化结论的依据） | grep |
 | `include/XF/Core/Status.h` | 核实 `XF_MATH_NO_CONVERGE` / `XF_SOLVER_NO_CONVERGE` 的段语义与登记 | grep |
 | `include/XF/Linalg/Sparse.h` · `include/XF/Math/Tensor.h` · `include/XF/Math/Quadrature.h` · `include/XF/Post/Result.h` | L1 层同名码的使用面（判「L1 保留 / L8 撤」的边界） | **仅 grep 命中行** |
@@ -623,9 +623,9 @@ abi: 快照一致（版本 0.1.0，2541 条）
 
 ## 10. 建议（**建议不代裁** —— 裁定权归负责人）
 
-1. **界定取「A（写侧强制）」或「C（A + 读端义务）」** ⇒ **零公共面变化 / ABI 快照不变**，且与裁定 60④「九族入口签名一字不改」不冲突。理由：六个承载符号**全部已在 ABI 基线**；`Fault.h` 的 `XfSolver_ReportVerdict` 本就标注 `[INTERNAL]`「调用方是求解层」⇒ 语义与「九族写槽」**完全吻合**。
+1. **界定取「A（写侧强制）」或「C（A + 读端义务）」** ⇒ **零公共面变化 / ABI 快照不变**，且与裁定 172④「九族入口签名一字不改」不冲突。理由：六个承载符号**全部已在 ABI 基线**；`Fault.h` 的 `XfSolver_ReportVerdict` 本就标注 `[INTERNAL]`「调用方是求解层」⇒ 语义与「九族写槽」**完全吻合**。
 2. **3′ 的第一个子项应是「接线」**，不是「写 fault」：实测 `src/` 中没有任何代码把分析的内嵌 `XfSolverCtx` 传给族入口 ⇒ 不接线则一切为空转（且故障会以 `XF_BAD_PARAM` 的形式**静默**出现）。
-3. **3′ 落地时同步真实化 `XfSolver_AskFault(analysis)` 的只读转发**（裁定 60 解锁项，至今仍是桩）⇒ **零 ABI 变化**，且让宿主有一条「按 Analysis 句柄读故障」的正路。
+3. **3′ 落地时同步真实化 `XfSolver_AskFault(analysis)` 的只读转发**（裁定 172 解锁项，至今仍是桩）⇒ **零 ABI 变化**，且让宿主有一条「按 Analysis 句柄读故障」的正路。
 4. **撤承诺前必须逐处定性 #3 #4 #5**（回调 / `XfOverset_Create` / `XfCosi_Exchange`）⇒ 这三处**不是** XF 的求解步不收敛（分别是回调边界、几何搜索失败、外部模型失败）⇒ 若确认如此，撤的是**措辞**（改语义归位），不是「换一个码」。
 5. **请裁定 Optimization 是否并入清单**（建议并入 ⇒ 7 处），以及 **Heat 的归类**、**Spectral 是否允许双通道**。
 6. **首版 fault 的能力边界建议明示**：只有**步级 + 准则级**（`dominantDofNums = 0`、`elementMinJac = 0`），自由度级定位另立项 ⇒ 避免「交出的是空壳诊断」。

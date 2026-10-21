@@ -85,7 +85,7 @@
 - 事实：背景网格 BVH 查询返回空 ⇒ 该点为孤儿（设计 §7.3）。
 - 事实（散文自述的第二类）：**网格不重叠** ⇒ 今天已写作 `XF_BAD_PARAM` ⇒ **与「插值搜索失败」是散文里两个不同的码，但语义上可能同源**（前景网格整体脱离背景域 ⇒ 既是「不重叠」也是「搜索超限」）⇒ 这正是 D7 要裁的点。
 
-**⚠ 现状的段语义错误（事实）**：散文把「插值搜索失败」写成 `XF_MATH_NO_CONVERGE`（MATH 段第 2 号，注释「迭代不收敛（牛顿/投影/自适应细分）」）。这与裁定 51③ 的分层限定（「**L1 MATH 段的三码 =「算不动」类数值失败**」`03 篇 P4`）**不符** —— 几何搜索未命中**不是**「算不动」。裁定 78 复核原话已点名此点（「`XF_MATH_NO_CONVERGE` 是 MATH 段「算不动」码 ⇒ **用错段**」，见 `docs/DEFECTS/evidence/l8_fam_write_scope.md` §3.4）。
+**⚠ 现状的段语义错误（事实）**：散文把「插值搜索失败」写成 `XF_MATH_NO_CONVERGE`（MATH 段第 2 号，注释「迭代不收敛（牛顿/投影/自适应细分）」）。这与裁定 163③ 的分层限定（「**L1 MATH 段的三码 =「算不动」类数值失败**」`03 篇 P4`）**不符** —— 几何搜索未命中**不是**「算不动」。裁定 78 复核原话已点名此点（「`XF_MATH_NO_CONVERGE` 是 MATH 段「算不动」码 ⇒ **用错段**」，见 `docs/DEFECTS/evidence/l8_fam_write_scope.md` §3.4）。
 
 ### 2.2 `XfCosi_Exchange` —— 外部模型本次交换未成功（**第三方数值结果，XF 只转述**）
 
@@ -140,7 +140,7 @@
 | **公共面影响** | **零**：`Core/Status.h` 一字不改 ⇒ **不触发接口评审 / ABI 流程** | **零** | **要改 `Core/Status.h` 段内码表 ⇒ 公共面变更 ⇒ 必须走接口评审 + ABI 流程**（队列 `notes` 明写）；另需同步 `tests/Unit/TestCore.cpp` 的码登记表（实测该文件逐码登记了 60 个码） | **零** |
 | **与预留码台账的联动** | **不触发** `XF_SOLVER_COUPLE_NOT_CONV` 的消零 | 不触发 | 不触发（但**新码本身**要进 `tools/failmatrix.py` 的 `RESERVED` 表或直接被矩阵引用，否则 W002 会判「未被任何矩阵引用」告警） | 不触发 |
 | **对调用方的影响** | 宿主见 MESH 段 ⇒ 走「查网格」分支（前景/背景是否重叠、点是否在背景域内）；**与既有 16 行矩阵里 `XF_MESH_NOT_FOUND` 的用法同码**（`Field/Form/Mesh/Analysis` 头）⇒ 已按段分流的宿主**零改动** | 宿主见 MATH 段 ⇒ 可能走「数学/数值」诊断分支；**正确动作是改网格而不是改数值参数** ⇒ 动作指引错位 | 宿主见 MESH 段 + 明确的「插值搜索未命中」字样 ⇒ 动作最准 | 宿主见 CORE 段 ⇒ 「参数非法」⇒ 宿主会去查**调用参数**（arena/mesh/cfg），而真正的原因是**两网格的几何关系** ⇒ 诊断误导 |
-| **一句话代价 / 风险** | **代价**：零公共面。**风险**：同码两义——仓内 `XF_MESH_NOT_FOUND` 今天主要用于**编号越界**语义（`Field/Boundary.h`、`Form/Constraint.h`、`Form/Contact.h`、`Form/Load.h`、`Mesh/Topology.h`），本处是**几何位置**语义 | **代价**：零公共面。**风险**：段语义与裁定 51③ 分层限定**冲突**（MATH 段 = L1 算不动类）；且该码在仓内**近乎独占**（仅 1 个矩阵行引用） | **代价**：一次公共面变更（接口评审 + ABI + 码表 + 登记表）。**风险**：长期公共面负担；与「网格不重叠」必须**分码**才值当 | **代价**：零公共面。**风险**：把「改参数」与「改网格」并成一码；且仓内已有「用 `XF_BAD_PARAM` 表达模型病态」的先例（`Solver/Heat.h` 的 `XfHeat_Step` 把「时间步降到下限仍不收敛」写成 `XF_BAD_PARAM`，见 `l8_fam_write_scope.md` §2 表）⇒ 该先例被裁定 73① 判为「模型病态型」信号，**不是**本处这类几何事实 |
+| **一句话代价 / 风险** | **代价**：零公共面。**风险**：同码两义——仓内 `XF_MESH_NOT_FOUND` 今天主要用于**编号越界**语义（`Field/Boundary.h`、`Form/Constraint.h`、`Form/Contact.h`、`Form/Load.h`、`Mesh/Topology.h`），本处是**几何位置**语义 | **代价**：零公共面。**风险**：段语义与裁定 163③ 分层限定**冲突**（MATH 段 = L1 算不动类）；且该码在仓内**近乎独占**（仅 1 个矩阵行引用） | **代价**：一次公共面变更（接口评审 + ABI + 码表 + 登记表）。**风险**：长期公共面负担；与「网格不重叠」必须**分码**才值当 | **代价**：零公共面。**风险**：把「改参数」与「改网格」并成一码；且仓内已有「用 `XF_BAD_PARAM` 表达模型病态」的先例（`Solver/Heat.h` 的 `XfHeat_Step` 把「时间步降到下限仍不收敛」写成 `XF_BAD_PARAM`，见 `l8_fam_write_scope.md` §2 表）⇒ 该先例被裁定 73① 判为「模型病态型」信号，**不是**本处这类几何事实 |
 | **可验证判据** | ① 矩阵行含 `XF_MESH_NOT_FOUND` 且散文 `@return` 同步提 ⇒ **PM001 0**（沙盒实测）；② `failmatrix` 登记数**不变**（该码已被引用 ⇒ W002 不新增告警） | ① 同上（PM001 0）；② `XF_MATH_DOMAIN` 的矩阵引用行数 1 → 2 | ① 登记表码数 60 → **61**；② `tests/Unit/TestCore.cpp` 码表同步；③ 走接口评审 + ABI 流程 | ① 散文与矩阵同步（PM001 0）；② 「网格不重叠」与「插值搜索失败」**合并成一码** ⇒ 散文的两个子句要重写 |
 
 > **对照基线（已被裁定排除，仅列出以说明「不动」不是选项）**：维持 `XF_MATH_NO_CONVERGE` 不动 —— 违反裁定 78 类丙（「应改为各自语义的专属码」）与裁定 79 末段（同类）⇒ **排除**。
@@ -164,7 +164,7 @@
 | 入口 | 路径 | 码 | 段 | 公共面 | 一句话代价 / 风险 |
 |---|---|---|---|---|---|
 | `XfOverset_Create` | 甲 | `XF_MESH_NOT_FOUND` | MESH | **零** | 零成本复用；但与「编号越界」同码两义 |
-| | 乙 | `XF_MATH_DOMAIN` | MATH | 零 | 零成本；但段语义与裁定 51③ 冲突（不是「算不动」） |
+| | 乙 | `XF_MATH_DOMAIN` | MATH | 零 | 零成本；但段语义与裁定 163③ 冲突（不是「算不动」） |
 | | 丙 | 新增 MESH 11 | MESH | **有** | 语义最准；一次公共面变更（评审 + ABI） |
 | | 丁 | `XF_BAD_PARAM` | CORE | 零 | 零成本；把「改网格」误导成「改参数」 |
 | `XfCosi_Exchange` | 甲 | 新增 SOLVER 6 | SOLVER | **有** | 语义准、动作对；一次公共面变更，且丢了 FMU 失败类别 |
@@ -181,7 +181,7 @@
 ### D1 几何搜索失败归哪个段？（题面 ①）
 
 - **读法 A：MESH 段**（失败对象是网格实体/几何位置）⇒ 后果：可复用 `XF_MESH_NOT_FOUND`（零公共面）或新增 MESH 码（一次公共面变更）。
-- **读法 B：MATH 段**（搜索是 L1 数值算法，「算不动」）⇒ 后果：复用 `XF_MATH_DOMAIN`；**但与裁定 51③ / `03 篇 P4` 的分层限定冲突**（MATH 段只承载「算不动」三类数值失败），且宿主会被导向「调数值参数」而非「改网格」。
+- **读法 B：MATH 段**（搜索是 L1 数值算法，「算不动」）⇒ 后果：复用 `XF_MATH_DOMAIN`；**但与裁定 163③ / `03 篇 P4` 的分层限定冲突**（MATH 段只承载「算不动」三类数值失败），且宿主会被导向「调数值参数」而非「改网格」。
 - **读法 C：SOLVER 段**（入口属 L8 编排）⇒ 后果：SOLVER 段再添一个「非收敛型」码，与该段已登记的 `XF_SOLVER_NO_CONVERGE`（**制度性留空**）的制度相冲。
 - **读法 D：CORE 段**（模型配置非法）⇒ 后果：零公共面；但「网格不重叠」与「插值搜索失败」被并成一码，丢掉 D7 的区分。
 - **本项倾向：A（MESH 段）**。理由：① 失败对象是**网格/几何**，不是迭代 ⇒ 段按**语义**取，不按「头在哪一层」取（仓内**已有跨段先例**：`Solver/Analysis.h` 的 `XfAnalysis_AskStep` 矩阵行就列了 MESH 段的 `XF_MESH_NOT_FOUND`；`Solver/Fatigue.h` 的 `XfFatigue_Damage` 列了 MATH 段的 `XF_MATH_DOMAIN`）；② `03 篇 P4` 明确 MATH 段只承载「算不动」三类；③ 复用 `XF_MESH_NOT_FOUND` ⇒ **零公共面**，可绕过接口评审与 ABI 流程。
@@ -277,7 +277,7 @@
  *         XF_SOLVER_COSI_MODEL_FAIL（让上层决定是否切步）。
 ```
 
-⚠ **同时要改的散文**：① `XfCosi_Exchange` 的 `@return` 里「**原样透传**」四个字**必须删掉或改写** —— 今天 XF 做的不是原样透传（它转述成 XF 的码），留着会与新码语义打架；② `XfOverset_Create` 的 `@warning`（「搜索距离超限……必须报错而不是放宽」）**建议保留并加一句**「此时返回的即是插值搜索失败码」；③ 块内「共同纪律」段的第三条**必须限定主语**为「XF **自身**迭代」（否则与 `XfCosi_Exchange` 的「外部模型不收敛用状态码表达」**自相矛盾** —— 仓内先例：`Solver/Fluid.h` 的同文件自相矛盾被裁定 51④ 记为真缺陷）。
+⚠ **同时要改的散文**：① `XfCosi_Exchange` 的 `@return` 里「**原样透传**」四个字**必须删掉或改写** —— 今天 XF 做的不是原样透传（它转述成 XF 的码），留着会与新码语义打架；② `XfOverset_Create` 的 `@warning`（「搜索距离超限……必须报错而不是放宽」）**建议保留并加一句**「此时返回的即是插值搜索失败码」；③ 块内「共同纪律」段的第三条**必须限定主语**为「XF **自身**迭代」（否则与 `XfCosi_Exchange` 的「外部模型不收敛用状态码表达」**自相矛盾** —— 仓内先例：`Solver/Fluid.h` 的同文件自相矛盾被裁定 163④ 记为真缺陷）。
 
 ### 5.3 块的**骨架**（8 行 + 共同纪律段）—— 一次到位，避免同一头二次改表
 
@@ -347,7 +347,7 @@
 | 判据 | 判红？ | 建块后对这两行的实际判定（沙盒实测） |
 |---|---|---|
 | **PM001（散文承诺了而矩阵未列）** | **是（唯一判红项）** | **0** ⇒ 两行散文与矩阵**逐条对齐**即不判红。⚠ 若只改矩阵不改散文（或只改散文不改矩阵）⇒ **判红** ⇒ 矩阵与散文**必须同批改**（裁定 78 门禁口径提醒①） |
-| PM002（矩阵列了而散文未提） | 否（告警） | **不增**（仍 12 条，全在 `Comp/Registry.h` / `IO/*` / `Solver/Analysis.h`）⇒ 块内多列的 `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` 全部落到 **PM004**（照常打印、不判红）—— 因为块的「共同纪律」段**声明**了这两个码（**前瞻性列码**约定，裁定 44⑥ / 裁定 50⑤）⇒ **共同纪律段必须写全** |
+| PM002（矩阵列了而散文未提） | 否（告警） | **不增**（仍 12 条，全在 `Comp/Registry.h` / `IO/*` / `Solver/Analysis.h`）⇒ 块内多列的 `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` 全部落到 **PM004**（照常打印、不判红）—— 因为块的「共同纪律」段**声明**了这两个码（**前瞻性列码**约定，裁定 156⑥ / 裁定 162⑤）⇒ **共同纪律段必须写全** |
 | PM003（矩阵有行但找不到 `@return` 散文） | 否（告警） | 不增（8 行都有 `@return`） |
 | PM004（前瞻性列码） | 否 | **+15**（320 → 335）⇒ 这 15 条是**新块自带的**：`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` 在两行上的多列 ⇒ **不判红**，但**会持续打印** ⇒ 若嫌吵，可在这两行的散文里**显式提**这两个码 |
 
@@ -396,7 +396,7 @@ python3 tools/matrix_geom.py --check --root .   # 期望：Coupled.h 自身 0 �
 ### 7.3 **读过的文件**（**路权外读取已披露**）
 
 - **本项路权内**（队列 `readScope`）：`include/XF/Solver/Coupled.h`（只读）· `include/XF/Core/Status.h`（只读）· `docs/DEFECTS/evidence/callback_fault_outlet.md` · `docs/DEFECTS/evidence/l8_fam_write_scope.md`。
-- **⚠ 路权外读取（披露）**：`docs/DEFECTS/D-10-dense-rulings.md`（裁定 51/78/79/80/81 原文）· `docs/BACKLOG/queue.json`（本项队列条目）· `tools/failmatrix.py` · `tools/prose_matrix_check.py` · `tools/matrix_geom.py` · `src/Solver/Coupled/Stub.cpp` · `include/XF/Core/Entity.h`（`XfOverset`/`XfCosiLink` 句柄）· `include/XF/Solver/Transient.h`（块范式 + 在飞项）· `include/XF/Solver/Heat.h` · `include/XF/Solver/Fatigue.h` · `include/XF/Solver/Fluid.h` · `include/XF/Solver/Optimization.h` · `include/XF/Solver/Analysis.h` · `include/XF/Form/Contact.h` · `include/XF/Mesh/Topology.h` · `include/XF/Field/Boundary.h` · `include/XF/Math/Tensor.h` · `include/XF/Post/Result.h` · `include/XF/Linalg/Sparse.h` · `tests/Unit/TestCore.cpp` · `txt/XF/12_耦合与多物理场设计.md` · `txt/XF/00_总纲与架构设计.md`（§1.1）· `txt/XF/03_数学与数值内核设计.md`（P4）· `.gitignore`。
+- **⚠ 路权外读取（披露）**：`docs/DEFECTS/D-10-dense-rulings.md`（裁定 163/78/79/80/81 原文）· `docs/BACKLOG/queue.json`（本项队列条目）· `tools/failmatrix.py` · `tools/prose_matrix_check.py` · `tools/matrix_geom.py` · `src/Solver/Coupled/Stub.cpp` · `include/XF/Core/Entity.h`（`XfOverset`/`XfCosiLink` 句柄）· `include/XF/Solver/Transient.h`（块范式 + 在飞项）· `include/XF/Solver/Heat.h` · `include/XF/Solver/Fatigue.h` · `include/XF/Solver/Fluid.h` · `include/XF/Solver/Optimization.h` · `include/XF/Solver/Analysis.h` · `include/XF/Form/Contact.h` · `include/XF/Mesh/Topology.h` · `include/XF/Field/Boundary.h` · `include/XF/Math/Tensor.h` · `include/XF/Post/Result.h` · `include/XF/Linalg/Sparse.h` · `tests/Unit/TestCore.cpp` · `txt/XF/12_耦合与多物理场设计.md` · `txt/XF/00_总纲与架构设计.md`（§1.1）· `txt/XF/03_数学与数值内核设计.md`（P4）· `.gitignore`。
   ⇒ **以上全部只读**；**未修改任何一处**。
 
 ### 7.4 **本项未改任何源文件**（声明）
@@ -408,4 +408,4 @@ python3 tools/matrix_geom.py --check --root .   # 期望：Coupled.h 自身 0 �
 
 ---
 
-**关联章节**：`docs/DEFECTS/D-10-dense-rulings.md`（裁定 51 · 裁定 78 · 裁定 79 · 裁定 80）· `docs/DEFECTS/evidence/callback_fault_outlet.md` · `docs/DEFECTS/evidence/l8_fam_write_scope.md` · `include/XF/Solver/Coupled.h` · `include/XF/Core/Status.h` · `include/XF/Core/Entity.h` · `src/Solver/Coupled/Stub.cpp` · `tools/failmatrix.py` · `tools/prose_matrix_check.py` · `tools/matrix_geom.py` · `txt/XF/12_耦合与多物理场设计.md` · `txt/XF/00_总纲与架构设计.md` · `txt/XF/03_数学与数值内核设计.md`。
+**关联章节**：`docs/DEFECTS/D-10-dense-rulings.md`（裁定 163 · 裁定 78 · 裁定 79 · 裁定 80）· `docs/DEFECTS/evidence/callback_fault_outlet.md` · `docs/DEFECTS/evidence/l8_fam_write_scope.md` · `include/XF/Solver/Coupled.h` · `include/XF/Core/Status.h` · `include/XF/Core/Entity.h` · `src/Solver/Coupled/Stub.cpp` · `tools/failmatrix.py` · `tools/prose_matrix_check.py` · `tools/matrix_geom.py` · `txt/XF/12_耦合与多物理场设计.md` · `txt/XF/00_总纲与架构设计.md` · `txt/XF/03_数学与数值内核设计.md`。

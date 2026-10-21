@@ -4,7 +4,7 @@
  *  文件:   tests/Unit/Solver/TestSolverFault.cpp
  *  模块:   tests / unit / solver / fault
  *  职责:   ctx 级 fault 通道与强制 verdict 出参的契约测试
- *          （D-10 裁定 52⑤ 的「禁伪成功」判据）
+ *          （D-10 裁定 164⑤ 的「禁伪成功」判据）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -25,7 +25,7 @@
  *  线程:   non-thread-safe
  *------------------------------------------------------------------------------
  *  变更:
- *      2026-10-20  rev1  初版（D-10 裁定 52 承载实现回归）
+ *      2026-10-20  rev1  初版（D-10 裁定 164 承载实现回归）
  *============================================================================*/
 #include "XF/Solver/Fault.h"
 
@@ -272,7 +272,7 @@ void CaseOverwrite()
 
 int main()
 {
-    std::printf("=== XF 单元测试 · L8 ctx 级 fault 通道（D-10 裁定 52）===\n");
+    std::printf("=== XF 单元测试 · L8 ctx 级 fault 通道（D-10 裁定 164）===\n");
     CaseInit();
     CaseNoFakeSuccess();
     CaseVerdictNotEmpty();

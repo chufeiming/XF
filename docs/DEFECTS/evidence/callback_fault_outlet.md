@@ -11,9 +11,9 @@
 ## 0. 结论速览（各一句）
 
 1. **回调边界的现状一句话结论**：`include/XF/Solver/Coupled.h` 全文**只有一个**函数指针 typedef —— `XfBlockSolveFn`（`typedef int32_t (*XfBlockSolveFn)(void* ctx, XfField* fields, XfField* out);`）；它由 `XfCoupled_Solve` 消费，而 `XfCoupled_Solve` 的实现（`src/Solver/Coupled/Stub.cpp`）是生成桩且写了 `(void)solve;` ⇒ **今天回调的返回值没有任何消费方**；喂它的人也**不存在**（`src/Solver/Analysis/Analysis.cpp` 的 `CallSolveBackend` 对 `XF_STEPKIND_COUPLED` 走「后端未接入」分支，注释明写「COUPLED → `XfCoupled_Solve` 需**子问题回调**与**场**」）。
-2. **「回调返回 `int32_t`」承载不了什么**：回调**没有 verdict 出参位置**，且回调的 ctx 是**回调期 ctx**（`Solver/LayerCtx.h` 明文点名排除）⇒ 回调**自己写不了**层内 ctx 的故障槽 ⇒ 子问题不收敛时，宿主/求解层最多拿到**一个整数** ⇒ 拿不到 `XfConvergeFault` ⇒ 走不了 `XfSolver_NextAction` 的 **20 条规则表**（`09 篇 §7.4` rev2）⇒ 诊断降级为「一个码」；**且 `XfConvergeFault` 里没有「是哪个子问题」的字段**（冻结结构体，裁定 52④ 不许改）⇒ 父层代报也标不出子问题身份。
+2. **「回调返回 `int32_t`」承载不了什么**：回调**没有 verdict 出参位置**，且回调的 ctx 是**回调期 ctx**（`Solver/LayerCtx.h` 明文点名排除）⇒ 回调**自己写不了**层内 ctx 的故障槽 ⇒ 子问题不收敛时，宿主/求解层最多拿到**一个整数** ⇒ 拿不到 `XfConvergeFault` ⇒ 走不了 `XfSolver_NextAction` 的 **20 条规则表**（`09 篇 §7.4` rev2）⇒ 诊断降级为「一个码」；**且 `XfConvergeFault` 里没有「是哪个子问题」的字段**（冻结结构体，裁定 164④ 不许改）⇒ 父层代报也标不出子问题身份。
 3. **候选路径 4 条**（甲 父层代报 / 乙 新头+新回调 typedef+新入口 / 丙 改返回类型为 `XfStatus` + verdict 出参 / 丁 改用 SOLVER 段预留码 `XF_SOLVER_COUPLE_NOT_CONV`）—— 机制、公共面影响、调用方改动量、风险、可验证判据逐条见 §3，**本报告不代裁**。
-4. **必须先裁的决策点 10 条**（D0–D9）见 §4；其中 **D0 是口径张力**（裁定 51①甲「撤 6 处」vs 裁定 73①③「保留段语义码」vs 裁定 78 类甲「删码」），**D6/D7** 是本项实测新发现的**门禁盲区**。
+4. **必须先裁的决策点 10 条**（D0–D9）见 §4；其中 **D0 是口径张力**（裁定 163①甲「撤 6 处」vs 裁定 73①③「保留段语义码」vs 裁定 78 类甲「删码」），**D6/D7** 是本项实测新发现的**门禁盲区**。
 5. **两条实测新发现（与《`l8_fam_write_scope.md》不矛盾，但补上了它没测的两件事）**：
    - ① **`tools/abi.py` 对「返回 `int32_t` 的函数指针 typedef」无牙**：实测保持 `int32_t` 返回、只加 fault 出参 ⇒ ABI 快照**零漂移**（2541 行逐字节相同）；改成 `XfStatus` 返回 ⇒ 快照**多出一行** ⇒ 判红。⇒ 走「保持 `int32_t` + 加出参」的路径**没有 ABI 门禁兜底**。
    - ② **`tools/prose_matrix_check.py` 看不见回调 typedef 的 `@return`**：实测把 `XfBlockSolveFn` 的 `@return` 从 `XF_MATH_NO_CONVERGE` 改成 `XF_LINALG_SINGULAR` ⇒ 发现项 **325 → 325**、对账入口 **281 → 281** 完全不变（`XfBlockSolveFn` 不在工具识别的 429 个入口集合里）⇒ 改回调契约散文**零门禁**。
@@ -62,7 +62,7 @@
 | **谁调用（谁消费回调）** | 唯一调用点是 `XfCoupled_Solve`（`include/XF/Solver/Coupled.h`，形参 `solve`）。其实现 `src/Solver/Coupled/Stub.cpp` 的 `XfCoupled_Solve` 是 **`tools/gen_stub.py` 生成的桩**（文件头有 `XF_STUB_GENERATED 1` 哨兵）且函数体第一句就是 `(void)ctx; (void)cfg; (void)solve; (void)fields;` ⇒ **回调根本不被调用**。 |
 | **谁喂它** | **今天没有人喂**。`src/Solver/Analysis/Analysis.cpp` 的 `CallSolveBackend` 对 `XF_STEPKIND_COUPLED` 落在「本批不接线」分支（`return XF_NOT_IMPLEMENTED;`），注释逐条列明缺口：「COUPLED → `XfCoupled_Solve` 需**子问题回调**与**场**」。⇒ 回调的**生产者**（宿主侧实现）今天也不存在。 |
 | **回调的返回值当前被谁消费** | **没有人消费**。`src/` 侧 `XfBlockSolveFn` 只出现 1 次（`Stub.cpp` 的形参）；`src/Solver/**` 返 `NO_CONVERGE` 的实现命中 **0**。⇒ 头注承诺的「原样透传」在实现里**不存在对应代码路径**。 |
-| **消费方怎么判断失败** | **尚未存在**。`XfCoupled_Solve` 的 `@return` 承诺是「场间耦合不收敛返回 `XF_MATH_NO_CONVERGE`；块矩阵非奇异失败返回 `XF_LINALG_SINGULAR`」，即**用状态码表达数值失败** ⇒ 与裁定 51① 的分层口径（L8 求解步的不收敛 = outcome + fault，不入状态码）**方向相反**。 |
+| **消费方怎么判断失败** | **尚未存在**。`XfCoupled_Solve` 的 `@return` 承诺是「场间耦合不收敛返回 `XF_MATH_NO_CONVERGE`；块矩阵非奇异失败返回 `XF_LINALG_SINGULAR`」，即**用状态码表达数值失败** ⇒ 与裁定 163① 的分层口径（L8 求解步的不收敛 = outcome + fault，不入状态码）**方向相反**。 |
 | **同族另两处「不收敛」承诺** | `XfOverset_Create`（几何/插值搜索失败 ⇒ `XF_MATH_NO_CONVERGE`）· `XfCosi_Exchange`（外部模型不收敛 ⇒ `XF_MATH_NO_CONVERGE`「原样透传，让上层决定是否切步」）⇒ 按裁定 78 类丙，二者**不接 ctx**、**不得**改写成「写 ctx 槽」，须改用各自语义的专属码（**另立裁定**）。 |
 
 **一句话结论**：**回调边界的现状 = 一条已发布的 `int32_t` 回调契约 + 一个恒返 `XF_NOT_IMPLEMENTED` 的桩 + 一个「不接线」的分析层 ⇒ 契约承诺了「原样透传 `XF_MATH_NO_CONVERGE`」，实现里既无回调调用点、也无返回值消费方。**
@@ -72,7 +72,7 @@
 **场景**：弱耦合（`XF_CPL_SEQ_WEAK`，`Coupled.h` 的 `XfCouplingKind` 默认值）的一个增量里，场 0（结构）已收敛、场 1（流体）牛顿迭代打满 ⇒ 子问题回调返回 `XF_MATH_NO_CONVERGE`（`int32_t`）给 `XfCoupled_Solve`。
 
 **缺口 1 —— 没有结构化故障的出口位置**
-回调签名里**没有**任何出参能交出 `XfConvergeFault`（`Solver/Convergence.h` 的冻结结构体，裁定 52④ 不许改）⇒ 宿主/求解层拿到的只有「一个整数」。
+回调签名里**没有**任何出参能交出 `XfConvergeFault`（`Solver/Convergence.h` 的冻结结构体，裁定 164④ 不许改）⇒ 宿主/求解层拿到的只有「一个整数」。
 **缺口 2 —— 回调自己也不能写 ctx 槽**
 回调的 `ctx` 是**回调期 ctx**（`LayerCtx.h:30` 点名排除）⇒ `XfSolver_ReportVerdict` 对它不成立 ⇒ **「回调写 ctx」这条路结构上不通**（这是本项与「族侧写 ctx fault 槽」（子项②）**不是同一件事**的根本原因）。
 **缺口 3 —— 父层代报只能代报「码」，代报不出「诊断」**
@@ -92,7 +92,7 @@
 **缺口 5 —— 没有「是哪个子问题」的字段**
 `XfConvergeFault` 的字段清单（`Convergence.h`：`code`/`contactMode`/`action`/`stepId`/`incId`/`tryNums`/`iterNums`/`maxIterNums`/`cutbackCount`/`residRatio`/`residTolerance`/`incSize`/`dominantDof[8]`/`dominantDofNums`/`elementMinJac`/`contactPairNums`/`actionHint`）**没有子问题标识**⇒ 父层代报时**标不出「是场 1 不收敛」**⇒ 多场耦合的诊断定位不了。
 **缺口 6 —— 段语义越层**
-`XF_MATH_NO_CONVERGE` 是 **MATH 段**（`include/XF/Core/Status.h:120`「迭代不收敛（牛顿/投影/自适应细分）」，L1「算不动」类）；用它在 L8 回调边界表达「子问题不收敛」是**越层**（裁定 51① 分层口径：L8 求解步的不收敛走 outcome + fault，**不入状态码**）。
+`XF_MATH_NO_CONVERGE` 是 **MATH 段**（`include/XF/Core/Status.h:120`「迭代不收敛（牛顿/投影/自适应细分）」，L1「算不动」类）；用它在 L8 回调边界表达「子问题不收敛」是**越层**（裁定 163① 分层口径：L8 求解步的不收敛走 outcome + fault，**不入状态码**）。
 **缺口 7 —— 回调中途失败时「已提交增量」的记账无处着落**
 `XfCoupled_Solve` 的 `fields` 是**就地更新**的（`@param[in] fields 场数组（长度 = cfg->fieldNums；**就地更新**）`），且回调的 `out` **可以与输入同一数组**（`@param[out] out 出参场（长度 = 场数；可与输入同一数组，就地更新）`）⇒ 弱耦合下**场 0 已经写进 `fields`、场 1 失败** ⇒ `fields` 处于**半更新**状态；而 `Coupled.h` **没有任何回滚/记账契约**（无 `out` 之外的出参，无回滚入口）。
 ⇒ 仓内**有回滚先例**可参照：`include/XF/Material/MaterialModel.h` 的 `XfMatlRollbackFn`（`:236`，其 `@note` 明写「增量被切割时调用。**回滚不完整是『步重启后结果漂移』的头号原因**」）—— 但那是**材料层**的私有机制，耦合层今天没有对应物。
@@ -101,7 +101,7 @@
 
 ## 3. 方案对比（**4 条互斥路径；本报告不代裁**）
 
-> **共同硬约束（对四条全部成立）**：① 零第三方运行时依赖；② 内核禁异常、禁 RTTI、禁裸 `new/delete`（走 `XfMem`/`XfArena`）；③ 确定性优先（禁 RNG、禁哈希序遍历、归约按下标升序串行折叠）；④ **状态码与数值失败严格分离**（数值不收敛不是状态码，走 `XfStepOutcome` + `XfConvergeFault`）；⑤ 裁定 52④：**冻结结构体一律不改**（`XfConvergeFault` / `XfSolverOpts` 不动）⇒ 要扩展就**新建头**（ADR-0016）；⑥ 裁定 78 D8：**不出现第二份诊断事实源**（诊断一律进公共槽 `XfFaultCtx`）。
+> **共同硬约束（对四条全部成立）**：① 零第三方运行时依赖；② 内核禁异常、禁 RTTI、禁裸 `new/delete`（走 `XfMem`/`XfArena`）；③ 确定性优先（禁 RNG、禁哈希序遍历、归约按下标升序串行折叠）；④ **状态码与数值失败严格分离**（数值不收敛不是状态码，走 `XfStepOutcome` + `XfConvergeFault`）；⑤ 裁定 164④：**冻结结构体一律不改**（`XfConvergeFault` / `XfSolverOpts` 不动）⇒ 要扩展就**新建头**（ADR-0016）；⑥ 裁定 78 D8：**不出现第二份诊断事实源**（诊断一律进公共槽 `XfFaultCtx`）。
 
 ### 甲：「父层代报」—— 保持 `int32_t` 回调，`XfCoupled_Solve` 代为写 ctx 槽
 
@@ -122,7 +122,7 @@
   `typedef int32_t (*XfBlockSolveFaultFn)(void* ctx, XfField* fields, XfField* out, XfFaultVerdict* verdict);`（或 `XfConvergeFault*` 出参）
   与新入口 `XfCoupled_SolveFault(void* ctx, const XfCoupledConfig* cfg, XfBlockSolveFaultFn solve, XfField* fields)`；新入口收到回调交出的故障后 `XfSolver_ReportVerdict`。
   ⇒ **`Coupled.h` 一字不改**（旧 `XfBlockSolveFn` 与旧 `XfCoupled_Solve` 保留）。
-- **公共面影响**：**新增 1 个头 + 1 个 typedef + 1 个入口** ⇒ **触发 ADR-0016**（新入口一律新建头、不改已冻结头）⇒ 须走 **minor 提升 + `abi.py --accept`**（裁定 52④ 末句：三个方案都新增公开符号或改签名 ⇒ 落地时须走 minor 提升 + `abi.py --accept`）。
+- **公共面影响**：**新增 1 个头 + 1 个 typedef + 1 个入口** ⇒ **触发 ADR-0016**（新入口一律新建头、不改已冻结头）⇒ 须走 **minor 提升 + `abi.py --accept`**（裁定 164④ 末句：三个方案都新增公开符号或改签名 ⇒ 落地时须走 minor 提升 + `abi.py --accept`）。
 - **调用方改动量**：宿主 **1 处**（改调新入口）；但**回调实现要写两版**（旧 `XfBlockSolveFn` 与新 typedef 并存）。
 - **风险**：
   - ① **新旧并存期的规范地位**（未裁 ⇒ 见 D5）：若旧 `XfCoupled_Solve` 仍可用，宿主可能继续走旧路径 ⇒ **故障照样丢**；
@@ -130,7 +130,7 @@
   - ③ **回调异常**：回调契约已写「必须无分配、无异常」⇒ 但若宿主违约抛异常，内核**无异常边界**（禁异常）⇒ 需裁决是否在契约里加「不得抛出」的后果声明（现状已有该 `@note`，只是无强制手段）；
   - ④ **ABI 门禁盲区**（本项实测）：**保持 `int32_t` 返回 + 加出参 ⇒ `abi.py` 快照零漂移** ⇒ 这条路径的破坏性**不会被 ABI 门禁拦下** ⇒ 必须靠 ADR-0016 流程与人工评审兜住；
   - ⑤ **线程**：同甲 ⑤（回调须在调用线程内完成）。
-- **可验证判据**：① 新入口在回调交出故障时，`AskVerdict` 读到成对判定 + 故障；② `abi.py --check` 记录到**新符号**（新入口 + 新 typedef，**但新 typedef 若返回 `int32_t` 则 ABI 快照抓不到它** ⇒ 须在提案里注明「ABI 快照对 `int32_t` 函数指针 typedef 无记录」）；③ 单测覆盖「回调不写故障 ⇒ 父层必须拒收（`XF_BAD_PARAM`）而**不是**报成功」（裁定 52⑤）。
+- **可验证判据**：① 新入口在回调交出故障时，`AskVerdict` 读到成对判定 + 故障；② `abi.py --check` 记录到**新符号**（新入口 + 新 typedef，**但新 typedef 若返回 `int32_t` 则 ABI 快照抓不到它** ⇒ 须在提案里注明「ABI 快照对 `int32_t` 函数指针 typedef 无记录」）；③ 单测覆盖「回调不写故障 ⇒ 父层必须拒收（`XF_BAD_PARAM`）而**不是**报成功」（裁定 164⑤）。
 
 ### 丙：「改返回类型为 `XfStatus` + verdict 出参」—— 回调自己写槽，父层只转发
 
@@ -173,7 +173,7 @@
 > **倾向仅为技术倾向与理由，不构成裁定；裁定权归负责人。**
 
 **D0（口径张力，最高优先）「撤 6 处承诺」到底撤什么？**
-- 读法 A（**撤码**）：裁定 51①甲「把 L8 的 6 处 `@return` 承诺撤到 fault 通道」+ 裁定 78 类甲「**删** `XF_MATH_NO_CONVERGE` + 族写 ctx 故障槽 + 矩阵/散文同批改」⇒ 回调侧的 `XF_MATH_NO_CONVERGE` 承诺**最终要删**。
+- 读法 A（**撤码**）：裁定 163①甲「把 L8 的 6 处 `@return` 承诺撤到 fault 通道」+ 裁定 78 类甲「**删** `XF_MATH_NO_CONVERGE` + 族写 ctx 故障槽 + 矩阵/散文同批改」⇒ 回调侧的 `XF_MATH_NO_CONVERGE` 承诺**最终要删**。
 - 读法 B（**保留码 + 补通道**）：裁定 73①③「3′ 是**增补诊断通道**，不是取消状态码」「凡数值不收敛的族，都可以**同时**返段语义正确的状态码 **+** 写 ctx fault 槽 ⇒ 二者不冲突」「推论：6 处承诺的语义问题**不是『码用错了』**，而是『只有码、没有结构化诊断』」。
 - 后果：A ⇒ 回调侧最终**既无码也无 verdict 出参**（`int32_t` 回调必须有一个失败表达位 ⇒ 要么新增位、要么回调恒返 0 ⇒ 后者即伪成功）⇒ **回调必须新增一个承载位**；B ⇒ 回调侧**保留码**且**另加** fault 承载 ⇒ 回调要表达**两件事**。
 - **倾向 A**（理由：裁定 78 是**更晚**的裁定且**逐条点名**了类甲的撤法；且 A 与「数值失败必须与状态码分开」的硬规矩同向）。⚠ 但**本倾向只对「最终形态」成立**；在裁定落地前，**回调的码在过渡期留还是删**本身是 D0 的子问题（见 D5）。
@@ -205,8 +205,8 @@
 **D5 过渡期：新旧回调并存时，**哪条是规范**？**旧 `XfBlockSolveFn` 是废弃、并存还是继续可用？**
 - 读法 A（旧路径**冻结为「非规范」**：保留 ABI 兼容，但**不再允许表达 fault**，并在头注写明「新旧并存期，新入口是唯一能表达结构化故障的路径」）。
 - 读法 B（旧路径**继续可用**）：宿主可自由选择 ⇒ 两条路径行为不一致。
-- 后果：A ⇒ 需要一个**弃用声明**（`@deprecated` 或头注措辞），且需要一条门禁/评审口径防止宿主误用；B ⇒ **故障会静默丢失**（宿主选了旧路径）⇒ 与裁定 52⑤「写不出故障就绝不能报成功」的**精神**相悖。
-- **倾向 A**（理由：裁定 52⑤ 是硬判据；且 AB/两条路径并存期必须有唯一规范路径，否则通道等于没建）。
+- 后果：A ⇒ 需要一个**弃用声明**（`@deprecated` 或头注措辞），且需要一条门禁/评审口径防止宿主误用；B ⇒ **故障会静默丢失**（宿主选了旧路径）⇒ 与裁定 164⑤「写不出故障就绝不能报成功」的**精神**相悖。
+- **倾向 A**（理由：裁定 164⑤ 是硬判据；且 AB/两条路径并存期必须有唯一规范路径，否则通道等于没建）。
 
 **D6 回调返回的码 → `XF_CONV_F_*` 类别的映射由谁负责？**（本项实测相关）
 - 读法 A（**族内自判**）：子问题自己知道是力残差还是接触 ⇒ 但它拿不到 ctx 槽 ⇒ 需要**回传机制**（回到 D2）。
@@ -235,7 +235,7 @@
 - **倾向 A + 登记**（理由：本项只出报告，**不拥有工具路权**；且 B 属另立项）。
 
 **D10 「子问题标识」怎么带？（缺口 5 的正面回答）**
-- 事实：`XfConvergeFault` **无子问题字段**且**冻结**（裁定 52④）⇒ 要带「是哪个子问题」只能**另立类型**（新头）。
+- 事实：`XfConvergeFault` **无子问题字段**且**冻结**（裁定 164④）⇒ 要带「是哪个子问题」只能**另立类型**（新头）。
 - 读法 A（**用 `actionHint` 写子问题名**）：`actionHint[96]` 是现成的定长文字缓冲 ⇒ 零公共面变化，但**语义挪用**（该字段的定位是「建议动作的文字补充」）⇒ 不干净。
 - 读法 B（**新头 + 新的子问题上下文类型**）：例 `XfSubProblemCtx { int32_t index; ... }` ⇒ 干净但**新增公共类型**（ADR-0016）。
 - 后果：A ⇒ 语义挪用（后续规则表/报告解析会踩坑）；B ⇒ 公共面变化 + 走 ADR-0016。
@@ -282,11 +282,11 @@
 1. 「一切失败**保持出参原值**（`00 篇 §1.3`）：失败即『没有这个结果』」；
 2. 「`XF_NOT_IMPLEMENTED` 是**失败码**（MILD），调用方须用 `XfStatus_Severity` 决定是否可忽略，不得用 `XF_SUCCEEDED` 判定」；
 3. 「数值上『算不出来』（不收敛）**不是状态码**：走 `XfStepOutcome` + `XfConvergeFault`（`Solver/Fault.h`、`Solver/Convergence.h`），本表的码一律表达『内核没把活干完』」；
-4. 「本表每行**前瞻性列** `XF_NOT_IMPLEMENTED`（裁定 44⑥）⇒ `prose_matrix_check` 记 PM004，**不判红**」。
+4. 「本表每行**前瞻性列** `XF_NOT_IMPLEMENTED`（裁定 156⑥）⇒ `prose_matrix_check` 记 PM004，**不判红**」。
 
 **⚠ 两条纪律必须与裁定 78 同步**：
 - ★ **类丙两行**（`XfOverset_Create` / `XfCosi_Exchange`）的码**尚未定性**（裁定 78：应改用各自语义的专属码，**另立裁定**）⇒ 建块时**先按现行码写**（D8-倾向 B）⇒ 类丙裁定落地时**只改这 2 行**。
-- ★ **`XfCoupled_Solve` 行**的 `XF_MATH_NO_CONVERGE` 属**类甲**（裁定 78：族落地后**删**）⇒ **建块 ≠ 撤承诺**（裁定 52⑥：撤承诺严禁早于承载落地）⇒ 建块时该码**仍在列**，撤承诺时**同批**删（矩阵 + 散文一起）。
+- ★ **`XfCoupled_Solve` 行**的 `XF_MATH_NO_CONVERGE` 属**类甲**（裁定 78：族落地后**删**）⇒ **建块 ≠ 撤承诺**（裁定 164⑥：撤承诺严禁早于承载落地）⇒ 建块时该码**仍在列**，撤承诺时**同批**删（矩阵 + 散文一起）。
 
 ### 6.2 散文补正清单（按 `tools/prose_matrix_check.py` 的对账口径）
 
@@ -297,7 +297,7 @@
 | 1 | `XfBlockSolveFn` 的 `@return`（`Coupled.h`） | 改成与裁定结果一致的建议措辞：「返回 `XF_OK` = 子问题已解；**子问题不收敛 ⇒ 故障交出（承载位待裁）+ 返回码只表达『子问题求解未完成』**」——⚠ **措辞必须等裁定**，本报告不预写 | ⚠ **门禁完全看不见**（实测：改码后 PM001/PM002/发现项 325 全部不变；`XfBlockSolveFn` 不在 429 个入口集合里）⇒ **必须人工对账** |
 | 2 | `XfCoupled_Solve` 的 `@note` | 补 fault 通道指引：「不收敛 ⇒ 返回 `XF_OK` 且把结构化故障写进 ctx 的故障槽（`Solver/Fault.h`）；调用方用 `XfSolver_AskVerdict` 读回（判定 + 故障成对解读）」（措辞取裁定 78 D10 的口径） | `@note` 不算承诺 ⇒ 不产生 PM001；但**门禁不覆盖内容正确性** ⇒ 人工对账 |
 | 3 | `XfCoupled_Solve` 的 `@note`（追加） | 明确**回调边界**的表达方式（依裁定结果写：回调带出 / 父层代报 / SOLVER 段码） | 同上 |
-| 4 | `XfOverset_Create` / `XfCosi_Exchange` 的 `@return` + `@note` | 按裁定 78 类丙的定性改写（**等另立裁定**）⇒ 届时**与矩阵行同批改**（裁定 51③ / 裁定 78 门禁提醒①） | 可判（是 `@return`）⇒ 改散文不同步改矩阵 ⇒ **PM001 判红** |
+| 4 | `XfOverset_Create` / `XfCosi_Exchange` 的 `@return` + `@note` | 按裁定 78 类丙的定性改写（**等另立裁定**）⇒ 届时**与矩阵行同批改**（裁定 163③ / 裁定 78 门禁提醒①） | 可判（是 `@return`）⇒ 改散文不同步改矩阵 ⇒ **PM001 判红** |
 | 5 | `Coupled.h` 头注「线程 / 不变量」段 | 若裁定为「回调同步、调用线程内完成」（D1/D4 倾向）⇒ 头注写死，避免宿主派到别的线程 | `@note` 类 ⇒ 人工对账 |
 
 **落地纪律（随裁定 78 门禁提醒）**：
@@ -316,7 +316,7 @@
 3. `XfBlockSolveFn` 在 `src/` 侧**只出现 1 次**（`Stub.cpp` 的 `XfCoupled_Solve` 形参）；`XfCoupled_Solve` **无调用点**；`Analysis.cpp` 对 `XF_STEPKIND_COUPLED` 走「后端未接入」。
 4. 回调的返回值**今天无人消费**；`src/Solver/**` 返 `NO_CONVERGE` 的实现命中 **0**。
 5. 回调 ctx 是**回调期 ctx**（`LayerCtx.h:30` 点名排除）⇒ 回调**自己写不了**层内 ctx 的槽。
-6. `XfConvergeFault` **无子问题标识字段**，且**冻结**（裁定 52④）⇒ 标不出「是哪个子问题」。
+6. `XfConvergeFault` **无子问题标识字段**，且**冻结**（裁定 164④）⇒ 标不出「是哪个子问题」。
 7. `09 篇 §7.4` 规则表 rev2 = **20 条**，按序求值命中即返回；**唯一事实源**，公共头只引用。
 8. 20 条中：**9 条**只依赖 `code`、**4 条**依赖 `contactMode`、**3 条**依赖 `dominantDof[]` 分布、**1 条**依赖 `tryNums`、**3 条**依赖 `iterNums`/残差。
 9. `Coupled.h` **无失败矩阵块**、**无共同纪律段**；全仓 21 个头无块。
@@ -342,7 +342,7 @@
 2. **子问题不收敛的 `XF_CONV_F_*` 真实类别**——九族全桩 ⇒ 无既有事实。
 3. `09 篇 §7.4` 的规则表与 `src/Solver/Convergence/Convergence.cpp` 的实现**是否已对齐 20 条**（`09 篇 §7.4` 修订记录自述「实现侧当前仍是 15 条」⇒ 属**设计资料的既有登记**，本项未复核实现）。
 4. `XF_SOLVER_COUPLE_NOT_CONV` 的**消零条件**是否要求「耦合不收敛判据落地」才可列进矩阵块（登记行只写了「耦合判据落地且列进失败矩阵」）⇒ **口径待明确**。
-5. 公共头**冻结范围**的正式清单（ADR-0016 原文未逐字读，只按裁定 52④/裁定 78 的引用口径使用）⇒ 若新头命名/依赖方向有约束，须在定稿前核对 `txt/XF/21_架构决策记录.md`。
+5. 公共头**冻结范围**的正式清单（ADR-0016 原文未逐字读，只按裁定 164④/裁定 78 的引用口径使用）⇒ 若新头命名/依赖方向有约束，须在定稿前核对 `txt/XF/21_架构决策记录.md`。
 
 ---
 
@@ -350,7 +350,7 @@
 
 本项的 readScope（`docs/BACKLOG/queue.json` 的 `SOLVER-FAULT-CALLBACK`）= `include/XF/Solver/Coupled.h` · `include/XF/Solver/Fault.h` · `include/XF/Solver/Convergence.h` · `docs/DEFECTS/evidence/l8_ctx_source_design.md` · `docs/DEFECTS/D-10-dense-rulings.md`。
 
-**在 readScope 内**：`include/XF/Solver/Coupled.h`（整头）· `include/XF/Solver/Fault.h`（整头）· `include/XF/Solver/Convergence.h`（整头）· `docs/DEFECTS/evidence/l8_ctx_source_design.md`（**grep + 片段**：§1.1 的 ctx 分布、§6-⑩/⑪）· `docs/DEFECTS/D-10-dense-rulings.md`（**按符号名搜「裁定 51/52/60/73/78」定位**，读裁定 51·52·73·78 与裁定 60 的相关段）。
+**在 readScope 内**：`include/XF/Solver/Coupled.h`（整头）· `include/XF/Solver/Fault.h`（整头）· `include/XF/Solver/Convergence.h`（整头）· `docs/DEFECTS/evidence/l8_ctx_source_design.md`（**grep + 片段**：§1.1 的 ctx 分布、§6-⑩/⑪）· `docs/DEFECTS/D-10-dense-rulings.md`（**按符号名搜「裁定 163/52/60/73/78」定位**，读裁定 163·52·73·78 与裁定 172 的相关段）。
 
 **在 readScope 外（披露）**：
 
@@ -374,9 +374,9 @@
 | 16 | `docs/DEFECTS/evidence/l8_ctx_source_design.md` | 见上（readScope 内） | — |
 | 17 | `docs/BACKLOG/queue.json` | **仅 grep**（本项的 `SOLVER-FAULT-CALLBACK` 条目） | 取 readScope 与验收口径 |
 | 18 | `txt/XF/09_非线性与线性求解设计.md` | **部分读**（§7.4 规则表 `:873-990`） | 规则表 20 条的**逐条判据**（诊断降级论证的必需依据）——⚠ 与《l8》报告 §9.3 第 4 条「未读 09 篇 §7」不同，本项**读了** |
-| 19 | `docs/DEFECTS/D-10-dense-rulings.md` 的裁定 60 / 77 段 | 片段读 | 判定「回调 ctx 语义」的既有裁定口径 |
+| 19 | `docs/DEFECTS/D-10-dense-rulings.md` 的裁定 172 / 77 段 | 片段读 | 判定「回调 ctx 语义」的既有裁定口径 |
 
-**未读**：`txt/XF/21_架构决策记录.md`（ADR-0016 原文）—— 只按裁定 52④ / 裁定 78 的**引用口径**使用，未读原文 ⇒ 登记为未确定项（§7.3 第 5 条）。
+**未读**：`txt/XF/21_架构决策记录.md`（ADR-0016 原文）—— 只按裁定 164④ / 裁定 78 的**引用口径**使用，未读原文 ⇒ 登记为未确定项（§7.3 第 5 条）。
 
 ---
 
