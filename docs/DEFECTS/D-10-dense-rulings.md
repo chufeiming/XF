@@ -3326,3 +3326,16 @@
 
 **关联章节**：`docs/DEFECTS/evidence/fatigue_curve_channel.md`（733 行 · 取证）· `include/XF/Solver/FatigueCurve.h`（**rev2** · 矛盾订正）· `src/Solver/SolverInternal.h` + `src/Solver/Analysis/Analysis.cpp`（**层内接缝** `XfSolver_AskCtxFamilyState`）· `include/XF/Solver/Fatigue.h`（族入口清单）。
 裁定 78、裁定 113、裁定 115、裁定 130、裁定 131。
+---
+
+## 裁定 135：疲劳族「循环历程」的公共面载体 = **L9 结果模型追加 `XfCycleSpectrum`**（**依据是设计资料正本 `14 篇` G-1** ⇒ 不是本裁定另发明）⇒ F7 **有正本答案** ⇒ 载体设计项**收口**
+
+- **来源**：裁定 134 裁定② 留下的真实前提之一（「族能算还需要循环历程 ⇒ 无载体」· F7）⇒ 本裁定给它落法。
+- **✅ 正本依据（不是本裁定另发明）**：`txt/XF/14_疲劳与寿命设计.md:1173` 的缺口表 **G-1** 逐字：
+  `| G-1 | 无"循环历程"的数据类型（时程/PSD/hysterogram） | §2 的 rainflow、PSD 路径无处安放 | **L9 结果模型新增 XfCycleSpectrum（追加类型）** |`
+  ⇒ ⇒ **F7 在设计资料里**早就有答案 ⇒ ⇒ **裁定：载体 = L9 结果模型（`include/XF/Post/Result.h`）追加 `XfCycleSpectrum`**（**追加类型** ⇒ 公共面 ABI **追加**而非破坏 ⇒ 须同批重基线 + 接口评审）。
+- **✅ 落地拆分（分派）**：① **类型与公共面**（`include/XF/Post/Result.h` 追加 `XfCycleSpectrum` + 单测 + 门禁）⇒ 队列项 `L9-CYCLE-SPECTRUM-TYPE`（**由组员起草、我复核冻结 + 同批重基线** ⇒ 公共面冻结职责仍在我）；② **族侧接线**（`src/Solver/Fatigue/Fatigue.cpp` 落地：族按名解析分析级曲线（裁定 134 候选丙）+ 用循环历程算寿命 + 每次返 `XF_OK` 写判定与故障）⇒ 队列项 `L8-FAM-FATIGUE-VERDICT` ⇒ **须等 ① 落地**（它要用这个类型）⇒ ⇒ 依赖链写进队列。
+- **⚠ 登记**：① **取证未覆盖的两处**（裁定 134 登记项）—— **F3**（判定类别映射）与 **F4/F5**（结果层元数据：网格尺寸 / 曲线名回填）⇒ 随 ① 一并核；② `XfCycleSpectrum` 今天**全仓只有设计篇一处提到**（实测 grep：`include/`、`src/` 皆无）⇒ 确属**新增**类型，不是已有物的改名。
+
+**关联章节**：`txt/XF/14_疲劳与寿命设计.md:1173`（**G-1 正本**）· `include/XF/Post/Result.h`（L9 结果模型 · 追加落点）· `docs/DEFECTS/evidence/fatigue_curve_channel.md`（裁定 134 取证）· `include/XF/Solver/FatigueCurve.h`（rev2 · 分析级登记）。
+裁定 113、裁定 115、裁定 130、裁定 134。
