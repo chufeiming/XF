@@ -976,8 +976,9 @@ void CaseFailurePaths()
     }
     // ⑥ 因子族不是 LDLT（LU 族）⇒ XF_LINALG_SHAPE
     {
-        // ⚠ 对称存储 + LU 族 ⇒ 公共面 `XfMat_Factorize` 判 ILL_COND（族与存储
-        //   矛盾）⇒ 改用**一般存储**的矩阵走 LU 族 ⇒ 因子族 = LU。
+        // ⚠ 对称存储 + LU 族 ⇒ 公共面 `XfMat_Factorize` 判 **XF_LINALG_SHAPE**
+        //   （族与存储**声明矛盾** ⇒ 调用方前提不满足 ⇒ 裁定 132 订正：原为
+        //   `XF_LINALG_ILL_COND`）⇒ 改用**一般存储**的矩阵走 LU 族 ⇒ 因子族 = LU。
         XfMatDesc desc;
         std::memset(&desc, 0, sizeof(desc));
         desc.structSize = static_cast<int32_t>(sizeof(XfMatDesc));

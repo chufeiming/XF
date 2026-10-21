@@ -20,8 +20,8 @@
  *        · `XF_DIRECT_LU`：**一般算子**（`XF_MAT_GENERAL` ⇒ 存全矩阵）上的
  *          A = L·U，**无 pivot**。
  *      ⇒ 两族对对称性声明的要求**互斥**：对称存储走 LDLT，全存储走 LU；
- *        错配返回 `XF_LINALG_ILL_COND`（**大声拒绝**，绝不拿错算子解出
- *        "看起来合理但错误"的解）。
+ *        错配返回 `XF_LINALG_SHAPE`（**大声拒绝**，绝不拿错算子解出"看起来合理
+ *        但错误"的解）——⚠ **判据**（D-10 裁定 132）：错配 = **前提不满足**。
  *
  *      **为什么不换主元**（本实现最重要的取舍）：① `fillLimit` 的口径是
  *        **nnz(L) 的绝对上限** ⇒ 填充模式必须在符号阶段定死；换主元会让
@@ -52,6 +52,18 @@
  *                        **公共面零变化、ABI 快照零变化**（D-10 裁定 120 采信①）。
  *                        ⚠ **必须与因子结构体同 TU**：因子是该 TU 的
  *                        私有类型 ⇒ 换 TU 物理上拿不到因子。
+ *      2026-10-21  rev3  **「算法族 × 存储对称性」声明矛盾改判
+ *                        `XF_LINALG_SHAPE`**（D-10 裁定 132；纯注释 + 返回码，
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 快照零变化）：
+ *                        `SolveImpl` 的两处分支（LDLT × 矩阵声明为一般/全存储、
+ *                        LU × 矩阵声明为对称存储）由 `XF_LINALG_ILL_COND` 改为
+ *                        `XF_LINALG_SHAPE`——**调用方前提不满足**（改声明/改请求
+ *                        即可继续）⇒ 与同层 `Oper.h` / `Iter.h` 同码；**不是**
+ *                        FATAL 的 `XF_LINALG_ILL_COND`（那会让宿主「丢弃重建」一个
+ *                        **根本没坏**的矩阵）。
+ *                        ⚠ **本文件其余 `XF_LINALG_ILL_COND` 一字未动**
+ *                        （`XfCsr_LdltApplyRaw` 的「分解期数值病态」仍判
+ *                        `XF_LINALG_ILL_COND`——层内接缝、非公共面入口）。
  *============================================================================*/
 #include "XF/Linalg/Sparse.h"
 #include "XF/Linalg/Ordering.h"
@@ -1334,8 +1346,12 @@ XfStatus SolveImpl(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts,
     // ── 算子与族的匹配：对称存储走 LDLT，全存储走 LU ──
     const bool symOp = (v.symmetry == XF_MAT_SYMMETRIC);
     if (kind == XF_DIRECT_LDLT && !symOp) {
-        // LDLT 需要对称算子；矩阵声明为一般（全存储）⇒ 声明与请求矛盾
-        st = XF_LINALG_ILL_COND;
+        // LDLT 需要对称算子；矩阵声明为一般（全存储）⇒ **声明与请求矛盾**
+        // ⚠ **判据**（D-10 裁定 132）：这是**调用方前提不满足**（把矩阵按对称
+        //   存储声明即可继续）⇒ 判 `XF_LINALG_SHAPE`（SERIOUS），**不是** FATAL
+        //   的 `XF_LINALG_ILL_COND`（那会让宿主「丢弃重建」一个**根本没坏**的
+        //   矩阵）；与同层 `Oper.h` / `Iter.h` 的「前提不满足 ⇒ SHAPE」同码。
+        st = XF_LINALG_SHAPE;
         if (report != nullptr) {
             report->status = st;
         }
@@ -1345,7 +1361,9 @@ XfStatus SolveImpl(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts,
         // 对称存储的矩阵：LU 路径需要补全后的算子，而本层**不写第二份
         // 补全逻辑**（唯一事实源是 Csr.cpp 的 XfCsr_SpMVRawSym）⇒ 拒绝，
         // 请改用 XF_DIRECT_LDLT。
-        st = XF_LINALG_ILL_COND;
+        // ⚠ **判据**（D-10 裁定 132）：与上一分支**同类**（调用方声明矛盾）⇒
+        //   **同判** `XF_LINALG_SHAPE`（前提不满足 ⇒ 改声明/改请求即可继续）。
+        st = XF_LINALG_SHAPE;
         if (report != nullptr) {
             report->status = st;
         }
@@ -1381,6 +1399,10 @@ XfStatus SolveImpl(XfMat mat, XfField rhs, XfField x, const XfSolverOpts* opts,
             //   长度/值型错配是**调用方前提不满足**，不是「参数本身非法」⇒ 与同层
             //   `Oper.h`（`Oper.cpp:237`/`:468`/`:502`/`:562`/`:602`）与
             //   `Iter.h` 统一走 `XF_LINALG_SHAPE`。
+            //   ⚠ **第三类「前提不满足」**（D-10 裁定 132）：**声明矛盾**
+            //   （要 LDLT 但矩阵声明为全存储 / 对称存储却请求 LU 路径）⇒
+            //   **同走** `XF_LINALG_SHAPE`（见上两分支）⇒ 本层「前提不满足 ⇒
+            //   SHAPE」**三类**（长度错配 / 值型错配 / 声明矛盾）口径一致。
             //   ⚠ **判据边界**：`XF_BAD_PARAM` 仍留给**参数本身非法**（NULL 指针、
             //   越界枚举、`structSize` 不符、维数为负）——那不是错配，调用方
             //   改了参数本身就能继续。

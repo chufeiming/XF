@@ -20,7 +20,8 @@
  *      **测什么**（与交付判据一一对应）：① SPD 对账（两族各一次）② 奇阵
  *      ⇒ SINGULAR ③ fillLimit ⇒ FILL_EXCEED ④ 内存超限 ⇒ OOM ⑤ 失败时 x
  *      保持原值 ⑥ 两次运行逐位相同 ⑦ 报告字段自洽 ⑧ `reuseSymbolic` 不
- *      重做符号分解（计数证明）⑨ 负路径（PCG / 非法 kind / 长度错配）。
+ *      重做符号分解（计数证明）⑨ 负路径（PCG / 非法 kind / 长度错配 /
+ *      **族与对称性声明矛盾**）。
  *----------------------------------------------------------------------------
  *  依赖:   xf/linalg/sparse、xf/linalg/ordering、xf/core/field、xf/core/mem
  *  导出:   （无；测试目标只提供 main）
@@ -38,6 +39,15 @@
  *                        **参数本身非法**（不存在的 kind、opts 为空、
  *                        `structSize` 不符、NULL 指针）——那几条断言**一条未动**。
  *                        断言**条数未变**（不增不删），只改期望码。
+ *      2026-10-21  rev3  **判据变更（非放宽）**：「族与对称性声明矛盾」两处
+ *                        断言的期望码由 `XF_LINALG_ILL_COND` 改为
+ *                        `XF_LINALG_SHAPE`（D-10 裁定 132：声明矛盾 = **调用方
+ *                        前提不满足** ⇒ 改声明/改请求即可继续 ⇒ 与同层
+ *                        `Oper.h` / `Iter.h` 同码；**不是** FATAL 的
+ *                        `XF_LINALG_ILL_COND`）⇒ **补**出参纪律断言（失败时
+ *                        `x` 保持原值 / `report` 按契约回填）与 `Factorize`
+ *                        路径的同码断言 ⇒ 断言**条数增加**（增的是**判据**，
+ *                        不是放宽）。⚠ 其余 `ILL_COND` 断言**一条未动**。
  *============================================================================*/
 #include "XF/Linalg/Sparse.h"
 #include "XF/Linalg/Ordering.h"
@@ -975,12 +985,31 @@ void CaseNegativePaths()
         XfSolverOpts o = MakeOpts(XF_DIRECT_LDLT);
         XF_ASSERT_ST(XfMat_Solve(XF_HANDLE_NULL, fb, fx, &o, nullptr), XF_STALE_HANDLE);
     }
-    // ⑧ 族与对称性声明错配 ⇒ ILL_COND（对称存储请走 LDLT，全存储走 LU）
+    // ⑧ 族与对称性声明错配 ⇒ LINALG_SHAPE（对称存储请走 LDLT，全存储走 LU）
+    //    ⚠ **判据**（D-10 裁定 132）：**调用方前提不满足**（改声明/改请求即可继续）
+    //      ⇒ 与同层 `Oper.h` / `Iter.h` 同码；**不是** FATAL 的 `XF_LINALG_ILL_COND`
+    //      （那会让宿主「丢弃重建」一个**根本没坏**的矩阵）。
     {
         XfSolverOpts o = MakeOpts(XF_DIRECT_LU);
-        XF_ASSERT_ST(XfMat_Solve(mat, fb, fx, &o, nullptr), XF_LINALG_ILL_COND);
+        XfSolveReport rep;
+        std::memset(&rep, 0, sizeof(rep));
+        // 哨兵：失败时 x 必须**保持调用方原值**（XF 的硬纪律：不写"半解"）
+        for (int64_t i = 0; i < n; ++i) {
+            x[static_cast<size_t>(i)] = -11.0;
+        }
+        XF_ASSERT_ST(XfMat_Solve(mat, fb, fx, &o, &rep), XF_LINALG_SHAPE);
+        XF_ASSERT_EQ(rep.status, XF_LINALG_SHAPE);        // 报告按契约回填 status
+        for (int64_t i = 0; i < n; ++i) {
+            XF_ASSERT_EQ(x[static_cast<size_t>(i)], -11.0);   // 失败不写出参
+        }
+        // Factorize 路径**同一处判据**（与 Solve 共用实现路径）⇒ 同一码
+        XfSolveReport rep2;
+        std::memset(&rep2, 0, sizeof(rep2));
+        XF_ASSERT_ST(XfMat_Factorize(mat, &o, &rep2), XF_LINALG_SHAPE);
+        XF_ASSERT_EQ(rep2.status, XF_LINALG_SHAPE);
     }
-    // ⑨ 反向错配：LDLT 要求对称算子，而矩阵声明为一般（全存储）⇒ ILL_COND
+    // ⑨ 反向错配：LDLT 要求对称算子，而矩阵声明为一般（全存储）⇒ LINALG_SHAPE
+    //    （与 ⑧ **同类**声明矛盾 ⇒ 同码；判据同上）
     {
         Sparse full;
         std::vector<double> dfull;
@@ -988,7 +1017,21 @@ void CaseNegativePaths()
         XfMat m2 = XF_HANDLE_NULL;
         XF_REQUIRE_ST("BuildMat", BuildMat(arena, full, XF_MAT_GENERAL, &m2));
         XfSolverOpts o = MakeOpts(XF_DIRECT_LDLT);
-        XF_ASSERT_ST(XfMat_Solve(m2, fb, fx, &o, nullptr), XF_LINALG_ILL_COND);
+        XfSolveReport rep;
+        std::memset(&rep, 0, sizeof(rep));
+        for (int64_t i = 0; i < n; ++i) {
+            x[static_cast<size_t>(i)] = -13.0;
+        }
+        XF_ASSERT_ST(XfMat_Solve(m2, fb, fx, &o, &rep), XF_LINALG_SHAPE);
+        XF_ASSERT_EQ(rep.status, XF_LINALG_SHAPE);        // 报告按契约回填 status
+        for (int64_t i = 0; i < n; ++i) {
+            XF_ASSERT_EQ(x[static_cast<size_t>(i)], -13.0);   // 失败不写出参
+        }
+        // Factorize 路径**同一处判据**（与 Solve 共用实现路径）⇒ 同一码
+        XfSolveReport rep2;
+        std::memset(&rep2, 0, sizeof(rep2));
+        XF_ASSERT_ST(XfMat_Factorize(m2, &o, &rep2), XF_LINALG_SHAPE);
+        XF_ASSERT_EQ(rep2.status, XF_LINALG_SHAPE);
         XfMat_Destroy(m2);
     }
 

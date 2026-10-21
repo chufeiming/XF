@@ -3298,3 +3298,16 @@
 
 **关联章节**：`src/Solver/Coupled/CoupledFault.cpp`（轮循环 + 残差 + 松弛）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=208）· `tools/deadopts.py`（删 3 条登记）· `include/XF/Solver/CoupledFault.h`（**rev5**）· `docs/BACKLOG/queue.json`（3 项状态变更 + 1 项新立）。
 裁定 79、裁定 113、裁定 129、裁定 130、裁定 131。
+
+---
+
+## 裁定 133：「算法族 × 存储对称性」**声明矛盾**统一判 `XF_LINALG_SHAPE`（`LINALG-SOLVE-KIND-MISMATCH-CODE` 落地）—— 冻结头 `Sparse.h` **rev12**（**纯散文** ⇒ ABI 条目逐字不动）· 单测 **183 → 221** · **ctest 60/60 全绿** · **组员指出我裁定 132 的一处前提不完整（自订正）**
+
+- **报出来源**：`LINALG-SOLVE-KIND-MISMATCH-CODE` 组员交稿（`src/Linalg/Solve/Solve.cpp` · `include/XF/Linalg/Sparse.h`（rev11 → **rev12**）· `tests/Unit/Linalg/TestSolve.cpp`）。
+- **✅ 验收实测**：两处分支（`LDLT` + 全存储矩阵 / `LU` + 对称存储矩阵）由 `XF_LINALG_ILL_COND` 改判 **`XF_LINALG_SHAPE`** ⇒ 同层 `Oper.h`/`Iter.h` 同码，且**不是** FATAL 的数值判词（否则宿主会「丢弃重建」一个**根本没坏**的矩阵）⇒ **其余 `ILL_COND` 一字未动**（层内接缝分解期数值病态 / `Oper.cpp` 的对称性抽查）。单测 **183 → 221**（+38）· **两处突变各 4 红**（⇒ 断言有牙）· `abi --check` **仍 2582 条 / exit 0**（**ABI 中性自证**）· `lint` 0(214) · `plancheck` 0(189) · `prose` **PM001 0** · **ctest 60/60 全绿**（216.38 s）。
+- **⚠ 自订正（组员指出我裁定 132 的一处前提不完整）**：裁定 132 依据③ 写「`XF_LINALG_SHAPE` 与 `XF_LINALG_ILL_COND` **都已在该行里** ⇒ 矩阵块无须改」⇒ ⇒ **该前提只对 `XfMat_Solve` 行成立**：`XfMat_Factorize` 与它**共用 `SolveImpl`**（`doSolve=false`）⇒ 同一处判据 ⇒ **实际也返回 `SHAPE`** ⇒ ⇒ 若只改散文 ⇒ `prose_matrix_check` 判 **PM001**（散文有·矩阵无）⇒ 门禁红 ⇒ ⇒ ⇒ **`XfMat_Factorize` 行必须补 `XF_LINALG_SHAPE`**（`ILL_COND` **保留**并标注**公共面两入口自 rev12 起不再返回它**）⇒ ⇒ **两行最终都含两个码** ⇒ **恰是我裁定的预期形态** ⇒ ⇒ **裁定：接受该偏离**（并记录：**它是被门禁逼出来的** ⇒ 我的推理不完整 ⇒ **教训**：判据落地前，先问「**这段判据被几个公共入口共用**」⇒ 共享实现 ⇒ **承诺面要按入口逐个对齐**，不能只改一个）。
+- **✅ 我修的三处过期引用**（组员如实报出、范围外未改 ⇒ 我来收口）：① `tests/Unit/Linalg/TestLinalgSeam.cpp` 的注释仍称该路径判 `ILL_COND` ⇒ 改为 `XF_LINALG_SHAPE`（**纯注释**）②③ `docs/DEFECTS/evidence/eigen_general_design.md` 与 `eigen_general_precheck.md` 引用的「算法族与存储对称性矛盾 ⇒ `ILL_COND`」**是当时的实测快照** ⇒ ⇒ **不改写历史**，只各加一段**版本注**（标明已被裁定 132/133 订正为 `SHAPE`、引用以裁定为准）⇒ ⇒ **与「诚实边界只许随事实更新，不许保留过期条目来充数」同款**（但**历史证据不改写**，只标注）。
+- **⚠ 登记（三条）**：① `XF_LINALG_ILL_COND` **仍列在两行**（公共面两入口自 rev12 起不再返回它）⇒ **删除属改契约** ⇒ 须 minor 提升 + 接口评审 ⇒ **保留**；② **`XfMat_CheckSymmetry` 仍返回 `ILL_COND`** ⇒ ⇒ 「**对称性抽查失败**」与「**声明矛盾**」**仍是两个码** ⇒ 该分叉**未消** ⇒ **登记待裁**（口径：抽查失败是**事实**（矩阵确实不对称）⇒ `ILL_COND` 有理；声明矛盾是**前提不满足** ⇒ `SHAPE` 有理 ⇒ ⇒ 两者**本就该不同** ⇒ ⇒ **裁定：分叉保留，不合并**）；③ **未跑** ubsan/tsan/release/ASan 构型 ⇒ 登记。
+
+**关联章节**：`src/Linalg/Solve/Solve.cpp`（rev3 · 两处分支）· `include/XF/Linalg/Sparse.h`（**rev12**）· `tests/Unit/Linalg/TestSolve.cpp`（rev3 · asserts=221）· `tests/Unit/Linalg/TestLinalgSeam.cpp`（过期注释订正）· `docs/DEFECTS/evidence/eigen_general_design.md` + `eigen_general_precheck.md`（**版本注**）。
+裁定 120、裁定 132。
