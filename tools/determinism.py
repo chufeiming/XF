@@ -994,6 +994,10 @@ def xf_sources(root: pathlib.Path) -> list:
                 "Linalg/Oper/Oper.cpp",
                 "Linalg/Ordering/Ordering.cpp",
                 "Linalg/Precond/Precond.cpp",
+                # ⚠ `PrecondRaw.cpp` 必须同列：探针**自建**可执行文件 ⇒ 漏了它 ⇒
+                #   `Precond.cpp` 里的 `XfPrecondRaw_*` 引用**链接失败** ⇒ 症状是
+                #   「探针编译/链接报错」而**不是**「逐位差异」⇒ 归因时极易误判（裁定 147）。
+                "Linalg/Precond/PrecondRaw.cpp",
                 "Linalg/Solve/Solve.cpp",
                 "Linalg/Backend/Stub.cpp"):
         srcs.append(root / "src" / rel)

@@ -18,11 +18,15 @@
  *      Krylov 取值但**未实现** ⇒ 恒返 `XF_NOT_IMPLEMENTED`（MILD），**绝不
  *      静默退回 PCG**（静默退回会让调用方误判算法族与收敛行为）。
  *
- *      **预条件器通道**：0.1.0 **只支持内置预条件器族**（NONE / JACOBI / ILU0 /
- *      ILUK / ILUT / IC / SA_AMG），经**层内私有头**的裸缓冲施加函数调用
- *      ⇒ 公共面零变化。**用户 vtable 通道暂不支持**（裸缓冲槽要改 vtable 布局
- *      = 破坏性变更）⇒ 传入 USER 族返回 `XF_NOT_IMPLEMENTED`（MILD），
- *      登记为 **ITER-VTABLE2**。
+ *      **预条件器通道**：**内建预条件器族**（NONE / JACOBI / ILU0 / ILUK / ILUT /
+ *      IC / SA_AMG）经**层内私有头**的裸缓冲施加函数调用 ⇒ 公共面零变化。
+ *      **用户 vtable 通道（v2 布局）**：**登记了 v2 能力表**（`Linalg/PrecondRaw.h`
+ *      的 `XfPrecondVtableV2`，末尾追加 `applyRaw` 裸通道槽）的 USER 族，**裸通道
+ *      接缝可用**（`XfPrec_ApplyRaw` 对它施加 ⇒ 与场级通道**同源** ⇒ 逐位相同）；
+ *      **v1 布局**的 USER 族在裸通道接缝上仍返 `XF_NOT_IMPLEMENTED`（MILD）。
+ *      ✅ **迭代入口 `XfIter_Solve` 现接受 v2 USER 族**（裁定 147 · ITER-VTABLE2 落地）
+ *      ⇒ 迭代路径上 v2 USER 族**可预条件**；**v1 布局**的 USER 族由裸通道接缝
+ *      返 `XF_NOT_IMPLEMENTED`（MILD）——**绝不静默降级**（0.1.0 不静默降级）。
  *      ⚠ **单次调用内预条件器必须固定**：M 在迭代中变化则共轭性不成立，那已
  *      不是 PCG（须用变预条件的 FGMRES 变体）⇒ 本入口**不**在迭代中重分解 M。
  *
@@ -65,6 +69,14 @@
  *                        …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
+ *      2026-10-21  rev5  **迭代侧接受 v2 USER 族**（D-10 裁定 147 · ITER-VTABLE2 落地）——
+ *                        **纯注释级 ⇒ 接口、字段、枚举成员、宏一字未动 ⇒ ABI 快照零变化**：
+ *                        ① 实现侧**移除**了对 USER 族的显式拒绝（否则会把 v2 一并拒掉）
+ *                           ⇒ **v2 USER 族**在迭代路径上**可预条件**（裸通道接缝
+ *                           `XfPrec_ApplyRaw` 对它可用）⇒ **v1 布局**的 USER 族由**接缝
+ *                           自身**返 `XF_NOT_IMPLEMENTED`（MILD）⇒ 同一码、同样明确
+ *                           失败 ⇒ **绝不静默降级**（0.1.0 纪律不变）；
+ *                        ② 三处散文改为**按事实**（原写「迭代入口仍拒 USER 族」已不成立）。
  *============================================================================*/
 #ifndef XF_LINALG_ITER_H
 #define XF_LINALG_ITER_H
@@ -127,8 +139,9 @@ typedef struct XfIterReport {
  * @param[in]  mat     矩阵句柄（数值须已装配完成）
  * @param[in]  rhs     右端场（实向量；长度须 == 矩阵阶数；**只读**）
  * @param[out] x       解场（实向量；长度须 == 矩阵阶数；**整场写**，不做部分写）
- * @param[in]  precond 预条件器（**显式参数**；NULL = 不预条件；**只接受内置族**，
- *                     USER 族返回 XF_NOT_IMPLEMENTED）
+ * @param[in]  precond 预条件器（**显式参数**；NULL = 不预条件；**接受内置族**与
+ *                     **登记了 v2 能力表**的 USER 族；**v1 布局**的 USER 族返回
+ *                     XF_NOT_IMPLEMENTED）
  * @param[in]  opts    迭代选项（`structSize` 须 == sizeof(XfIterOpts)；**NULL = 全默认**）
  * @param[out] report  迭代报告（**可空**）
  * @return XF_OK（收敛）；参数非法返回 XF_BAD_PARAM；场未绑定数据段或句柄失效返回
@@ -136,7 +149,7 @@ typedef struct XfIterReport {
  *         `XF_LINALG_SHAPE`；预条件器与矩阵形状/对称性不符返回
  *         `XF_LINALG_PRECOND_APPLIC`；迭代未达容差（含 PCG breakdown）返回
  *         `XF_LINALG_NO_CONVERGE`；Arena 配额不足返回 XF_OOM；迭代中出现非有限值
- *         返回 XF_OVERFLOW；未实现的 Krylov 族与 USER 族预条件器返回
+ *         返回 XF_OVERFLOW；未实现的 Krylov 族与 **v1 布局**的 USER 族预条件器返回
  *         `XF_NOT_IMPLEMENTED`（MILD）。
  * @note **出参纪律（与 `XfMat_Solve` 同款，D-08 裁定 8-4）**：**任何失败时 `x`
  *       保持调用方原值**（"求解失败绝不清零解向量"是 XF 硬纪律——半解比不解更坏）；

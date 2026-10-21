@@ -389,11 +389,12 @@ XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x,
         if (st != XF_OK) {
             return Fail(report, st);
         }
-        if (kindOfPre == static_cast<int32_t>(XF_PRECOND_USER)) {
-            /* 用户 vtable 的裸通道属后续项 ITER-VTABLE2 ⇒ 明确拒绝，**不**
-             * 退回无预条件运行（0.1.0 永不静默降级）*/
-            return Fail(report, XF_NOT_IMPLEMENTED);
-        }
+        /* ⚠ **USER 族不再在此拒绝**（裁定 147 · ITER-VTABLE2 落地）：
+         *   USER 族**登记了 v2 能力表**（`Linalg/PrecondRaw.h`）⇒ 裸通道接缝
+         *   `XfPrec_ApplyRaw` 对它可用 ⇒ 迭代路径上 **v2 USER 族可预条件**；
+         *   **v1 布局**的 USER 族由**接缝自身**返 `XF_NOT_IMPLEMENTED`（MILD）⇒
+         *   **同一码、同样明确失败** ⇒ **绝不静默降级**（0.1.0 纪律不变）。
+         *   ⇒ 故此处**不做**显式拒绝（否则会把 v2 也一起拒掉）。 */
         if (kindOfPre == static_cast<int32_t>(XF_PRECOND_ILU0) ||
             kindOfPre == static_cast<int32_t>(XF_PRECOND_ILUK) ||
             kindOfPre == static_cast<int32_t>(XF_PRECOND_ILUT)) {

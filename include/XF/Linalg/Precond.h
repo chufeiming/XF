@@ -161,6 +161,42 @@
  *                           不符」）⇒ 同一码两套措辞 ⇒ 权威释义以
  *                           `Core/Status.h` 为准；
  *                        ③ 段内序号 **7 不变、永不复用**（本头不自行改号）。
+ *      2026-10-21  rev10 **订正 vtable 头注的「末尾只追加」承诺**（ITER-VTABLE2
+ *                        批次；**纯文档块级 ⇒ 枚举成员、结构体成员、成员尾随
+ *                        注释、字段顺序与类型**一字未动** ⇒ 本头的 ABI 快照
+ *                        条目零变化**）：
+ *                        ① `XfPrecondVtable` 的**结构体文档行**此前仍写着
+ *                           「**vtable + 槽可空 + 末尾只追加**」⇒ 该承诺与本头
+ *                           的 `structSize` **严格相等门**（登记门判
+ *                           `structSize == sizeof(XfPrecondVtable)`）**不自洽**
+ *                           ⇒ 追加任一槽即改 `sizeof` ⇒ 旧表当场被拒 ⇒
+ *                           「末尾只追加」在严格门下**不可兑现**；
+ *                        ② **取舍：保「严格相等门」、弃「末尾只追加」承诺**
+ *                           （两者只能存其一）——依据：严格相等门**已在实现中**
+ *                           （`Precond.cpp` 的登记门）⇒ 弃它等于改既有行为；
+ *                           「末尾只追加」则是一条**兑现不了的假承诺**，留在
+ *                           契约里会让插件作者以为「老表填 NULL 即可继续用」；
+ *                        ③ **新增能力的正确路径不是改本表，而是新建头承载
+ *                           新布局**：v2 布局（末尾追加 `applyRaw` 裸通道槽）
+ *                           落在 `Linalg/PrecondRaw.h`（ITER-VTABLE2 新头）⇒
+ *                           本表（v1）**冻结**，v1 表在 v2 登记入口**大声拒绝**
+ *                           （`XF_BAD_PARAM`），**不是**降级使用；
+ *                        ④ 「**槽可空**」的口径**不变**（`refactor` /
+ *                           `memBytes` / `release` 仍可空，且每个空槽都有
+ *                           良定义的缺席语义）。
+ *      2026-10-21  rev11 **两处散文与实现对齐**（ITER-VTABLE2 的施工部分；
+ *                        **纯文档块级 ⇒ 枚举成员、结构体成员、成员尾随注释、
+ *                        字段顺序与类型、导出清单、失败矩阵块一字未动 ⇒ 本头的
+ *                        ABI 快照条目零变化**）：
+ *                        ① `XfPrecond_RegisterVtable` 的 `@return` / `@note`：
+ *                           原文写「同 `kind` 重复注册返回 `XF_BAD_PARAM` 且不
+ *                           覆盖」，**与实现不符**——实现一直是**替换**（旧表被换下、
+ *                           其 `release` 槽被调用**恰好一次**，裁定 D-04 §2.4）
+ *                           ⇒ 散文**改成与实现一致**；⚠ 失败矩阵该行的**码集合
+ *                           不变**（仍只列 `XF_BAD_PARAM`）⇒ **矩阵块零改动**；
+ *                        ② 同入口的 `@note` 补写「**v2 的新布局走新头**
+ *                           `Linalg/PrecondRaw.h`」⇒ 本入口只收 **v1** 表，v1 表在
+ *                           v2 登记入口被**大声拒绝**（`XF_BAD_PARAM`）。
  *============================================================================*/
 #ifndef XF_LINALG_PRECOND_H
 #define XF_LINALG_PRECOND_H
@@ -278,7 +314,23 @@ typedef int64_t (*XfPrecondMemFn)(const void* ctx);
 /// 用户预条件器释放槽（可空；由调用方经 Arena 生命周期释放）。[STABLE]
 typedef void (*XfPrecondReleaseFn)(void* ctx);
 
-/// 用户预条件器能力表（**vtable + 槽可空 + 末尾只追加**）[STABLE]
+/// 用户预条件器能力表（**vtable + 槽可空**；⚠ **不是**「末尾只追加」——见下注）[STABLE]
+///
+/// ⚠ **rev10 订正：「末尾只追加」与 `structSize` 严格相等门不自洽 ⇒ 两者只
+///   能存其一 ⇒ 本表保「严格相等门」、弃「末尾只追加」承诺**（D-07 裁定 3
+///   的口径在**本行**的落实；`Precond.h` 的文件头说明与
+///   `XfPrecond_RegisterVtable` 的 @note 已订正，**本行**此前漏改 ⇒ 本次补齐）。
+///   · **取舍的依据**：① 严格相等门**已在实现中**（登记门判
+///     `structSize == sizeof(XfPrecondVtable)` **且** `version` 相符）⇒ 它是
+///     既有行为，弃它等于改行为；② 「末尾只追加」在严格门下**不可实现**
+///     （追加任一槽 ⇒ `sizeof` 变 ⇒ 旧表 `structSize` 不等 ⇒ 旧表当场被拒）
+///     ⇒ 它是一条**兑现不了**的承诺，留在契约里就是**假承诺**。
+///   · **新增能力的正确路径**（不是改本表）：**新建头承载新布局**——本表的
+///     v1 布局**冻结**，v2 布局（末尾追加 `applyRaw` 裸通道槽）落在
+///     `Linalg/PrecondRaw.h`（ITER-VTABLE2）⇒ v1 表在 v2 登记入口**大声拒绝**
+///     （`XF_BAD_PARAM`），**不是**降级使用。
+///   · **「槽可空」仍然成立**（不变）：`refactor` / `memBytes` / `release`
+///     可空，且每个空槽都有**良定义**的缺席语义。
 typedef struct XfPrecondVtable {
     int32_t            structSize; ///< **首字段，必须 == sizeof(XfPrecondVtable)**（属 ABI）
     int32_t            version;    ///< 契约版本（与 structSize 构成双版本门）
@@ -453,11 +505,18 @@ XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
  * @brief 注册用户预条件器能力表（进程级，一次性）。[STABLE]
  * @param[in] vt 用户预条件器能力表（`structSize` 须 == sizeof(XfPrecondVtable)，
  *              `kind` 须为 `XF_PRECOND_USER`，`build`/`apply` 必填）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM；同 `kind` 重复注册返回
- *         XF_BAD_PARAM 且不覆盖。
- * @note **同族重复注册被拒不覆盖**：覆盖会让"两个库都注册了同一预条件器"
- *       变成静默取后者，而调用方以为自己用的是前者——与 `XfReg_Register`
- *       的同名拒绝同一理由。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM；同 `kind` 重复注册**视作替换**
+ *         （旧表被换下，其 `release` 槽被调用**恰好一次**）。
+ * @note **同族重复注册 = 替换**（与实现的现行口径一致，裁定 D-04 §2.4）：
+ *       替换路径**显式**换表并把旧实现的私有上下文交还（`release` 槽调用
+ *       **恰好一次**）⇒ 不存在「静默取后者」——两次登记都是调用方的显式动作。
+ *       ⚠ **rev11 订正**：本条原文写着「重复注册返回 XF_BAD_PARAM 且不覆盖」，
+ *       **与实现不符**（实现一直是替换）⇒ 本次把散文**改成与实现一致**
+ *       （**纯文档 ⇒ 接口、字段、枚举成员均未变 ⇒ ABI 快照零变化**）。
+ * @note **v2 的新布局走新头**（ITER-VTABLE2）：本入口只收 **v1** 表；v2 布局
+ *       （末尾追加 `applyRaw` 裸通道槽）落在 `Linalg/PrecondRaw.h`
+ *       （新头承载新布局，ADR-0016）⇒ **v1 表在 v2 登记入口被大声拒绝**
+ *       （`XF_BAD_PARAM`），**不是**降级使用。
  * @note ⚠ **订正 rev3（D-07 裁定 3）**：本条原文写着"末尾只追加…老实现填 NULL
  *       即可"，**该承诺与本入口的门不自洽**——门是 `structSize == sizeof(
  *       XfPrecondVtable)` 与 `version == 当前布局版本` **双双严格相等**

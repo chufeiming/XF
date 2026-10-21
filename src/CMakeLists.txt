@@ -92,6 +92,10 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Backend/Stub.cpp
     Linalg/Eigen/Eigen.cpp
     Linalg/Precond/Precond.cpp
+    # ✅ `Linalg/Precond/PrecondRaw.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 147）：
+    #   用户预条件器能力表的 **v2 布局**（末尾追加 `applyRaw` 裸通道槽）落地 ⇒
+    #   `PrecondRaw.h`（**新公共头** · 冻结）**只增不改** ⇒ v1 的 ABI 条目逐字不动。
+    Linalg/Precond/PrecondRaw.cpp
     Linalg/Solve/Solve.cpp
     Linalg/Iter/Iter.cpp
     Linalg/Dense/DenseBlas.cpp

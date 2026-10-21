@@ -94,6 +94,14 @@ P XfPrecondVtable.apply slot=7 kind=fnptr:XfPrecondApplyFn
 P XfPrecondVtable.refactor slot=8 kind=fnptr:XfPrecondRefactorFn
 P XfPrecondVtable.memBytes slot=9 kind=fnptr:XfPrecondMemFn
 P XfPrecondVtable.release slot=10 kind=fnptr:XfPrecondReleaseFn
+# include/XF/Linalg/PrecondRaw.h
+P XfPrecondVtableV2.ctx slot=5 kind=void
+P XfPrecondVtableV2.build slot=6 kind=fnptr:XfPrecondBuildFn
+P XfPrecondVtableV2.apply slot=7 kind=fnptr:XfPrecondApplyFn
+P XfPrecondVtableV2.refactor slot=8 kind=fnptr:XfPrecondRefactorFn
+P XfPrecondVtableV2.memBytes slot=9 kind=fnptr:XfPrecondMemFn
+P XfPrecondVtableV2.release slot=10 kind=fnptr:XfPrecondReleaseFn
+P XfPrecondVtableV2.applyRaw slot=11 kind=fnptr:XfPrecondApplyRawFn
 # include/XF/Linalg/Sparse.h
 P XfMatDesc.rowPtr slot=7 kind=const int64_t
 P XfMatDesc.colIdx slot=8 kind=const int32_t

@@ -263,7 +263,10 @@ def main() -> int:
         r = run_gate(tree, ["--check"])
         s.check(r.code == 2, f"同名成员应 exit=2（门禁不可用），实为 {r.code}")
 
-        # ── 5 已覆盖字段改类别（const void* → const char*）⇒ 红（G5 放行）──
+        # ── 5 已覆盖字段改类别（const void* → const char*）⇒ 红 ────────────
+        #   ⚠ **G5 rev2 之后 G5 也判红**（`FL` 记**类型** ⇒ 指针类别变化就是
+        #   **类型变化**）⇒ ⇒ 原断言「G5 放行（只记名字）」的**前提已被推翻**
+        #   ⇒ ⇒ 期望**改为更严**（G5 与本门禁**双轨同报**）⇒ 裁定 149。
         s.begin("CaseCoveredFieldKindChange")
         tree = tmp / "m_kind"
         shutil.copytree(base, tree)
@@ -273,7 +276,8 @@ def main() -> int:
         s.check(r.code == 1, f"已覆盖指针字段改类别应 exit=1，实为 {r.code}")
         s.contains(r.out, "类别变化")
         g5 = run_g5(tree)
-        s.check(g5.code == 0, f"G5 对指针类别变化应放行（只记名字），实为 {g5.code}")
+        s.check(g5.code == 1, f"G5 rev2 记类型 ⇒ 指针类别变化应判红，实为 {g5.code}")
+        s.contains(g5.out, "类型变化")
 
         # ── 6 回调槽（函数指针 typedef）增删改 ⇒ 红 ──────────────────────
         s.begin("CaseCallbackSlot")

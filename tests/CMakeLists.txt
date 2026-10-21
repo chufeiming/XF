@@ -253,6 +253,22 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigengeneral CACHE INTERNAL "" FORC
 add_test(NAME unit_linalg_eigengeneral COMMAND xf_tests_linalg_eigengeneral)
 set_tests_properties(unit_linalg_eigengeneral PROPERTIES TIMEOUT 900)
 
+# ── L2 用户预条件器 **v2 能力表**（`applyRaw` 裸通道）单测（裁定 147 验收）──────
+# ✅ 2026-10-21 接线（负责人集成验证）：`Linalg/Precond/PrecondRaw.cpp` 真实实现 ⇒
+#   `PrecondRaw.h`（**新公共头**）**冻结** ⇒ ABI 快照**同批**重基线（+6 / +7 条）。
+#   判据核心：**裸通道与场级通道 `memcmp` 逐位相同**（同源 ⇒ 内核可保证）·
+#   v1 表在登记期**大声拒绝**（`XF_BAD_PARAM`）· `version != 2` 一律**不读**新槽
+#   （**唯一**解引用点加防御 ⇒ 旧表不被越界读取）· USER(v2) 端到端场级 vs 裸通道。
+add_executable(xf_tests_linalg_precond_raw Unit/Linalg/TestPrecondRaw.cpp)
+target_link_libraries(xf_tests_linalg_precond_raw PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_precond_raw PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond_raw CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_precond_raw COMMAND xf_tests_linalg_precond_raw)
+set_tests_properties(unit_linalg_precond_raw PROPERTIES TIMEOUT 900)
+
 # ── L8 疲劳曲线**分析级**登记与回读单测（裁定 115 丙-3 · 裁定 130 验收）───────
 # ✅ 2026-10-21 接线（负责人集成验证）：`Solver/FatigueCurve/FatigueCurve.cpp` 真实实现 ⇒
 #   **`Solver/FatigueCurve/Stub.cpp` 已同批摘除**（桩与实现同批切换）。

@@ -3,8 +3,8 @@
  *------------------------------------------------------------------------------
  *  文件:   src/Linalg/Precond/Precond.cpp
  *  模块:   linalg（L2 线代） / precond（预条件器 · 真实实现）
- *  职责:   实现 Precond.h 的 8 个入口：NONE / JACOBI / ILU0 / ILUK / ILUT / IC
- *          的构造与施加、USER vtable 通道、内存估算模型与 AMG 配置回显
+ *  职责:   实现 Precond.h 的 8 个入口：NONE / JACOBI / ILU0 / ILUK / ILUT / IC 的构造与施加、
+ *          USER vtable 通道（**含 v2 布局的裸通道**）、内存估算模型与 AMG 配置回显
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -27,9 +27,8 @@
  *      上三角"（`Oper.h` 的 SpMV 同款约定）。ILU 族与本文件一致地分解存储的
  *      那一半；IC 例外：它按**对称**矩阵做不完全 Cholesky（下三角即其下半部）。
  *
- *      **族内语义**：L 的模式恒为 A 的严格下三角模式；U 的模式 = A 的上三角
- *      模式 + 每行至多 fillLimit 个**填充元**（只落在 U 侧；|值| 降序取、
- *      并列取列号小者）⇒ ILU0 无填充可丢，其分解在闭包模式上精确。
+ *      **族内语义**：L 的模式恒为 A 的严格下三角模式；U 的模式 = A 的上三角模式 + 每行至多
+ *      fillLimit 个**填充元**（只落在 U 侧；|值| 降序取、并列取列号小者）⇒ ILU0 无填充可丢。
  *
  *      **确定性**：消元与回代按行号升序、行内列号升序串行执行，无并行归约树、无哈希序遍历、无 RNG。
  *      **失败语义**：除 XF_OVERFLOW 外一切失败不写出参；零主元/缺对角报 XF_LINALG_PRECOND_APPLIC
@@ -38,11 +37,12 @@
  *      （与同层 `Oper.h`/`Sparse.h` **同码**，D-06 裁定 4 + D-08 裁定 16）；参数本身非法仍是
  *      `XF_BAD_PARAM`。
  *------------------------------------------------------------------------------
- *  依赖:   linalg/precond、linalg/sparse、core/mem、core/status、core/handle、core/field
+ *  依赖:   linalg/precond、linalg/precond-raw、linalg/sparse、core/mem、core/status、
+ *          core/handle、core/field
  *  导出:   XfPrecond_Create、XfPrecond_Apply、XfPrecond_Refactor、XfPrecond_AskMem、
  *          XfPrecond_AskAmgConfig、XfPrecond_EstimateMemory、XfPrecond_RegisterVtable、XfPrecond_AskVtable
- *  不变量: 构造结果与线程数无关；Apply 只依赖 r 与内部状态；失败不写出参；ILUB/SA_AMG/HM_AMG 恒返回
- *          XF_NOT_IMPLEMENTED 且不退回其它族；AskMem 与 EstimateMemory 的 totalBytes 恒等于三项之和
+ *  不变量: 构造结果与线程数无关；Apply 只依赖 r 与内部状态；失败不写出参；ILUB/SA_AMG/HM_AMG 恒返回 XF_NOT_IMPLEMENTED 且不退回其它族；
+ *          AskMem 与 EstimateMemory 的 totalBytes 恒等于三项之和；USER 族（v2 布局）的裸通道与场级通道**逐位相同**（同源 ⇒ 构造性事实）
  *  线程:   预条件器 ctx-confined（Apply 有内部工作向量，不可并发施加）；vtable
  *          注册 thread-safe（进程级一次）
  *------------------------------------------------------------------------------
@@ -120,8 +120,32 @@
  *                        ④ **零数值改动**：`FactorIlu` / `ApplyIlu` 一字未动；
  *                           被改掉的只是「对称声明的矩阵上仍能构造」这一条
  *                           **可观察行为**（D-08 裁定 27 的结论落地）。
+ *      2026-10-21  rev8  **USER 族支持 v2 布局（裸通道 applyRaw 槽）**（ITER-VTABLE2
+ *                        的施工部分；**公共面零变化 ⇒ ABI 快照零变化**）：
+ *                        ① `PrecondImpl`（**私有布局**）新增 `userVtV2` 与
+ *                           `isUserV2` ⇒ `XfPrecond` 在公共面仍是不透明句柄 ⇒
+ *                           公共结构体的大小变化**不进 ABI 快照**；
+ *                        ② `XfPrecond_Create` 的 USER 分支**v2 优先、v1 回退**：
+ *                           已登记 v2 表 ⇒ 调 `userVtV2.build(ctx, mat, opts)`；
+ *                           未登记 v2 表 ⇒ 走原 v1 路径（既有调用方不受影响）⇒
+ *                           两套表**互不串台**（v1 表进不了 v2 入口，反之亦然）；
+ *                        ③ `XfPrecond_Apply` 的 USER 分支：v2 ⇒ 改调
+ *                           `XfPrecondRaw_ApplyField`（**不能**直调 `userVt.apply`
+ *                           —— v2 的场级 `apply` 槽**强制 NULL**，直调会**空指针
+ *                           调用**）；v1 ⇒ 原路径不动；
+ *                        ④ `XfPrec_ApplyRaw` 的 USER 分支：v2 ⇒ 改调
+ *                           `XfPrecondRaw_Apply`（结果先落 `work`、成功才拷进 z ⇒
+ *                           保持「失败不写出参」）；v1 ⇒ 仍 `XF_NOT_IMPLEMENTED`
+ *                           （MILD，**不静默降级**）；
+ *                        ⑤ **同源 ⇒ 逐位相同**：场级与裸通道最终都落到**同一个
+ *                           `applyRaw` 槽** ⇒ 同一矩阵同一向量上**逐位相同**
+ *                           （构造性事实，非巧合）；
+ *                        ⑥ 出口口径**共用**一段（新增私有 `CopyWorkToOut`）⇒
+ *                           内建族与 v2 裸通道的「失败不写出参 + 有限性检查」
+ *                           逐字一致，不会各自演化而漂移。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
+#include "XF/Linalg/PrecondRaw.h"   // v2 能力表（裸通道 applyRaw 槽）· 同层新头
 
 #include "XF/Core/Diag.h"
 #include "XF/Core/Field.h"
@@ -222,6 +246,15 @@ struct PrecondImpl {
 
     XfPrecondVtable userVt{};   ///< USER 族的 vtable 副本（含用户的 ctx）
     int32_t  isUser = 0;        ///< 1 = USER 族
+    /* USER 族（**v2 布局**，ITER-VTABLE2）：v2 表在 v1 前缀末尾追加
+       `applyRaw` 裸通道槽 ⇒ 用户的预条件器可直接在裸缓冲上作用 ⇒ Krylov
+       内层（只有工作向量、没有场）能用上它。
+       ⚠ **私有布局 ⇒ ABI 零变化**：`XfPrecond` 在公共面是不透明句柄，本结构
+       体的大小变化不进 ABI 快照（`tools/abi.py` 只扫 `include/XF/`）。
+       ⚠ **两套表互不串台**：v1 表进不了 v2 入口（`structSize` 严格相等门），
+       v2 表也进不了 v1 入口 ⇒ `isUser` 与 `isUserV2` 互斥。*/
+    XfPrecondVtableV2 userVtV2{};  ///< USER 族（v2 布局）的 vtable 副本（含用户的 ctx）
+    int32_t  isUserV2 = 0;          ///< 1 = USER 族且走 v2 布局（带 applyRaw 裸通道槽）
 };
 
 
@@ -722,6 +755,27 @@ XfStatus ApplyIc(const PrecondImpl* p, const double* r, double* z, double* work)
             const int32_t i = p->lCol[t];
             z[i] -= p->lVal[t] * wk;
         }
+    }
+    return XF_OK;
+}
+
+/// 把暂存缓冲 `work` 拷进出参 `z`（**成功才写**；非有限值 ⇒ XF_OVERFLOW）。
+///
+/// ⚠ **为什么抽成共用段**：裸通道接缝 `XfPrec_ApplyRaw` 的两条路径
+///   （内建族 / USER 族的 v2 布局）**必须**有**逐字相同**的出口口径
+///   ——「失败不写出参」+「非有限值不混进迭代器」⇒ 抽成一处 ⇒ 两条路径
+///   不会随各自的演化而漂移。
+/// @param[in]  work 暂存缓冲（长度 n）。
+/// @param[out] z   输出（长度 n；**仅成功时写**）。
+/// @param[in]  n   向量长度。
+/// @return XF_OK；出现非有限值返回 XF_OVERFLOW（**不写出参**）。
+XfStatus CopyWorkToOut(const double* work, double* z, int64_t n)
+{
+    for (int64_t i = 0; i < n; ++i) {
+        if (!std::isfinite(work[i])) {
+            return XF_OVERFLOW;
+        }
+        z[i] = work[i];   ///< 成功才写 z（失败不写出参）
     }
     return XF_OK;
 }
@@ -3214,12 +3268,64 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
         return XF_BAD_PARAM;
     }
 
-    /* ── USER 族：参数原样交给用户的 build 槽 ── */
+    /* ── USER 族：参数原样交给用户的 build 槽 ──
+     *
+     * ⚠ **v2 优先、v1 回退**（ITER-VTABLE2）：v2 布局在 v1 前缀末尾追加了
+     *   `applyRaw` 裸通道槽 ⇒ 它是**能进 Krylov 内层**的那一张 ⇒ **已登记
+     *   v2 表**时走 v2；**未登记** v2 表时退回 v1 表（v1 的场级通道仍在用
+     *   ⇒ 既有调用方不受影响）。
+     * ⚠ **两套表互不串台**：v1 表进不了 v2 入口（`structSize` 严格相等门），
+     *   v2 表也进不了 v1 入口 ⇒ 不会出现「拿到一张布局不匹配的表」。 */
     if (opts->kind == XF_PRECOND_USER) {
+        const XfPrecondVtableV2* vt2p = nullptr;
+        const XfStatus ask2 = XfPrecondRaw_AskVtable(XF_PRECOND_USER, &vt2p);
+        if (ask2 == XF_OK && vt2p != nullptr) {
+            const XfPrecondVtableV2 vt2 = *vt2p;  ///< 副本：注册表后续被替换也不改写本实例
+            /* 取矩阵阶数：裸通道接缝按 `n == 预条件器的阶数` 判适用性 ⇒ v2 的
+               USER 族**必须**在此记下阶数（v1 的 USER 族不设阶数 ⇒ 裸通道对它
+               不可用；v2 有了自己的裸通道 ⇒ 必须可用）。*/
+            const int64_t* rowPtr2 = nullptr;
+            const int32_t* colIdx2 = nullptr;
+            int64_t n2 = 0;
+            int64_t nnz2 = 0;
+            int32_t symmetry2 = XF_MAT_GENERAL;
+            int32_t valueKind2 = XF_VALUE_F64;
+            XF_PROPAGATE(XfCsr_PatternView(mat, &rowPtr2, &colIdx2, &n2, &nnz2,
+                                           &symmetry2, &valueKind2));
+            const int32_t st = vt2.build(vt2.ctx, mat, opts);   ///< 参数原样传递
+            if (st != XF_OK) {
+                return static_cast<XfStatus>(st);
+            }
+            void* pRaw2 = nullptr;
+            XF_PROPAGATE(AllocZero(arena, static_cast<int64_t>(sizeof(PrecondImpl)), &pRaw2));
+            PrecondImpl* p2 = static_cast<PrecondImpl*>(pRaw2);
+            p2->kind = XF_PRECOND_USER;
+            p2->n = n2;
+            p2->isUser = 1;
+            p2->isUserV2 = 1;
+            p2->userVtV2 = vt2;
+            p2->bytesMeta = AlignUp64(static_cast<int64_t>(sizeof(PrecondImpl)));
+            BindPrecond(pre, p2);
+            return XF_OK;
+        }
+        /* v1 回退：场级通道（`apply` 槽）仍在用 */
         XfPrecondVtable vt;
         if (!CopyUserVtable(&vt)) {
             return XF_NOT_IMPLEMENTED;   ///< 该族未登记（MILD）
         }
+        /* ⚠ **补记阶数**（裁定 147 修的**潜伏缺陷**）：本分支原只设 `kind` /
+         *   `isUser` / `userVt` ⇒ **`p->n` 恒 0**（`AllocZero`）⇒ ⇒ 读阶数的
+         *   地方（`XfPrec_Describe` 的 `preN`、接缝的适用性判定）会拿到**假 0**
+         *   ⇒ ⇒ 与 v2 路径**同款**取矩阵阶数。
+         *   ⚠ 该缺陷**此前不可见**：USER 族在迭代入口被显式拒绝 ⇒ 从没走到接缝。*/
+        const int64_t* rowPtr1 = nullptr;
+        const int32_t* colIdx1 = nullptr;
+        int64_t n1 = 0;
+        int64_t nnz1 = 0;
+        int32_t symmetry1 = XF_MAT_GENERAL;
+        int32_t valueKind1 = XF_VALUE_F64;
+        XF_PROPAGATE(XfCsr_PatternView(mat, &rowPtr1, &colIdx1, &n1, &nnz1,
+                                           &symmetry1, &valueKind1));
         const int32_t st = vt.build(vt.ctx, mat, opts);   ///< 参数原样传递
         if (st != XF_OK) {
             return static_cast<XfStatus>(st);
@@ -3228,6 +3334,7 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
         XF_PROPAGATE(AllocZero(arena, static_cast<int64_t>(sizeof(PrecondImpl)), &pRaw));
         PrecondImpl* p = static_cast<PrecondImpl*>(pRaw);
         p->kind = XF_PRECOND_USER;
+        p->n = n1;
         p->isUser = 1;
         p->userVt = vt;   ///< 副本：注册表后续被替换也不改写本实例的回调
         p->bytesMeta = AlignUp64(static_cast<int64_t>(sizeof(PrecondImpl)));
@@ -3489,7 +3596,17 @@ XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out)
         return XF_BAD_PARAM;
     }
     if (p->isUser != 0) {
-        /* USER 族：参数原样传递（ctx 与两个场句柄均不改写）*/
+        if (p->isUserV2 != 0) {
+            /* USER 族（**v2 布局**）：场级通道由**裸通道零拷贝派生**
+             * （`XfPrecondRaw_ApplyField` → `XfPrecondRaw_Apply` → `applyRaw`
+             * 槽）⇒ 与 `XfPrec_ApplyRaw` 的裸通道**同源** ⇒ 同一矩阵同一向量
+             * 上**逐位相同**（ITER-VTABLE2 的可证事实）。
+             * ⚠ **不能**直调 `userVt.apply`：v2 的场级 `apply` 槽**强制为
+             *   NULL**（否则「填了也不被调用」是静默陷阱）⇒ 直调会**空指针
+             *   调用**。*/
+            return XfPrecondRaw_ApplyField(&p->userVtV2, residual, out);
+        }
+        /* USER 族（v1 布局）：参数原样传递（ctx 与两个场句柄均不改写）*/
         return p->userVt.apply(p->userVt.ctx, residual, out);
     }
 
@@ -3868,21 +3985,27 @@ XfStatus XfPrecond_AskVtable(XfPrecondKind kind, const XfPrecondVtable** vt)
 
 /* ── 裸缓冲接缝（层内私有；供 Iter 族的 PCG 施加预条件器）─────────────────
  *
- *  ⚠ **为什么是层内私有而不是公共面**：`XfPrecondVtable` 的槽集已冻结，追加
- *    槽即破坏性变更（枚举成员与结构体字段都进 ABI 快照）⇒ 0.1.0 的 PCG 只能
- *    经**层内私有头**的按句柄裸缓冲函数取预条件器（D-07 裁定 1 / D-08 裁定 11）。
- *    ⇒ **公共面零变化、ABI 快照零变化**。
+ *  ⚠ **为什么是层内私有而不是公共面**：`XfPrecondVtable`（v1）的槽集已冻结，
+ *    追加槽即破坏性变更（枚举成员与结构体字段都进 ABI 快照）⇒ 0.1.0 的 PCG
+ *    只能经**层内私有头**的按句柄裸缓冲函数取预条件器（D-07 裁定 1 /
+ *    D-08 裁定 11）⇒ **公共面零变化、ABI 快照零变化**。
+ *    ⚠ **v2 不走这条路**：v2 的裸通道是**用户自己实现的 `applyRaw` 槽**
+ *      （新头 `Linalg/PrecondRaw.h`，新布局 ⇒ 新头承载，ADR-0016）⇒ 用户族
+ *      的裸通道由**用户实现**提供，本接缝只负责**取用**它。
  *
- *  ⚠ **与场级通道同源**：两条通道最终都落到**同一份族内实现**
- *    （ApplyIlu / ApplyIc / AmgApply / 对角与恒等）⇒ 同一矩阵同一残差下，
- *    裸通道与 `XfPrecond_Apply` 的结果**逐位相同**（这是"同源"的可证事实，
- *    不是巧合）。
+ *  ⚠ **与场级通道同源**：两条通道最终都落到**同一份实现**——
+ *    内建族落在族内实现（ApplyIlu / ApplyIc / AmgApply / 对角与恒等），
+ *    USER 族（v2 布局）落在**同一个 `applyRaw` 槽**（场级通道由裸通道零拷贝
+ *    派生）⇒ 同一矩阵同一残差下，裸通道与 `XfPrecond_Apply` 的结果
+ *    **逐位相同**（这是"同源"的可证事实，不是巧合）。
  *  ⚠ **失败不写出参**：结果先落在调用方的暂存缓冲 `work`，**成功才拷进 z**
  *    ⇒ z 在失败时保持调用方原值。
  * ------------------------------------------------------------------------- */
 
-/// 裸缓冲施加：z ← M⁻¹·r（仅内建族；USER 族无裸通道）。
+/// 裸缓冲施加：z ← M⁻¹·r（**内建族** + **USER 族的 v2 布局**）。
 ///
+/// ⚠ **v1 布局的 USER 族仍被拒**（`XF_NOT_IMPLEMENTED`，MILD）：v1 表**没有**
+///   裸通道槽 ⇒ **绝不静默退回无预条件运行**（0.1.0 不静默降级，D-08 裁定 10）。
 /// @param[in]  pre  预条件器句柄。
 /// @param[in]  r   输入残差（长度 n；只读）。
 /// @param[out] z   输出（长度 n；仅成功时写）。
@@ -3895,13 +4018,29 @@ XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
     if (p == nullptr || r == nullptr || z == nullptr || work == nullptr) {
         return XF_BAD_PARAM;
     }
+    /* ⚠ **v1 USER 族的拒绝**优先于**阶数检查**（裁定 147 修）：v1 表**没有**裸通道
+     *   槽 ⇒ 「该族根本不可用」比「阶数不符」**更根本** ⇒ ⇒ 先答它 ⇒ ⇒ 否则
+     *   调用方会收到**误导**的 `XF_LINALG_PRECOND_APPLIC`（阶数不符）。
+     *   ⚠ **v2 USER 族仍留在阶数检查之后**（它的阶数检查**有意义**：裸通道按
+     *   `n == 预条件器阶数` 判适用性）。
+     *   ⚠ **绝不静默退回无预条件运行**（0.1.0 不静默降级，D-08 裁定 10）。*/
+    if (p->isUser != 0 && p->isUserV2 == 0) {
+        return XF_NOT_IMPLEMENTED;
+    }
     if (n <= 0 || n != p->n) {
         return XF_LINALG_PRECOND_APPLIC;   ///< 阶数不符 ⇒ 该预条件器不适用本问题
     }
     if (p->isUser != 0) {
-        /* USER 族：用户 vtable 的裸槽属后续项 ITER-VTABLE2 ⇒ 明确拒绝，
-         * **绝不静默退回无预条件运行**（0.1.0 不静默降级，D-08 裁定 10）。*/
-        return XF_NOT_IMPLEMENTED;
+        /* 到这里只可能是 **v2 USER 族**（v1 已在上面被拒）*/
+        /* USER 族（**v2 布局**）：裸通道 ⇒ 与场级通道**同源** ⇒ 逐位相同。
+         * ⚠ **结果先落在调用方的暂存 `work`**（成功才拷进 z）⇒ 保持本接缝的
+         *   「失败不写出参」纪律；有限性检查与拷贝**与内建族共用同一段**
+         *   （`CopyWorkToOut`）⇒ 两条路径的出口口径逐字一致。*/
+        const XfStatus st = XfPrecondRaw_Apply(&p->userVtV2, r, work, n);
+        if (st != XF_OK) {
+            return st;
+        }
+        return CopyWorkToOut(work, z, n);
     }
 
     XfStatus st = XF_OK;
@@ -3940,13 +4079,7 @@ XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
     if (st != XF_OK) {
         return st;
     }
-    for (int64_t i = 0; i < n; ++i) {
-        if (!std::isfinite(work[i])) {
-            return XF_OVERFLOW;
-        }
-        z[i] = work[i];   ///< 成功才写 z（失败不写出参）
-    }
-    return XF_OK;
+    return CopyWorkToOut(work, z, n);
 }
 
 /// 查预条件器的生效族与阶数（迭代入口的适用性判定与报告回显用）。

@@ -31,19 +31,19 @@ EN XfEventKind.///< 诊断（转发的警告/错误）
     XF_EVENT_PLUGIN   = 3
 EN XfEventKind.///< 插件加载/卸载
     XF_EVENT_CANCEL   = 4   ///< 取消请求（订阅者只能观察，不能直接停机）
-FL kind
-FL abiVersion
-FL version
-FL _pad0
-FL name
-FL provider
-FL handle
-FL kind
-FL segment
-FL stepId
-FL iter
-FL _pad0
-FL text
+FL kind int32_t ///< XfRegKind 取值
+FL abiVersion int32_t ///< 注册时的 ABI 版本
+FL version int32_t ///< 组件自身版本
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL name const char* ///< 稳定名（恒非 NULL，不释放）
+FL provider const char* ///< 提供方标识（插件名或 "builtin"）
+FL handle const void* ///< 组件对象指针（**只读**，由组件自解释）
+FL kind XfEventKind ///< 事件类别
+FL segment int32_t ///< 来源模块段（XF_SEG_*）
+FL stepId int64_t ///< 关联步序号（−1 = 与步无关）
+FL iter int32_t ///< 关联迭代号（−1 = 无关）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL text char[XF_DIAG_TEXT_MAX] ///< 文本；**恒以 NUL 收尾**
 # include/XF/Core/Diag.h
 FN int32_t XfDiag_FillText(char* buf, int32_t cap, const char* fmt, ...);
 FN XfStatus XfDiag_SetSink(XfDiagSink sink, void* ctx);
@@ -61,13 +61,13 @@ EN XfDiagLevel.///< 警告：结果可信但模型有瑕疵（单元畸变、迭
     XF_DIAG_ERROR   = 3
 EN XfDiagLevel.///< 错误：本次分析结果不可用，但内核状态仍完好
     XF_DIAG_FATAL   = 4    ///< 致命：内核状态不可信，Analysis 须丢弃重建
-FL level
-FL segment
-FL why
-FL step
-FL line
-FL _pad
-FL text
+FL level XfDiagLevel ///< 级别
+FL segment int32_t ///< 来源模块段（XF_SEG_*），便于按模块过滤
+FL why int32_t ///< 结构化原因码；0 表示无附加原因
+FL step int64_t ///< 关联分析步序号；-1 表示与步无关
+FL line int32_t ///< 关联迭代号；-1 表示与迭代无关
+FL _pad int32_t ///< 显式填充，保证载荷 8 字节对齐
+FL text char[XF_DIAG_TEXT_MAX] ///< NUL 结尾文本；**恒以 NUL 收尾**
 # include/XF/Core/Entity.h
 EN XfValueKind.XF_VALUE_F64  = 0
 EN XfValueKind.///< 双精度（结构/热的主力）
@@ -96,13 +96,13 @@ FN XfStatus XfArena_Reset(XfArena* arena);
 FN XfStatus XfArena_Stat(const XfArena* arena, XfArenaStat* stat);
 FN XfStatus XfMem_ResetPeak(void);
 FN XfStatus XfMemHost_Count(uint64_t* allocCalls, uint64_t* freeCalls);
-FL alloc
-FL free
-FL capacity
-FL used
-FL peak
-FL allocNums
-FL blockNums
+FL alloc XfAllocFn ///< 分配函数；NULL 表示恢复为 XF 内置分配器
+FL free XfFreeFn ///< 释放函数；与 alloc 配对使用
+FL capacity size_t ///< 容量字节
+FL used size_t ///< 已用字节（含对齐填充）
+FL peak size_t ///< 已用峰值字节
+FL allocNums uint32_t ///< 累计分配次数
+FL blockNums uint32_t ///< 已向宿主申请的块数
 # include/XF/Core/Status.h
 FN int32_t XfStatus_Segment(XfStatus st);
 FN int32_t XfStatus_Number(XfStatus st);
@@ -124,49 +124,49 @@ FN XfStatus XfParallel_Defaults(XfParallelConfig* cfg);
 FN XfStatus XfPool_Create(const XfParallelConfig* cfg, XfPool** pool);
 FN XfStatus XfPool_ForEach(const XfPool* pool, XfThreadFn fn, void* ctx, int32_t domainNum, int32_t domainId);
 FN void XfPool_Destroy(XfPool* pool);
-FL socketNums
-FL corePerSocket
-FL threadPerCore
-FL cacheLine
-FL numaNodeNums
-FL structSize
-FL threadNums
-FL pinCore
-FL balancedChunks
-FL numaAware
-FL _pad0
+FL socketNums int32_t ///< 物理 CPU 插槽数（NUMA 域数）
+FL corePerSocket int32_t ///< 每插槽物理核数
+FL threadPerCore int32_t ///< 每核硬件线程数
+FL cacheLine int32_t ///< 缓存行字节数（探测值；未知时 64）
+FL numaNodeNums int32_t ///< NUMA 节点数；单节点为 1
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfParallelConfig)**（属 ABI）
+FL threadNums int32_t ///< 线程数；0 表示自动（= 物理核数，不含超线程）
+FL pinCore int32_t ///< 1 = 绑核（绑核是确定性的前提，强烈建议开）
+FL balancedChunks int32_t ///< 1 = 静态均衡分块（确定性）；0 = 动态调度（非确定性）
+FL numaAware int32_t ///< 1 = 按 NUMA 亲和分配域；0 = 忽略 NUMA
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Elem/ElemKernel.h
 FN XfStatus XfElem_Register(const XfElemVtable* vt);
 FN XfStatus XfElem_AskVtable(XfElemType type, const XfElemVtable** vt);
 FN XfStatus XfElem_CheckCaps(const XfElemType* types, int32_t typeNums, uint32_t need, uint32_t* missing);
-FL nodeNums
-FL dofPerNode
-FL dim
-FL layerNums
-FL _pad0
-FL gp
-FL thick
-FL dir
-FL bits
-FL structSize
-FL type
-FL version
-FL _pad0
-FL info
-FL caps
-FL shapeEval
-FL shapeGrad
-FL stiffness
-FL internalForce
-FL mass
-FL damping
-FL transport
-FL gaussOutput
-FL nodalOutput
-FL hourglass
-FL lockingElim
-FL midSurface
-FL layerDecomp
+FL nodeNums int32_t ///< 该单元节点数（族常量）
+FL dofPerNode int32_t ///< 每节点自由度（3 位移 / 6 壳 / 4 声固）
+FL dim int32_t ///< 嵌入维数（1/2/3）
+FL layerNums int32_t ///< 层数（层状族 > 1；其余为 1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL gp const XfElemPoint* ///< 积分点数组（长度 = gpNums × layerNums）
+FL thick const double* ///< 层厚数组（SI 米；层状/壳族；否则 NULL）
+FL dir const double* ///< 厚度方向单位向量（3 元素；壳族；否则 NULL）
+FL bits uint32_t ///< XF_ELEM_CAP_* 位或组合
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfElemVtable)**
+FL type XfElemType ///< 本表服务的单元族（注册表键）
+FL version int32_t ///< 契约版本（与 structSize 构成双版本门）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL info const XfElemInfo* ///< 静态描述（指向只读静态表，恒非 NULL）
+FL caps const XfElemCaps* ///< 能力位（编排期过滤用，恒非 NULL）
+FL shapeEval XfElemShapeEvalFn ///< 形函数求值（**必填**）
+FL shapeGrad XfElemShapeGradFn ///< 形函数梯度（**必填**）
+FL stiffness XfElemStiffnessFn ///< 刚度（**必填**）
+FL internalForce XfElemInternalForceFn ///< 内力（**必填**）
+FL mass XfElemMassFn ///< 质量（可空）
+FL damping XfElemDampingFn ///< 阻尼（可空）
+FL transport XfElemTransportFn ///< 输运项（可空）
+FL gaussOutput XfElemGaussOutputFn ///< 积分点输出（可空）
+FL nodalOutput XfElemNodalOutputFn ///< 节点输出（可空）
+FL hourglass XfElemHourglassFn ///< 沙漏稳定化（可空）
+FL lockingElim XfElemLockingElimFn ///< 锁定消除（可空）
+FL midSurface XfElemMidSurfaceFn ///< 厚壳中面/厚度方向（可空）
+FL layerDecomp XfElemLayerDecompFn ///< 层内分解（可空）
 # include/XF/Elem/Eval.h
 FN XfStatus XfElem_Resolve(XfElemType type, uint32_t need, XfArena* arena, XfElemPlan** plan);
 FN XfStatus XfElem_Evaluate(const XfElemPlan* plan, const XfElemGeom* g, const XfElemPoint* pt, XfArena* arena, XfEvalOut* out);
@@ -201,38 +201,38 @@ EN XfEvalItem.///< 层内分解（layerDecomp，可空）
     XF_EVAL_ITEM_GAUSS_OUT = 10
 EN XfEvalItem.///< 积分点输出（gaussOutput，可空）
     XF_EVAL_ITEM_NODAL_OUT = 11  ///< 节点级输出（nodalOutput，可空）
-FL structSize
-FL version
-FL nodeNums
-FL layerNums
-FL _pad0
-FL resolved
-FL missing
-FL vt
-FL shapeEval
-FL shapeGrad
-FL stiffness
-FL internalForce
-FL mass
-FL damping
-FL transport
-FL gaussOutput
-FL nodalOutput
-FL hourglass
-FL lockingElim
-FL midSurface
-FL layerDecomp
-FL structSize
-FL items
-FL produced
-FL gpIndex
-FL layer
-FL _pad0
-FL itemNums
-FL matCtx
-FL state
-FL field
-FL rho
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfElemPlan)**（属 ABI）
+FL version int32_t ///< 契约版本（与 structSize 构成双版本门）
+FL nodeNums int32_t ///< 族静态节点数（拷贝自 info->nodeNums）
+FL layerNums int32_t ///< 族静态层数（非层状族为 1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL resolved uint32_t ///< 已绑定的派发项位集（热路径据此免判空）
+FL missing uint32_t ///< 需求中未被绑定的项位集（可降级缺失 ≠ 失败）
+FL vt const XfElemVtable* ///< 族能力表只读视图（指向注册表，恒非 NULL）
+FL shapeEval XfElemShapeEvalFn ///< 已解析；SHAPE 必填 ⇒ 恒非 NULL
+FL shapeGrad XfElemShapeGradFn ///< 已解析；SHAPE 必填 ⇒ 恒非 NULL
+FL stiffness XfElemStiffnessFn ///< 已解析；resolved 含 STIFF 时恒非 NULL
+FL internalForce XfElemInternalForceFn ///< 已解析；resolved 含 INT_FORCE 时恒非 NULL
+FL mass XfElemMassFn ///< 可为 NULL（族未提供）
+FL damping XfElemDampingFn ///< 可为 NULL（族未提供）
+FL transport XfElemTransportFn ///< 可为 NULL（族未提供）
+FL gaussOutput XfElemGaussOutputFn ///< 可为 NULL（族未提供）
+FL nodalOutput XfElemNodalOutputFn ///< 可为 NULL（族未提供）
+FL hourglass XfElemHourglassFn ///< 可为 NULL（族未提供）
+FL lockingElim XfElemLockingElimFn ///< 可为 NULL（族未提供）
+FL midSurface XfElemMidSurfaceFn ///< 可为 NULL（族未提供）
+FL layerDecomp XfElemLayerDecompFn ///< 可为 NULL（族未提供）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfEvalOut)**（属 ABI）
+FL items int32_t ///< [in] 请求的派发项位集（XF_EVAL_BIT_* 或组合）
+FL produced int32_t ///< [out] 实际执行的项位集（= items & resolved；可空）
+FL gpIndex int32_t ///< [in] 本次积分点序号（-1 = 用 g->gp[0]；仅 SHAPE 用）
+FL layer int32_t ///< [in] 层号（仅 LAYER 项读；否则忽略）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL itemNums int64_t ///< [in] 输出缓冲的标量个数（GAUSS_OUT/NODAL_OUT 用）
+FL matCtx const void* ///< [in] 材料上下文（本层不解释其布局）
+FL state const void* ///< [in] 材料状态（可空；无状态本构忽略）
+FL field const void* ///< [in] 输运场（可空；仅 TRANSPORT 项读）
+FL rho double ///< [in] 材料密度（SI kg/m³；仅 MASS 项读）
 # include/XF/Field/Boundary.h
 FN XfStatus XfBoundary_Create(XfArena* arena, XfDofMap dofMap, XfBoundarySet* bset);
 FN XfStatus XfBoundary_Add(XfBoundarySet bset, const XfBoundarySpec* spec);
@@ -259,21 +259,21 @@ EN XfBoundarySymKind.///< 镜像（对称面）
     XF_SYM_ANTIMIRROR  = 2
 EN XfBoundarySymKind.///< 反镜像（反对称）
     XF_SYM_CYCLIC_AXIS = 3   ///< 轴循环（旋转机械）
-FL structSize
-FL useField
-FL dofId
-FL _pad0
-FL value
-FL field
-FL structSize
-FL kind
-FL dofMask
-FL ids
-FL count
-FL _pad0
-FL dir
-FL side
-FL hCoef
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBoundaryFieldRef)**
+FL useField int32_t ///< 1 = 值来自场（否则用 `value`）
+FL dofId int32_t ///< 参考场中的自由度号
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL value double ///< 常值（`useField`=0 时）
+FL field XfField ///< 参考场（`useField`=1 时；只读）
+FL structSize int32_t ///< **首字段，== sizeof(XfBoundarySpec)**
+FL kind XfBoundaryKind ///< 边界条件类别
+FL dofMask int32_t ///< 自由度位掩码（1=x,2=y,4=z,8=rx,16=ry,32=rz）
+FL ids const int64_t* ///< 实体号数组（**须升序**；长度 ≤ 64）
+FL count int32_t ///< 实体数（≥1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL dir XfBoundaryFieldRef ///< 法向给定值（Dirichlet/Neumann）
+FL side XfBoundaryFieldRef ///< 切向给定值（斜面边界；可空）
+FL hCoef double ///< Robin 传热系数（SI W/(m²·K)；>0）
 # include/XF/Field/DofReorder.h
 FN XfStatus XfDofPerm_Build(XfArena* arena, const int64_t* perm, int64_t dofNums, XfDofPerm** out);
 FN XfStatus XfDofPerm_Verify(XfDofPerm* perm);
@@ -295,28 +295,28 @@ EN XfDofSubsetKind.///< 按物理块切：结构块为副、流体块为主（Sc
     XF_DOF_SPLIT_CONSTRAINT = 2
 EN XfDofSubsetKind.///< 按约束切：被 SPC/MPC 固定者为副（Schur 补）
     XF_DOF_SPLIT_OVERSET    = 3   ///< 按插值子网格切：宿主为主、重叠为副
-FL structSize
-FL version
-FL dofNums
-FL blockNums
-FL verified
-FL _pad0
-FL perm
-FL permInv
-FL structSize
-FL version
-FL kind
-FL _pad0
-FL srcNums
-FL dofNums
-FL forward
-FL inverse
-FL structSize
-FL _pad0
-FL rowNums
-FL rowPtr
-FL col
-FL val
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDofPerm)**（属 ABI）
+FL version int32_t ///< 契约版本（与 structSize 构成双版本门）
+FL dofNums int64_t ///< 自由度总数（置换前后不变）
+FL blockNums int64_t ///< 块数（COLAMD 块序；非块级置换时为 1）
+FL verified int32_t ///< 1 = 逆置换已回读逐位比对通过；0 = 未校验
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL perm const int64_t* ///< **旧号 → 新号**（零拷贝只读视图，长度 = dofNums）
+FL permInv const int64_t* ///< **新号 → 旧号**（零拷贝只读视图，长度 = dofNums）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDofSubset)**（属 ABI）
+FL version int32_t ///< 契约版本（与 structSize 构成双版本门）
+FL kind int32_t ///< XfDofSubsetKind（划分依据）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL srcNums int64_t ///< 源（完整）自由度总数
+FL dofNums int64_t ///< 本子集自由度总数
+FL forward const int64_t* ///< 源号 → 子集局部号（不在子集内恒为 −1）
+FL inverse const int64_t* ///< 子集局部号 → 源号（= forward 的逆）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDofWeights)**（属 ABI）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL rowNums int64_t ///< 目标自由度个数（行数）
+FL rowPtr const int64_t* ///< CSR 行指针（`rowNums + 1` 元素，升序，首项恒为 0）
+FL col const int64_t* ///< CSR 列索引（元素为**源**自由度号）
+FL val const double* ///< 权重值（与 col 同长）
 # include/XF/Field/Field.h
 FN XfStatus XfField_Create(XfArena* arena, const XfFieldSpec* spec, XfField* field);
 FN XfStatus XfField_Data(XfField field, const void** data);
@@ -331,15 +331,15 @@ EN XfFieldLoc.///< 节点插值（位移/温度/速度）：按节点自由度�
     XF_LOC_CENT = 1
 EN XfFieldLoc.///< 单元中心（CFD 混合未知量）：每单元若干分量
     XF_LOC_GP   = 2   ///< 积分点（应力/应变）：**不常驻场向量**，见文件头说明
-FL structSize
-FL loc
-FL kind
-FL components
-FL dofNums
-FL domainNums
-FL haloWidth
-FL _pad0
-FL dofMap
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFieldSpec)**（属 ABI）
+FL loc XfFieldLoc ///< 挂载位置
+FL kind XfValueKind ///< 数据类型
+FL components int32_t ///< 每自由度分量数（标量场=1；速度=3；应力=6）
+FL dofNums int64_t ///< 自由度总数（= XfDofMap_Count 的输出）
+FL domainNums int32_t ///< 域数（并行分片数）
+FL haloWidth int32_t ///< halo 宽度（重入次数，通常 0 或 1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL dofMap XfDofMap ///< 关联自由度映射（须与 dofNums 一致）
 # include/XF/Form/Assembly.h
 FN XfStatus XfAssembly_Create(XfArena* arena, const XfAssemblyDesc* desc, XfAssembly* asmb);
 FN XfStatus XfAssembly_Attach(XfAssembly* asmb, XfMat mat);
@@ -350,13 +350,13 @@ FN XfStatus XfAssembly_BeginDomain(XfAssembly* asmb, int32_t domain);
 FN XfStatus XfAssembly_Apply(XfAssembly* asmb, int32_t domain);
 FN XfStatus XfAssembly_EndDomain(XfAssembly* asmb, int32_t domain);
 FN void XfAssembly_Destroy(XfAssembly* asmb);
-FL structSize
-FL symmetry
-FL rowNums
-FL domainNums
-FL balanceHint
-FL mesh
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfAssemblyDesc)**
+FL symmetry XfMatSymmetry ///< 对称性声明（决定只存下三角还是全矩阵）
+FL rowNums int64_t ///< 矩阵阶数（= 约束后的线性无关自由度）
+FL domainNums int32_t ///< 装配域数（≥1）
+FL balanceHint int32_t ///< 负载均衡提示（0 = 按行数均分）
+FL mesh const XfMesh* ///< 关联网格（可空；供诊断与单元清单查询）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Form/Constraint.h
 FN XfStatus XfConstraint_Create(XfArena* arena, const XfConstraintDesc* desc, XfConstraint* con);
 FN XfStatus XfConstraint_AddSpc(XfConstraint* con, int64_t dofId, double value);
@@ -388,11 +388,11 @@ EN XfConstraintMethod.///< 直接稀疏行：把 MPC 系数行并入系统矩阵
     XF_CONMETHOD_STATIC_COND   = 1
 EN XfConstraintMethod.///< 静力凝聚：消掉从自由度再回代（**默认**）
     XF_CONMETHOD_PENALTY       = 2   ///< 罚：仅在凝聚不可行时使用（不精确）
-FL structSize
-FL dofNums
-FL dofMap
-FL reserveHint
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfConstraintDesc)**
+FL dofNums int64_t ///< 约束前自由度总数
+FL dofMap XfDofMap ///< 关联自由度映射（可空；仅诊断用）
+FL reserveHint int32_t ///< 预估条目数（仅影响首次分配块大小）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Form/Contact.h
 FN XfStatus XfContact_AddPair(XfContact* con, const int64_t* masterFace, int32_t masterNums, const int64_t* slaveFace, int32_t slaveNums);
 FN XfStatus XfContact_DeriveStiffness(const XfContactStiffnessHint* hint, double* kn, double* kt);
@@ -431,28 +431,28 @@ EN XfFrictionKind.///< 压力/方向相关
     XF_FRICTION_ANISO       = 4
 EN XfFrictionKind.///< 各向异性摩擦
     XF_FRICTION_USER        = 5   ///< 用户摩擦（vtable 回调）
-FL lambdaNormal
-FL slipU
-FL lastNormal
-FL slipDistance
-FL state
-FL flipNums
-FL _pad0
-FL structSize
-FL alg
-FL friction
-FL mu
-FL vRegRatio
-FL cHunt
-FL knScale
-FL ktScale
-FL gapTolRatio
-FL hystRatio
-FL maxCandidates
-FL youngSlave
-FL youngMaster
-FL charLength
-FL charStiff
+FL lambdaNormal double ///< 增广拉格朗日的法向乘子（SI Pa）
+FL slipU double[3] ///< 切向相对位移累积（SI m）
+FL lastNormal double[3] ///< 上一增量法向力（SI N）
+FL slipDistance double ///< 累计滑移距离（SI m；疲劳分析输入）
+FL state int32_t ///< XfContactStatus 取值
+FL flipNums int32_t ///< 本增量内状态翻转次数（chatter 计数）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfContactOpts)**
+FL alg XfContactAlg ///< 离散格式
+FL friction XfFrictionKind ///< 摩擦模型
+FL mu double ///< 摩擦系数（无量纲）
+FL vRegRatio double ///< 正则化速度比（默认 1e-3；0 = 硬库仑）
+FL cHunt double ///< Hunt-Crossley 阻尼系数（默认 1.0）
+FL knScale double ///< 法向刚度缩放（默认 1.0）
+FL ktScale double ///< 切向刚度缩放（默认 1.0）
+FL gapTolRatio double ///< 间隙容差 / 特征尺寸（默认 1e-3）
+FL hystRatio double ///< 迟滞带宽比（默认 0.2；防 chatter）
+FL maxCandidates double ///< 每对最大候选点数（默认 16）
+FL youngSlave double ///< slave 侧弹性模量（SI Pa）
+FL youngMaster double ///< master 侧弹性模量（SI Pa）
+FL charLength double ///< 接触区特征尺寸（SI m；罚刚度的分母）
+FL charStiff double ///< 特征刚度（SI N/m；网格尺度上的弯曲刚度）
 # include/XF/Form/Load.h
 FN XfStatus XfLoad_Create(XfArena* arena, int32_t cap, XfLoad* load);
 FN XfStatus XfLoad_AddConcentrated(XfLoad* load, int64_t node, const double force[3], const double moment[3], double spreadRadius);
@@ -480,21 +480,21 @@ EN XfLoadKind.///< 惯性力（体力；由质量与加速度导出）
     XF_LOAD_CENTRIFUGAL   = 6
 EN XfLoadKind.///< 离心力（绕轴；∝ 转速²）
     XF_LOAD_PRESTRESS     = 7   ///< 预应力（**进初始应力场**，不是外力向量）
-FL ids
-FL count
-FL _pad0
-FL structSize
-FL kind
-FL ref
-FL scale
-FL moment
-FL rampScale
-FL _pad1
-FL force
-FL moment
-FL scalar
-FL itemNums
-FL _pad0
+FL ids int64_t[64] ///< 实体号数组（节点/单元/面，按 `kind` 解释）
+FL count int32_t ///< 实体数（1..64）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfLoadDesc)**
+FL kind XfLoadKind ///< 载荷种类
+FL ref XfLoadRef ///< 几何选区
+FL scale double ///< 标度（SI：力 N / 压强 Pa / 体力 N/m³ / 温度 K）
+FL moment double[3] ///< 力矩/偏置向量（N·m / m / K；按 kind 解释）
+FL rampScale double ///< 本项的 ramp 相对系数（1 = 跟随步 ramp）
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL force double[3] ///< 合力（SI N；预应力项恒 0）
+FL moment double[3] ///< 对全局原点的合力矩（SI N·m）
+FL scalar double ///< 标量合（压强积分面积 / 温度源总量，按 kind）
+FL itemNums int32_t ///< 参与归约的载荷项数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/IO/MeshIO.h
 FN XfStatus XfMeshIO_Defaults(XfMeshIoLimits* limits);
 FN XfStatus XfMeshIO_Write(XfStreamHandle stream, XfMesh mesh, XfMeshFormat format, XfMeshUnitTag unitTag, XfMeshIoStat* stat);
@@ -514,21 +514,21 @@ EN XfMeshUnitTag.///< 毫米（机械 CAE 事实标准）
     XF_MESHUNIT_CM     = 2
 EN XfMeshUnitTag.///< 厘米
     XF_MESHUNIT_IN     = 3   ///< 英寸
-FL structSize
-FL maxNodes
-FL maxElems
-FL maxElemNode
-FL maxFaces
-FL maxBytes
-FL _pad0
-FL nodes
-FL elems
-FL faces
-FL bytes
-FL format
-FL unitTag
-FL domains
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfMeshIoLimits)**
+FL maxNodes int64_t ///< 最大节点数
+FL maxElems int64_t ///< 最大单元数
+FL maxElemNode int64_t ///< 单单元最大节点数（超过 24 返回 `XF_BAD_PARAM`）
+FL maxFaces int64_t ///< 最大内部面数
+FL maxBytes int64_t ///< 单文件最大字节数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL nodes int64_t ///< 写出的节点数
+FL elems int64_t ///< 写出的单元数
+FL faces int64_t ///< 缝合得到的内部面数
+FL bytes int64_t ///< 实际字节数
+FL format int32_t ///< XfMeshFormat 取值
+FL unitTag int32_t ///< 坐标单位标记
+FL domains int32_t ///< 写出时的域数（并行分段数）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/IO/ModelIO.h
 FN XfStatus XfModelIO_Defaults(XfModelIoLimits* limits);
 FN XfStatus XfModelIO_Write(XfStreamHandle stream, XfAnalysis ana, XfMesh mesh, XfModelFormat format, XfModelIoStat* stat);
@@ -539,20 +539,20 @@ EN XfModelFormat.///< XF 模型（二进制，**工作格式**：无损）
     XF_MODELIO_XFT  = 1
 EN XfModelFormat.///< XF 模型文本（调试、版本对比用）
     XF_MODELIO_JSON = 2   ///< JSON（宿主集成用；双精度按十进制文本保精度）
-FL structSize
-FL maxItems
-FL maxCards
-FL maxSteps
-FL maxNestDepth
-FL _pad0
-FL bytes
-FL format
-FL matlCards
-FL bcs
-FL loads
-FL constraints
-FL steps
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfModelIoLimits)**
+FL maxItems int64_t ///< 最大条目总数（材料卡/边界/载荷/约束之和）
+FL maxCards int64_t ///< 最大材料卡数
+FL maxSteps int64_t ///< 最大步数
+FL maxNestDepth int32_t ///< 最大嵌套深度（集合套集合）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL bytes int64_t ///< 实际字节数
+FL format int32_t ///< XfModelFormat 取值
+FL matlCards int32_t ///< 材料卡数
+FL bcs int32_t ///< 边界条件条目数
+FL loads int32_t ///< 载荷条目数
+FL constraints int32_t ///< 约束条目数
+FL steps int32_t ///< 步数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/IO/ResultIO.h
 FN XfStatus XfResultIO_Defaults(XfResultIoOpts* opts);
 FN XfStatus XfResultIO_Open(XfStreamHandle stream, XfResult res, const XfResultIoOpts* opts, XfHandle* writer);
@@ -569,22 +569,22 @@ EN XfResultFormat.///< HDF5（交换格式：大结果生态）
 EN XfResultStoreKind.XF_STORE_F64 = 0
 EN XfResultStoreKind.///< 双精度（默认；体积大一倍）
     XF_STORE_F32 = 1   ///< 单精度 + 逐块校验和（**大结果推荐**）
-FL structSize
-FL format
-FL store
-FL compress
-FL asyncWrite
-FL filterThresh
-FL unitScale
-FL writeMeta
-FL _pad0
-FL bytes
-FL steps
-FL items
-FL format
-FL filtered
-FL checksumBad
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfResultIoOpts)**
+FL format XfResultFormat ///< 文件格式
+FL store XfResultStoreKind ///< 存储精度
+FL compress int32_t ///< 1 = 压缩（**不影响结果**，只影响耗时）
+FL asyncWrite int32_t ///< 1 = 异步写线程（**不影响结果**）
+FL filterThresh double ///< 量级过滤阈值（低于此的单元不写；0 = 不过滤）
+FL unitScale double ///< 长度单位相对 SI 的比（mm 建模 = 1e-3）
+FL writeMeta int32_t ///< 1 = 写元数据（含 field_def 口径）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL bytes int64_t ///< 实际字节数
+FL steps int64_t ///< 写出的步数
+FL items int64_t ///< 写出的场分量总数
+FL format int32_t ///< XfResultFormat 取值（复述）
+FL filtered int32_t ///< 被量级过滤掉的单元数
+FL checksumBad int32_t ///< 写后校验失败次数（恒 0；非 0 即产物不可信）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/IO/Stream.h
 FN XfStatus XfStream_Register(const XfStreamVtable* vt);
 FN XfStatus XfStream_Open(const char* path, XfStreamOp op, XfStreamHandle* stream);
@@ -598,17 +598,17 @@ FN XfStatus XfStream_SetLimits(const XfStreamLimits* limits);
 EN XfStreamOp.XF_STREAM_READ  = 0
 EN XfStreamOp.///< 只读
     XF_STREAM_WRITE = 1   ///< 只写（**截断**）
-FL structSize
-FL maxInstances
-FL maxDepth
-FL maxBytes
-FL maxExpand
-FL _pad0
-FL structSize
-FL read
-FL write
-FL seek
-FL close
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfStreamLimits)**
+FL maxInstances int64_t ///< 单文件最大实例数（节点/单元/记录；防炸弹）
+FL maxDepth int32_t ///< 最大嵌套/递归深度
+FL maxBytes int64_t ///< 单文件最大字节数
+FL maxExpand int64_t ///< 最大展开体积（文本→二进制的膨胀上限）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfStreamVtable)**
+FL read XfStreamReadFn ///< 读回调（可空 ⇒ 不可读）
+FL write XfStreamWriteFn ///< 写回调（可空 ⇒ 不可写）
+FL seek XfStreamSeekFn ///< 定位回调（可空 ⇒ 顺序流）
+FL close XfStreamCloseFn ///< 关闭回调（可空 ⇒ 无需清理）
 # include/XF/Linalg/Backend.h
 FN XfStatus XfBackend_Register(const XfBackendDesc* desc);
 FN XfStatus XfBackend_Ask(const char* name, const XfBackendDesc** desc);
@@ -639,64 +639,64 @@ EN XfFallbackReason.///< 直解遇零/近零主元：**通常是模型问题**�
     XF_FALLBACK_NO_CONVERGE = 4
 EN XfFallbackReason.///< 直解后端自述不可用（如 frontal 不可分块）
     XF_FALLBACK_ABI         = 5   ///< 后端 ABI 对账失败（插件式后端不可用）
-FL structSize
-FL symSupport
-FL krylovSupport
-FL needsSymbolic
-FL reuseNumeric
-FL blockRhs
-FL minRows
-FL maxRows
-FL maxFactorBytes
-FL structSize
-FL symmetry
-FL explicitDynamics
-FL illCondSuspect
-FL reuseSymbolic
-FL fallbackAllowed
-FL _pad0
-FL rowNums
-FL nnz
-FL memoryLimitBytes
-FL estFactorBytes
-FL structSize
-FL kind
-FL reason
-FL backendIndex
-FL fallbackRisk
-FL estFactorBytes
-FL estIterNums
-FL structSize
-FL reason
-FL fromSolverKind
-FL toSolverKind
-FL enforced
-FL _pad0
-FL estimatedBytes
-FL structSize
-FL enabled
-FL onMemory
-FL onFill
-FL onSingular
-FL reserveBytes
-FL _pad0
-FL structSize
-FL kind
-FL abiVersion
-FL solverKind
-FL name
-FL provider
-FL caps
-FL factorize
-FL solve
-FL estimateBytes
-FL release
-FL structSize
-FL abiVersion
-FL backendNums
-FL _pad0
-FL provider
-FL backends
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBackendCaps)**（属 ABI）
+FL symSupport int32_t ///< XF_BACKEND_SYM_* 位掩码
+FL krylovSupport int32_t ///< XF_BACKEND_KRYLOV_* 位掩码（非迭代后端为 0）
+FL needsSymbolic int32_t ///< 1 = 必须缓存符号分解（非线性迭代关键路径）
+FL reuseNumeric int32_t ///< 1 = 支持仅数值分解复用（`reuseSymbolic` 路径）
+FL blockRhs int32_t ///< 1 = 支持多右端块求解（BLAS-3 回代路径）
+FL minRows int64_t ///< 适用阶数下界（含）
+FL maxRows int64_t ///< 适用阶数上界（含）；-1 = 无上界
+FL maxFactorBytes int64_t ///< 可承受因子字节上限；-1 = 不限
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBackendQuery)**（属 ABI）
+FL symmetry XfMatSymmetry ///< 声明的对称性（未做抽样校验时的乐观值）
+FL explicitDynamics int32_t ///< 1 = 显式动力学路径
+FL illCondSuspect int32_t ///< 1 = 已判定或疑似病态
+FL reuseSymbolic int32_t ///< 1 = 期望复用符号分解
+FL fallbackAllowed int32_t ///< 1 = 允许降级到迭代法
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL rowNums int64_t ///< 矩阵阶数
+FL nnz int64_t ///< 非零元数
+FL memoryLimitBytes int64_t ///< 可用内存上限（0 = 不限）
+FL estFactorBytes int64_t ///< 上游给出的因子字节估计（0 = 未知）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBackendDecision)**（属 ABI）
+FL kind XfSolverKind ///< 选中的算法族
+FL reason int32_t ///< XF_BACKEND_WHY_* 之一
+FL backendIndex int32_t ///< 登记表下标（-1 = 无可用直解后端）
+FL fallbackRisk int32_t ///< 1 = 直解预估超限，会在求解时触发降级
+FL estFactorBytes int64_t ///< 本层估算的因子字节（估算值，非实测）
+FL estIterNums int64_t ///< 预估迭代数（量级估计，用于判"值不值得迭代"）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFallbackInfo)**（属 ABI）
+FL reason int32_t ///< XfFallbackReason
+FL fromSolverKind int32_t ///< 降级前的 XfSolverKind
+FL toSolverKind int32_t ///< 降级后的 XfSolverKind（未降级时与前者相同）
+FL enforced int32_t ///< 1 = 强制降级；0 = 仅建议（调用方可拒绝）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL estimatedBytes int64_t ///< 触发降级时的因子字节估算（估计值）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFallbackPolicy)**（属 ABI）
+FL enabled int32_t ///< 1 = 允许直解 → 迭代降级
+FL onMemory int32_t ///< 1 = 因子超 `memoryLimitBytes` 时降级
+FL onFill int32_t ///< 1 = nnz(L) 超 `fillLimit` 时降级（单位见 Ordering.h）
+FL onSingular int32_t ///< 1 = 直解遇奇异时降级（**默认 0**，理由见文件头）
+FL reserveBytes int64_t ///< 降级前的内存预留阈值（0 = 用默认 5% 的可用内存）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBackendDesc)**（属 ABI）
+FL kind XfBackendKind ///< 后端类别
+FL abiVersion int32_t ///< ABI 版本（插件式后端必填，须已与宿主对账）
+FL solverKind int32_t ///< 对应的 `XfSolverKind` 取值
+FL name const char* ///< 稳定名（恒非 NULL；**会进结果元数据**）
+FL provider const char* ///< 提供方标识（"builtin" 或插件名）
+FL caps const XfBackendCaps* ///< 能力（恒非 NULL，只读）
+FL factorize XfBackendFactorizeFn ///< 分解（可空：纯迭代后端）
+FL solve XfBackendSolveFn ///< 求解（**必填**）
+FL estimateBytes XfBackendMemFn ///< 因子字节前瞻估算（可空）
+FL release XfBackendReleaseFn ///< 释放（可空）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBackendPlugin)**（属 ABI）
+FL abiVersion int32_t ///< 插件构建时的 ABI 版本（与运行时不一致即拒绝）
+FL backendNums int32_t ///< 后端个数（≥1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL provider const char* ///< 提供方名（恒非 NULL，进结果元数据）
+FL backends const XfBackendDesc* ///< 后端描述数组（长度 == backendNums）
 # include/XF/Linalg/Dense.h
 FN XfStatus XfDense_Axpy(int64_t n, XfScalar alpha, const XfScalar* x, XfScalar* y);
 FN XfStatus XfDense_Scal(int64_t n, XfScalar alpha, XfScalar* x);
@@ -744,64 +744,64 @@ EN XfEigenKind.///< Arnoldi + Hessenberg → 实 Schur（非对称）
     XF_EIGEN_INVERSE_ITER  = 5
 EN XfEigenKind.///< 移位反迭代（谱变换；依赖外部移位分解）
     XF_EIGEN_KRYLOV_SCHUR  = 6   ///< Krylov–Schur：谱区间（共振/临界转速）
-FL structSize
-FL kind
-FL howMany
-FL which
-FL blockSize
-FL reorth
-FL thickRestart
-FL maxIter
-FL normalize
-FL shiftInvert
-FL _pad0
-FL _pad1
-FL tol
-FL sigmaRe
-FL sigmaIm
-FL reLo
-FL reHi
-FL imLo
-FL imHi
-FL index
-FL isComplex
-FL re
-FL im
-FL residRel
-FL massNorm
-FL structSize
-FL requested
-FL converged
-FL reorthCount
-FL complexPairs
-FL iterations
-FL _pad0
-FL _pad1
-FL factorCalls
-FL factorReuse
-FL residRel
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfEigenOpts)**（属 ABI）
+FL kind XfEigenKind ///< 算法族
+FL howMany int32_t ///< 需要特征对个数（对称 = 最小阶数；非对称 = 每侧）
+FL which int32_t ///< XF_EIGEN_WHICH_SMALL / _LARGE / _ALL
+FL blockSize int32_t ///< 块宽（0 = 自动 b = max(8, ceil(k/8))）
+FL reorth int32_t ///< XF_EIGEN_REORTH_*（0 = 由实现按 m 选）
+FL thickRestart int32_t ///< 1 = 厚重启 + 伪迹修正（m > 200 时必选）
+FL maxIter int32_t ///< Krylov 最大迭代数（0 = 默认 3000）
+FL normalize int32_t ///< 1 = 质量归一化（对 B 正交，模态分析默认）
+FL shiftInvert int32_t ///< 1 = 移位求逆：每步经 `XfMat_Solve` 解 (A-σI)
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL tol XfScalar ///< 相对残差容差（默认 1e-10，§8.4 判据）
+FL sigmaRe XfScalar ///< 移位 σ 实部（`shiftInvert` 或 Schur 用）
+FL sigmaIm XfScalar ///< 移位 σ 虚部
+FL reLo XfScalar ///< 谱区间实部下界
+FL reHi XfScalar ///< 谱区间实部上界
+FL imLo XfScalar ///< 谱区间虚部下界
+FL imHi XfScalar ///< 谱区间虚部上界
+FL index int32_t ///< 谱序下标（0 起）
+FL isComplex int32_t ///< 1 = 复共轭对（`im != 0`）
+FL re XfScalar ///< 特征值实部
+FL im XfScalar ///< 特征值虚部（实问题恒 0）
+FL residRel XfScalar ///< 相对残差 ‖Ax − λx‖/(|λ|·‖x‖)（判据 ≤ `opts.tol`）
+FL massNorm XfScalar ///< 质量模态范数 xᵀBx（`normalize == 1` 时恒 1）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfEigenReport)**（属 ABI）
+FL requested int32_t ///< 请求的特征对数
+FL converged int32_t ///< 收敛的特征对数（可能 < requested）
+FL reorthCount int32_t ///< 触发重正交的次数（> 0 说明正交性已在丢失）
+FL complexPairs int32_t ///< 实化的复共轭对数（非对称路径）
+FL iterations int32_t ///< Krylov 迭代步数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL factorCalls int64_t ///< 移位求解触发的 `XfMat_Solve` 次数
+FL factorReuse int64_t ///< 其中复用既有符号分解的次数（**分解复用率的分母分子**）
+FL residRel XfScalar ///< 最差相对残差（全部特征对的最大值）
 # include/XF/Linalg/EigenGeneral.h
 FN XfStatus XfEigenGeneral_Create(XfArena* arena, const XfEigenGeneralOpts* opts, XfEigenGeneral** eigen);
 FN XfStatus XfEigenGeneral_Solve(XfMat a, XfMat b, const XfEigenGeneral* eigen);
 FN XfStatus XfEigenGeneral_AskModes(const XfEigenGeneral* eigen, const XfEigenGeneralMode** modes, int32_t* count);
 FN XfStatus XfEigenGeneral_AskVectors(const XfEigenGeneral* eigen, const XfScalar** realVec, int64_t* rows);
 FN XfStatus XfEigenGeneral_AskReport(const XfEigenGeneral* eigen, XfEigenGeneralReport* report);
-FL structSize
-FL howMany
-FL normalize
-FL _pad0
-FL tol
-FL index
-FL _pad0
-FL re
-FL residRel
-FL massNorm
-FL structSize
-FL requested
-FL converged
-FL _pad0
-FL condB
-FL residRel
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfEigenGeneralOpts)**（属 ABI）
+FL howMany int32_t ///< 需要广义特征对个数（对称 = 最小阶数）
+FL normalize int32_t ///< 0 = 欧氏 2-范数归一化；1 = 质量归一化（对 B 正交，模态分析默认）；**其它值非法 ⇒ `XF_BAD_PARAM`**
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL tol XfScalar ///< 广义相对残差容差（默认 1e-10；口径见 `XfEigenGeneralMode.residRel`）
+FL index int32_t ///< 谱序下标（0 起）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL re XfScalar ///< 广义特征值（实数）
+FL residRel XfScalar ///< 广义相对残差 ‖Ax − λBx‖₂/(|λ|·‖Bx‖₂)（判据 ≤ `opts.tol`）
+FL massNorm XfScalar ///< 质量模态范数 xᵀBx（`normalize == 1` 时恒 1）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfEigenGeneralReport)**（属 ABI）
+FL requested int32_t ///< 请求的广义特征对数
+FL converged int32_t ///< 收敛的广义特征对数（可能 < requested）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL condB XfScalar ///< B 的 1-范数条件数的**下界估计**（闸门判据量；**估计值** > 1e6 ⇒ 拒）
+FL residRel XfScalar ///< 最差广义相对残差（全部特征对的最大值）
 # include/XF/Linalg/Iter.h
 FN XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x, const XfPrecond* precond, const XfIterOpts* opts, XfIterReport* report);
 EN XfIterInit.XF_ITER_INIT_ZERO          = 0
@@ -810,27 +810,27 @@ EN XfIterInit.///< 零初值（**默认**；**不读** x 的入口内容）
 EN XfIterFallbackReason.XF_ITER_FALLBACK_NONE    = 0
 EN XfIterFallbackReason.///< 未发生降级（**0.1.0 的唯一取值**：本族不静默降级）
     XF_ITER_FALLBACK_PRECOND = 1   ///< 预条件器在迭代路径上失效 ⇒ 退回无预条件运行
-FL structSize
-FL kind
-FL iterativeMax
-FL initPolicy
-FL _pad0
-FL _pad1
-FL iterativeTol
-FL structSize
-FL status
-FL iterNums
-FL converged
-FL precondKind
-FL fallback
-FL fallbackReason
-FL _pad0
-FL residNorm
-FL residRelative
-FL tolUsed
-FL maxIterUsed
-FL _pad1
-FL workspaceBytes
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfIterOpts)**（属 ABI）
+FL kind XfSolverKind ///< 算法族：**仅 Krylov 子集**（XF_ITER_PCG 等）
+FL iterativeMax int32_t ///< 迭代上限（<= 0 ⇒ 默认 = 矩阵阶数 n）
+FL initPolicy int32_t ///< 初值策略（`XfIterInit`：决定是否读 x 的入口内容）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL iterativeTol double ///< **相对**残差容差 ‖b−Ax‖₂/‖b‖₂（<= 0 ⇒ 默认 1e-8）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfIterReport)**（属 ABI）
+FL status int32_t ///< 本次求解的 XfStatus 值（**恒等于函数返回值**）
+FL iterNums int32_t ///< 实际迭代次数（0 合法：初值已满足判据）
+FL converged int32_t ///< 1 = 满足收敛判据；0 = 未收敛
+FL precondKind int32_t ///< 实际生效的预条件器族（`XfPrecondKind`；无预条件 = 0）
+FL fallback int32_t ///< 1 = 曾降级运行（**0.1.0 恒 0**：本族不静默降级）
+FL fallbackReason int32_t ///< 降级原因（`XfIterFallbackReason`；**0.1.0 恒 0**）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL residNorm double ///< 最终残差 **2-范数**（绝对，有 b 的量纲）
+FL residRelative double ///< 最终相对残差 ‖b−Ax‖₂/‖b‖₂（无量纲；‖b‖=0 时为 0）
+FL tolUsed double ///< 实际使用的容差（**回显**：请求值 <= 0 时回显默认值）
+FL maxIterUsed int32_t ///< 实际使用的迭代上限（**回显**：请求值 <= 0 时回显 n）
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL workspaceBytes int64_t ///< 本次工作缓冲占用字节（**不含**矩阵与场的数据段）
 # include/XF/Linalg/Oper.h
 FN XfStatus XfMat_SpMV(XfMat mat, XfField x, XfField y, XfScalar alpha, XfScalar beta);
 FN XfStatus XfMat_MulVec(XfMat mat, XfField x, XfField y);
@@ -845,15 +845,15 @@ FN XfStatus XfMat_AskDomainRange(XfMat mat, int32_t domain, int64_t* begin, int6
 FN XfStatus XfVec_Axpy(XfScalar alpha, XfField y, XfField x);
 FN XfStatus XfVec_Scal(XfField x, XfScalar alpha);
 FN XfStatus XfVec_Dot(XfField a, XfField b, XfScalar* value);
-FL structSize
-FL declared
-FL observed
-FL agree
-FL sampleNums
-FL _pad0
-FL _pad1
-FL asymRel
-FL skewRel
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSymmetryProbe)**（属 ABI）
+FL declared XfMatSymmetry ///< 建模式时声明的对称性
+FL observed XfMatSymmetry ///< 抽样观测到的对称性分类
+FL agree int32_t ///< 1 = 观测与声明一致（在 `tol` 内）
+FL sampleNums int32_t ///< 实际抽样元素数（≥1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL asymRel XfScalar ///< 相对不对称度 ‖vᵀAv − vᵀAᵀv‖ / |vᵀAv|（0 = 完全对称）
+FL skewRel XfScalar ///< 相对反对称度 ‖vᵀAv + vᵀAᵀv‖ / |vᵀAv|（0 = 完全反对称）
 # include/XF/Linalg/Ordering.h
 FN XfStatus XfOrder_Create(XfArena* arena, XfMat mat, XfOrderingKind kind, const XfOrderingOpts* opts, XfOrdering* order);
 FN XfStatus XfOrder_AskPerm(const XfOrdering* order, const int32_t** perm, const int32_t** invPerm);
@@ -877,23 +877,23 @@ EN XfOrderingKind.///< 嵌套剖分：二维最优，且同时给出并行分区
     XF_ORDER_NDS     = 6
 EN XfOrderingKind.///< 嵌套剖分 + RCM：**二维直解默认**
     XF_ORDER_METIS   = 7   ///< 外部 METIS 类排序：本层**不内置**，须宿主先注册后端
-FL structSize
-FL _pad0
-FL externalDeg
-FL externalDegNums
-FL _pad1
-FL coarsenRatio
-FL fillLimit
-FL deep
-FL _pad2
-FL structSize
-FL identity
-FL nnzInput
-FL nnzFactorEst
-FL bandwidth
-FL bandwidthNat
-FL fingerprint
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOrderingOpts)**（属 ABI）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL externalDeg const int32_t* ///< AMDe 的外部度权重（可空；其余算法忽略）
+FL externalDegNums int32_t ///< 长度；`externalDeg` 非空时须 == 矩阵阶数
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL coarsenRatio XfScalar ///< ND/NDS 粗化目标（细网格占比，默认 0.1）：**0 = 未设置**
+FL fillLimit int64_t ///< 填充上限，**单位 = 因子非零元数 nnz(L) 的绝对值**（0 = 不限）
+FL deep int32_t ///< 1 = 允许更久的排序换更少填充（时间/填充旋钮）：**0 = 关**；
+FL _pad2 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOrderStats)**（属 ABI）
+FL identity int32_t ///< 1 = 置换为恒等（自然序或模式本已排好）
+FL nnzInput int64_t ///< 输入非零元数（对称按存储的一半计）
+FL nnzFactorEst int64_t ///< 因子非零元数 nnz(L)（**符号分解的精确值**；≠ `XfOrder_EstimateFill` 的估计）
+FL bandwidth int64_t ///< 排序后矩阵带宽 max|p(i,j)|（p 为非零位置）
+FL bandwidthNat int64_t ///< 排序前（自然序）带宽：相对改善的分母
+FL fingerprint uint64_t ///< 置换的位级指纹（与 `XfOrder_AskFingerprint` 同值）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Linalg/Precond.h
 FN XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts, XfPrecond* pre);
 FN XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out);
@@ -922,46 +922,61 @@ EN XfPrecondKind.///< 光滑聚合 AMG：**3D 默认主路径**（ADR-04-8）
     XF_PRECOND_HM_AMG  = 8
 EN XfPrecondKind.///< 混合改进 AMG：各向异性更好，按需启用
     XF_PRECOND_USER    = 9   ///< 用户 vtable：经 `XfPrecond_RegisterVtable` 注册
-FL structSize
-FL kind
-FL iluFill
-FL iluBlockSize
-FL iluDropL
-FL iluDropU
-FL amgTrunc
-FL amgMaxLevels
-FL amgCoarseNums
-FL amgSweep
-FL amgGMRESDepth
-FL reuseSymbolic
-FL memoryLimitBytes
-FL _pad0
-FL structSize
-FL coarseNums
-FL maxLevels
-FL nu1
-FL nu2
-FL cycNums
-FL gmresDepth
-FL truncFactor
-FL strongConn
-FL structSize
-FL levelNums
-FL estOnly
-FL _pad0
-FL valuesBytes
-FL indexBytes
-FL levelMetaBytes
-FL totalBytes
-FL structSize
-FL version
-FL kind
-FL _pad0
-FL build
-FL apply
-FL refactor
-FL memBytes
-FL release
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfPrecondOpts)**（属 ABI）
+FL kind XfPrecondKind ///< 算法族
+FL iluFill int32_t ///< ILU(k) 的 k（0 ⇒ 按 ILU(0)）
+FL iluBlockSize int32_t ///< ILUB 块宽（建议 ≤4：再大 SIMD 效率下降）
+FL iluDropL XfScalar ///< ILUT 下三角丢弃阈值（绝对幅值；0 ⇒ 默认）
+FL iluDropU XfScalar ///< ILUT 上三角丢弃阈值（绝对幅值；0 ⇒ 默认）
+FL amgTrunc XfScalar ///< 粗层耦合截断因子（0 ⇒ 不截断）
+FL amgMaxLevels int32_t ///< 层级上限（0 ⇒ 默认 25）
+FL amgCoarseNums int32_t ///< 粗到该未知数即直解（0 ⇒ 默认 40）
+FL amgSweep int32_t ///< 每层前后平滑次数 ν₁=ν₂（0 ⇒ 默认 1）
+FL amgGMRESDepth int32_t ///< 预条件 GMRES 深度 d（0 ⇒ 用 V 循环）
+FL reuseSymbolic int32_t ///< 1 = 复用数值分解路径（因子结构不变时）
+FL memoryLimitBytes int64_t ///< 预条件器内存上限（0 = 不限；超限报 XF_OOM）
+FL _pad0 int32_t ///< **AMG 循环类型**（裁定 35 ①）：2 = W 循环；其余（含 0）= V 循环（**缺省仍是 V**）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfAmgConfig)**（属 ABI）
+FL coarseNums int32_t ///< 粗到该未知数即直解（`04 篇 §7.4.2`：≤40 直解）
+FL maxLevels int32_t ///< 层级上限（超限在粗层强停并报 NO_CONVERGE）
+FL nu1 int32_t ///< 前平滑次数 ν₁
+FL nu2 int32_t ///< 后平滑次数 ν₂
+FL cycNums int32_t ///< 1 = V 循环；2 = W 循环（快 1.2–1.5×，内存 ×1.5）
+FL gmresDepth int32_t ///< 预条件 GMRES 深度 d（0 = 用 V 循环）
+FL truncFactor XfScalar ///< 粗层耦合截断因子（0 = 不截断）
+FL strongConn XfScalar ///< 强连接阈值（相对对角，SA 判据用）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfPrecondMemModel)**（属 ABI）
+FL levelNums int32_t ///< AMG 预估层数（非 AMG 恒 0）
+FL estOnly int32_t ///< 1 = 标量模型估计；0 = 已按实际构造核对
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL valuesBytes int64_t ///< 数值段（ILU 的 L/U 值、AMG 各层粗矩阵）
+FL indexBytes int64_t ///< 索引段（列索引/粗层耦合索引）
+FL levelMetaBytes int64_t ///< 层级元数据（聚合表、延拓算子、每层规模）
+FL totalBytes int64_t ///< 三项之和（= 实际 Arena 占用 + 对齐余量）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfPrecondVtable)**（属 ABI）
+FL version int32_t ///< 契约版本（与 structSize 构成双版本门）
+FL kind int32_t ///< XfPrecondKind（须为 `XF_PRECOND_USER`）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL build XfPrecondBuildFn ///< 构造（**必填**）
+FL apply XfPrecondApplyFn ///< 施加（**必填**）
+FL refactor XfPrecondRefactorFn ///< 数值重分解（可空）
+FL memBytes XfPrecondMemFn ///< 内存自报（可空）
+FL release XfPrecondReleaseFn ///< 释放（可空）
+# include/XF/Linalg/PrecondRaw.h
+FN XfStatus XfPrecondRaw_RegisterVtable(const XfPrecondVtableV2* vt);
+FN XfStatus XfPrecondRaw_AskVtable(XfPrecondKind kind, const XfPrecondVtableV2** vt);
+FN XfStatus XfPrecondRaw_Apply(const XfPrecondVtableV2* vt, const double* r, double* z, int64_t n);
+FN XfStatus XfPrecondRaw_ApplyField(const XfPrecondVtableV2* vt, XfField residual, XfField out);
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfPrecondVtableV2)**（属 ABI）
+FL version int32_t ///< 契约版本（须 == `XF_LINALG_PRECONDRAW_VTABLE_VERSION`）
+FL kind int32_t ///< XfPrecondKind（须为 `XF_PRECOND_USER`）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL build XfPrecondBuildFn ///< 构造（**必填**；拿到矩阵句柄）
+FL apply XfPrecondApplyFn ///< **v1 遗留槽：v2 中必须为 NULL**（场级通道由 `applyRaw` 派生）
+FL refactor XfPrecondRefactorFn ///< 数值重分解（可空）
+FL memBytes XfPrecondMemFn ///< 内存自报（可空：返回 −1 表示未知）
+FL release XfPrecondReleaseFn ///< 释放（可空；登记替换时调用恰好一次）
+FL applyRaw XfPrecondApplyRawFn ///< **v2 新增：裸缓冲施加（必填）**
 # include/XF/Linalg/Sparse.h
 FN XfStatus XfMat_CreatePattern(XfArena* arena, const XfMatDesc* desc, XfMat* mat);
 FN XfStatus XfMat_Data(XfMat mat, void** data);
@@ -989,32 +1004,32 @@ EN XfSolverKind.///< 预条件 GMRES（非对称，ILU(k) 预条件）
     XF_ITER_BICGSTAB  = 4
 EN XfSolverKind.///< 预条件双共轭稳定法（流固弱耦合常用）
     XF_ITER_CG_HYPER = 5   ///< Krylov–Schur 谱区间求解（复特征，模态分析）
-FL structSize
-FL symmetry
-FL valueKind
-FL rowNums
-FL rowPtrNums
-FL colIdxNums
-FL rowPtr
-FL colIdx
-FL domainNums
-FL rowOwner
-FL structSize
-FL kind
-FL iterativeMax
-FL iterativeTol
-FL fillLimit
-FL memoryLimitBytes
-FL reuseSymbolic
-FL _pad0
-FL status
-FL iterNums
-FL fallback
-FL residNorm
-FL residRelative
-FL factorBytes
-FL factorNums
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfMatDesc)**（属 ABI）
+FL symmetry XfMatSymmetry ///< 对称性声明
+FL valueKind XfValueKind ///< 数值类型（F64 为主；F32 仅显式大网格）
+FL rowNums int64_t ///< 矩阵阶数
+FL rowPtrNums int64_t ///< **rowPtr 数组长度**（= rowNums+1）
+FL colIdxNums int64_t ///< 列索引总数
+FL rowPtr const int64_t* ///< 行指针（升序，长度 rowPtrNums）
+FL colIdx const int32_t* ///< 列索引（升序，长度 colIdxNums）
+FL domainNums int64_t ///< 装配域数（用于确定性归约顺序）
+FL rowOwner const int32_t* ///< 行→域归属（可空；长度 == rowNums，值 ∈ [0, domainNums)）。
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSolverOpts)**（属 ABI）
+FL kind XfSolverKind ///< 算法族
+FL iterativeMax int32_t ///< 迭代法最大迭代数（直解法忽略）
+FL iterativeTol double ///< 迭代收敛容差（默认 1e-8）
+FL fillLimit int32_t ///< 直解填充上限：**因子非零元数 nnz(L) 的绝对上限**
+FL memoryLimitBytes int64_t ///< 内存上限（0 = 不限；超限降级到迭代法）
+FL reuseSymbolic int32_t ///< 1 = 复用符号分解（非线性迭代关键路径）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL status int32_t ///< 复用的 XfStatus 值
+FL iterNums int32_t ///< 实际迭代/分解次数（直解法为 1）
+FL fallback int32_t ///< 1 = 曾降级（直解→迭代）；0 = 按原选项完成
+FL residNorm double ///< 最终残差 2-范数（迭代法有意义；直解为 0）
+FL residRelative double ///< 相对残差 ||b-ax||/||b||
+FL factorBytes int64_t ///< 分解因子占用字节（内存归因主指标）
+FL factorNums int32_t ///< 分解后的非零元数（填充量观测）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Material/Damage.h
 FN XfStatus XfDamage_Defaults(XfDamageParams* p);
 FN XfStatus XfDamage_Drive(const XfDamageParams* p, const XfMatlPoint* pt, const double sig[6], const XfDamageState* st, double* drive);
@@ -1039,19 +1054,19 @@ EN XfDamageDriveKind.///< 历史耗散能阈值（能量型；**历史级**）
     XF_DAMAGE_DRIVE_STRAIN = 2
 EN XfDamageDriveKind.///< 等效拉应变阈值（准脆；瞬态级）
     XF_DAMAGE_DRIVE_TRACTION = 3 ///< 界面牵引（内聚；瞬态级）
-FL structSize
-FL kind
-FL drive
-FL threshold
-FL softening
-FL fractureEn
-FL dMax
-FL _pad0
-FL d
-FL wOut
-FL dPrev
-FL failed
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDamageParams)**
+FL kind XfDamageKind ///< 损伤族
+FL drive XfDamageDriveKind ///< 驱动量类型
+FL threshold double ///< 起裂阈值（按 drive 决定量纲）
+FL softening double ///< 软化模量（SI Pa 或 J/m³；正数）
+FL fractureEn double ///< 断裂能（SI J/m²；内聚必填）
+FL dMax double ///< 退化上限（0 < dMax ≤ XF_DAMAGE_D_MAX）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL d double ///< 损伤变量（0..dMax；单调不减）
+FL wOut double ///< 累计耗散（SI J/m³ 或 J/m²；单调不减）
+FL dPrev double ///< 上一增量末的损伤（回滚用）
+FL failed int32_t ///< 1 = 本点已达退化上限（上层可删除该单元）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Material/Hyperelastic.h
 FN XfStatus XfHyper_Defaults(XfHyperParams* p);
 FN XfStatus XfHyper_Energy(const XfHyperParams* p, const double f[3][3], const XfHyperState* st, double* w);
@@ -1069,18 +1084,18 @@ EN XfStrainEnergyKind.///< Arruda-Boyce（可拉伸 8 项，应变硬化更准�
     XF_HYPER_NEEL       = 4
 EN XfStrainEnergyKind.///< Néel（超弹性 + 压敏性，生物软组织）
     XF_HYPER_USER       = 5   ///< 用户应变能（回调）
-FL structSize
-FL energy
-FL c1
-FL c2
-FL bulk
-FL muRed
-FL muVec
-FL _pad0
-FL j
-FL meanLogJ
-FL isIncompressible
-FL _pad0
+FL structSize int32_t ///< **首字段，== sizeof(XfHyperParams)**
+FL energy XfStrainEnergyKind ///< 应变能族
+FL c1 double ///< 一阶系数（Pa 或无量纲）
+FL c2 double ///< 二阶系数（Pa 或无量纲）
+FL bulk double ///< 体积模量（SI Pa；不可压时恒 0）
+FL muRed double ///< 缩减阶数（Ogden 类用；默认 3）
+FL muVec double[8] ///< Ogden 阶次（1..8；非 Ogden 模型忽略）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL j double ///< 体积比 det(F)（–；不可压模型恒 ≈ 1）
+FL meanLogJ double ///< 平均对数体积比（数值诊断用）
+FL isIncompressible int32_t ///< 1 = 不可压路径（内部加混合稳定项）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Material/MaterialModel.h
 FN XfStatus XfMatl_Register(const XfMatlVtable* vt, const char* name);
 FN XfStatus XfMatl_AskVtable(const char* name, const XfMatlVtable** vt);
@@ -1113,45 +1128,45 @@ EN XfMatlPersistClass.///< 瞬态：由当前增量纯函数重算，**不存**
     XF_MATL_PERSIST_STEP      = 1
 EN XfMatlPersistClass.///< 步级：跨增量存活，步末随 Arena 复位
     XF_MATL_PERSIST_HISTORY   = 2  ///< 历史级：跨分析步存活，独立 Arena 常驻
-FL x
-FL f
-FL t
-FL dt
-FL speed
-FL threadPt
-FL layer
-FL n
-FL unit
-FL name
-FL v
-FL n
-FL flags
-FL desc
-FL pointNums
-FL structSize
-FL kind
-FL data
-FL count
-FL _pad0
-FL name
-FL param
-FL paramNums
-FL unitTol
-FL pointId
-FL domainId
-FL structSize
-FL kind
-FL stateCap
-FL persistClass
-FL _pad0
-FL stateDesc
-FL initState
-FL stress
-FL tangent
-FL commitState
-FL energyDensity
-FL rollbackState
-FL diagnose
+FL x double[3] ///< 点坐标（SI 米）
+FL f double[3][3] ///< 变形梯度 F（**行主序**；刚体分析时为恒等阵）
+FL t double ///< 绝对温度（SI K）
+FL dt double ///< 时间增量（SI s；显式子步下为子步长）
+FL speed double ///< 归一化等效速度（**无量纲**，蠕变/率相关用）
+FL threadPt int32_t ///< 点在单元内的序号（族内自定义用途）
+FL layer int32_t ///< 层序号（层状单元；否则 0）
+FL n int32_t ///< 有效分量数（≤ XF_MATL_STATE_CAP）
+FL unit int32_t[XF_MATL_STATE_CAP] ///< 逐分量单位标记（XF_MATL_UNIT_*）
+FL name const char*[XF_MATL_STATE_CAP] ///< 逐分量名（恒非 NULL，不释放）
+FL v double[XF_MATL_STATE_CAP] ///< 分量值（按 desc 的单位解释）
+FL n int32_t ///< 有效分量数（= desc.n）
+FL flags int32_t ///< XF_MATL_FLAG_* 位或组合
+FL desc const XfMatlStateDesc* ///< 分量单位与名字（静态表，恒非 NULL）
+FL pointNums int64_t ///< 点数
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfMatlCard)**
+FL kind XfMatlKind ///< 本构族
+FL data const double* ///< 参数数组（含义由 vtable 的 card 说明界定）
+FL count int32_t ///< data 元素数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL name const char* ///< 卡名（稳定串，恒非 NULL，不释放）
+FL param const double* ///< 卡参数视图（长度 = card.count）
+FL paramNums int32_t ///< 卡参数个数
+FL unitTol double ///< 归一化容差（按状态分量单位换算后使用）
+FL pointId int32_t ///< 当前点序号（一次求值内不变）
+FL domainId int32_t ///< 所属域号（仅供诊断，**不得参与数值分支**）
+FL structSize int32_t ///< **首字段，== sizeof(XfMatlVtable)**
+FL kind XfMatlKind ///< 本构族（注册表键，必填）
+FL stateCap int32_t ///< 所需最大状态分量数（≤ XF_MATL_STATE_CAP）
+FL persistClass XfMatlPersistClass ///< 状态持久化级别（必填）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL stateDesc const XfMatlStateDesc* ///< 状态分量表（必填，瞬态级可为 NULL）
+FL initState XfMatlInitStateFn ///< 初值（**必填**）
+FL stress XfMatlStressFn ///< 应力+试探态（**必填**）
+FL tangent XfMatlTangentFn ///< 切线（可空 ⇒ 数值差分）
+FL commitState XfMatlCommitStateFn ///< 步末提交（可空 ⇒ 无操作）
+FL energyDensity XfMatlEnergyFn ///< 能量密度（可空 ⇒ 跳过校验）
+FL rollbackState XfMatlRollbackFn ///< 回滚（可空 ⇒ 试探态即提交态）
+FL diagnose XfMatlDiagnoseFn ///< 自检（可空 ⇒ 静默）
 # include/XF/Material/Plasticity.h
 FN XfStatus XfPlastic_Defaults(XfPlasticParams* p);
 FN XfStatus XfPlastic_Yield(const XfPlasticParams* p, const double sig[6], const XfPlasticState* st, double* fy, double grad[6]);
@@ -1192,23 +1207,23 @@ EN XfReturnKind.///< 隐式（**默认**；率无关，一致）
     XF_RETURN_FORWARD_EXPLICIT = 1
 EN XfReturnKind.///< 显式（软化/损伤段唯一可用；步长相关）
     XF_RETURN_USER              = 2  ///< 用户返回映射（回调）
-FL structSize
-FL yield
-FL flow
-FL hardening
-FL ret
-FL sigmaY
-FL kHard
-FL gammaHard
-FL betaBack
-FL nHard
-FL dotRefStrain
-FL meltTemp
-FL _pad0
-FL eqPlasticStrain
-FL backStress
-FL hardeningStress
-FL damageLike
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfPlasticParams)**
+FL yield XfYieldKind ///< 屈服面族
+FL flow XfFlowRule ///< 流动法则
+FL hardening XfHardeningKind ///< 硬化模型
+FL ret XfReturnKind ///< 返回映射算法
+FL sigmaY double ///< 初始屈服应力（SI Pa）
+FL kHard double ///< 各向同性硬化模量（SI Pa）
+FL gammaHard double ///< 指数硬化系数（–）
+FL betaBack double ///< 背应力比例因子（0..1；0 = 纯随动）
+FL nHard double ///< 应变率敏感指数（–；0 = 率无关）
+FL dotRefStrain double ///< 参考应变率 1/s（率相关用）
+FL meltTemp double ///< 参考温度（SI K；热软化用）
+FL _pad0 double ///< 显式填充至 8 字节对齐
+FL eqPlasticStrain double ///< 等效塑性应变（–；单调不减）
+FL backStress double[6] ///< 背应力（Voigt 6 分量，SI Pa）
+FL hardeningStress double ///< 当前屈服应力（SI Pa；单调不减）
+FL damageLike double ///< 退化/软化程度（0..1；仅软化模型使用）
 # include/XF/Material/Viscoelastic.h
 FN XfStatus XfVisco_Defaults(XfViscoParams* p);
 FN XfStatus XfVisco_Update(const XfViscoParams* p, const double rate[6], double dt, XfViscoState* st, double sigV[6]);
@@ -1226,18 +1241,18 @@ EN XfViscoKind.///< 弹簧 + Kelvin 体（蠕变有瞬时弹性 + 延迟）
     XF_VISCO_POTTS      = 4
 EN XfViscoKind.///< 分数导（Poynting-Thomson；宽频标定）
     XF_VISCO_USER       = 5   ///< 用户粘弹（回调）
-FL tau
-FL weight
-FL structSize
-FL kind
-FL eInf
-FL e0
-FL termNums
-FL _pad0
-FL term
-FL q
-FL aged
-FL _pad0
+FL tau double ///< 松弛时间（SI s；**必须严格递增**）
+FL weight double ///< 归一化权重（无量纲；各项之和 = 1）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfViscoParams)**
+FL kind XfViscoKind ///< 模型族
+FL eInf double ///< 长期模量（SI Pa；蠕变终值）
+FL e0 double ///< 瞬时模量（SI Pa；t=0⁻ 刚度）
+FL termNums int32_t ///< 有效臂数（1..XF_VISCO_PRONY_MAX）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL term XfViscoTerm[XF_VISCO_PRONY_MAX] ///< 各臂参数
+FL q double[XF_VISCO_PRONY_MAX] ///< 各臂内部变量（应力贡献，SI Pa）
+FL aged int32_t ///< 已老化步数（诊断用）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Math/Predicate.h
 FN XfStatus XfPred_Orient2D(const double a[2], const double b[2], const double c[2], int32_t* sign);
 FN XfStatus XfPred_Orient3D(const double a[3], const double b[3], const double c[3], const double d[3], int32_t* sign);
@@ -1300,26 +1315,26 @@ EN XfUnitDim.///< 温度（SI K；**仿射换算**，含 273.15 偏移）
     XF_UNITDIM_DENSITY    = 7
 EN XfUnitDim.///< 密度（SI kg/m³）
     XF_UNITDIM_VELOCITY   = 8   ///< 速度（SI m/s）
-FL v
-FL v
-FL m
-FL m
-FL m
-FL w
-FL x
-FL y
-FL z
-FL m
-FL lo
-FL hi
-FL model
-FL relModel
-FL pos
-FL edge
-FL face
-FL angle
-FL jacobian
-FL resFrac
+FL v double[2] ///< 分量（x, y）；SI 米
+FL v double[3] ///< 分量（x, y, z）；SI 米
+FL m double[2][2] ///< 行主序元素
+FL m double[3][3] ///< 行主序元素
+FL m double[6][6] ///< 行主序元素；与 Abaqus `NSTRESS=6` 同序，导入导出零转换
+FL w double ///< 标量部（恒为 cos(θ/2)）
+FL x double ///< 向量部 i
+FL y double ///< 向量部 j
+FL z double ///< 向量部 k
+FL m double[3][3] ///< 行主序元素；与 XfMat3 位兼容，语义只差"正交且 det=+1"
+FL lo double[3] ///< 最小角（SI 米）
+FL hi double[3] ///< 最大角（SI 米）
+FL model XfScalar ///< 模型级绝对容差 [m]（默认 1e-7，机械模型常用区间 1e-7..1e-5）
+FL relModel XfScalar ///< 模型级相对容差 [–]（× 包围盒对角线；低于噪声地板自动钳位）
+FL pos XfScalar ///< 点/节点位置合并容差 [m]（默认 1e-10，约 0.1 nm）
+FL edge XfScalar ///< 边参数域重合容差 [–]（无量纲；**不参与长度比较**）
+FL face XfScalar ///< 面重合/缝合容差 [m]（对角点判定用）
+FL angle XfScalar ///< 角度容差 [rad]（默认 1e-10）
+FL jacobian XfScalar ///< 雅可比比容差 [–]（无量纲，默认 1e-12）
+FL resFrac XfScalar ///< 求解残差相对容差 [–]（默认 1e-8，与 `Sparse.h` 一致）
 # include/XF/Mesh/Mesh.h
 FN XfStatus XfElem_AskInfo(XfElemType type, XfElemInfo* info);
 FN XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords, int64_t elemNums, const int32_t* elems, XfMesh* mesh);
@@ -1382,27 +1397,27 @@ EN XfElemType.///< 四节点叠层单元（复合壳/超单元）
     XF_ELEM_PENTA6L   = 21
 EN XfElemType.///< 六节点楔形，**层状**（层间可分裂）
     XF_ELEM_HEX8L     = 22  ///< 八节点六面体，**层状**（层间可分裂）
-FL elemType
-FL nodeNums
-FL dim
-FL isSolid
-FL isLayered
-FL isShell
-FL order
-FL gpNums
-FL name
-FL xi
-FL x
-FL jacobian
-FL dNdx
-FL N
-FL nodeNums
-FL elemNums
-FL faceNums
-FL edgeNums
-FL dofNums
-FL fixedDofNums
-FL linalgNums
+FL elemType int32_t ///< XfElemType 取值
+FL nodeNums int32_t ///< 每单元节点数
+FL dim int32_t ///< 嵌入维数（1/2/3）
+FL isSolid int32_t ///< 1 = 体单元；0 = 面/线/点单元
+FL isLayered int32_t ///< 1 = 层状（可分裂层）；0 = 非层状
+FL isShell int32_t ///< 1 = 壳/膜（需厚度方向）；0 = 否
+FL order int32_t ///< 阶次（1 = 线性；2 = 二次）
+FL gpNums int32_t ///< 默认求积点数
+FL name const char* ///< 稳定名（如 "HEX20"），恒非 NULL，不释放
+FL xi double[3] ///< 自然坐标（三节点以上单元用前二维；第三维为 0）
+FL x double[3] ///< 物理坐标（SI，米）
+FL jacobian double ///< 积分权重 × |det J|（乘好了，单位 m^dim）
+FL dNdx double[3][XF_ELEM_MAX_NODE] ///< 形函数梯度 ∂N_a/∂x_b（**行主序**，a=节点，b=方向）
+FL N double[XF_ELEM_MAX_NODE] ///< 形函数值 N_a
+FL nodeNums int64_t ///< 节点数
+FL elemNums int64_t ///< 单元数
+FL faceNums int64_t ///< 内部面数（已缝合）
+FL edgeNums int64_t ///< 边数（已缝合）
+FL dofNums int64_t ///< 约束前的自由度总数
+FL fixedDofNums int64_t ///< 被 SPC 固定的自由度（预估）
+FL linalgNums int64_t ///< 线性无关自由度（矩阵实际阶数）
 # include/XF/Mesh/Quality.h
 FN XfStatus XfQuality_Defaults(XfQualityThresholds* th);
 FN XfStatus XfMesh_ElemQuality(XfMesh mesh, const XfQualityThresholds* th, int64_t firstElem, int64_t cap, XfElemQuality* out, int64_t* got);
@@ -1435,55 +1450,55 @@ EN XfQualityGrade.///< 危险：XF_DIAG_ERROR，**拒绝求解**，须先修复
     XF_QG_Q4     = 4
 EN XfQualityGrade.///< 退化：零体积/负雅可比/节点重合，建网格期即被拒
     XF_QG_COUNT  = 5   ///< 分级总数（数组尺寸上限，不是合法等级）
-FL structSize
-FL skewGood
-FL skewAccept
-FL skewPoor
-FL jacGood
-FL jacAccept
-FL jacPoor
-FL warpLimit
-FL aspectGood
-FL aspectAbort
-FL detAbsFloor
-FL radiusRatioMin
-FL aspect
-FL skew
-FL warp
-FL jacobianRatio
-FL minDetAbs
-FL maxDetAbs
-FL radiusRatio
-FL x
-FL grade
-FL _pad0
-FL elemNums
-FL gradeNums
-FL negativeJacNums
-FL sliverNums
-FL meanSkew
-FL maxAspect
-FL metric
-FL binNums
-FL belowLoNums
-FL aboveHiNums
-FL lo
-FL hi
-FL mean
-FL minVal
-FL maxVal
-FL counts
-FL structSize
-FL metric
-FL grade
-FL _pad0
-FL elemNums
-FL setNums
-FL bits
-FL elemId
-FL _pad0
-FL xi
-FL detAbs
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfQualityThresholds)**
+FL skewGood double ///< Q0 上限：skew ≤ 此值为 Q0（默认 0.5）
+FL skewAccept double ///< Q1 上限：skew ≤ 此值为 Q1（默认 0.85）
+FL skewPoor double ///< Q2 上限：skew > 此值落入 Q3（默认 0.95）
+FL jacGood double ///< Q0 下限：J_ratio ≥ 此值为 Q0（默认 0.5）
+FL jacAccept double ///< Q1 下限：J_ratio ≥ 此值为 Q1（默认 0.2）
+FL jacPoor double ///< Q2 下限：J_ratio ≥ 此值为 Q2（默认 0.02）
+FL warpLimit double ///< 翘曲度上限（默认 0.1；超过即 Q2 及以上）
+FL aspectGood double ///< 长宽比上限（默认 3.0；超过即 Q2 及以上）
+FL aspectAbort double ///< 长宽比拒绝阈（默认 100；超过即 Q3）
+FL detAbsFloor double ///< |det J| 绝对量级下限 [–]（SLIVER 判据，默认 1e-12）
+FL radiusRatioMin double ///< 半径比下限（默认 0.05；低于此值提示 SLIVER）
+FL aspect double ///< 长宽比（理想 1.0）
+FL skew double ///< 扭曲度 [0,1]
+FL warp double ///< 翘曲度（无量纲；无定义的族给 0）
+FL jacobianRatio double ///< 雅可比比 = min|det J| / max|det J|
+FL minDetAbs double ///< 各积分点 |det J| 的最小值（**SLIVER 判据**）
+FL maxDetAbs double ///< 各积分点 |det J| 的最大值
+FL radiusRatio double ///< 半径比 r_in/r_circ（无内切球的族给 1）
+FL x double[3] ///< 单元重心（SI 米，便于报告定位）
+FL grade int32_t ///< XfQualityGrade 取值
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL elemNums int64_t ///< 参与统计的单元数
+FL gradeNums int64_t[XF_QG_COUNT] ///< 各分级单元数（下标 = XfQualityGrade）
+FL negativeJacNums int64_t ///< 存在 det J ≤ 0 积分点的单元数
+FL sliverNums int64_t ///< 被 |det J| 绝对量级判出的 SLIVER 单元数
+FL meanSkew double ///< skew 的单元均值（按单元号升序折叠）
+FL maxAspect double ///< 最大长宽比
+FL metric int32_t ///< XfQualityMetric：本直方图对应的指标
+FL binNums int32_t ///< 实际使用的桶数（≤ XF_QUALITY_HIST_BINS）
+FL belowLoNums int32_t ///< 落在 [lo, hi) 之外的**低端**单元数
+FL aboveHiNums int32_t ///< 落在 [lo, hi) 之外的**高端**单元数
+FL lo double ///< 桶下界（含）
+FL hi double ///< 桶上界（不含；落在 hi 的计入 aboveHi）
+FL mean double ///< 该指标均值
+FL minVal double ///< 该指标最小值（空网格给 0）
+FL maxVal double ///< 该指标最大值
+FL counts int64_t[XF_QUALITY_HIST_BINS] ///< 各桶计数（下标 0 为 [lo, lo+w)）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfQualityMask)**
+FL metric int32_t ///< XfQualityMetric：按哪个指标判不合格
+FL grade int32_t ///< XfQualityGrade：低于该等级即置位（Q3 = 标出 Q3+Q4）
+FL _pad0 int32_t ///< 显式填充
+FL elemNums int64_t ///< 掩码覆盖的单元数（位总数）
+FL setNums int64_t ///< 置位（不合格）的单元数
+FL bits const uint8_t* ///< 位图只读视图：第 i 位 = 单元 i 是否不合格
+FL elemId int64_t ///< 单元号
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL xi double[3] ///< 出现 det J ≤ 0 的自然坐标位置（SI 无量纲）
+FL detAbs double ///< 该点的 |det J|（0 表示精确退化）
 # include/XF/Mesh/Renumber.h
 FN XfStatus XfRenumber_Defaults(XfRenumberOpts* opts);
 FN XfStatus XfMesh_Renumber(XfMesh src, const XfRenumberOpts* opts, XfMesh* out, XfRenumberReport* report);
@@ -1511,25 +1526,25 @@ EN XfRenumberTarget.///< 节点重编号（图 = 单元邻接的节点投影）
     XF_RENUM_ELEM = 2
 EN XfRenumberTarget.///< 单元重编号（图 = 共面/共边的单元邻接）
     XF_RENUM_DOF  = 3   ///< 自由度重编号（图 = 稀疏模式的对称模式）
-FL structSize
-FL method
-FL target
-FL domainNums
-FL domainContiguous
-FL bandLimit
-FL _pad0
-FL method
-FL domainNums
-FL itemNums
-FL movedItems
-FL bandwidthBefore
-FL bandwidthAfter
-FL profileBefore
-FL profileAfter
-FL bandwidthRatio
-FL fillBefore
-FL fillAfter
-FL orderSignature
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfRenumberOpts)**
+FL method int32_t ///< XfOrderMethod 取值
+FL target int32_t ///< XfRenumberTarget 取值（XF_RENUM_DOF 时本字段被忽略）
+FL domainNums int32_t ///< 域数（1 = 单域；>1 时按 ADR-05-4 做域连续化）
+FL domainContiguous int32_t ///< 1 = 每域占一个连续 DOF 区间（ADR-05-4，默认 1）
+FL bandLimit int32_t ///< RCM 专用：目标带宽上限（0 = 不限，仅影响 RCM）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL method int32_t ///< 实际采用的 XfOrderMethod（AUTO 时为展开后的方法）
+FL domainNums int32_t ///< 实际域数
+FL itemNums int64_t ///< 被重排的实体数（节点/单元/DOF）
+FL movedItems int64_t ///< 编号发生变化的实体数（置换非恒等时的个数）
+FL bandwidthBefore int64_t ///< 重排前带宽 `max|i−j|`（按定义即 profile 的峰）
+FL bandwidthAfter int64_t ///< 重排后带宽
+FL profileBefore int64_t ///< 重排前 profile（各行 max|i−j| 之和）
+FL profileAfter int64_t ///< 重排后 profile
+FL bandwidthRatio double ///< 带宽缩减比 = before/after（>1 表示改善；无改善时 1）
+FL fillBefore int64_t ///< 重排前填充预估（按图度数和的 1/2 上界估，单位 nnz）
+FL fillAfter int64_t ///< 重排后填充预估
+FL orderSignature uint64_t ///< 置换向量的 FNV-1a 64 签名（**确定性断言用**）
 # include/XF/Mesh/Repair.h
 FN XfStatus XfRepair_Defaults(XfRepairOpts* opts);
 FN XfStatus XfMesh_Repair(XfMesh src, const XfRepairOpts* opts, XfMesh* repaired, XfRepairReport* report);
@@ -1559,39 +1574,39 @@ EN XfRepairAction.///< **已自动执行**（低风险：翻转、节点合并�
     XF_REPAIR_ACT_REPORT     = 2
 EN XfRepairAction.///< **只报告未执行**（高风险：塌陷/删除/改族）
     XF_REPAIR_ACT_REJECTED   = 3   ///< 已拒绝执行（opts->autoLowRisk 为 0 时的低风险动作）
-FL structSize
-FL weldTol
-FL runWeld
-FL runSew
-FL runDegenerate
-FL runRegions
-FL autoLowRisk
-FL maxLogNums
-FL step
-FL action
-FL targetNums
-FL _pad0
-FL measuredDelta
-FL elemId
-FL step
-FL kind
-FL metric
-FL value
-FL logTruncated
-FL pendingUserAction
-FL srcNodeNums
-FL srcElemNums
-FL outNodeNums
-FL mergedNodeNums
-FL mergedPairNums
-FL flippedElemNums
-FL freeEdgeNums
-FL zeroEdgeNums
-FL shortEdgeNums
-FL degenerateElemNums
-FL pendingElemNums
-FL regionNums
-FL logNums
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfRepairOpts)**
+FL weldTol double ///< 节点合并**绝对**容差 [m]；语义见 `XfMesh_Repair` 的 @note
+FL runWeld int32_t ///< 1 = 执行步骤①；0 = 跳过
+FL runSew int32_t ///< 1 = 执行步骤②；0 = 跳过
+FL runDegenerate int32_t ///< 1 = 执行步骤③（仅低风险动作自动执行）
+FL runRegions int32_t ///< 1 = 执行步骤⑤连通域标记；0 = 跳过
+FL autoLowRisk int32_t ///< 1 = 自动执行低风险动作；0 = 一律只报告
+FL maxLogNums int32_t ///< 变换日志条目上限（0 = 内核默认 256；<0 非法）
+FL step int32_t ///< XfRepairStep：发生在哪一步
+FL action int32_t ///< XfRepairAction：执行了还是只报告了
+FL targetNums int32_t ///< 本条涉及的实体数
+FL _pad0 int32_t ///< 显式填充，保证 measuredDelta 8 字节对齐
+FL measuredDelta double ///< 实测变化量（长度型给节点合并的最大位移 [m]；否则给 0）
+FL elemId int64_t ///< 单元号（退化类）/ 边首节点号（短边类）
+FL step int32_t ///< XfRepairStep：建议在哪一步处置
+FL kind int32_t ///< 退化类型：0=零体积 1=负雅可比 2=扁平 3=SLIVER 4=短边 5=零长边
+FL metric int32_t ///< 触发判据的指标序号（0=skew 1=J_ratio 2=aspect 3=|det J|）
+FL value double ///< 实测值（长度类给边长 [m]；其余无量纲）
+FL logTruncated int32_t ///< 1 = 日志条目超出 maxLogNums 被截断
+FL pendingUserAction int32_t ///< 1 = 存在"只报告未执行"的高风险项
+FL srcNodeNums int64_t ///< 源节点数
+FL srcElemNums int64_t ///< 源单元数
+FL outNodeNums int64_t ///< 输出节点数（= srcNodeNums − mergedNodeNums）
+FL mergedNodeNums int64_t ///< 被合并掉的节点数（映射到代表元的节点）
+FL mergedPairNums int64_t ///< 参与合并判定的节点对数
+FL flippedElemNums int64_t ///< 已自动翻转定向的单元数
+FL freeEdgeNums int64_t ///< 自由边数（**开边界是正常的**，非错误）
+FL zeroEdgeNums int64_t ///< 零长边数（退化，须用户决定）
+FL shortEdgeNums int64_t ///< 短边数（建议塌陷，默认不执行）
+FL degenerateElemNums int64_t ///< 剩余退化单元数（>0 即 XF_MESH_DEGENERATE）
+FL pendingElemNums int64_t ///< 待用户决定的实体总数（清单在输出网格上）
+FL regionNums int64_t ///< 连通域数（步骤⑤；1 表示整体连通）
+FL logNums int64_t ///< 已记录日志条目数（受 maxLogNums 限制）
 # include/XF/Mesh/Sew.h
 FN XfStatus XfSew_Defaults(XfSewOpts* opts);
 FN XfStatus XfMesh_Sew(XfMesh mesh, const XfSewOpts* opts, XfSewReport* report);
@@ -1611,31 +1626,31 @@ EN XfSewBreakReason.///< 重复面：同键反向出现两次（几何重合未�
     XF_SEW_BREAK_ORIENTATION   = 4
 EN XfSewBreakReason.///< 定向冲突：奇环导致定向传播无法闭合（§4.4）
     XF_SEW_BREAK_NON_MANIFOLD  = 5   ///< 非流形：同键出现 >2 次（**硬错误**，§4.2 步 5）
-FL faceId
-FL elemA
-FL elemB
-FL reason
-FL elemFaceA
-FL elemFaceB
-FL _pad0
-FL deviation
-FL structSize
-FL geometryCheck
-FL propagateOrientation
-FL faceTol
-FL angleTol
-FL maxBreakNums
-FL sewn
-FL orientationComplete
-FL breakTruncated
-FL faceNums
-FL interiorFaceNums
-FL boundaryFaceNums
-FL freeEdgeNums
-FL breakNums
-FL breakTotalNums
-FL flippedElemNums
-FL unorientedElemNums
+FL faceId int64_t ///< 面号（派生面表中的行号）
+FL elemA int64_t ///< 较小 elemId 的相邻单元（无邻面单元时为 -1）
+FL elemB int64_t ///< 较大 elemId 的相邻单元（边界情形为 -1）
+FL reason int32_t ///< XfSewBreakReason 取值
+FL elemFaceA int32_t ///< elemA 的局部面号（面模板序）
+FL elemFaceB int32_t ///< elemB 的局部面号
+FL _pad0 int32_t ///< 显式填充，保证偏差量 8 字节对齐
+FL deviation double ///< 几何偏差实测值 [m]（法向夹角项为 cos 差，无量纲）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSewOpts)**
+FL geometryCheck int32_t ///< 1 = 执行对角点/法向几何校验（§4.3）；0 = 只缝合拓扑
+FL propagateOrientation int32_t ///< 1 = 执行定向传播（§4.4）；0 = 只建面表不定向
+FL faceTol double ///< 面对角点重合容差 [m]；**只能取自 tol.face**
+FL angleTol double ///< 面法向夹角容差 [rad]；**只能取自 tol.angle**
+FL maxBreakNums int32_t ///< 破面清单记录上限（0 = 取内核默认 1024；<0 非法）
+FL sewn int32_t ///< 1 = 面表已建立且全部检查通过；0 = 未缝合/上次失败
+FL orientationComplete int32_t ///< 1 = 定向传播闭合；0 = 存在未定向或定向冲突
+FL breakTruncated int32_t ///< 1 = 破面数超出 maxBreakNums，清单被截断
+FL faceNums int64_t ///< 派生面总数
+FL interiorFaceNums int64_t ///< 内部面数（缝合成功、被 2 个单元共享）
+FL boundaryFaceNums int64_t ///< 边界面数（自由面：只被 1 个单元使用）
+FL freeEdgeNums int64_t ///< 自由边数（该边只被 1 个面使用）
+FL breakNums int64_t ///< **已记录**的破面数（受 maxBreakNums 限制）
+FL breakTotalNums int64_t ///< 破面**实际**总数（不受截断影响）
+FL flippedElemNums int64_t ///< 定向传播中被翻转定向的单元数（§4.2 步 6）
+FL unorientedElemNums int64_t ///< 未能定向的单元数（自由面所在单元，正常非 0）
 # include/XF/Mesh/Symmetry.h
 FN XfStatus XfSymm_Defaults(XfSymmProbeOpts* opts);
 FN XfStatus XfMesh_ProbeSymmetry(XfMesh mesh, const XfSymmProbeOpts* opts, const XfSymmCand** cands, int64_t* candNums);
@@ -1668,45 +1683,45 @@ EN XfSymmParity.///< 谱按奇偶分离 → 对称性杠杆成立
     XF_SYMM_PARITY_ODD         = 2
 EN XfSymmParity.///< 谱按奇偶分离（反对称侧主导）
     XF_SYMM_PARITY_MIXED       = 3  ///< 交错 → **杠杆不成立**，不得宣称加速比
-FL kind
-FL order
-FL point
-FL dir
-FL planeD
-FL _pad0
-FL xf
-FL matchRate
-FL maxDev
-FL matchedPairs
-FL totalNodes
-FL brokenNodes
-FL _pad0
-FL structSize
-FL matchRateMin
-FL maxDevTol
-FL maxCandidateNums
-FL includeRot
-FL includeComp
-FL _pad0
-FL entityId
-FL item
-FL kind
-FL _pad0
-FL deviation
-FL structSize
-FL checkLoad
-FL checkConstraint
-FL checkMaterial
-FL checkContact
-FL checkPost
-FL structSize
-FL geometryPass
-FL itemPass
-FL keepPermille
-FL parityState
-FL itemBreakNums
-FL totalBreakNums
-FL writtenBreakNums
+FL kind int32_t ///< XfSymmKind 取值
+FL order int32_t ///< 群阶（镜像恒为 2；旋转为 n；旋转+镜像为 2n）
+FL point double[3] ///< 不变点：镜像面上一点 / 旋转轴上一点（SI 米）
+FL dir double[3] ///< 镜像面法向 / 旋转轴方向（**恒为单位向量**）
+FL planeD double ///< 镜像面方程 `dir·x = planeD`（SI 米；旋转时为 0）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL xf XfSymmTransform ///< 候选变换
+FL matchRate double ///< 匹配率 = 匹配点对数 / 总节点数（候选阈默认 0.98）
+FL maxDev double ///< 匹配点对中的最大偏差 [m]
+FL matchedPairs int64_t ///< 匹配成功的点对数
+FL totalNodes int64_t ///< 参与统计的节点总数
+FL brokenNodes int64_t ///< 破坏对称的节点数（0 才是完美对称）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSymmProbeOpts)**
+FL matchRateMin double ///< 候选匹配率下限（默认 0.98；假阳性常落在 0.85–0.98）
+FL maxDevTol double ///< 匹配点对最大容许偏差 [m]；**只能取自 tol.face**
+FL maxCandidateNums int32_t ///< 最多返回的候选数（0 = 内核默认 16；<0 非法）
+FL includeRot int32_t ///< 1 = 枚举旋转轴候选（2/3/4/6 阶）；0 = 只探测镜像
+FL includeComp int32_t ///< 1 = 枚举旋转+镜像复合（二面体群）；0 = 不枚举
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL entityId int64_t ///< 实体号（节点/单元号；上层实体的句柄槽号亦填此处）
+FL item int32_t ///< XfSymmCheckItem：是哪一项校验发现的
+FL kind int32_t ///< 实体类别：0=节点 1=单元 2=面 3=上层实体（由回调填）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL deviation double ///< 偏差量：长度类 [m]、角度类 [rad]、比值类无量纲
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSymmVtable)**
+FL checkLoad XfSymmCheckFn ///< ①载荷（L7 实现；NULL = 未注册）
+FL checkConstraint XfSymmCheckFn ///< ②约束（L7 实现；NULL = 未注册）
+FL checkMaterial XfSymmCheckFn ///< ③材料/截面（L6 实现；NULL = 未注册）
+FL checkContact XfSymmCheckFn ///< ④接触（L7 实现；NULL = 未注册）
+FL checkPost XfSymmCheckFn ///< ⑤求解后验证（L8/L9 实现；NULL = 未注册）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSymmVerifyReport)**
+FL geometryPass int32_t ///< 1 = 几何/拓扑侧对称（L3 自查）；0 = 网格本身不对称
+FL itemPass int32_t[XF_SYMCHK_COUNT] ///< 逐项结果：1=通过 0=不过 −1=未注册
+FL keepPermille int32_t ///< 保留比例（千分数）：500=1/2、250=1/4、125=1/8
+FL parityState int32_t ///< XfSymmParity；**L3 产出时恒为 UNVERIFIED**
+FL itemBreakNums int64_t[XF_SYMCHK_COUNT] ///< 各项破坏实体数
+FL totalBreakNums int64_t ///< 破坏实体总数
+FL writtenBreakNums int64_t ///< 本次实际写入调用方缓冲的条目数（受 cap 限制）
 # include/XF/Mesh/Topology.h
 FN XfStatus XfMesh_ElemNodes(XfMesh mesh, int64_t elemId, XfArena* arena, const int32_t** out, int32_t* nodeNums);
 FN XfStatus XfMesh_ElemType(XfMesh mesh, int64_t elemId, XfElemType* type);
@@ -1760,23 +1775,23 @@ EN XfTimeSel.///< 峰值步（按何量取峰值须在名字里说明）
     XF_TIME_RANGE_INTEG = 3
 EN XfTimeSel.///< 区间积分（循环历程评估）
     XF_TIME_RANGE_AVG   = 4   ///< 区间平均
-FL structSize
-FL interpMode
-FL averaging
-FL thicknessDir
-FL timeSel
-FL timeLo
-FL timeHi
-FL itemNums
-FL _pad0
-FL structSize
-FL itemNums
-FL loc
-FL allowThick
-FL allowTime
-FL name
-FL unit
-FL formula
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDerivedSpec)**
+FL interpMode XfInterpMode ///< 插值位置口径
+FL averaging XfAveraging ///< 平均方式口径
+FL thicknessDir XfThicknessDir ///< 厚度方向口径
+FL timeSel XfTimeSel ///< 时间点选择口径
+FL timeLo double ///< 区间下界（SI s；区间口径时必填）
+FL timeHi double ///< 区间上界（SI s；区间口径时必填）
+FL itemNums int32_t ///< 输出分量数（1..6）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDerivedInfo)**
+FL itemNums int32_t ///< 输出分量数
+FL loc int32_t ///< 结果挂载位置（XfFieldLoc 取值）
+FL allowThick int32_t ///< 1 = 支持厚度方向口径
+FL allowTime int32_t ///< 1 = 支持区间口径
+FL name const char* ///< 稳定名（如 "mises"；恒非 NULL，不释放）
+FL unit const char* ///< 单位串（恒非 NULL，不释放）
+FL formula const char* ///< 公式文本（供报告复现；恒非 NULL）
 # include/XF/Post/Result.h
 FN XfStatus XfResult_Create(XfArena* arena, XfMesh mesh, const XfResultMeta* meta, XfResult* res);
 FN XfStatus XfResult_AddStep(XfResult* res, const XfResultStep* step);
@@ -1801,99 +1816,99 @@ EN XfCycleCountMethod.///< Dirlik 频域修正（`14 篇 §10.3`；默认路径�
     XF_CYCLEM_MORROW     = 3
 EN XfCycleCountMethod.///< Morrow 频域修正（`14 篇 §10.3` 裁定 2：对照输出）
     XF_CYCLEM_NARROWBAND = 4   ///< 窄带解析（Rice；`14 篇 §10.4`：窄带输入的默认路径）
-FL stepId
-FL incId
-FL tau
-FL time
-FL outcome
-FL fallback
-FL _pad0
-FL structSize
-FL analysisKind
-FL elementKind
-FL elemOrder
-FL domainNums
-FL linalgKind
-FL matlCount
-FL tolModel
-FL unitScale
-FL charLength
-FL abiVersion
-FL _pad1
-FL xfVersion
-FL buildId
-FL inputDigest
-FL workIn
-FL strainEn
-FL kineticEn
-FL plasticEn
-FL contactEn
-FL hgEn
-FL relResid
-FL passed
-FL _pad0
-FL kind
-FL itemNums
-FL elemId
-FL _pad0
-FL dofId
-FL value
-FL pos
-FL reduced
-FL structSize
-FL kind
-FL itemCount
-FL meanBinCount
-FL halfCycleCount
-FL foldCount
-FL foldMethod
-FL _pad0
-FL binLo
-FL binRatio
-FL meanLo
-FL meanHi
-FL residualAmp
-FL residualMean
-FL residualCount
-FL m0
-FL m1
-FL freqLo
-FL freqHi
-FL foldSigmaEq
-FL foldNEq
-FL foldDFactor
-FL time
-FL value
-FL count
-FL hyst
-FL freq
-FL psd
+FL stepId int32_t ///< 分析步序号
+FL incId int64_t ///< 增量序号
+FL tau double ///< 步内归一化时间
+FL time double ///< 绝对时间（SI s）
+FL outcome int32_t ///< 该步的 XfStepOutcome
+FL fallback int32_t ///< 1 = 线性求解曾降级
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfResultMeta)**
+FL analysisKind int32_t ///< 分析类型（XfStepKind 取值）
+FL elementKind int32_t ///< 主导单元族（XfElemType 取值）
+FL elemOrder int32_t ///< 单元阶次（1/2）
+FL domainNums int32_t ///< 计算时的域数（**随域数变的结果不可比**）
+FL linalgKind int32_t ///< 线性求解器族（XfSolverKind 取值）
+FL matlCount int32_t ///< 本构种类数
+FL tolModel double ///< 模型级容差 [m]
+FL unitScale double ///< 数据单位相对 SI 的长度比（mm 建模 = 1e-3）
+FL charLength double ///< 特征长度 [m]（极值搜索与接触容差的基准）
+FL abiVersion int32_t ///< 生成时的 ABI 版本
+FL _pad1 int32_t ///< 显式填充至 8 字节对齐
+FL xfVersion const char* ///< XF 版本串（恒非 NULL，不释放）
+FL buildId const char* ///< 构建标识（恒非 NULL，不释放）
+FL inputDigest const char* ///< 输入指纹（哈希十六进制；恒非 NULL）
+FL workIn double ///< 外力总功 [J]
+FL strainEn double ///< 应变能 [J]
+FL kineticEn double ///< 动能 [J]
+FL plasticEn double ///< 塑性耗散 [J]
+FL contactEn double ///< 接触/摩擦耗散 [J]
+FL hgEn double ///< 沙漏/数值耗散 [J]（显式分析的重点观察项）
+FL relResid double ///< 相对残差（= 残差/外功绝对值）
+FL passed int32_t ///< 1 = 在阈值内
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL kind int32_t ///< 0 = 最大；1 = 最小
+FL itemNums int32_t ///< 分量数（标量=1；应力=6）
+FL elemId int32_t ///< 所在单元号
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL dofId int64_t ///< 节点自由度号（−1 = 无对应节点）
+FL value double[6] ///< 极值分量
+FL pos double[3] ///< 极值位置坐标 [m]
+FL reduced double ///< 是否走了单元内极值搜索（0 = 退化到积分点）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfCycleSpectrum)**（属 ABI）
+FL kind int32_t ///< 承载形态（XfCycleSpectrumKind 取值；**0 = 未声明**）
+FL itemCount int32_t ///< 本型条目数（TIMEHIST=采样点数；SPECTRUM=幅值 bin 数；PSD=频率点数）
+FL meanBinCount int32_t ///< 迟滞谱均值轴分箱数（`14 篇 §2.2` 均值配对；仅 SPECTRUM 有意义）
+FL halfCycleCount int32_t ///< 半循环数（`14 篇 §2.2` 必答①：**输出时必须标记**）
+FL foldCount int32_t ///< PSD 折算条目数（≤ 3；`14 篇 §10.3` 裁定 2/4：三者对照）
+FL foldMethod int32_t[3] ///< 每条折算的方法（XfCycleCountMethod；`14 篇 §10.3` 裁定 1）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL binLo double ///< 幅值分箱下界（对数分箱起点，SI Pa；`14 篇 §2.2`）
+FL binRatio double ///< 相邻幅值 bin 的公比（对数分箱，>1；`14 篇 §2.2`）
+FL meanLo double ///< 迟滞谱均值轴下界（SI Pa）
+FL meanHi double ///< 迟滞谱均值轴上界（SI Pa）
+FL residualAmp double ///< 残余段幅值（`14 篇 §2.3` residualHalfCycle）
+FL residualMean double ///< 残余段均值（`14 篇 §2.3`）
+FL residualCount double ///< 残余段循环数（`14 篇 §2.3`：默认 0.5；是否计入由用户决定）
+FL m0 double ///< PSD 零频矩（= RMS²；`14 篇 §10.3`）
+FL m1 double ///< PSD 一阶矩（`14 篇 §10.3`）
+FL freqLo double ///< 窄带判据下界频率（Hz；`14 篇 §10.4`）
+FL freqHi double ///< 窄带判据上界频率（Hz；`14 篇 §10.4`）
+FL foldSigmaEq double[3] ///< 每条折算的等效应力幅（SI Pa；`14 篇 §10.3`）
+FL foldNEq double[3] ///< 每条折算的等效循环数（`14 篇 §10.3`）
+FL foldDFactor double[3] ///< 每条折算的谱形因子 D（`14 篇 §10.3` 裁定 1：必须标注所用 D）
+FL time double[256] ///< 时程采样时刻（SI s；`14 篇 §2.1`）
+FL value double[256] ///< 时程采样值（SI Pa；`14 篇 §2.1`）
+FL count double[256] ///< 1D 幅值谱第 i 个 bin 的循环数（幅值 = binLo×binRatio^i；`14 篇 §2.2`）
+FL hyst double[256 * 8] ///< 2D 幅-均值迟滞直方图计数（行主序 · 步距 256：`hyst[m*256+i]`）
+FL freq double[128] ///< PSD 频率（Hz；`14 篇 §10.1`）
+FL psd double[128] ///< PSD 值（(SI)²/Hz；`14 篇 §10.1`）
 # include/XF/Runtime/Domain.h
 FN XfStatus XfDomain_Plan(int64_t totalItems, int32_t domainNums, XfDomainLayout* layout);
 FN XfStatus XfDomain_AskRange(const XfDomainLayout* layout, int32_t domain, int64_t* begin, int64_t* count);
 FN XfStatus XfDomain_Exchange(const XfDomainLayout* layout, XfField field, const XfHaloCommVtable* comm, XfHaloPackFn pack);
 FN XfStatus XfDomain_Reduce(const double* partials, int32_t domainNums, double* total);
 FN XfStatus XfDomain_AskComm(int32_t domain, const XfHaloCommVtable** comm);
-FL dofId
-FL domainSrc
-FL domainDst
-FL stride
-FL _pad0
-FL value
-FL structSize
-FL rank
-FL ranks
-FL blockBytes
-FL post
-FL wait
-FL barrier
-FL structSize
-FL domainNums
-FL totalItems
-FL itemBegin
-FL itemCount
-FL haloWidth
-FL balanced
+FL dofId int64_t ///< 重入自由度号
+FL domainSrc int32_t ///< 源域号
+FL domainDst int32_t ///< 目的域号
+FL stride int32_t ///< 每自由度的分量数（定长）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL value double[8] ///< 载荷/值（长度 = stride；**超过 8 分量须打包**）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfHaloCommVtable)**
+FL rank int32_t ///< 本域在通信组中的序号
+FL ranks int32_t ///< 通信组规模（= 域数）
+FL blockBytes int32_t ///< 单次通信的字节上限（0 = 无上限）
+FL post XfCommPostFn ///< 投递（非阻塞）
+FL wait XfCommWaitFn ///< 等待（阻塞）
+FL barrier XfCommBarrierFn ///< 栅栏（同步点）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfDomainLayout)**
+FL domainNums int32_t ///< 域数（≥1）
+FL totalItems int64_t ///< 总条目数（自由度/单元/面）
+FL itemBegin int64_t[64] ///< 各域起始条目（**升序、不重叠**）
+FL itemCount int64_t[64] ///< 各域条目数（长度 = domainNums）
+FL haloWidth int32_t ///< halo 宽度（重入次数）
+FL balanced int32_t ///< 1 = 静态均衡分块（**确定性模式**）
 # include/XF/Runtime/Session.h
 FN XfStatus XfSession_Create(const XfSessionCfg* cfg, XfSession* sess);
 FN XfStatus XfSession_RegisterJob(XfSession* sess, XfAnalysis ana, const XfJobCfg* cfg, XfJob* job);
@@ -1903,27 +1918,27 @@ FN XfStatus XfSession_AskCheckpoint(XfSession* sess, const char* path, XfCheckpo
 FN XfStatus XfSession_Restart(XfSession* sess, XfJob* job, const char* path);
 FN void XfSession_Destroy(XfSession* sess);
 FN void XfCheckpoint_Destroy(XfCheckpoint* chk);
-FL structSize
-FL parallel
-FL sessionName
-FL memQuotaBytes
-FL checkpointOn
-FL _pad0
-FL structSize
-FL stepFrom
-FL stepTo
-FL checkpointStep
-FL _pad0
-FL jobName
-FL structSize
-FL abiVersion
-FL domainNums
-FL threadNums
-FL stepId
-FL incId
-FL bytes
-FL _pad0
-FL digest
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfSessionCfg)**
+FL parallel XfParallelConfig ///< 并行配置（**决定域数，进而决定可复现性**）
+FL sessionName const char* ///< 会话名（进日志与结果元数据；可空）
+FL memQuotaBytes int64_t ///< 内存配额（0 = 不限；超限报 OOM 前兆）
+FL checkpointOn int32_t ///< 1 = 允许写检查点
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfJobCfg)**
+FL stepFrom int32_t ///< 起始步序号（0 = 从头）
+FL stepTo int32_t ///< 终止步序号（含；−1 = 到最后一步）
+FL checkpointStep int32_t ///< 检查点步号（−1 = 每步末）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL jobName const char* ///< 作业名（恒非 NULL，进日志）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfCheckpointInfo)**
+FL abiVersion int32_t ///< 写出时的 ABI 版本
+FL domainNums int32_t ///< 写出时的域数（**决定结果可复现性**）
+FL threadNums int32_t ///< 写出时的线程数（仅记录，不参与一致性校验）
+FL stepId int64_t ///< 对应的分析步序号
+FL incId int64_t ///< 对应的增量序号
+FL bytes int64_t ///< 检查点字节数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL digest char[65] ///< 输入指纹（十六进制 + NUL）
 # include/XF/Solver/Analysis.h
 FN XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis* ana);
 FN XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep* step);
@@ -1963,32 +1978,32 @@ EN XfRampKind.///< λ(τ)=3τ²−2τ³（二阶时间导数连续）
     XF_RAMP_TABLE  = 6
 EN XfRampKind.///< 用户表线性插值（实测载荷历程）
     XF_RAMP_USER   = 7   ///< 宿主回调（**禁止在回调内分配**）
-FL structSize
-FL kind
-FL ramp
-FL tauEnd
-FL incInitial
-FL incMin
-FL incMax
-FL maxCutback
-FL stepTime
-FL rampTable
-FL tablePairs
-FL _pad0
-FL outcome
-FL stepId
-FL incCount
-FL cutbackTotal
-FL tau
-FL time
-FL converged
-FL _pad0
-FL structSize
-FL mesh
-FL domainNums
-FL stepReserve
-FL _pad0
-FL parallel
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfStepSpec)**
+FL kind XfStepKind ///< 步类型
+FL ramp XfRampKind ///< 载荷渐变律
+FL tauEnd double ///< 步内终值（静力恒 1；瞬态为时间，SI s）
+FL incInitial int32_t ///< 初始增分数（>0）
+FL incMin int32_t ///< 最小增分数（<incInitial）
+FL incMax int32_t ///< 最大增分数（>incInitial）
+FL maxCutback int32_t ///< 最大切割次数（≥0）
+FL stepTime double ///< 步绝对起始时间（SI s；首步为 0）
+FL rampTable const double* ///< ramp 表（(τ,λ) 对，长度 = 2×tablePairs）
+FL tablePairs int32_t ///< 表对数（`XF_RAMP_TABLE` 必填；否则 0）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL outcome int32_t ///< XfStepOutcome 取值
+FL stepId int32_t ///< 步序号
+FL incCount int64_t ///< 已提交的增量数
+FL cutbackTotal int64_t ///< 本步累计切割次数
+FL tau double ///< 步内归一化时间（0..1）
+FL time double ///< 绝对时间（SI s）
+FL converged int32_t ///< 1 = 末增量已收敛并提交
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，== sizeof(XfAnalysisSpec)**
+FL mesh XfMesh ///< 关联网格
+FL domainNums int32_t ///< 并行域数（≥1）
+FL stepReserve int32_t ///< 预留步数（仅影响首次分配块大小）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL parallel XfParallelConfig ///< 并行配置（域划分由它决定）
 # include/XF/Solver/Convergence.h
 FN XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);
 FN XfStatus XfSolver_NextAction(const XfConvergeFault* fault, XfConvergeAction* action, char* hint);
@@ -2073,29 +2088,29 @@ EN XfConvergeAction.///< 检查网格（畸变/加密热点）
     XF_ACT_REVIEW_LOADING     = 11
 EN XfConvergeAction.///< 检查载荷施加方式（集中力尖峰）
     XF_ACT_FIX_MODEL          = 12  ///< 模型非法必须改（不可用参数绕过）
-FL dofId
-FL domain
-FL comp
-FL elemId
-FL gpId
-FL structSize
-FL code
-FL contactMode
-FL action
-FL stepId
-FL incId
-FL tryNums
-FL iterNums
-FL maxIterNums
-FL cutbackCount
-FL residRatio
-FL residTolerance
-FL incSize
-FL dominantDof
-FL dominantDofNums
-FL elementMinJac
-FL contactPairNums
-FL actionHint
+FL dofId int64_t ///< 自由度号
+FL domain int32_t ///< 所属域号（**跨域分布是判据，见 `XfSolver_NextAction`）
+FL comp int32_t ///< 分量号（0..components−1）
+FL elemId int32_t ///< 关联单元号（-1 = 纯节点自由度）
+FL gpId int32_t ///< 关联积分点号（-1 = 非积分点）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfConvergeFault)**
+FL code XfConvergeFaultCode ///< ① 失败准则类别
+FL contactMode XfContactFaultMode ///< ② 接触失败模式
+FL action XfConvergeAction ///< ③ 建议动作（枚举；**生产方写 · 不承诺等于规则表结果**）
+FL stepId int64_t ///< 分析步序号（-1 = 与步无关）
+FL incId int64_t ///< 增量序号（含被切割尝试的累计计数）
+FL tryNums int64_t ///< 本增量内的尝试次数
+FL iterNums int32_t ///< 末次尝试的迭代数
+FL maxIterNums int32_t ///< 迭代上限（复述，便于报告自足）
+FL cutbackCount double ///< 连续切割次数
+FL residRatio double ///< 末次迭代的最大归一化残差
+FL residTolerance double ///< 对应准则的容差（复述）
+FL incSize double ///< 末次尝试的增量大小
+FL dominantDof XfDominantDof[XF_CONV_MAX_DOF] ///< ④ 主导自由度（降序）
+FL dominantDofNums int32_t ///< 实际条数（≤ XF_CONV_MAX_DOF）
+FL elementMinJac double ///< 全模型最小雅可比比（>0）
+FL contactPairNums int64_t ///< 活动接触对数（0 = 无接触）
+FL actionHint char[XF_DIAG_TEXT_MAX] ///< 建议动作的文字补充
 # include/XF/Solver/Coupled.h
 FN XfStatus XfOverset_Defaults(XfOversetCfg* cfg);
 FN XfStatus XfCosi_Defaults(XfCosiCfg* cfg);
@@ -2117,53 +2132,53 @@ EN XfCouplingKind.///< 显式耦合（上一步值代入；只用于弱刚性耦
 EN XfCosiMasterKind.XF_COSI_XF_MASTER = 0
 EN XfCosiMasterKind.///< XF 为主（XF 决定推进与步长）
     XF_COSI_XF_SLAVE  = 1   ///< XF 为从（外部主控决定步长）
-FL structSize
-FL blockRow
-FL blockCol
-FL symmetry
-FL dofNums
-FL mat
-FL structSize
-FL bgMeshDofs
-FL fgMeshDofs
-FL holeCut
-FL orthoCorrect
-FL rBlendRatio
-FL maxSearchDist
-FL structSize
-FL master
-FL fmuPath
-FL instanceName
-FL guid
-FL exchangeIn
-FL exchangeOut
-FL rtFactor
-FL structSize
-FL kind
-FL fieldNums
-FL subIter
-FL relaxFactor
-FL convResid
-FL overset
-FL oversetOn
-FL cosiOn
-FL cosi
-FL _pad0
-FL linalgOpts
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfBlockDesc)**
+FL blockRow int32_t ///< 本块在块 Jacobian 中的行号
+FL blockCol int32_t ///< 本块在块 Jacobian 中的列号
+FL symmetry int32_t ///< 1 = 本块对称；0 = 一般（**不得推断**）
+FL dofNums int64_t ///< 本块行/列自由度总数
+FL mat const XfMat* ///< 本块数值（可空；由求解上下文组装时填充）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOversetCfg)**
+FL bgMeshDofs int32_t ///< 背景网格自由度基址
+FL fgMeshDofs int32_t ///< 前景网格自由度基址
+FL holeCut int32_t ///< 1 = 先挖洞再插值（比直接插值省一次寻优）
+FL orthoCorrect int32_t ///< 1 = 正交性修正（消除插值引入的寄生质量）
+FL rBlendRatio double ///< 过渡层半径比（孔边界到前景网格边界）
+FL maxSearchDist double ///< 插值搜索最大距离（× 特征尺寸）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfCosiCfg)**
+FL master XfCosiMasterKind ///< 主从方向
+FL fmuPath const char* ///< FMU 文件路径（恒非 NULL，不释放）
+FL instanceName const char* ///< 外部模型实例名（可空 ⇒ 用默认值）
+FL guid const char* ///< 外部模型 GUID（可空 ⇒ 不校验）
+FL exchangeIn int32_t ///< 输入变量数
+FL exchangeOut int32_t ///< 输出变量数
+FL rtFactor double ///< 实时因子（<1 = 慢于实时）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfCoupledConfig)**
+FL kind XfCouplingKind ///< 耦合方式
+FL fieldNums int32_t ///< 参与的物理场数（≥2）
+FL subIter int32_t ///< 弱耦合的内迭代上限（强耦合时忽略）
+FL relaxFactor double ///< 场间松弛因子（0..1；1 = 不松弛）
+FL convResid double ///< 场间耦合收敛判据（归一化残差）
+FL overset XfOversetCfg ///< 重叠网格（`kind` 不涉及重叠时忽略）
+FL oversetOn int32_t ///< 1 = 启用重叠网格
+FL cosiOn int32_t ///< 1 = 启用外部共仿真
+FL cosi XfCosiCfg ///< 共仿真配置
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
 # include/XF/Solver/CoupledFault.h
 FN typedef XfStatus (*XfCoupledBlockFn)(void* ctx, const XfField* fields, XfField* out, int32_t subProblemId, XfCoupledFaultReport* report);
 FN XfStatus XfCoupled_SolveFault(void* ctx, const XfCoupledConfig* cfg, XfCoupledBlockFn solve, XfField* fields);
 FN XfStatus XfCoupled_AskFaultReport(void* ctx, XfCoupledFaultReport* out);
-FL structSize
-FL subProblemId
-FL status
-FL code
-FL action
-FL iterNums
-FL maxIterNums
-FL residRatio
-FL residTolerance
-FL actionHint
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfCoupledFaultReport)**
+FL subProblemId int32_t ///< 子问题号（**本次报告来自哪个子问题**；父层告知 ⇒ 回调回填）**宿主读**（经只读视图）
+FL status XfStatus ///< **回调返回的确切码**（白名单码原样；见文件头）**宿主读**（经只读视图）
+FL code XfConvergeFaultCode ///< 失败准则类别（**生产方给**；父层不臆断）
+FL action XfConvergeAction ///< 建议动作（**生产方的现场自判值**）
+FL iterNums int32_t ///< 末次尝试的迭代数
+FL maxIterNums int32_t ///< 迭代上限（复述，便于报告自足）
+FL residRatio double ///< 末次迭代的最大归一化残差
+FL residTolerance double ///< 对应准则的容差（复述）
+FL actionHint char[XF_DIAG_TEXT_MAX] ///< 建议动作的文字补充
 # include/XF/Solver/Explicit.h
 FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
 FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
@@ -2184,28 +2199,28 @@ EN XfExplicitContactAlg.///< 罚（**默认**；显式步下唯一实用选项�
     XF_EXCONTACT_TIE     = 1
 EN XfExplicitContactAlg.///< 永久绑定（无状态机、无开关）
     XF_EXCONTACT_LAG      = 2   ///< 拉格朗日（时间步敏感，显式下少用）
-FL structSize
-FL dt
-FL dtMin
-FL dtScale
-FL massScaleMax
-FL hourglass
-FL hgAlpha
-FL contactAlg
-FL penLimit
-FL contactOn
-FL _pad0
-FL linalgOpts
-FL dtCritical
-FL dtActual
-FL massRatio
-FL massAdded
-FL hgEnergy
-FL internalEn
-FL kineticEn
-FL steps
-FL maxPenRatio
-FL _pad0
+FL structSize int32_t ///< **首字段，== sizeof(XfExplicitConfig)**
+FL dt double ///< 初始时间步（SI s；>0）
+FL dtMin double ///< 最小时间步（SI s）
+FL dtScale double ///< 临界步的安全系数（默认 0.9）
+FL massScaleMax double ///< 允许的最大质量缩放比（默认 0.1）
+FL hourglass XfHourglassKind ///< 沙漏控制方式
+FL hgAlpha double ///< 粘性稳定化系数（0 = 自动）
+FL contactAlg XfExplicitContactAlg ///< 显式接触算法
+FL penLimit double ///< 允许穿透上限（特征长度比；默认 1e-3）
+FL contactOn int32_t ///< 1 = 启用接触
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空；显式路径通常直解）
+FL dtCritical double ///< 临界时间步（SI s）
+FL dtActual double ///< 实际使用步长（SI s）
+FL massRatio double ///< 实际质量缩放比（0 = 未缩放）
+FL massAdded double ///< 附加质量总量（SI kg）
+FL hgEnergy double ///< 沙漏耗散能（SI J）
+FL internalEn double ///< 内能（SI J）
+FL kineticEn double ///< 动能（SI J）
+FL steps int64_t ///< 已完成步数
+FL maxPenRatio int32_t ///< 最大穿透比（÷ 特征长度，×1e3 存为整）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Solver/Fatigue.h
 FN XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
 FN XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
@@ -2240,35 +2255,35 @@ EN XfMeanStressKind.///< Smith-Watson-Topper（应变寿命适用）
     XF_MEAN_GOODMAN    = 3
 EN XfMeanStressKind.///< Goodman（脆性材料/焊接）
     XF_MEAN_USER       = 4   ///< 用户修正（回调）
-FL structSize
-FL points
-FL logN
-FL stress
-FL fatigueLimit
-FL eModulus
-FL nuRatio
-FL _pad0
-FL structSize
-FL kind
-FL multiaxial
-FL meanStress
-FL angleSteps
-FL notchR
-FL weldThroat
-FL kT
-FL safetyFactor
-FL useFpm
-FL _pad0
-FL status
-FL kind
-FL criticalFound
-FL _pad0
-FL lifeMin
-FL lifeAtMax
-FL damage
-FL safetyUsed
-FL planeAngle
-FL hotElemId
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFatigueCurve)**
+FL points int32_t ///< 数据点数（≥3）
+FL logN double[32] ///< 对数循环数（base 10）
+FL stress double[32] ///< 对数应力幅或应变幅（与 logN 同索引，**升序**）
+FL fatigueLimit double ///< 疲劳极限（低于此循环数视为无限寿命）
+FL eModulus double ///< 弹性模量（SI Pa；应变寿命换算用）
+FL nuRatio double ///< 泊松比（–）
+FL _pad0 double ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFatigueConfig)**
+FL kind XfFatigueKind ///< 评估类型
+FL multiaxial XfMultiaxialMethod ///< 多轴处理方法
+FL meanStress XfMeanStressKind ///< 平均应力修正
+FL angleSteps int32_t ///< 临界平面角度扫描步数（默认 36）
+FL notchR double ///< 缺口半径（mm；局部应变法用）
+FL weldThroat double ///< 焊趾有效厚度（mm；焊接用）
+FL kT double ///< 应力集中系数（名义法用）
+FL safetyFactor double ///< 安全系数（≥1）
+FL useFpm int32_t ///< 1 = 启用场投影法（大规模加速）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL status int32_t ///< XfStatus 值
+FL kind int32_t ///< XfFatigueKind 取值（复述）
+FL criticalFound int32_t ///< 1 = 找到控制平面/热点
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL lifeMin double ///< 最小寿命（循环数；模型内最小值）
+FL lifeAtMax double ///< 最大位置寿命（循环数）
+FL damage double ///< Miner 累积损伤（≤1 判失效）
+FL safetyUsed double ///< 实际使用的安全系数
+FL planeAngle double ///< 临界平面法向与主应力方向夹角（rad）
+FL hotElemId int64_t ///< 控制热点单元号（−1 = 无）
 # include/XF/Solver/FatigueCurve.h
 FN XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);
 FN XfStatus XfFatigueCurve_Ask(XfAnalysis* ana, const char* name, const XfFatigueCurve** curve);
@@ -2277,16 +2292,16 @@ FN XfStatus XfFaultCtx_Init(XfFaultCtx* ctx);
 FN XfStatus XfSolver_ReportVerdict(void* ctx, int32_t outcome, const XfConvergeFault* fault);
 FN XfStatus XfSolver_AskFaultCtx(void* ctx, const XfConvergeFault** fault);
 FN XfStatus XfSolver_AskVerdict(void* ctx, XfFaultVerdict* verdict);
-FL structSize
-FL hasVerdict
-FL outcome
-FL hasFault
-FL fault
-FL structSize
-FL outcome
-FL hasVerdict
-FL hasFault
-FL fault
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFaultCtx)**
+FL hasVerdict int32_t ///< 1 = 已给出一次步进判定
+FL outcome int32_t ///< XfStepOutcome 取值（最近一次判定）
+FL hasFault int32_t ///< 1 = 故障槽有效
+FL fault XfConvergeFault ///< 故障槽（定长内嵌；引用冻结契约，不改其定义）
+FL structSize int32_t ///< **首字段，由本入口写入（== sizeof(XfFaultVerdict)）**
+FL outcome int32_t ///< XfStepOutcome 取值
+FL hasVerdict int32_t ///< 1 = 本判定有效（已检查）
+FL hasFault int32_t ///< 1 = 故障有效（等价于 fault 非空）
+FL fault const XfConvergeFault* ///< 只读故障视图（可空：已检查且无故障）
 # include/XF/Solver/FaultText.h
 FN XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf, int32_t cap, int32_t* written);
 # include/XF/Solver/Fluid.h
@@ -2330,36 +2345,36 @@ EN XfMultiphaseKind.///< 混合多相（均相模型）
     XF_MP_EULERIAN     = 3
 EN XfMultiphaseKind.///< 欧拉多相（相间滑移速度方程）
     XF_MP_DPM          = 4   ///< 离散相/拉格朗日颗粒（见 `10 篇`）
-FL vol
-FL centroid
-FL normal
-FL faceArea
-FL gradMag
-FL cellType
-FL neighbors
-FL adj
-FL structSize
-FL kind
-FL nEq
-FL eddyVisc
-FL nearWall
-FL structSize
-FL model
-FL coupling
-FL turb
-FL multiphase
-FL compNums
-FL energyOn
-FL gravOn
-FL density
-FL bulkModul
-FL gravity
-FL relaxU
-FL relaxP
-FL isoNums
-FL outerIter
-FL _pad0
-FL linalgOpts
+FL vol double ///< 控制体体积（SI m³）
+FL centroid double[3] ///< 形心（SI m）
+FL normal double[3] ///< 外法向（体单元恒 0）
+FL faceArea double ///< 主控面面积（SI m²；体单元恒 0）
+FL gradMag double ///< 梯度幅值（用于梯度重构；体单元恒 0）
+FL cellType int32_t ///< 单元族（`XfElemType` 取值）
+FL neighbors int32_t ///< 邻接控制体个数（面单元为 1）
+FL adj int64_t[6] ///< 邻接控制体号（最多 6；**升序**）
+FL structSize int32_t ///< **首字段，== sizeof(XfTurbulenceVtable)**
+FL kind XfTurbulenceKind ///< 模型族（注册表键）
+FL nEq int32_t ///< 输运方程数（k-ε 为 2；层流为 0）
+FL eddyVisc int32_t ///< 1 = 输出涡黏
+FL nearWall int32_t ///< 1 = 近壁解析（壁函数或全解析）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfFvConfig)**
+FL model XfFluidModel ///< 可压缩性
+FL coupling XfPressureCoupling ///< 压力-速度耦合算法
+FL turb XfTurbulenceKind ///< 湍流模型族
+FL multiphase XfMultiphaseKind ///< 多相形式
+FL compNums int32_t ///< 组分数（≥1；每组分一套输运方程）
+FL energyOn int32_t ///< 1 = 解能量方程（可压/浮力必需）
+FL gravOn int32_t ///< 1 = 计重力
+FL density double ///< 密度（SI kg/m³；不可压常数）
+FL bulkModul double ///< 体积模量（SI Pa；弱可压用）
+FL gravity double[3] ///< 重力加速度（SI m/s²）
+FL relaxU double ///< 动量松弛因子（默认 0.7）
+FL relaxP double ///< 压力松弛因子（默认 0.3）
+FL isoNums int32_t ///< 压力级数（PISO 源项修正级数）
+FL outerIter int32_t ///< 外迭代上限
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
 # include/XF/Solver/Heat.h
 FN XfStatus XfHeat_Defaults(XfHeatConfig* cfg);
 FN XfStatus XfHeat_AskEnthalpy(void* ctx, XfField x, XfField h);
@@ -2378,31 +2393,31 @@ EN XfPhaseKind.///< 凝固（液→固，放热）
     XF_PHASE_SUBLIM    = 3
 EN XfPhaseKind.///< 升华/凝华
     XF_PHASE_USER      = 4   ///< 用户相变律（回调给出等效比热曲线）
-FL structSize
-FL sigma
-FL emissSurf
-FL emissEnv
-FL tempEnv
-FL on
-FL _pad0
-FL structSize
-FL scheme
-FL phase
-FL dt
-FL dtMin
-FL tempInit
-FL latent
-FL phaseLo
-FL phaseHi
-FL radiation
-FL buoyancyOn
-FL _pad0
-FL linalgOpts
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfRadiationCfg)**
+FL sigma double ///< 斯特藩-玻尔兹曼常数（SI W/(m²·K⁴)）
+FL emissSurf double ///< 工件发射率（0..1）
+FL emissEnv double ///< 环境发射率（0..1）
+FL tempEnv double ///< 环境温度（SI K）
+FL on int32_t ///< 1 = 启用
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfHeatConfig)**
+FL scheme XfHeatScheme ///< 时间积分格式
+FL phase XfPhaseKind ///< 相变类型
+FL dt double ///< 初始时间步（SI s）
+FL dtMin double ///< 最小时间步（SI s）
+FL tempInit double ///< 初始温度（SI K）
+FL latent double ///< 潜热（SI J/kg）
+FL phaseLo double ///< 相变起始温度（SI K）
+FL phaseHi double ///< 相变终止温度（SI K）
+FL radiation XfRadiationCfg ///< 辐射配置（`on`=0 时忽略）
+FL buoyancyOn int32_t ///< 1 = 计入自然对流等效导热
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
 # include/XF/Solver/LayerCtx.h
 FN XfStatus XfSolverCtx_Init(XfSolverCtx* ctx);
 FN XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx);
-FL fault
-FL structSize
+FL fault XfFaultCtx ///< **首个数据成员（偏移 0）**：故障槽（定长内嵌）
+FL structSize int32_t ///< 本上下文的尺寸（== sizeof(XfSolverCtx)；**不占首字段**）
 # include/XF/Solver/Nonlinear.h
 FN XfStatus XfNewton_Defaults(XfNewtonConfig* cfg);
 FN XfStatus XfNewton_Solve(void* ctx, const XfNewtonConfig* cfg, XfField x, XfNewtonReport* report);
@@ -2415,49 +2430,49 @@ EN XfTrajKind.///< 位移控制（可过极值点；控制自由度须单一）
     XF_TRAJ_FORCE_CONTROL     = 2
 EN XfTrajKind.///< 力控制（单自由度体系）
     XF_TRAJ_ARCLEN            = 3   ///< 弧长法（球面/平面；唯一可靠过极限点）
-FL structSize
-FL dtMin
-FL dtMax
-FL cutFactor
-FL growFactor
-FL growLimit
-FL targetIter
-FL _pad0
-FL structSize
-FL enabled
-FL armijo
-FL shrink
-FL maxTries
-FL _pad0
-FL structSize
-FL sphere
-FL arcLen0
-FL arcLenMin
-FL arcLenMax
-FL maxIterCross
-FL _pad0
-FL structSize
-FL traj
-FL maxIter
-FL forceTol
-FL dispTol
-FL energyTol
-FL controlDof
-FL incr
-FL lineSearch
-FL arcLen
-FL linalgOpts
-FL outcome
-FL iterNums
-FL lineTries
-FL lineFallback
-FL cutbackNums
-FL _pad0
-FL forceRatio
-FL dispRatio
-FL energyRatio
-FL incSize
-FL arcLen
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfIncrCtrl)**
+FL dtMin double ///< 最小增量（静力为增量大小，瞬态为秒）
+FL dtMax double ///< 最大增量
+FL cutFactor double ///< 切割因子（0 < f < 0.5；默认 0.25）
+FL growFactor double ///< 增长因子（1 < f < 2；默认 1.5）
+FL growLimit double ///< 单次增长上限倍数（防止一步跳太远）
+FL targetIter int32_t ///< 目标迭代数（>0；达到即尝试增长）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfLineSearchSpec)**
+FL enabled int32_t ///< 1 = 开启
+FL armijo double ///< 充分下降系数（默认 1e-4）
+FL shrink double ///< 步长缩减因子（默认 0.5）
+FL maxTries int32_t ///< 最大尝试次数（默认 8）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfArcLenSpec)**
+FL sphere int32_t ///< 1 = 球面（各自由度等权）；0 = 平面（按刚度加权）
+FL arcLen0 double ///< 初始弧长增量
+FL arcLenMin double ///< 最小弧长
+FL arcLenMax double ///< 最大弧长
+FL maxIterCross int32_t ///< 交叉点求解迭代上限（默认 16）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，== sizeof(XfNewtonConfig)**
+FL traj XfTrajKind ///< 轨迹方式
+FL maxIter int32_t ///< 单增量迭代上限（≥1）
+FL forceTol double ///< 力残差相对容差（无量纲）
+FL dispTol double ///< 位移修正相对容差（无量纲）
+FL energyTol double ///< 能量平衡相对容差（无量纲）
+FL controlDof int32_t ///< 控制自由度号（位移/力控制必填）
+FL incr XfIncrCtrl ///< 增量控制
+FL lineSearch XfLineSearchSpec ///< 线搜索
+FL arcLen XfArcLenSpec ///< 弧长法（traj = 弧长时生效）
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 用内核默认）
+FL outcome int32_t ///< XfStepOutcome 取值
+FL iterNums int32_t ///< 实际迭代数
+FL lineTries int32_t ///< 线搜索尝试次数累计
+FL lineFallback int32_t ///< 1 = 线搜索失败后已回退为无步长步
+FL cutbackNums int32_t ///< 本增量切割次数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL forceRatio double ///< 末次力残差/容差
+FL dispRatio double ///< 末次位移修正/容差
+FL energyRatio double ///< 末次能量残差/容差
+FL incSize double ///< 末次增量大小
+FL arcLen double ///< 末次弧长（弧长法）
 # include/XF/Solver/Optimization.h
 FN XfStatus XfOpt_Defaults(XfOptConfig* cfg);
 FN XfStatus XfOpt_Solve(void* ctx, const XfOptConfig* cfg, XfOptResult* result);
@@ -2490,42 +2505,42 @@ EN XfSurrogateKind.///< 本征正交分解（降阶；需要快照集）
     XF_SURRO_GPR    = 3
 EN XfSurrogateKind.///< 高斯过程（给不确定区间；样本要多）
     XF_SURRO_NN     = 4   ///< 神经网络（表达力强，外推不可靠）
-FL structSize
-FL radius
-FL beta
-FL eta
-FL useMidplane
-FL _pad0
-FL structSize
-FL kind
-FL value
-FL weight
-FL active
-FL _pad0
-FL name
-FL structSize
-FL kind
-FL sens
-FL designNums
-FL constrNums
-FL maxIter
-FL moveLimit
-FL convTol
-FL filter
-FL surrogate
-FL sampleNums
-FL _pad0
-FL linalgOpts
-FL status
-FL iters
-FL evals
-FL feasible
-FL _pad0
-FL objective
-FL objHist
-FL violMax
-FL volFrac
-FL costFinal
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptFilter)**
+FL radius double ///< 密度滤波半径（× 平均边长；**必须显式给值**）
+FL beta double ///< Heaviside 投影斜率（0 = 不投影）
+FL eta double ///< Heaviside 中点（0.4..0.6）
+FL useMidplane int32_t ///< 1 = 启用中面等值线提取（避免棋盘）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptConstraint)**
+FL kind int32_t ///< 0 = 上限；1 = 下限；2 = 等式
+FL value double ///< 目标值（按 `name` 的物理量纲）
+FL weight double ///< 乘子初值（外层递增）
+FL active int32_t ///< 1 = 生效；0 = 暂不计入
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL name const char* ///< 约束名（进元数据，恒非 NULL）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptConfig)**
+FL kind XfOptKind ///< 优化类型
+FL sens XfSensMethod ///< 灵敏度算法
+FL designNums int32_t ///< 设计变量个数
+FL constrNums int32_t ///< 约束个数
+FL maxIter int32_t ///< 优化迭代上限
+FL moveLimit double ///< 单次迭代设计变量变化上限（0.2 = 20%）
+FL convTol double ///< 优化收敛判据（目标相对变化）
+FL filter XfOptFilter ///< 拓扑滤波（仅拓扑优化）
+FL surrogate XfSurrogateKind ///< 代理模型
+FL sampleNums int32_t ///< 代理模型样本数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
+FL status int32_t ///< XfStatus 值
+FL iters int32_t ///< 实际迭代数
+FL evals int32_t ///< 真实模型求值次数
+FL feasible int32_t ///< 1 = 最终解可行
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL objective double ///< 目标函数值
+FL objHist double ///< 末次迭代的目标改善量
+FL violMax double ///< 最大约束违反量
+FL volFrac double ///< 体积分数（拓扑优化）
+FL costFinal double ///< 最终目标（**归一化后**，用于跨次比较）
 # include/XF/Solver/Spectral.h
 FN XfStatus XfSpectral_Defaults(XfModalConfig* cfg);
 FN XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg, XfSpectralReport* report);
@@ -2546,35 +2561,35 @@ EN XfMassNorm.///< 质量归一（**默认**；参与因子有物理量纲意义
     XF_MASSNORM_UNIT   = 1
 EN XfMassNorm.///< 单位归一（最大分量 = 1；便于对比形状）
     XF_MASSNORM_STIFF  = 2   ///< 刚度归一（φᵀKφ = 1；模态应力能量归一）
-FL structSize
-FL kind
-FL norm
-FL modeNums
-FL batchSize
-FL shiftFreq
-FL freqLo
-FL freqHi
-FL freqPts
-FL zetaRatio
-FL loadScale
-FL _pad0
-FL linalgOpts
-FL modeId
-FL freq
-FL freqHz
-FL dampRatio
-FL mass
-FL participation
-FL shape
-FL status
-FL kind
-FL modeNums
-FL iterTotal
-FL fallback
-FL factorBytes
-FL _pad0
-FL freqLoFound
-FL freqHiFound
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfModalConfig)**
+FL kind XfSpectralKind ///< 分析类型
+FL norm XfMassNorm ///< 质量归一化口径
+FL modeNums int32_t ///< 求解阶数（≥1；分批求解以控内存）
+FL batchSize int32_t ///< 每批阶数（0 = 全部一次性；内存大时必设）
+FL shiftFreq double ///< 移位频率（Hz；Shift-Invert 用）
+FL freqLo double ///< 扫频下界（Hz）
+FL freqHi double ///< 扫频上界（Hz）
+FL freqPts int32_t ///< 扫频点数
+FL zetaRatio double ///< 阻尼比（–；模态/频响用）
+FL loadScale double ///< 动力载荷幅值标度
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
+FL modeId int32_t ///< 阶号（0 起）
+FL freq double ///< 圆频率（rad/s）
+FL freqHz double ///< 频率（Hz）
+FL dampRatio double ///< 阻尼比（–；模态求解给出估计值）
+FL mass double ///< 广义质量（SI kg；单位归一时为 1）
+FL participation double[3] ///< 方向参与因子（[3]，按质量归一口径）
+FL shape const XfField* ///< 振型场（**只读**，随求解上下文销毁而失效）
+FL status int32_t ///< XfStatus 值
+FL kind int32_t ///< XfSpectralKind 取值（复述，便于报告自足）
+FL modeNums int32_t ///< 实际求得的阶数
+FL iterTotal int32_t ///< 总迭代次数
+FL fallback int32_t ///< 1 = 曾降级（直解→迭代）
+FL factorBytes int64_t ///< 分解因子占用字节
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL freqLoFound double ///< 最低频率（Hz；-1 = 未求得）
+FL freqHiFound double ///< 最高频率（Hz；-1 = 未求得）
 # include/XF/Solver/Transient.h
 FN XfStatus XfTransient_Defaults(XfNewmarkConfig* cfg);
 FN XfStatus XfTransient_Step(void* ctx, const XfNewmarkConfig* cfg, double time, int32_t* stepInfo);
@@ -2597,29 +2612,29 @@ EN XfDampingKind.///< Rayleigh（α·M + β·K；**默认**，两点标定）
     XF_DAMP_MODAL    = 2
 EN XfDampingKind.///< 模态阻尼（各阶独立给 ζ；实物标定首选）
     XF_DAMP_NUMERIC  = 3   ///< 数值阻尼（**非物理**；必须登记，见文件头第四段）
-FL structSize
-FL newmark
-FL damping
-FL dt
-FL dtMin
-FL dtMax
-FL beta
-FL gamma
-FL rayleighA
-FL rayleighB
-FL modalZeta
-FL modalZetaHi
-FL useNewmarkChol
-FL _pad0
-FL linalgOpts
-FL workIn
-FL strainEn
-FL kineticEn
-FL dampWork
-FL residual
-FL relResid
-FL steps
-FL _pad0
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfNewmarkConfig)**
+FL newmark XfNewmarkKind ///< 积分格式
+FL damping XfDampingKind ///< 阻尼模型
+FL dt double ///< 初始时间步（SI s；>0）
+FL dtMin double ///< 最小时间步（SI s）
+FL dtMax double ///< 最大时间步（SI s）
+FL beta double ///< Newmark β（`XF_NEWMARK_GENERAL` 时生效）
+FL gamma double ///< Newmark γ（同上）
+FL rayleighA double ///< Rayleigh α（1/s）
+FL rayleighB double ///< Rayleigh β（s）
+FL modalZeta double ///< 模态阻尼比（`XF_DAMP_MODAL` 时生效）
+FL modalZetaHi double ///< 高阶模态阻尼比（可选；>0 覆盖 modalZeta）
+FL useNewmarkChol int32_t ///< 1 = 用 Cholesky 分解累积有效刚度
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
+FL workIn double ///< 外力总功（SI J）
+FL strainEn double ///< 应变能（SI J）
+FL kineticEn double ///< 动能（SI J）
+FL dampWork double ///< 阻尼耗散功（SI J；**非物理阻尼也计入此处**）
+FL residual double ///< 能量残差 = 外功 − 应变能 − 动能 − 阻尼功（SI J）
+FL relResid double ///< 相对残差（÷ 外功绝对值）
+FL steps int64_t ///< 已完成步数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/XF.h
 FN void XfVersion_Ask(int* major, int* minor, int* patch);
 FN int32_t XfAbi_Version(void);
