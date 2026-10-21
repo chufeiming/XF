@@ -1,4 +1,4 @@
-# D-10 裁定重编号 · 逐处清单（1440 处）· 基准 commit 80a9d34（裁定 151）
+# D-10 裁定重编号 · 逐处清单（1440 处）· 基准 commit 80a9d34（裁定 178，原 151）
 # 列：file / line / ruling(旧号) / BATCH(DENSE|SPARSE) / occ_idx / ? / 原文
 # 用法：只改 BATCH==SPARSE 的行；把该行第 occ_idx 个「裁定 <ruling>」的号替换为新号（见 ruling_renumber_map.md）
 docs/BACKLOG/queue.json	226	43	SPARSE	0	0	"acceptCriteria": "① ILU(0) 在 10×10 网格上 |A − M|_max ≤ 1e-12·|A|_max（ILU(0) 无丢弃 ⇒ M=A 精确）② ILU(k)/ILUT/IC 各自可用且对角元为 0 的行**不产生除零**（须报明确状态码而非返回 inf/NaN）③ XF_PRECOND_ILUB / _SA_AMG / _HM_AMG 三种**未实现** kind 必须返回 XF_NOT_IMPLEMENTED，**禁止**静默退回 ILU(0) ④ XF_PRECOND_USER 路径：经 XfPrecond_RegisterVtable 注册后 Apply 被正确调用、参数原样传递 ⑤ 确定性：同一矩阵两次构造的分解逐位相同 ⑥ XfPrecond_AskMem / AskAmgConfig / EstimateMemory 的出参自洽 ⚠ **20…

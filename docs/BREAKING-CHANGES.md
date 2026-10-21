@@ -91,7 +91,7 @@
 1. **XF 侧门禁仍绿**（实测于基准 commit）：
    ```
    python3 tools/abi.py --check --root .
-   # 实测输出：abi: 快照一致（版本 0.2.0，2641 条）
+   # 实测输出：abi: 快照一致（版本 0.2.0，2641 行 / 2179 条条目）
    ```
 2. **rev2 的三类新检出有反例锁**（实测）：
    ```
@@ -369,7 +369,7 @@
   - B-4 ⇒ 裁定 137、裁定 138
   - B-5 ⇒ 裁定 139、裁定 142
 - **本公告实测过的命令**（均在基准 commit 上跑过）：
-  - `python3 tools/abi.py --check --root .` ⇒ 「abi: 快照一致（版本 0.2.0，2641 条）」
+  - `python3 tools/abi.py --check --root .` ⇒ 「abi: 快照一致（版本 0.2.0，2641 行 / 2179 条条目）」
   - `python3 tests/Unit/Gate/TestAbiFieldType.py` ⇒ 「正控 10 条 / 负控 2 条 · asserts=31 failed=0」
   - `grep -c '^FL ' docs/ABI/XF_0.2.0-abi.txt` ⇒ 1242（台账裁定 149 记 1232，其后 `PrecondRaw` v2 追加 10 个 `FL` 字段）
   - `test -f include/XF/Solver/CycleSpectrum.h` ⇒ **不存在**（B-4 尚未下沉）

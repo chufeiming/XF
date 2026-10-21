@@ -24,6 +24,23 @@
 #
 #      **本工具不判定工作对错**——那由验收命令与评审负责。
 #      它只保证「派出去的活是窄的、可验收的、不与别人撞文件的」。
+#
+#      **【rev2】文件所有权冲突按「目录包含关系」判（裁定 180）**：
+#          旧实现只比**逐字符相同** ⇒ 「拥有目录 `include/XF/Solver/`」与
+#          「拥有其下文件 `include/XF/Solver/Fatigue.h`」被判为**不冲突**
+#          ⇒ ⇒ 两个组员会被**同时**派到同一目录树 ⇒ ⇒ **并行踩踏**。
+#          ⇒ 现按 `paths_conflict()` 判：**任一方是另一方的目录前缀即冲突**。
+#          ⇒ **只加严、零放松**：原先判冲突的仍判冲突；原先判不冲突的只在
+#          「确为目录包含关系」时才新增为冲突；**同前缀不同名的兄弟文件不误伤**。
+#          ⇒ 自测见 `tests/Unit/Gate/TestDispatch.py`（含「退回逐字符相同 ⇒
+#          必须漏检」的**牙齿自证**）。
+#
+#      **【rev2】队列的串行化原则（裁定 180）**：
+#          · **重基线互斥** —— 任何动**公共头**的批次都要重基线
+#            `docs/ABI/XF_0.2.0-abi.txt` ⇒ ⇒ 彼此**互斥** ⇒ 用 `blockedBy` 串行。
+#          · **公共面变更一次到位** —— 同一族的多批公共面变更**全部先做完**，
+#            再做**目录搬迁** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组**）
+#            **只重基线一次**（搬两次 = 白搬一次）。
 #===============================================================================
 from __future__ import annotations
 
@@ -39,6 +56,32 @@ VALID_STATUS = ("ready", "in-flight", "blocked", "done")
 PRIORITY_ORDER = {"ready": 0, "in-flight": 1, "blocked": 2, "done": 3}
 
 
+def paths_conflict(a: str, b: str) -> bool:
+    """两个**所有权路径**是否冲突。
+
+    ⚠ **为什么不能只比字符串相等**（裁定 180 的实测缺口）：
+      旧实现用 `set` 求交 ⇒ 只有**逐字符相同**才算冲突 ⇒ 于是
+      「拥有目录 `include/XF/Solver/`」与「拥有其下文件
+      `include/XF/Solver/Fatigue.h`」**被判为不冲突** ⇒ ⇒ 两个组员
+      可被同时派到**同一个目录树**上 ⇒ ⇒ **并行踩踏**。
+
+      ⇒ 现在按**路径包含**判：任一方是另一方的**目录前缀**即冲突。
+
+    ⚠ **不能误伤**：同名不同后缀的文件（`a-abi.txt` vs `a-abi-ptr.txt`）
+      **不是**前缀关系 ⇒ 不冲突（`'x/y'.startswith('x/y' + '/')` 为假）。
+
+    ⚠ 本函数**只加严、零放松**：原先判冲突的仍判冲突；原先判不冲突的
+      只在「确为目录包含关系」时才新增为冲突。
+    """
+    a = a.rstrip("/")
+    b = b.rstrip("/")
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    return a.startswith(b + "/") or b.startswith(a + "/")
+
+
 # ── 硬约束校验（这些是"常驻"能保持有用的前提） ────────────────────────────
 def check_queue(data: dict) -> list[str]:
     problems: list[str] = []
@@ -47,7 +90,6 @@ def check_queue(data: dict) -> list[str]:
     if len(ids) != len(set(ids)):
         problems.append("存在重复的 id")
 
-    ready_owners: dict[str, list[str]] = {}
     for it in items:
         iid = it.get("id", "<无 id>")
         st = it.get("status")
@@ -66,15 +108,19 @@ def check_queue(data: dict) -> list[str]:
                     f"的治法；无读范围限制的项不允许被派工")
             if not it.get("acceptCriteria"):
                 problems.append(f"{iid}: 缺 acceptCriteria（可读的通过判据）")
-            for p in it.get("owns", []):
-                ready_owners.setdefault(p, []).append(iid)
 
     # ready 项之间**文件所有权不得重叠**（可并行 ⇒ 必须不撞文件）
-    for path, owners in sorted(ready_owners.items()):
-        if len(owners) > 1:
-            problems.append(
-                f"ready 项在 {path} 上文件所有权重叠：{owners} —— "
-                f"并行会互相覆盖；请串行化（把其中一项标 blocked 并加 blockedBy）")
+    # ⚠ **按目录包含关系判**（不只逐字符相同）—— 见 `paths_conflict` 的说明。
+    ready_items = [it for it in items if it.get("status") == "ready"]
+    for i in range(len(ready_items)):
+        for j in range(i + 1, len(ready_items)):
+            a, b = ready_items[i], ready_items[j]
+            hits = [pa for pa in (a.get("owns") or [])
+                    if any(paths_conflict(pa, pb) for pb in (b.get("owns") or []))]
+            if hits:
+                problems.append(
+                    f"ready 项在 {hits} 上文件所有权重叠：{a.get('id')} × {b.get('id')} —— "
+                    f"并行会互相覆盖；请串行化（把其中一项标 blocked 并加 blockedBy）")
 
     # blocked 项必须说明被谁阻塞
     for it in items:
@@ -93,10 +139,10 @@ def pick_next(data: dict) -> dict | None:
     """
     items = data.get("items", [])
     done = {it["id"] for it in items if it.get("status") == "done"}
-    inflight_paths: set[str] = set()
+    inflight_owns: list = []
     for it in items:
         if it.get("status") == "in-flight":
-            inflight_paths.update(it.get("owns", []))
+            inflight_owns.extend(it.get("owns", []))
 
     candidates = []
     for it in items:
@@ -105,7 +151,9 @@ def pick_next(data: dict) -> dict | None:
         blocked_by = set(it.get("blockedBy", []))
         if blocked_by and not blocked_by.issubset(done):
             continue
-        if inflight_paths & set(it.get("owns", [])):
+        # ⚠ 与在飞项撞文件（含**目录包含**）⇒ 顺延
+        if any(paths_conflict(p, q)
+               for p in (it.get("owns") or []) for q in inflight_owns):
             continue        # 与在飞项撞文件 ⇒ 顺延
         candidates.append(it)
     if not candidates:

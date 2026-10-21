@@ -64,11 +64,11 @@
  *                        原只写在 `@warning` 里，本条同时回填进 `@return`）；
  *                        `XfOrder_Apply` 补 `XF_OOM` 与 `XF_STALE_HANDLE`；
  *                        `XfOrder_EstimateFill` 补 `XF_NOT_IMPLEMENTED` / `XF_OOM` /
- *                        `XF_STALE_HANDLE`。⚠ 矩阵层先于散文层落地（D-10 裁定 40 ③
+ *                        `XF_STALE_HANDLE`。⚠ 矩阵层先于散文层落地（D-10 裁定 152 ③
  *                        登记的落差）⇒ 本条把两层拉齐：**矩阵块一字未动**，只改散文。
  *      2026-10-20  rev5  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `295–306`）· 纯注释 · ABI 不变（`abi.py --check`
  *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `BAD_PARAM` / `FILL_EXCEED` /
- *                        `NOT_IMPLEMENTED` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        `NOT_IMPLEMENTED` …）⇒ 读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 156①
  *                        整表归一为**全名**（`XF_BAD_PARAM` / `XF_FILL_EXCEED` / `XF_NOT_IMPLEMENTED` …
  *                        …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒

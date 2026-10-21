@@ -626,7 +626,7 @@
 **关联章节**：`tools/failmatrix.py`（`RESERVED` 表 + 5 条新反例）；
 `docs/DEFECTS/evidence/g14_warning_ledger.md`；裁定 37。
 
-## 裁定 39：`Sparse.h` 新建失败矩阵块 + `XF_INVALID_DATA` 的公共面可见性裁定
+## 裁定 151：`Sparse.h` 新建失败矩阵块 + `XF_INVALID_DATA` 的公共面可见性裁定
 
 - **报出来源**：`G14-SPARSE-MATRIX` 批次在 `include/XF/Linalg/Sparse.h` **新建**失败矩阵块
   （`:378-420`，**63 行纯新增**，`git diff --numstat` = 63/0；CRLF 行尾保持不变）。
@@ -657,7 +657,7 @@
 **关联章节**：`include/XF/Linalg/Sparse.h`（rev7，新矩阵块）；`src/Linalg/Solve/Solve.cpp`；
 `src/Linalg/Sparse/Csr.cpp`；`include/XF/Linalg/Backend.h:364`（先例）；裁定 30、裁定 37。
 
-## 裁定 40：Linalg 其余四头的矩阵补齐 + 「矩阵层先行、散文层待补」的登记
+## 裁定 152：Linalg 其余四头的矩阵补齐 + 「矩阵层先行、散文层待补」的登记
 
 - **报出来源**：`G14-NOMATRIX-HEAD` 批次逐行对账 4 个头（`Eigen.h` / `Ordering.h` /
   `Backend.h` / `Oper.h`）的 36 个入口 ⇒ 补写 **14 个矩阵行 / 18 个码**
@@ -696,9 +696,9 @@
 
 **关联章节**：`include/XF/Linalg/Eigen.h` · `Ordering.h` · `Backend.h`；
 `src/Linalg/Eigen/Eigen.cpp`（`:1784-1787`）；`include/XF/Core/Status.h:149`；
-`include/XF/Linalg/Oper.h:73-76`；裁定 30、裁定 37、裁定 39。
+`include/XF/Linalg/Oper.h:73-76`；裁定 30、裁定 37、裁定 151。
 
-## 裁定 41：`Sparse.h` 散文层拉齐（rev8/rev9）· 散文层失真的门禁缺口 · B 类 21 条的处置方向
+## 裁定 153：`Sparse.h` 散文层拉齐（rev8/rev9）· 散文层失真的门禁缺口 · B 类 21 条的处置方向
 
 - **报出来源**：`G14-SPARSE-DOC`（散文层「双层补写」批次）+ `G14-B`（B 类 21 条
   逐条处置提案，成果 `docs/DEFECTS/evidence/g14_b_class_plan.md` 488 行）。
@@ -718,7 +718,7 @@
      ⇒ 订正为「本层**不推断、不抽查**；显式校验归 `Oper.h` 的 `XfMat_CheckSymmetry`」。
      **纯注释、ABI 中性**。⚠ 这属**散文层失真的另一形态**（非失败码）⇒ 说明
      G14 的机器判据**看不见这一类**（见 ⑧）。
-  ③ **`Eigen.h` 广义问题的散文与实现矛盾**（裁定 40 ④ 第 1 条）⇒ **以实现事实
+  ③ **`Eigen.h` 广义问题的散文与实现矛盾**（裁定 152 ④ 第 1 条）⇒ **以实现事实
      为准，散文订正**：`Eigen.h:288` 的「模态正交化与质量归一化在此完成」
      **仅在标准问题（B 为空）时成立**；实现对 `mass != XF_HANDLE_NULL` 返
      `XF_NOT_IMPLEMENTED`（`Eigen.cpp:1787`）⇒ **广义问题的归一化尚未落地**。
@@ -734,7 +734,7 @@
      （与 `Sew.h:77/86/95` 对齐；`Status.h:165` 自述「各头在提出时用了条件编译
      守卫先给码，本段合流后自动失效」⇒ **守卫仍应保留**；宏值逐字不变 ⇒
      ABI 中性）⇒ 与 B1 同批做。
-  ⑥ **`XF_LINALG_BACKEND_CAP` 的归属**（裁定 40 ④ 第 3 条）⇒ **维持「不在
+  ⑥ **`XF_LINALG_BACKEND_CAP` 的归属**（裁定 152 ④ 第 3 条）⇒ **维持「不在
      `Backend.h` 列」**：其语义是「**指定**后端能力不匹配」，宿主是 `Sparse.h` 的
      `XfMat_Solve` / `XfMat_Factorize`（已列入）⇒ 补在 `Backend.h` 会
      **语义错位 + 重复**。
@@ -744,7 +744,7 @@
      四元组 `(0,15,3,11)` → **`(0,0,3,11)`**，`lint` 0、`abi` 2521 一致、
      `gen_stub` 0 ⇒ 方案有效。⚠ **队列项范围订正**：`G14-NOMATRIX-HEAD` 正文写
      「其余无矩阵块的 **Linalg** 头」，而台账给它的 15 条**无一是 Linalg**
-     （全在 Mesh/Elem/Field/Solver）⇒ 该项改为**已由裁定 40 执行完毕**，
+     （全在 Mesh/Elem/Field/Solver）⇒ 该项改为**已由裁定 152 执行完毕**，
      B 类另立 B1~B6 各项。
   ⑧ **登记的工具侧缺口（散文层失真无机器判据）**：`failmatrix.py` 只对账
      **矩阵层 vs 实现** ⇒ 本轮的 7 处（`Sparse.h`）+ 6 处（`Eigen`/`Ordering`/
@@ -768,17 +768,17 @@
 **关联章节**：`include/XF/Linalg/Sparse.h`（rev8/rev9）· `Eigen.h:288` ·
 `Mesh/Topology.h:76-77`；`src/Linalg/Sparse/Csr.cpp:1424/1446/1459/1489/1502`；
 `src/Linalg/Solve/Solve.cpp:920/928/1249-1311`；`src/Linalg/Eigen/Eigen.cpp:1787`；
-`docs/DEFECTS/evidence/g14_b_class_plan.md`；裁定 30、裁定 37、裁定 39、裁定 40。
+`docs/DEFECTS/evidence/g14_b_class_plan.md`；裁定 30、裁定 37、裁定 151、裁定 152。
 
-## 裁定 42：散文层补齐闭合（Eigen / Ordering / Backend 三头）· 登记数订正
+## 裁定 154：散文层补齐闭合（Eigen / Ordering / Backend 三头）· 登记数订正
 
-- **报出来源**：`G14-DOC-LAYER`（裁定 40 ③ 登记的「矩阵层先行、散文层待补」批次）。
+- **报出来源**：`G14-DOC-LAYER`（裁定 152 ③ 登记的「矩阵层先行、散文层待补」批次）。
 - ⇒ **裁定**：
   ① **确认该批落地**（**纯注释、ABI 2521 条零变化**，三头的**失败矩阵块与 HEAD
      逐字节相同**）：3 个头 **23 个入口**逐条与本头失败矩阵拉齐 —— 实补 **14 个
      入口**的漏列码（`Eigen.h` 3 · `Ordering.h` 3 · `Backend.h` 8），另在
      `XfBackend_Ask` 补同款「当前为生成桩」措辞保头内一致（**共动 15 个 `@return` 块**）。
-     ⇒ **裁定 40 ③ 登记的落差就此闭合**。
+     ⇒ **裁定 152 ③ 登记的落差就此闭合**。
   ② **负责人独立复现**了「助手透传」类主张（不只读报告）：
      `Ordering.h` 的 `XF_STALE_HANDLE` **不是字面 `return`** —— 实为
      `Ordering.cpp:2225` 的 `XF_PROPAGATE(XfCsr_PatternView(...))`，
@@ -786,13 +786,13 @@
      「模式视图助手原样透传」**属实**；`Backend.h` 的 8 个入口由
      `src/Linalg/Backend/Stub.cpp` 承担，**恒返 `XF_NOT_IMPLEMENTED`** ⇒ 补该码
      **属实**。⚠ 这一族（`return st;` 助手透传）正是 `failmatrix.py` W003
-     **结构上看不见**的形态 ⇒ 散文层补齐在当前只能**人工逐条对**（⇒ 见裁定 41⑧
+     **结构上看不见**的形态 ⇒ 散文层补齐在当前只能**人工逐条对**（⇒ 见裁定 153⑧
      的 `GATE-PROSE-MATRIX`）。
-  ③ **登记数订正**：裁定 40 ③ 登记「6 个入口」，实测为 **14 个**（`Backend.h` 另有
+  ③ **登记数订正**：裁定 152 ③ 登记「6 个入口」，实测为 **14 个**（`Backend.h` 另有
      8 个入口的 `@return` 同样未列 `XF_NOT_IMPLEMENTED`）⇒ 登记数**订正为 14**
      （属**登记时低估**，非组员漏做）。
   ④ **组员只报未改的 3 条，逐条处置**：
-     - `Eigen.h` 广义问题归一化 `@note` 与实现矛盾 ⇒ 已由**裁定 41③** 裁定
+     - `Eigen.h` 广义问题归一化 `@note` 与实现矛盾 ⇒ 已由**裁定 153③** 裁定
        （以实现事实为准、散文订正、不改实现）⇒ 归 `G14-EIGEN-MASS-NOTE`；
        **本批已交还 `Eigen.h`** ⇒ 该项**解除阻塞**，转 `ready`。
      - `Eigen.h` `XfEigen_BuildShifted` 的 `@note` 提到 `XF_LINALG_SINGULAR`
@@ -800,16 +800,16 @@
      - `Backend.h` `XfBackend_SetFallbackPolicy` 的 `@note` 提到 `XF_OOM` ——
        指求解路径禁用降级时的报错、非本入口返回码 ⇒ **不改**。
   ⑤ **复验**：组员实跑 `ctest --preset dev` = **35/35 全绿**（含 `gate_determinism`）；
-     `lint` 0、`abi` 2521 一致、`failmatrix` 四元组 `(0,15,3,11)` 与裁定 40 ② 的
+     `lint` 0、`abi` 2521 一致、`failmatrix` 四元组 `(0,15,3,11)` 与裁定 152 ② 的
      基线**逐项相同**（本批只动散文 ⇒ 不进对账集，**四元组不变不是没干活**）。
      ⚠ `plancheck` 1 处 P004 属**另一组员在途文件**（`tests/Unit/Linalg/TestPrecond.cpp`）。
 
 **关联章节**：`include/XF/Linalg/Eigen.h`（rev10）· `Ordering.h`（rev4）·
 `Backend.h`（rev4）；`src/Linalg/Ordering/Ordering.cpp:2225`；
 `src/Linalg/Sparse/Csr.cpp:512-518`；`src/Linalg/Backend/Stub.cpp`；
-裁定 40、裁定 41。
+裁定 152、裁定 153。
 
-## 裁定 43：γ 门落地验收 · G8 探针覆盖收窄登记 · B2 批次验收与「假绿」锚点缺陷 · Eigen/Oper 两处散文按实现事实订正
+## 裁定 155：γ 门落地验收 · G8 探针覆盖收窄登记 · B2 批次验收与「假绿」锚点缺陷 · Eigen/Oper 两处散文按实现事实订正
 
 - **报出来源**：`ILU-SYM-GATE`（裁定 34 的实现项）、`G14-B2`（B 类批次 2），
   以及负责人自查公共头散文时发现的 2 处失真。
@@ -875,9 +875,9 @@
 `tests/Unit/Linalg/{TestPrecond,TestIter}.cpp`；`tools/determinism.py`；
 `src/Linalg/Eigen/Eigen.cpp:996-1003`、`:1784-1787`；
 `include/XF/Core/Status.h:149`、`:165`；`include/XF/Mesh/Sew.h`；
-`docs/DEFECTS/evidence/ilu_sym_gate_impl.md`；裁定 33、裁定 34、裁定 41、裁定 42。
+`docs/DEFECTS/evidence/ilu_sym_gate_impl.md`；裁定 33、裁定 34、裁定 153、裁定 154。
 
-## 裁定 44：失败矩阵的**码名口径**统一为全名（`XF_` 前缀）· 负责人 brief 口径错误的认账
+## 裁定 156：失败矩阵的**码名口径**统一为全名（`XF_` 前缀）· 负责人 brief 口径错误的认账
 
 - **报出来源**：`G14-B5`（`Field/DofReorder.h` 矩阵块）组员回报的口径分歧。
 - ⇒ **裁定**：
@@ -897,12 +897,12 @@
      `XF_FIELD_SUBSET_INVALID` **不列**（B5 采纳方案 §5.3 的推荐）—— **采纳**：
      该入口的实现是**生成桩**（`src/Field/DofReorder/Stub.cpp:102-107`，恒返
      `XF_NOT_IMPLEMENTED`）⇒ 该码**当前不可达** ⇒ 列它即**假契约**。
-     ⚠ 与裁定 43⑨ 的口径一致：**只有 `@return` 散文算承诺，且**实现可达性优先。
+     ⚠ 与裁定 155⑨ 的口径一致：**只有 `@return` 散文算承诺，且**实现可达性优先。
   ⑥ **B5 提请的第三条 ⇒ 采纳其判断**：`NOT_IMPLEMENTED` **全列**是面向未来的
      正确写法 —— 门禁当前对生成桩整段跳过（`failmatrix.py:688-690`）⇒ 列与不列
      都不触发 W003；但**桩换真实实现后不列就会触发** ⇒ 本项目的矩阵块一律
      **每行列 `XF_NOT_IMPLEMENTED`**（已写进各批 brief）。
-  ⑦ ⚠ **两个 B 类组员独立踩到的同一个工具坑** ⇒ 再次印证裁定 43⑨ 的登记：
+  ⑦ ⚠ **两个 B 类组员独立踩到的同一个工具坑** ⇒ 再次印证裁定 155⑨ 的登记：
      门禁按「**全文首次出现**」的字面记号锚定矩阵块 ⇒ 在头的**变更记录**里写出
      该字面记号，会让解析器锚到文件头、**整段漏解析**该块 ⇒ **W002 回弹且显示为绿
      （假绿）**。⇒ 纪律（**已生效**）：变更记录**不得**出现该字面记号；
@@ -911,9 +911,9 @@
 **关联章节**：`docs/DEFECTS/D-10-dense-rulings.md` 裁定 37 ①；`include/XF/Linalg/Sparse.h`（rev7 块）；
 `include/XF/Mesh/Sew.h`；`include/XF/Field/DofReorder.h`；
 `src/Field/DofReorder/Stub.cpp:102-107`；`tools/failmatrix.py:436`、`:688-690`；
-裁定 37、裁定 43。
+裁定 37、裁定 155。
 
-## 裁定 45：B1 批次验收（`Mesh/Topology.h` 矩阵块 + 条件编译守卫）· 出参列口径裁定
+## 裁定 157：B1 批次验收（`Mesh/Topology.h` 矩阵块 + 条件编译守卫）· 出参列口径裁定
 
 - **报出来源**：`G14-B1` 批次交稿（`include/XF/Mesh/Topology.h`，唯一改动文件，+51 / −3）。
 - ⇒ **裁定**：
@@ -921,10 +921,10 @@
      消 **W002-16 / 25 / 26** ⇒ **W002 6 → 3**、**W003 未增**、**W001 = 0**、
      `lint` 0、`plancheck` 0、`abi` 2521 一致、`gen_stub` 0、**编译 exit 0**
      （重编 `Mesh/Topology/Stub.cpp.o` 并链接 `libxf_mesh.a` + 3 个可执行文件）。
-     ⚠ 码名按**裁定 44 用全名**落地（该批在途时经 `task_append` 订正口径）。
+     ⚠ 码名按**裁定 156 用全名**落地（该批在途时经 `task_append` 订正口径）。
   ② **守卫的独立验证通过**：`g++ -E -dD` 同探针对照 ⇒ 改动前这两个宏**各定义 2 次
      （共 4 条定义行）**、改动后**各 1 次（共 2 条）**；`static_assert` 钉住 MESH 5/6
-     **编译通过** ⇒ **值不变、ABI 中性**。⚠ 这坐实了裁定 41⑤ 认定的隐患：
+     **编译通过** ⇒ **值不变、ABI 中性**。⚠ 这坐实了裁定 153⑤ 认定的隐患：
      `Status.h:172-173` 与 `Topology.h:76-77` **各定义一次**同一对宏（值相同 ⇒
      `g++ -Wall -Wextra` **零告警** ⇒ 静默分叉隐患）。
   ③ **出参列口径裁定**：矩阵的「**保持原值**」是 **`00 篇 §1.3` 总则的复述**，
@@ -935,18 +935,18 @@
      **无对应判据** ⇒ 未列（属**全仓级**未被引用的段内码，**不在**本批 3 条消零范围）。
   ⑤ ⚠ **锚点坑第三次被独立撞到**（B1 组员自报：最初在变更记录里写了那句标题记号
      ⇒ 解析器锚到文件头 ⇒ 整块漏解析 ⇒ **W002 全回弹且显示为绿**）⇒ 再次印证
-     裁定 43⑨ / 44⑦ ⇒ 工具侧修复 `GATE-FAILMATRIX-ANCHOR` 已在飞。
+     裁定 155⑨ / 44⑦ ⇒ 工具侧修复 `GATE-FAILMATRIX-ANCHOR` 已在飞。
   ⑥ **残余 W002 3 条的归属**：`XF_ELEM_JACOBIAN` / `XF_ELEM_NOT_SUPPORTED`
      （⇒ 归 `G14-B3B4`，**须等** `STATUS-ARCHIVE-ELEM` 落地，否则会带出 8 条 W001）
      + `XF_MATH_DOMAIN`（⇒ 归 `G14-B6`）。⚠ 残余 W003 3 条：2 条在
      `src/Linalg/Precond/Precond.cpp`（⇒ 归 `G14-PRECOND-SINGULAR`，**ILU-SYM-GATE
-     已交稿 ⇒ 该项解除阻塞**）+ 1 条 `Csr.cpp:1061`（裁定 39 ④ 登记的工具侧已知缺口）。
+     已交稿 ⇒ 该项解除阻塞**）+ 1 条 `Csr.cpp:1061`（裁定 151 ④ 登记的工具侧已知缺口）。
 
 **关联章节**：`include/XF/Mesh/Topology.h`（rev4）；`include/XF/Mesh/Sew.h:77-98`；
 `include/XF/Core/Status.h:172-173`、`:165`；`src/Mesh/Topology/Stub.cpp`；
-裁定 41、裁定 43、裁定 44。
+裁定 153、裁定 155、裁定 156。
 
-## 裁定 46：G14 门禁「假绿锚点」修复验收 · ELEM 4 号码归档验收
+## 裁定 158：G14 门禁「假绿锚点」修复验收 · ELEM 4 号码归档验收
 
 - **报出来源**：`GATE-FAILMATRIX-ANCHOR`（门禁工具侧）、`STATUS-ARCHIVE-ELEM`（码归档）。
 - ⇒ **裁定**：
@@ -994,15 +994,15 @@
 **关联章节**：`tools/failmatrix.py`（rev4 · `parse_matrix` / `_parse_matrix_at`）；
 `include/XF/Core/Status.h`（rev2 · ELEM 段）；`include/XF/Elem/Eval.h`（rev3）；
 `tests/Unit/TestCore.cpp`（仅注释）；`include/XF/Mesh/Topology.h`（rev4 · 守卫先例）；
-裁定 41、裁定 43、裁定 44、裁定 45。
+裁定 153、裁定 155、裁定 156、裁定 157。
 
-## 裁定 47：码名全名化验收（三头）· 矩阵块附属散文的口径登记
+## 裁定 159：码名全名化验收（三头）· 矩阵块附属散文的口径登记
 
 - **报出来源**：`GATE-CODENAME-UNIFY` 批次交稿。
 - ⇒ **裁定**：
   ① **验收通过**：`include/XF/Linalg/Sparse.h`（7 行）· `include/XF/Mesh/Sew.h`
      （7 行）· `include/XF/Field/DofReorder.h`（13 行）三处矩阵块的码列
-     **全部改为全名**（带 `XF_` 前缀）⇒ 遵裁定 37 ① / 裁定 44 ①。
+     **全部改为全名**（带 `XF_` 前缀）⇒ 遵裁定 37 ① / 裁定 156 ①。
   ② **码集合未变已自证**：把每行的码用门禁自带的 `parse_matrix` + `resolve_code`
      **解析成登记表全名**后逐行比对 ⇒ 每行的**码个数、先后顺序、解析到的全名
      均未变**，只有**写法**从短名变全名 ⇒ **纯写法变更，不改内容**。
@@ -1025,9 +1025,9 @@
 
 **关联章节**：`include/XF/Linalg/Sparse.h`（rev10）· `include/XF/Mesh/Sew.h`（rev3）·
 `include/XF/Field/DofReorder.h`（rev4）；`tools/failmatrix.py`（`parse_matrix` /
-`resolve_code`）；裁定 37、裁定 44、裁定 46。
+`resolve_code`）；裁定 37、裁定 156、裁定 158。
 
-## 裁定 48：B6 批次验收 · `XF_LINALG_SINGULAR` 的**归属行订正**（负责人 brief 认账）· 一处总纲张力登记
+## 裁定 160：B6 批次验收 · `XF_LINALG_SINGULAR` 的**归属行订正**（负责人 brief 认账）· 一处总纲张力登记
 
 - **报出来源**：`G14-B6`（`Solver/Fatigue.h`）、`G14-PRECOND-SINGULAR`（`Precond.h`）。
 - ⇒ **裁定**：
@@ -1062,7 +1062,7 @@
      误以为 IC 族真会命中）。
   ⑤ **出参列口径维持**：`Fatigue.h` 的「保持原值」**不要求**逐入口细化 —— 该层
      **无会写出参的失败码**（BAD_PARAM / NOT_IMPLEMENTED / MATH_NO_CONVERGE 都不
-     写出参，且实现是桩）⇒ 总则复述即准确；**细化条件**仍为裁定 45 ③（当某失败码
+     写出参，且实现是桩）⇒ 总则复述即准确；**细化条件**仍为裁定 157 ③（当某失败码
      会写出参时）。
   ⑥ ⚠ **登记一处总纲张力（只报发现，不擅改契约）**：`Fatigue.h` 的 `@return` 明文
      承诺 `XF_MATH_NO_CONVERGE`（MATH 段已登记），而 `Core/Status.h` 的 SOLVER 段
@@ -1073,30 +1073,30 @@
      哪些实现真返、它与 `XfConvergeFault` 通道的关系、先例 `Solver/Fluid.h:218`）
      ⇒ 后续由负责人裁定「撤承诺」还是「划 MATH 段为例外」。
   ⑦ **W002 已归零**（B3B4 与 B6 落地后）⇒ 残余 **W003 1** 条（`Csr.cpp:1061` 的
-     `XF_OVERFLOW`，裁定 39 ④ 登记的**工具侧已知缺口**，非头/实现的缺陷）。
+     `XF_OVERFLOW`，裁定 151 ④ 登记的**工具侧已知缺口**，非头/实现的缺陷）。
 
 **关联章节**：`include/XF/Solver/Fatigue.h`（矩阵块）· `include/XF/Linalg/Precond.h`
 （rev7）；`src/Linalg/Precond/Precond.cpp:685-691`、`:706-714`、`:3038-3050`、
 `:2925`、`:2927`、`:3190-3287`；`src/Solver/Fatigue/Stub.cpp:42/48/54/60/67/74`；
-`include/XF/Core/Status.h`（SOLVER 段 · `00 篇 §1.1`）；裁定 37、裁定 44、裁定 45、
-裁定 46、裁定 47。
+`include/XF/Core/Status.h`（SOLVER 段 · `00 篇 §1.1`）；裁定 37、裁定 156、裁定 157、
+裁定 158、裁定 159。
 
-## 裁定 49：B3/B4 批次验收（`Elem/Eval.h` + `Elem/ElemKernel.h`）· **变体 A 前置闭环** · 槽函数口径裁定
+## 裁定 161：B3/B4 批次验收（`Elem/Eval.h` + `Elem/ElemKernel.h`）· **变体 A 前置闭环** · 槽函数口径裁定
 
 - **报出来源**：`G14-B3B4` 批次交稿。
 - ⇒ **裁定**：
   ① **验收通过**：`Elem/Eval.h` 新建 **10 行**矩阵块 · `Elem/ElemKernel.h` 新建
      **3 行**矩阵块（每行含 `XF_NOT_IMPLEMENTED`、码列全名、无 `XF_OK`）⇒
      **W002 15 → 0**（与 B1/B2/B5/B6 四批合流后归零）· **W003 = 1**
-     （`Csr.cpp:1061` 的 `XF_OVERFLOW`，裁定 39 ④ 登记的**工具侧已知缺口**）·
+     （`Csr.cpp:1061` 的 `XF_OVERFLOW`，裁定 151 ④ 登记的**工具侧已知缺口**）·
      **W001 = 0** · 登记 11 不变 · 含块头 37 → **40** · lint 0 · plancheck 0 ·
      abi **2521 条一致** · gen_stub 0 · **ctest 35/35**。
-  ② **变体 A 的前置闭环**：裁定 41④ / 46⑨ 要求「`XF_ELEM_GEOM_MISMATCH` 归档与
+  ② **变体 A 的前置闭环**：裁定 153④ / 46⑨ 要求「`XF_ELEM_GEOM_MISMATCH` 归档与
      B3/B4 **同批合入**，否则 W001 常驻」⇒ 归档在 `6099f1b`、B3/B4 在本批
      ⇒ **W001 未出现** ⇒ 变体 A（矩阵**列**该码）**零代价落地** ⇒ 这条
      「不得让 W001 成为收口态」的硬条件**已兑现**。
   ③ **负责人复核**：diff = **99 行纯新增 / 0 删除**、**0 行非注释改动**；
-     `Elem/Eval.h:91-93` 的**条件编译守卫三行原样未动**（与裁定 46⑥ 的
+     `Elem/Eval.h:91-93` 的**条件编译守卫三行原样未动**（与裁定 158⑥ 的
      「兼容副本」并存，互不冲突）。
   ④ **裁定：`ElemKernel.h` 的块只列本头的 3 个 `XfStatus` 公共入口，
      不列 vtable 槽函数指针 typedef**（`XfElemStiffnessFn` 等 13 个槽）——
@@ -1104,7 +1104,7 @@
      ⇒ 写进本头矩阵会把「本模块的公共入口契约」与「插件回调契约」混为一谈。
      ⚠ **登记该口径**（避免将来重复讨论）：**失败矩阵只承载「本头声明的公共
      入口」**；回调/槽契约由对应头另行承载。
-  ⑤ **出参列口径**：`保持原值`（裁定 45③ 口径）—— 本层无 `XF_OVERFLOW`、失败路径
+  ⑤ **出参列口径**：`保持原值`（裁定 157③ 口径）—— 本层无 `XF_OVERFLOW`、失败路径
      不写出参 ⇒ 与 `00 篇 §1.3` 总则一致；将来若引入会写出参的失败码须回头改该列。
   ⑥ **「G14 失败矩阵全链」的阶段小结**：`W002` 由 **15 → 0**、含矩阵块的公共头
      **37 → 40**；残余 `W003 1` 条是**工具侧已知缺口**（非头/实现缺陷）
@@ -1113,9 +1113,9 @@
 
 **关联章节**：`include/XF/Elem/Eval.h`（rev4 · 矩阵块 + rev3 守卫副本）·
 `include/XF/Elem/ElemKernel.h`（rev2）；`include/XF/Core/Status.h`（ELEM 段 4）；
-`src/Linalg/Sparse/Csr.cpp:1061`；裁定 41、裁定 45、裁定 46。
+`src/Linalg/Sparse/Csr.cpp:1061`；裁定 153、裁定 157、裁定 158。
 
-## 裁定 50：G15「散文 ↔ 矩阵」对账门禁验收 · 承诺口径与判红口径的裁定 · 16 条 PM001 入台账
+## 裁定 162：G15「散文 ↔ 矩阵」对账门禁验收 · 承诺口径与判红口径的裁定 · 16 条 PM001 入台账
 
 - **报出来源**：`GATE-PROSE-MATRIX` 批次交稿（新建 `tools/prose_matrix_check.py`，677 行）。
 - ⇒ **裁定**：
@@ -1131,9 +1131,9 @@
      （`Solver/Spectral.h:124` 的 `@return` 承诺 `XF_LINALG_SINGULAR` /
      `XF_LINALG_NO_CONVERGE`，而矩阵行 `:178` 只有 `BAD_PARAM` / `NOT_IMPLEMENTED` /
      `OVERFLOW`）⇒ **真实契约缺口**，非工具误报。
-  ③ **承诺口径裁定（并订正裁定 43⑨ 的措辞）**：**承诺 = `@return` + `@retval`**
+  ③ **承诺口径裁定（并订正裁定 155⑨ 的措辞）**：**承诺 = `@return` + `@retval`**
      （`@retval` 是逐码的返回值说明，与 `@return` 同族）；**`@note` / `@warning`
-     不算承诺**。⇒ 裁定 43⑨ 原文「只有 `@return` 散文算承诺」**据此精确化**（原意是
+     不算承诺**。⇒ 裁定 155⑨ 原文「只有 `@return` 散文算承诺」**据此精确化**（原意是
      排除 `@note`/`@warning`，不是排除 `@retval`）。⚠ 组员为核实发现项读了
      4 个 readScope 外的头并**主动披露** ⇒ 合规（读路权外的头只为核实**发现项**、
      且**必须披露**，此例照此办理）。
@@ -1142,7 +1142,7 @@
      方向安全）；**PM003 不判红**（矩阵有行但找不到散文 ⇒ 可能是文档块形态未被解析
      ⇒ 先单列、待积累样本后再定）。
   ⑤ **PM002 的系统性来源已识别**：328 条中 `XF_NOT_IMPLEMENTED` 占 **174**、
-     `XF_OVERFLOW` 占 **140** ⇒ 这是**裁定 44⑥「矩阵块每行前瞻性列 `NOT_IMPLEMENTED`」**
+     `XF_OVERFLOW` 占 **140** ⇒ 这是**裁定 156⑥「矩阵块每行前瞻性列 `NOT_IMPLEMENTED`」**
      与**各头散文普遍不提这两个码**的**系统性差异**，**不是 328 个独立缺陷**。
      ⇒ **裁定：不静默排除、不登记进 `RESERVED`**（那会把「前瞻性列码」伪装成
      「有意保留」），而是**单列一类计数**（PM004「矩阵前瞻性列码、散文未提」），
@@ -1158,9 +1158,9 @@
 
 **关联章节**：`tools/prose_matrix_check.py`（新门禁）；`tests/CMakeLists.txt`
 （`gate_prose_matrix`）；`include/XF/Solver/Spectral.h:124`、`:178`（真阳性样本）；
-裁定 39、裁定 43、裁定 44、裁定 49。
+裁定 151、裁定 155、裁定 156、裁定 161。
 
-## 裁定 51：`XF_MATH_NO_CONVERGE` 的**分层口径**（L1 可留 / L8 撤承诺）+ 承载方式单独立项
+## 裁定 163：`XF_MATH_NO_CONVERGE` 的**分层口径**（L1 可留 / L8 撤承诺）+ 承载方式单独立项
 
 - **报出来源**：`MATH-NOCONVERGE-SCOPE` 核查报告
   （`docs/DEFECTS/evidence/math_noconverge_scope.md`，195 行）。
@@ -1175,7 +1175,7 @@
      `Solver/Convergence.h:157` 的 `XfConvergeFault` 绑的是 **Analysis 句柄**
      ⇒ **先立 `SOLVER-FAULT-OUTLET` 设计项**（定 L8 层的收敛故障如何承载），
      **再**执行撤承诺。⚠ 否则撤承诺会落进「没有出口 ⇒ 退化成返 `XF_OK` 伪成功」的空洞。
-  ③ **矩阵层暂不动**：裁定 48⑥ 的「矩阵照散文列」在本口径落地前**继续有效**
+  ③ **矩阵层暂不动**：裁定 160⑥ 的「矩阵照散文列」在本口径落地前**继续有效**
      ⇒ 撤承诺时**矩阵与散文同批改**（避免再现「矩阵领先散文」）。
   ④ **同步义务**：`09 篇:1376`（ADR-2「否决不收敛用错误码」）须补「**L1 除外**」，
      否则总纲内部仍留两处相向表述。⚠ 另：`Solver/Fluid.h` **同文件内自相矛盾**
@@ -1193,12 +1193,12 @@
 **关联章节**：`docs/DEFECTS/evidence/math_noconverge_scope.md`；`include/XF/Core/Status.h:120`；
 `include/XF/Solver/{Fatigue,Fluid,Coupled,Transient,Nonlinear,Convergence}.h`；
 `src/Math/{Tensor,Quadrature}`；`txt/XF/00_*` §1.1 · `03_*` §41 · `09_*` ADR-2；
-裁定 48、裁定 50。
+裁定 160、裁定 162。
 
-## 裁定 52：L8 收敛故障的承载形态（采纳「ctx 级 fault 通道 + 强制 verdict 出参」）
+## 裁定 164：L8 收敛故障的承载形态（采纳「ctx 级 fault 通道 + 强制 verdict 出参」）
 
 - **报出来源**：`SOLVER-FAULT-OUTLET` 设计报告
-  （`docs/DEFECTS/evidence/solver_fault_outlet.md`，171 行）—— 裁定 51② 的**硬前置**。
+  （`docs/DEFECTS/evidence/solver_fault_outlet.md`，171 行）—— 裁定 163② 的**硬前置**。
 - ⇒ **裁定**：
   ① **现状事实（采信，并经复核）**：`XfConvergeFault` 是**全字段定长、零分配的冻结
      结构体**（`Solver/Convergence.h:125-144`）；其唯一出口
@@ -1244,9 +1244,9 @@
 **关联章节**：`include/XF/Solver/Convergence.h:125-157`；`include/XF/Solver/Analysis.h:100-109`；
 `include/XF/Solver/{Nonlinear,Transient}.h`；`src/Solver/Convergence/Stub.cpp:38-54`；
 `docs/DEFECTS/evidence/solver_fault_outlet.md`；`tools/abi.py`；ADR-0016；
-裁定 51。
+裁定 163。
 
-## 裁定 53：G15 的 16 条 PM001 逐条处置 · **PM-15 改判**（裁定 51①乙 口径订正）· 四批落地顺序
+## 裁定 165：G15 的 16 条 PM001 逐条处置 · **PM-15 改判**（裁定 163①乙 口径订正）· 四批落地顺序
 
 - **报出来源**：`G15-PM001-LEDGER` 台账
   （`docs/DEFECTS/evidence/g15_pm001_ledger.md`，183 行）。
@@ -1254,7 +1254,7 @@
   ① **14 条「契约应补」予以确认**（矩阵漏列散文已承诺的码 ⇒ 补进矩阵行）：
      `XF_INVALID_DATA`×5 · `XF_OOM`×5 · `XF_LINALG_SINGULAR`×3。
      依据：① 8 个公共头**明文的码列口径**（「散文承诺的码必须列进矩阵」，
-     `DofReorder.h:440-442` 等）；② 裁定 48⑥「矩阵照散文列」；③ G14 台账 **S-2**
+     `DofReorder.h:440-442` 等）；② 裁定 160⑥「矩阵照散文列」；③ G14 台账 **S-2**
      同款先例（散文已承诺 + 桩未落地 ⇒ 矩阵落后于散文 ⇒ 补矩阵）。
      ⚠ **不是**「让门禁安静」——依据是**契约口径**，不是门禁。
      ⇒ 落地拆四批（**按文件切 ⇒ 互斥路权 ⇒ 可并行**）：
@@ -1276,15 +1276,15 @@
      且**编排层透传该码已有同款先例** —— `Linalg/Sparse.h` 的 `XfMat_Solve`
      对迭代族返 `XF_LINALG_NO_CONVERGE`（`Sparse.h:364-365`）⇒ L8 编排迭代求解
      **可以**承诺它 ⇒ 矩阵行**补该码**。
-     ⇒ **因此裁定 51①甲 的「撤 6 处」清单不变**（那 6 处承诺的是
+     ⇒ **因此裁定 163①甲 的「撤 6 处」清单不变**（那 6 处承诺的是
      **`XF_MATH_NO_CONVERGE`**，是**用错段**：MATH 段码 = 「算不动」类，属 L1
      数学用法）⇒ 台账的 S1「清单须扩到 7 处」**不成立**（PM-15 不是同现象）。
-  ④ ⚠ **连带订正裁定 51①乙 的措辞**（原措辞过宽，须精确化）：
+  ④ ⚠ **连带订正裁定 163①乙 的措辞**（原措辞过宽，须精确化）：
      分层限定**不是**「L8 一律不入状态码」，而是「**按段语义用码**」：
      **MATH 段码 = L1「算不动」类**（L8 承诺它 ⇒ 用错段 ⇒ 撤）；
      **LINALG 段码 = 「迭代未达容差」**（**任何编排层可用**，L2 `Sparse.h` 已有先例）；
      **SOLVER 段码 = 制度性留空**（`00 篇 §1.1`：数值结果走 outcome + fault）。
-     ⇒ 裁定 51② 起的「先定承载、再撤 6 处」**顺序约束不变**（那 6 处仍要撤）。
+     ⇒ 裁定 163② 起的「先定承载、再撤 6 处」**顺序约束不变**（那 6 处仍要撤）。
   ⑤ **PM001 收敛目标**：批 1 全部落地后 **PM001 16 → 0**（1A 含 PM-15 的改判补列）。
   ⑥ **台账存疑 S3（`FAILMATRIX-01A` 原文未读）** ⇒ 不影响本裁定（该项已关闭，
      且本台账的判定依据是**码列口径**与**实现事实**，不依赖它）。
@@ -1293,9 +1293,9 @@
 `:239`；`include/XF/Linalg/Sparse.h:364-365`；`include/XF/Field/DofReorder.h:440-442`；
 `include/XF/Runtime/Session.h` · `include/XF/Solver/Spectral.h:124`；
 `src/Runtime/*/Stub.cpp` · `src/Solver/*/Stub.cpp`（15 个入口均为桩）；
-裁定 48、裁定 50、裁定 51、裁定 52。
+裁定 160、裁定 162、裁定 163、裁定 164。
 
-## 裁定 54：G15 的 PM002 口径化验收（新增 PM004「矩阵前瞻性列码」类）· PM004 **不登记** `RESERVED`
+## 裁定 166：G15 的 PM002 口径化验收（新增 PM004「矩阵前瞻性列码」类）· PM004 **不登记** `RESERVED`
 
 - **报出来源**：`G15-PM002-CLASS` 批次交稿（只改 `tools/prose_matrix_check.py`）。
 - ⇒ **裁定**：
@@ -1305,11 +1305,11 @@
      `XF_OVERFLOW` **140 → 0/140** ⇒ 进 PM004；`XF_BAD_PARAM` **13 留 PM002**、
      `XF_MESH_NOT_FOUND` **1 留 PM002**（⇒ **保守处理**生效：纪律段**未**声明的
      码**不被**当成前瞻性列码 ⇒ 仍被报出来）。PM004 314 条按声明理由分：
-     「除该码外」140 · 「是失败码」127 · 「恒返」33 · 裁定 44⑥ 14。
+     「除该码外」140 · 「是失败码」127 · 「恒返」33 · 裁定 156⑥ 14。
   ② **采纳「『除 `XF_OVERFLOW` 外』这类全表通则算『明确声明为该表前提』」**
-     —— 与裁定 50⑤ 的原始登记一致（该条明写「`XF_NOT_IMPLEMENTED` 174 /
+     —— 与裁定 162⑤ 的原始登记一致（该条明写「`XF_NOT_IMPLEMENTED` 174 /
      `XF_OVERFLOW` 140 是**两条已知约定**」）⇒ 组员判定与裁定相符，**予以确认**。
-  ③ **否定式声明（「本表无 X」）计入声明集**（裁定 50⑤ 的举例即它）—— 采信；
+  ③ **否定式声明（「本表无 X」）计入声明集**（裁定 162⑤ 的举例即它）—— 采信；
      ⚠ 实测其**贡献 0 条** ⇒ 数字不受影响（**没有把任何矛盾项吃掉**）。
   ④ **纯语义定义（「`X` = 含义」）不算声明**（保守）—— 采信；⚠
      `Linalg/Eigen.h` / `Linalg/Ordering.h` 判为「无声明」但两头 PM002 均为 0
@@ -1319,30 +1319,30 @@
      而 PM004 是**矩阵多了码**（方向相反）⇒ **不适用**；且 PM004 已**单列且照常
      打印** ⇒ 再登记属重复登记。⇒ **PM004 单列计数即足矣**。
   ⑥ **解析实现的两条纪律（确认）**：① **逐头判定**（各头用**自己**矩阵块的
-     「共同纪律」段），**非全局硬编码码集合**（唯一规则级常量是裁定 44⑥ 的
+     「共同纪律」段），**非全局硬编码码集合**（唯一规则级常量是裁定 156⑥ 的
      `XF_NOT_IMPLEMENTED`）；② **保守优先**：拿不准就**留在 PM002** 被报出来。
   ⑦ **组员自曝并已修正的解析缺陷**：码记号匹配曾把 `Catalog` 的首字母 `C` 当成码
      ⇒ 已用词边界修正 ⇒ 该头（`Linalg/Backend.h`）正确声明 `XF_OVERFLOW`
      （其 PM002 为 0 ⇒ 数字不变）。⚠ 这类**词边界缺陷**是「从散文里抽码」的
      通用风险 ⇒ 记入门禁工具的已知陷阱。
   ⑧ **退出码语义收窄（已裁）**：`--strict` 由「任何发现项判红」收窄为
-     **只 PM001 判红**（裁定 50④）；四项退出码语义（默认 0 / `--strict` 非 0 /
+     **只 PM001 判红**（裁定 162④）；四项退出码语义（默认 0 / `--strict` 非 0 /
      空树 2 / `--selftest` 0）均验证成立。
 
 **关联章节**：`tools/prose_matrix_check.py`（`RULE_PROSPECTIVE` = PM004 · 共同纪律段
 解析器）；`include/XF/Core/Status.h`（登记表）；`tests/CMakeLists.txt`（`gate_prose_matrix`）；
-裁定 50、裁定 53。
+裁定 162、裁定 165。
 
-## 裁定 55：L8 故障通道落地验收（`Solver/Fault.h` 新公共头）· **版本号不提升**的裁定 · 承载体尚不存在的登记
+## 裁定 167：L8 故障通道落地验收（`Solver/Fault.h` 新公共头）· **版本号不提升**的裁定 · 承载体尚不存在的登记
 
 - **报出来源**：`SOLVER-FAULT-IMPL` 批次交稿。
 - ⇒ **裁定**：
-  ① **验收通过**：新公共头 `include/XF/Solver/Fault.h`（rev1）落地，承载裁定 52② 的
+  ① **验收通过**：新公共头 `include/XF/Solver/Fault.h`（rev1）落地，承载裁定 164② 的
      「ctx 级 fault 通道 + 强制 verdict 出参」；**4 个入口 + 2 个类型**
      （`XfFaultCtx` / `XfFaultVerdict`）；⚠ **冻结结构体一律未改**
      （`XfConvergeFault` / `XfSolverOpts` 零改动；本头**引用**前者，不复制其定义）。
   ② **负责人补做的一处订正**：新头的失败矩阵块初稿用了**短码名**
-     （`BAD_PARAM` / `NOT_IMPLEMENTED`）⇒ 违反裁定 44①（一律全名）⇒
+     （`BAD_PARAM` / `NOT_IMPLEMENTED`）⇒ 违反裁定 156①（一律全名）⇒
      **负责人已改为全名**（纯注释）。
   ③ ⚠ **版本号不提升**（**否决**组员的 0.1.0 → 0.2.0 建议）：依据
      `include/XF/XF.h:40-43` 的自述「**次版本号 = ABI 冻结粒度**；**本 minor 内
@@ -1370,8 +1370,8 @@
      - ② `NextAction` / `FaultText` 真实化 ⇒ **另立** `SOLVER-FAULT-STUB-REALIZE`
        （要改既有桩文件 + 连带矩阵/散文同批改）。
      - ③ 严格性口径（判定非「已收敛」**必须**带一条有判别力的故障，否则
-       `XF_BAD_PARAM`）⇒ **采纳更严版**（比裁定 52⑤ 的字面更严）—— 理由：
-       裁定 52⑤ 的立意是「**写不出故障就绝不能报成功**」⇒「写了判定但故障
+       `XF_BAD_PARAM`）⇒ **采纳更严版**（比裁定 164⑤ 的字面更严）—— 理由：
+       裁定 164⑤ 的立意是「**写不出故障就绝不能报成功**」⇒「写了判定但故障
        无判别力」在语义上**等同于写不出故障** ⇒ 更严版与立意一致。
      - ④ ctx 首字段约定（层内上下文的**首成员必须是 `XfFaultCtx`**）⇒ **采纳并
        入契约**（这是「零分配故障槽」的唯一可行办法，本头已写进头注）。
@@ -1383,15 +1383,15 @@
   ⑧ ⚠ **登记「承载体尚不存在」这一事实（决定后续顺序）**：本头落地的是**通道
      契约**，而 L8 的层内上下文（`ctx` 实型）**今天不存在**（全桩）⇒
      **「撤 L8 那 6 处承诺」的前置尚未真正满足**（承载**契约**有了，承载
-     **实现**还没有）⇒ 裁定 51② / 52⑥ 的顺序约束**继续有效**：撤承诺须等
+     **实现**还没有）⇒ 裁定 163② / 52⑥ 的顺序约束**继续有效**：撤承诺须等
      L8 层实现落地并**接入本通道**之后。
 
 **关联章节**：`include/XF/Solver/Fault.h`（rev1）；`src/Solver/Fault/Fault.cpp`；
 `tests/Unit/Solver/TestSolverFault.cpp`；`include/XF/Solver/Convergence.h`（只引用）；
 `include/XF/XF.h:40-43`（版本口径）；`src/CMakeLists.txt` · `tests/CMakeLists.txt`（接线）；
-`docs/ABI/XF_0.1.0-abi.txt`（重基线）；ADR-0016；裁定 51、裁定 52、裁定 54。
+`docs/ABI/XF_0.1.0-abi.txt`（重基线）；ADR-0016；裁定 163、裁定 164、裁定 166。
 
-## 裁定 56：G10 的**整结构体拷贝盲点**（过渡登记）· `Solver/Fault.h` 落地与 ABI 重基线 · PM001 批 1A/1B 验收
+## 裁定 168：G10 的**整结构体拷贝盲点**（过渡登记）· `Solver/Fault.h` 落地与 ABI 重基线 · PM001 批 1A/1B 验收
 
 - **报出来源**：`SOLVER-FAULT-IMPL` 的落地（触发门禁红）+ `G15-PM001-BATCH1A` / `-1B`。
 - ⇒ **裁定**：
@@ -1406,8 +1406,8 @@
      **消零条件（硬）**：G10 工具侧把「整结构体拷贝」计为读取后，**本组登记行必须
      删除**（届时发现自然消失 ⇒ 登记行成死代码 ⇒ 按纪律删掉；先例
      `XfEigenOpts.blockSize`）⇒ 立 `GATE-DEADOPT-STRUCTCOPY`。
-  ② **`Solver/Fault.h` 落地验收**（承接裁定 55）+ **ABI 重基线**：
-     2521 → **2536 条**（**+15、0 删除**）⇒ **版本号不提升**（裁定 55③：
+  ② **`Solver/Fault.h` 落地验收**（承接裁定 167）+ **ABI 重基线**：
+     2521 → **2536 条**（**+15、0 删除**）⇒ **版本号不提升**（裁定 167③：
      `XF.h:40-43`「本 minor 内只增不改」⇒ 纯新增属 minor 内**允许** ⇒ 保持 **0.1.0**，
      只重生成 `docs/ABI/XF_0.1.0-abi.txt`；0.1.0 未发布 ⇒ 同 minor 内重基线是
      既有做法：2466 → 2495 → 2521 → 2536）。
@@ -1422,11 +1422,11 @@
      （原预估的「PM002 +1」**未出现**）。
   ⑤ ⚠ **负责人补做的一处订正**：`Spectral.h` 的「共同纪律」第三条原写「数值上
      '算不出来'（不收敛）**不是状态码**」，而表内已列 `XF_LINALG_NO_CONVERGE`
-     ⇒ **同表内口径冲突**（1A 组员按路权未动）⇒ **负责人已改写**为裁定 53④ 的
+     ⇒ **同表内口径冲突**（1A 组员按路权未动）⇒ **负责人已改写**为裁定 165④ 的
      **段语义三分**（MATH 段 = L1「算不动」/ LINALG 段 = 「迭代未达容差」，
      **任何编排层可用** / SOLVER 段 = **制度性留空**）。
   ⑥ ⚠ **码名整表归一的欠账（登记）**：1A 组员在补码时**保留各表既有的短码名**、
-     新增码用全名 ⇒ 出现**同表内混写** ⇒ 违反裁定 44①「一律全名」⇒ 立
+     新增码用全名 ⇒ 出现**同表内混写** ⇒ 违反裁定 156①「一律全名」⇒ 立
      `GATE-CODENAME-TABLE`：把**所有既有矩阵块**的码列**整表**归一为全名。
   ⑦ **既有 PM002 未清**：`Runtime/Session.h` 的 `XfSession_AskCheckpoint` 行列了
      `XF_BAD_PARAM` 而散文未提（**基线即存在**，不在台账 16 条内）⇒ 判定
@@ -1441,19 +1441,19 @@
 `src/Solver/Fault/Fault.cpp`；`tests/Unit/Solver/TestSolverFault.cpp`；
 `include/XF/Solver/{Analysis,Explicit,Spectral}.h` · `include/XF/Runtime/{Session,Domain}.h`；
 `docs/ABI/XF_0.1.0-abi.txt`（2536 条）；`include/XF/XF.h:40-43`；
-裁定 53、裁定 54、裁定 55。
+裁定 165、裁定 166、裁定 167。
 
 ---
 
-## 裁定 57：PM001 批 1C/1D 验收（**PM001 16 → 0 全链归零**）· 码列起点口径 · **变更记录行号口径**
+## 裁定 169：PM001 批 1C/1D 验收（**PM001 16 → 0 全链归零**）· 码列起点口径 · **变更记录行号口径**
 
 - **报出来源**：`G15-PM001-BATCH1C` / `G15-PM001-BATCH1D` 交稿（2 名组员，文件所有权互斥：`Form/*` 三头 vs `Comp/Registry.h`+`IO/ModelIO.h`+`Field/Boundary.h` 三头）。
 - **批 1C**（`Form/{Assembly,Constraint,Contact}.h`）：**5 行 5 码** —— `XfAssembly_Create` 补 `XF_OOM`、`XfAssembly_Apply` 补 `XF_INVALID_DATA`、`XfConstraint_Create` 补 `XF_OOM`、`XfContact_Create` 补 `XF_OOM`、`XfContact_Assemble` 补 `XF_INVALID_DATA`。
 - **批 1D**（`Comp/Registry.h` + `Field/Boundary.h` + `IO/ModelIO.h`）：**3 行 3 码** —— `XfReg_LoadPlugin` 补 `XF_INVALID_DATA`（按台账折成续行）、`XfBoundary_Create` 补 `XF_OOM`、`XfModelIO_Read` 补 `XF_INVALID_DATA`。
-- **合计** ⇒ **PM001 16 → 0**（裁定 53 台账的 16 条**逐条处置完毕**，无一条留作豁免）；PM002 **14** / PM003 **1** / PM004 **314** **逐项不变**（消音不消迹）；**ABI 2536 条零漂移**；**散文一字未改**。
+- **合计** ⇒ **PM001 16 → 0**（裁定 165 台账的 16 条**逐条处置完毕**，无一条留作豁免）；PM002 **14** / PM003 **1** / PM004 **314** **逐项不变**（消音不消迹）；**ABI 2536 条零漂移**；**散文一字未改**。
 - **组员提的 4 条待裁项 —— 裁定**：
   ① **码列起点 = 表内自洽**（表头「失败状态码」标签 / 分隔线 / 数据行 / 续行**四者齐平**），**不要求跨表统一绝对列**。理由：入口名长度随头而异（现网最长 27 字符），跨表硬编码绝对列**在一般情况下不可满足**；1C/1D 取样板 `Sparse.h` 的绝对列（表体偏移 25 ⇒ 绝对 31）的做法**采信**（已四者齐平且门禁绿），**GATE-CODENAME-TABLE 沿用同一口径**。
-  ② `XF_BAD_PARAM` 在 `XfReg_LoadPlugin` / `XfModelIO_Read` 两行散文未提 ⇒ 落 **PM002**（既存 13 条）⇒ 沿用**裁定 56⑦**（矩阵比散文**宽** ⇒ 方向安全 ⇒ 不判红、登记）⇒ 由 `GATE-CODENAME-TABLE` 顺带核对。
+  ② `XF_BAD_PARAM` 在 `XfReg_LoadPlugin` / `XfModelIO_Read` 两行散文未提 ⇒ 落 **PM002**（既存 13 条）⇒ 沿用**裁定 168⑦**（矩阵比散文**宽** ⇒ 方向安全 ⇒ 不判红、登记）⇒ 由 `GATE-CODENAME-TABLE` 顺带核对。
   ③ 表头「出参」标签位置与批 1A/1B 有排版差异 ⇒ **纯排版，采信**（不追溯返工）。
   ④ 码名整表归一 ⇒ 属 `GATE-CODENAME-TABLE` 专项（1C/1D 已交稿 ⇒ 该项**解冻**）。
 - ⚠ **变更记录行号引用口径（本次新增裁定）**：变更记录里引用的散文行号**必须与当前 rev 的实际位置一致**。理由：变更记录的作用是让读者**能跳到**那段散文 ⇒ 指向被改动前的位置在语义上无意义，且会被任何后续编辑再次漂移成假引用。
@@ -1463,11 +1463,11 @@
 - **组员自证 + 负责人独立复现**：两组员各自做了「散文承诺集 ⊆ 矩阵行码集 = True」的反向自证与**受控归因**（回退本批三个头 ⇒ PM001 由 0 回到 3 ⇒ 本批净减 3）；负责人独立复跑 `prose_matrix_check`（PM001 **0**）、`failmatrix`（违规 0 / W002 0 / W003 1 / 登记 11）、`lint`（0 / 178 文件）、`plancheck`（0 / 164 文件）、`abi --check`（**快照一致 2536 条**）⇒ **逐项一致**。
 
 **关联章节**：`docs/DEFECTS/evidence/g15_pm001_ledger.md`（16 条台账）；`include/XF/Form/{Assembly,Constraint,Contact}.h`（rev2）· `include/XF/Comp/Registry.h` · `include/XF/IO/ModelIO.h` · `include/XF/Field/Boundary.h`（rev2）；`include/XF/Solver/Spectral.h:39`（行号订正）；`tools/prose_matrix_check.py`。
-裁定 50、裁定 53、裁定 56。
+裁定 162、裁定 165、裁定 168。
 
 ---
 
-## 裁定 58：G10「整结构体拷贝」盲点**修复验收**（登记 **26 → 10** · 16 条过渡登记已删）· **落点条件**的裁定
+## 裁定 170：G10「整结构体拷贝」盲点**修复验收**（登记 **26 → 10** · 16 条过渡登记已删）· **落点条件**的裁定
 
 - **报出来源**：`GATE-DEADOPT-STRUCTCOPY` 组员交稿（**只改 `tools/deadopts.py`**，未碰 `include/`/`src/`/`tests/`/`docs/`）。
 - **改法**：DO01 的「读取」判定新增**整结构体拷贝**形态 —— `dst = *src;` 与 `memcpy(&dst, src, sizeof(*src))` / `std::memcpy(..., sizeof *src)` **算作读到了 `src` 的每一个字段**（复用既有 `typed_read` 通道，**不另写解析器**）。
@@ -1476,15 +1476,15 @@
   - 理由：若无条件成立，`src/Linalg/Eigen/Eigen.cpp:1704` 的 `self->opts = *opts;`（`opts` = `const XfEigenOpts*`，落点 `XfEigenState::opts` 是**私有状态**、不在公共头）会把 `XfEigenOpts` 的 **4 条真死选项**一并洗白 ⇒ 登记数变 **6**；而那 4 条的消零条件是「**功能落地**」而非「工具修好盲点」⇒ 删登记会**隐藏真缺口**，违反「真实缺口不登记为豁免」。
   - 对照：`Fault` 的落点是公共头 `XfFaultCtx::fault`（调用方经 `XfSolver_AskFaultCtx` 可原样读回）⇒ 算「读取」⇒ 16 条登记**自然消失**（不是被登记压住）。
   - ⇒ **裁定采信窄化版**；登记数 **26 → 10 是正确基线**，不是「少消了 6 条」。
-- **前置义务销号**：裁定 56① 写明「G10 工具侧把整结构体拷贝计为读取后，**本组登记行必须删除**」⇒ **已删**（`tools/deadopts.py:366-372` 留删除说明，先例 `XfEigenOpts.blockSize`）⇒ **该过渡登记不再挂着**。
+- **前置义务销号**：裁定 168① 写明「G10 工具侧把整结构体拷贝计为读取后，**本组登记行必须删除**」⇒ **已删**（`tools/deadopts.py:366-372` 留删除说明，先例 `XfEigenOpts.blockSize`）⇒ **该过渡登记不再挂着**。
 - **负责人独立复现**：`deadopts.py --root .`（违规 0 / 已登记 **10** / 提示 901）、`--selftest`（通过，每条规则都有能触发它的反例）、`--strict`（退出码非 0）、`lint`（0）、`abi --check`（2536 一致）⇒ **逐项与组员报告一致**。
 
 **关联章节**：`tools/deadopts.py`（`REGISTERED` + `scan_struct_copies` + selftest 样本）；`src/Linalg/Eigen/Eigen.cpp:1704`（窄化判据的对照点）。
-裁定 56。
+裁定 168。
 
 ---
 
-## 裁定 59：AMG-QUALITY-2 验收**不通过**（各向异性显著退化）⇒ 退回重做为 `AMG-QUALITY-3`
+## 裁定 171：AMG-QUALITY-2 验收**不通过**（各向异性显著退化）⇒ 退回重做为 `AMG-QUALITY-3`
 
 - **报出来源**：`AMG-QUALITY-2` 组员交稿（**状态 succeeded，但无最终结论段**，且源码留有 `TEMP-DEBUG` 打印 ⇒ 负责人按「**先看文件实况**」自行验收）。
 - **负责人已做的清理**：删除 `src/Linalg/Precond/Precond.cpp` 内遗留的 `TEMP-DEBUG` 块（含 `fprintf(stderr, "[DBG] ...")`）⇒ 源码清洁硬要求。
@@ -1516,16 +1516,16 @@
 - **负责人留存的现场**：`build/amg_q2/`（`probe.cpp` · `Precond_base.cpp` · `build.sh` · `sweep.sh`）—— 临时探针，落 `build/`（已 gitignored），**不进仓库**；返工组员**直接复用**，不得另起炉灶重写 oracle。
 
 **关联章节**：`src/Linalg/Precond/Precond.cpp`（`BuildInterpolation` · `BlockChainPartners` · `CoarseOperatorHealthy`）；`docs/DEFECTS/evidence/amg_quality_baseline.md`；`build/amg_q2/`。
-裁定 35、裁定 51。
+裁定 35、裁定 163。
 
 ---
 
 ## 登记 A：L8 八个族的 `void* ctx` **无公共创建入口**（接口级缺口 · 待负责人裁定）
 
 - **事实（负责人亲自核对）**：`Fatigue` / `Fluid` / `Coupled` / `Explicit` / `Heat` / `Transient` / `Spectral` / `Nonlinear` 八头的公共入口**一律以 `void* ctx` 为第一参数**（如 `XfFatigue_Life(void* ctx, ...)`、`XfFluid_Solve(void* ctx, ...)`、`XfCoupled_Solve(void* ctx, ...)`），且各自头注明写「**层内上下文** ctx-confined」；但**全仓 21 个 `Create`/`Init` 入口中没有一个产出层内上下文**（唯一的 `XfAnalysis_Create` 产出的是 `XfAnalysis*`，**不是**层内 ctx）。
-- ⇒ **后果**：宿主**无从取得合法的层内上下文** ⇒ 这八族的公共入口在**接口层面即不可用**。这比裁定 48 的「公共宿主是 `XfPrecond_Apply`」更靠前一层：**连句柄都没有**。
+- ⇒ **后果**：宿主**无从取得合法的层内上下文** ⇒ 这八族的公共入口在**接口层面即不可用**。这比裁定 160 的「公共宿主是 `XfPrecond_Apply`」更靠前一层：**连句柄都没有**。
 - **设计资料侧同样空白**：`txt/XF/09_非线性与线性求解设计.md` 只在两处伪码里出现 `xf::SolverCtx`（`:318`、`:1240`）作为**内部**类型，**未定义任何 ctx 的公共创建契约** ⇒ 属**设计资料本身的缺口**，不是实现走偏。
-- **与 L8 故障通道的关系**：裁定 52 定的承载形态是「ctx 级 fault 通道 + 强制 verdict 出参」，其前提是**ctx 真实存在**。本登记说明该前提**在公共面上尚未成立** ⇒ `L8-CTX-IMPL` 必须**先定 ctx 的来源**，再谈 fault 通道 ⇒ 两者合并为一项裁定，不拆成两个半成品。
+- **与 L8 故障通道的关系**：裁定 164 定的承载形态是「ctx 级 fault 通道 + 强制 verdict 出参」，其前提是**ctx 真实存在**。本登记说明该前提**在公共面上尚未成立** ⇒ `L8-CTX-IMPL` 必须**先定 ctx 的来源**，再谈 fault 通道 ⇒ 两者合并为一项裁定，不拆成两个半成品。
 - **待裁**：ctx 的公共来源取哪种形态（各族各配 `Create`/`Destroy` 入口 / 统一层内上下文公共头 + 各族扩展 / 由 `Analysis` 派生并可取用）—— 属**总体设计**决策，**由负责人裁定**；组员只出**方案对比与波及面**（读 `include/XF/Solver/**` 与 `txt/XF/09 篇`），**不代裁**。
 
 ## 登记 B：仓库内 **17 处 U+FFFD 文本损坏**（17 个文件 · 出生即损坏 · **至今仍在复发**）
@@ -1559,11 +1559,11 @@
 - **待办（机制性封堵，勿删）**：**新建门禁** `tools/enccheck.py` 扫描全仓 U+FFFD 与非 UTF-8 文件，**接入 ctest** ⇒ 门禁须**有牙齿**（真阳性样本能判红、删行即恢复判红）。⚠ 本登记**刻意不嵌入原始替换字符**，否则门禁会命中本文件而**自指失效**。
 
 **关联章节**：`include/XF/Solver/{Fatigue,Coupled}.h` · `include/XF/Form/Load.h` · `include/XF/IO/{ResultIO,Stream}.h` · `include/XF/Post/Derived.h` · `include/XF/Runtime/Domain.h`；`src/Core/Service/Field.cpp` · `src/Linalg/Dense/DenseQr.cpp`；`txt/XF/{00,13,14}_*.md`；`CMakeLists.txt:39`；`docs/BACKLOG/queue.json`。
-裁定 52、裁定 55、裁定 57。
+裁定 164、裁定 167、裁定 169。
 
 ---
 
-## 裁定 60：L8 层内上下文的**公共来源**（采纳「乙的契约底座 + 丙的归属模型」）· 登记 A 订正为**九族 / 31 入口**
+## 裁定 172：L8 层内上下文的**公共来源**（采纳「乙的契约底座 + 丙的归属模型」）· 登记 A 订正为**九族 / 31 入口**
 
 - **报出来源**：`L8-CTX-SOURCE-DESIGN` 设计报告（`docs/DEFECTS/evidence/l8_ctx_source_design.md`，**545 行** · 纯只读调研 · 明写「裁定权归负责人，本报告不代裁」）。
 - **负责人独立复现**（组员主张必须用独立 oracle 复现）：逐条核了 6 条关键事实，**全部成立** ——
@@ -1575,31 +1575,31 @@
   ⑥ `Coupled.h:174/240` `XfOverset_Create(XfArena*, …)` / `XfOverset_Destroy` ⇒ 同层 Create/Destroy 先例。
 - **裁定（承载体形态）**：
   1. **新建公共头 `include/XF/Solver/LayerCtx.h`**，定义**唯一**的层内上下文类型 `XfSolverCtx`：
-     - **首字段必须是 `XfFaultCtx fault;`** ⇒ 裁定 55⑥④ 的硬约定**首次有可验证的承载物**（此前**悬空**：`Fault.h:56` 写「层内上下文的首字段」却无 ctx 类型可承载）。
+     - **首字段必须是 `XfFaultCtx fault;`** ⇒ 裁定 167⑥④ 的硬约定**首次有可验证的承载物**（此前**悬空**：`Fault.h:56` 写「层内上下文的首字段」却无 ctx 类型可承载）。
      - 公开结构体**只放真正必需的通用字段**；**族私有状态不进公共结构体**（承担反向风险①）。
      - 另设**一个**内核私有族状态表的挂载点（`void*`，宿主**不得解引用**；布局由 `src/Solver/` 私有头定义）。
   2. **唯一实例由 `XfAnalysis` 持有** ⇒ 生命周期单点、随 `XfAnalysis_Destroy` 连带释放 ⇒ **零遗忘风险**。
   3. **新增借用入口** `XfAnalysis_AskSolverCtx(XfAnalysis* ana, XfSolverCtx** ctx)` ⇒ 出借**借用视图**（视图随 Analysis 销毁失效，**契约必须写明**）。
   4. **九族公共入口签名一字不改**（仍是 `void* ctx`）⇒ 满足 `XF.h:41-43`「本 minor 内只增不改」。
-  5. **否决甲**（各族各配 `Create`/`Destroy`）：它**无法兑现裁定 52②③ 的「`XfSolver_AskFault(analysis)` 保留为只读转发」**（多实例 ⇒ analysis→ctx 无唯一映射）⇒ 选它等于**重开**该承诺。
+  5. **否决甲**（各族各配 `Create`/`Destroy`）：它**无法兑现裁定 164②③ 的「`XfSolver_AskFault(analysis)` 保留为只读转发」**（多实例 ⇒ analysis→ctx 无唯一映射）⇒ 选它等于**重开**该承诺。
   6. **留门而不先开**：`XfSolverCtx_Create/Destroy` 列为**预留位**（将来纯新增、不破前向兼容）⇒ 承担反向风险③（宿主暂不能脱离 Analysis 单独试算一族）。
   7. **不得改 `XfAnalysisSpec`**（冻结结构体）⇒「族的选择」走**惰性创建**（首次借用时建该族状态）⇒ 契约须写明 `AskSolverCtx` **可能返 `XF_OOM`**。
 - **命名与术语的强制规定**（防同类缺口复发）：
   - 新类型名 **`XfSolverCtx`**，与设计资料伪码 `xf::SolverCtx`（`09 篇:318`/`:1240`）**同名**便于对齐；但头注**必须**声明：它与 `Core/Entity.h:111` 的 `XfSolver`（**求解后端句柄**）**语义无关**（负责人已在 `Entity.h:110-114` 加防混用注记）、与 `MaterialModel.h:142` 的 `XfMatlCtx`（**每次求值传一份的求值上下文**）**语义不同**。
   - **术语**：`ctx-confined` 在仓内**双义**（语义 A =「句柄的使用受限于某上下文/线程」（`Analysis.h:35`）· 语义 B =「层内上下文这个对象」（九族头注））⇒ 新公共头**显式定义**「层内上下文（layer-internal context）」并声明本处取义 B；并**点名排除** `Coupled.h:128` 的回调期 ctx 与 `Core/Mem.h:60/65` 的宿主分配器 ctx。
   - **实体句柄纪律的例外**：`Entity.h:9-32`「实体句柄一律不透明」⇒ `XfSolverCtx` 是**唯一例外**（公开布局），理由是「首字段 = `XfFaultCtx`」必须**公共面可验证** ⇒ **显式登记**例外，不默默破例。
-- **落地顺序**（新增第 **0.5** 步与第 **5.5** 步）：`0.5 裁定 ctx 来源（本裁定）→ 5.5 ctx 公共面落地（组员；族头零改动）→ 3′ L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参 → 4 撤 6 处承诺`。⚠ **4 严禁提前到 3′ 之前**（⇒ 伪成功，裁定 52⑥）。
-- **本裁定同时解锁**：`SOLVER-FAULT-PURE` 的第三个入口 `XfSolver_AskFault(analysis)` 只读转发真实化（裁定 55③ 依赖项）。
+- **落地顺序**（新增第 **0.5** 步与第 **5.5** 步）：`0.5 裁定 ctx 来源（本裁定）→ 5.5 ctx 公共面落地（组员；族头零改动）→ 3′ L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参 → 4 撤 6 处承诺`。⚠ **4 严禁提前到 3′ 之前**（⇒ 伪成功，裁定 164⑥）。
+- **本裁定同时解锁**：`SOLVER-FAULT-PURE` 的第三个入口 `XfSolver_AskFault(analysis)` 只读转发真实化（裁定 167③ 依赖项）。
 - **组员核出的 11 条其它缺口 —— 逐条处置**：
   ① 计入本裁定（九族 / 31 入口）。② **`09 篇 §15.2` 缺口表补一行（G-7）** + ③ **`09 篇 §1.2` 责任分配表补 ctx 归属** ⇒ 与 5.5 **同批**回写（否则设计资料不会自我修复）⇒ 列入落地顺序第 7 步。④ 术语歧义 ⇒ 本裁定已规定。⑤ `Fault.h` 首字段约定悬空 ⇒ 本裁定后**不再悬空**。⑥ 设计资料倾向 Analysis 派生 ⇒ **采信为证据**。⑦ `xf::SolverCtx` 作用域未定义 ⇒ 由本裁定的公共契约**取代**。⑧ `XfSolver` 名字占用 ⇒ 命名规定已处置。⑨ `XfMatlCtx` 命名位占用 ⇒ 命名规定已处置。⑩ `XfBlockSolveFn` 第二种 ctx 语义 ⇒ 头注**点名排除**。⑪ **回调侧无 fault 出口**（`Coupled.h:124` 返回 `int32_t`）⇒ **不在本裁定范围**（改回调签名是破坏性变更）⇒ **登记为独立待裁项** `SOLVER-FAULT-CALLBACK`（先出方案对比，不代裁）。
 - **承担的反向风险**（采纳建议即承担其 9 条）：其中 ①（公开结构体的 `structSize` 冻结负担）、④（惰性创建 ⇒ `XF_OOM`）、⑥（ctx 与分析步的关系）、⑦（扇出未实测）**在落地前必须有契约兜底或实测**。
 
 **关联章节**：`docs/DEFECTS/evidence/l8_ctx_source_design.md`（545 行）· `include/XF/Core/Entity.h:110-114`（防混用注记）· `include/XF/Solver/Fault.h`（首字段约定的承载物）· `include/XF/Solver/{Analysis,Convergence}.h` · `include/XF/Solver/Coupled.h:124/128/174/240` · `include/XF/Material/MaterialModel.h:142/353` · `txt/XF/09_非线性与线性求解设计.md:318/1234/1240/1404-1418`。
-裁定 51、裁定 52、裁定 55、裁定 59、登记 A。
+裁定 163、裁定 164、裁定 167、裁定 171、登记 A。
 
 ---
 
-## 裁定 61：G14 的**失败矩阵码列整表归一**验收（41 头 · 32 改 9 免）· 码名全名化的**边界**与**残留**处置
+## 裁定 173：G14 的**失败矩阵码列整表归一**验收（41 头 · 32 改 9 免）· 码名全名化的**边界**与**残留**处置
 
 - **报出来源**：`GATE-CODENAME-TABLE` 组员交稿（**32 个公共头**改写 · 纯注释 · 未 commit）。
 - **改了什么**：41 个含失败矩阵块的头里，**32 个**的码列有裸短码名 ⇒ 归一为全名，共 **212 个码列行 / 484 个短码 token**；**9 个**（`Elem/{ElemKernel,Eval}` · `Field/DofReorder` · `Linalg/{Precond,Sparse}` · `Mesh/{Sew,Topology}` · `Solver/{Fatigue,Fault}`）码列本已是全名 ⇒ 未动。
@@ -1613,20 +1613,20 @@
   2. **矩阵块的「共同纪律」段** ⇒ 全名化（**由 `GATE-CODENAME-PROSE` 收口**）。
   3. **当前契约散文**（`@warning` / `@note` 里对调用方的承诺）⇒ 全名化（例：`Solver/Convergence.h:154`「`NOT_IMPLEMENTED` 是正常的」）。
   4. **变更记录里对**历史事实**的复述** ⇒ **不改**（改它等于改史；例：`Linalg/Iter.h:48` · `Linalg/Precond.h:88`）。
-  5. **组员超出 brief 括注的一处散文改动 —— 采信**：`Linalg/Ordering.h` 共同纪律段 2 处裸 `OOM`→`XF_OOM`。理由：① 方向与裁定 44① 一致；② `Ordering.h` **不在** `GATE-CODENAME-PROSE` 的 owns 内 ⇒ 不改则成**孤儿欠账**（谁都不管）。
-- **裁定 —— 表内几何（裁定 57①「表内自洽」的落实）**：**负责人普查 41 个头，发现 7 个头的表头标签与分隔线不齐平**（差 1~7 列）⇒ 违反裁定 57① ⇒ **全部并入 `GATE-CODENAME-PROSE` 一并对齐**（表头「失败状态码」标签 = 分隔线第二组起点 = 数据行首码列 = 续行首码列；表头「出参」标签 = 分隔线第三组起点 = 数据行出参列）：`Linalg/Precond.h:466`（差 2 / 差 7）· `Solver/Fault.h:126`（差 −1 / 差 −6）· `Solver/Fatigue.h:217`（差 1 / 差 1）· `Linalg/Sparse.h:456`（出参差 1）· `Mesh/Sew.h:282`（差 1）· `Mesh/Topology.h:290`（差 −1）· `Field/DofReorder.h:418`（差 1）。
-- **裁定 —— 存量 PM002 的归口**：`Runtime/Session.h` 的 `XfSession_AskCheckpoint` 散文只列了数据相关分支、**漏写参数检查分支**（矩阵列了 `XF_BAD_PARAM`）⇒ 缺口在**散文侧**、矩阵比散文**宽** ⇒ 按裁定 56⑦ **不判红、登记**；但**散文欠账须另立项**修（**不属**码名归一范围）⇒ 立 `PROSE-GAP-SESSION-ASKCHECKPOINT`。
-- **验收结论**：**采信并合入**（32 头改动 + 裁定 61 的边界制度 + 残留清单归口）。
+  5. **组员超出 brief 括注的一处散文改动 —— 采信**：`Linalg/Ordering.h` 共同纪律段 2 处裸 `OOM`→`XF_OOM`。理由：① 方向与裁定 156① 一致；② `Ordering.h` **不在** `GATE-CODENAME-PROSE` 的 owns 内 ⇒ 不改则成**孤儿欠账**（谁都不管）。
+- **裁定 —— 表内几何（裁定 169①「表内自洽」的落实）**：**负责人普查 41 个头，发现 7 个头的表头标签与分隔线不齐平**（差 1~7 列）⇒ 违反裁定 169① ⇒ **全部并入 `GATE-CODENAME-PROSE` 一并对齐**（表头「失败状态码」标签 = 分隔线第二组起点 = 数据行首码列 = 续行首码列；表头「出参」标签 = 分隔线第三组起点 = 数据行出参列）：`Linalg/Precond.h:466`（差 2 / 差 7）· `Solver/Fault.h:126`（差 −1 / 差 −6）· `Solver/Fatigue.h:217`（差 1 / 差 1）· `Linalg/Sparse.h:456`（出参差 1）· `Mesh/Sew.h:282`（差 1）· `Mesh/Topology.h:290`（差 −1）· `Field/DofReorder.h:418`（差 1）。
+- **裁定 —— 存量 PM002 的归口**：`Runtime/Session.h` 的 `XfSession_AskCheckpoint` 散文只列了数据相关分支、**漏写参数检查分支**（矩阵列了 `XF_BAD_PARAM`）⇒ 缺口在**散文侧**、矩阵比散文**宽** ⇒ 按裁定 168⑦ **不判红、登记**；但**散文欠账须另立项**修（**不属**码名归一范围）⇒ 立 `PROSE-GAP-SESSION-ASKCHECKPOINT`。
+- **验收结论**：**采信并合入**（32 头改动 + 裁定 173 的边界制度 + 残留清单归口）。
 
 **关联章节**：`docs/BACKLOG/queue.json`（`GATE-CODENAME-TABLE` · `GATE-CODENAME-PROSE`）· `include/XF/Linalg/Ordering.h`（散文改动采信）· `include/XF/Linalg/{Precond,Sparse}.h` · `include/XF/Solver/{Fault,Fatigue,Convergence}.h` · `include/XF/Mesh/{Sew,Topology}.h` · `include/XF/Field/DofReorder.h` · `include/XF/Runtime/Session.h`；`tools/failmatrix.py`（`parse_matrix` / `resolve_code`）。
-裁定 44、裁定 56、裁定 57、裁定 60。
+裁定 156、裁定 168、裁定 169、裁定 172。
 
 ---
 
-## 裁定 62：L8 收敛诊断规则引擎落地（`NextAction` + `FaultText` 两纯函数**桩 ⇒ 真实现**）· 13 条契约缺口的逐条处置
+## 裁定 174：L8 收敛诊断规则引擎落地（`NextAction` + `FaultText` 两纯函数**桩 ⇒ 真实现**）· 13 条契约缺口的逐条处置
 
 - **报出来源**：`SOLVER-FAULT-PURE` 组员交稿。
-- **落了什么**：`src/Solver/Convergence/Convergence.cpp`（578 行 · 真实实现）· `tests/Unit/Solver/TestConvergence.cpp`（500 行）· `docs/DEFECTS/evidence/convergence_pure_impl.md`（321 行）。**`XfSolver_AskFault` 的桩原样保留**（它依赖 ctx 来源的裁定 60 ⇒ 尚未解锁）。
+- **落了什么**：`src/Solver/Convergence/Convergence.cpp`（578 行 · 真实实现）· `tests/Unit/Solver/TestConvergence.cpp`（500 行）· `docs/DEFECTS/evidence/convergence_pure_impl.md`（321 行）。**`XfSolver_AskFault` 的桩原样保留**（它依赖 ctx 来源的裁定 172 ⇒ 尚未解锁）。
 - ⚠ **负责人认账（我的简报写错）**：简报写「`XF_CONV_F_*` 共 **15 个值** + `XF_CONV_F_NONE`」⇒ 冻结头 `Convergence.h:70-86` 实为 **15 个取值**（`NONE=0` … `DISPLACEMENT_CTRL=14` ⇒ **14 个类别 + 1 个「无」**）⇒ 错在**冻结头的计数**上，**采信组员的订正**，并把该计数用断言**钉在测试里**。
 - **规则表不是自造**：规则取自 `txt/XF/09_非线性与线性求解设计.md §7.4` 的 **15 条规则表**（**表驱动、按序求值、命中即返回**）⇒ 与**设计事实源**一致且可逐条审计（负责人此前已独立核到该表的两行：`:889` SNAPBACK→`USE_ARCLEN`、`:890` FORCE_RESIDUAL 跨 ≥3 域→`REVIEW_LOADING`）。
 - **负责人独立复现**（绕开在飞组员 `Precond.cpp` 的编译红，用**独立编译**把实现 + 单测链到已构建的 `libxf_core.a` 直接跑）：
@@ -1647,36 +1647,36 @@
 - **验收结论**：**采信并合入**（L8 首批「桩 ⇒ 真实现」的公共入口）。
 
 **关联章节**：`src/Solver/Convergence/{Convergence.cpp,Stub.cpp}` · `tests/Unit/Solver/TestConvergence.cpp` · `docs/DEFECTS/evidence/convergence_pure_impl.md` · `include/XF/Solver/Convergence.h:83-99/170/184/198` · `include/XF/Solver/Fault.h` · `txt/XF/09_非线性与线性求解设计.md §7.4` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/gen_stub.py`。
-裁定 52、裁定 55、裁定 60、裁定 61。
+裁定 164、裁定 167、裁定 172、裁定 173。
 
 ---
 
-## 裁定 63：L8 层内上下文**公共面落地**（裁定 60 第 5.5 步 · 新公共头 `Solver/LayerCtx.h`）· `depscan` 软阈实现缺陷订正 · 三处显式登记
+## 裁定 175：L8 层内上下文**公共面落地**（裁定 172 第 5.5 步 · 新公共头 `Solver/LayerCtx.h`）· `depscan` 软阈实现缺陷订正 · 三处显式登记
 
 - **报出来源**：`L8-CTX-IMPL` 组员交稿（4 个文件：`include/XF/Solver/LayerCtx.h` 125 行 · `src/Solver/LayerCtx/LayerCtx.cpp` 142 行 · `tests/Unit/Solver/TestLayerCtx.cpp` 257 行 · `docs/DEFECTS/evidence/l8_ctx_impl.md` 253 行）。
 - **盒式 8 项落位**（`plancheck` P004 只扫前 46 行）：文件 **4** / 模块 **5** / 职责 **6-8** / 版权 **9** / 依赖 **41** / 导出 **42** / 不变量 **43-44** / 线程 **45** ⇒ **全部在前 46 行内** ✔。
-- **裁定 60 的三处强制规定逐条落实**（负责人核对头注）：① **命名防混用**（`XfSolverCtx` ≠ `Entity.h` 的 `XfSolver`（求解后端句柄）≠ `MaterialModel.h` 的 `XfMatlCtx`（求值上下文））；② **术语**（`ctx-confined` **取义 B**，并**点名排除** `Coupled.h:128` 的回调期 ctx 与 `Core/Mem.h` 的宿主分配器 ctx）；③ 「实体句柄一律不透明」的**唯一例外**（**显式登记**，不默默破例）。
+- **裁定 172 的三处强制规定逐条落实**（负责人核对头注）：① **命名防混用**（`XfSolverCtx` ≠ `Entity.h` 的 `XfSolver`（求解后端句柄）≠ `MaterialModel.h` 的 `XfMatlCtx`（求值上下文））；② **术语**（`ctx-confined` **取义 B**，并**点名排除** `Coupled.h:128` 的回调期 ctx 与 `Core/Mem.h` 的宿主分配器 ctx）；③ 「实体句柄一律不透明」的**唯一例外**（**显式登记**，不默默破例）。
 - ⚠ **两处「首字段」惯例冲突 —— 裁定**：`Fault.h:85/99/112` 已冻结「**首字段必须是 `XfFaultCtx`**」（硬约定）⇒ `XfSolverCtx` 的**首数据成员是 `fault`（偏移 0）**，本结构体自己的 `structSize` **紧随其后** ⇒ **与 XF 通用「`structSize` 打头」惯例不同**，**显式登记为该类型的例外**。理由：`Solver/Fault/Fault.cpp` 取槽时把入参**直接当故障槽**读 ⇒ 故障槽必须在偏移 0，否则九族无法把 `void* ctx` 直接交给 `XfSolver_ReportVerdict`。⇒ **副作用**：一个 ctx 有**两个尺寸字段**（`XfSolverCtx.structSize` 与内嵌 `XfFaultCtx.structSize`）⇒ **不可混用**，头注已写明。
-- ⚠ **入口命名 —— 订正我自己的裁定 60 ③**：裁定 60 ③ 我写的是 `XfAnalysis_AskSolverCtx`；本项按派工取 **`XfSolver_AskCtx`** ⇒ **裁定：采纳 `XfSolver_AskCtx`**。理由：① 借用入口必须与 ctx 类型**同头**（否则 `Analysis.h` 要改，而它属 GATE-CODENAME-PROSE 的路权域，且会引入 `Analysis.h`→`LayerCtx.h` 的**反向依赖**）；② 与 `Fault.h` 的 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict` **同族前缀**。⇒ **裁定 60 ③ 的正确写法是 `XfSolver_AskCtx`**（我上次的写法作废）。
+- ⚠ **入口命名 —— 订正我自己的裁定 172 ③**：裁定 172 ③ 我写的是 `XfAnalysis_AskSolverCtx`；本项按派工取 **`XfSolver_AskCtx`** ⇒ **裁定：采纳 `XfSolver_AskCtx`**。理由：① 借用入口必须与 ctx 类型**同头**（否则 `Analysis.h` 要改，而它属 GATE-CODENAME-PROSE 的路权域，且会引入 `Analysis.h`→`LayerCtx.h` 的**反向依赖**）；② 与 `Fault.h` 的 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict` **同族前缀**。⇒ **裁定 172 ③ 的正确写法是 `XfSolver_AskCtx`**（我上次的写法作废）。
 - ⚠ **`depscan` 的 D003（软阈）实现缺陷 —— 订正（口径零改动）**：新公共头使 `include/XF/Solver` 达 **13** 个公共头 ⇒ 触发 `D003`（软阈 12）**判红**。但：
   - `tools/depscan.py:50` **自己写着**「目录扇出阈值（`02 篇 §4`）：**软阈告警，硬阈判红**」；
   - `txt/XF/02_分层架构与数据流.md §6.1` 阈值纪律表的「超越动作」列**只点名 D002 判红**；
   - 同表「**公共头位置：永远留在模块父级**，子目录只放实现」⇒ 对 `include/XF/Solver/` 而言「建聚合子目录」这个补救**根本不适用**（公共头不许进子目录）。
-  ⇒ ⇒ **D003 被实现成判红，是工具实现与其自身声明 + 设计资料口径的不一致**（同型于裁定 46 的 G14 锚点假绿修复）⇒ **裁定：修工具** —— D003 改**告警**（照常打印 + 单列计数；`--strict` 可判红；**删行即恢复判红**，与 ghostapi / deadopts 同一范式），**D002（硬阈 20）保持判红**；⚠ **阈值数值零改动**（`FANOUT_SOFT = 12` / `FANOUT_HARD = 20` 一律不动）。
+  ⇒ ⇒ **D003 被实现成判红，是工具实现与其自身声明 + 设计资料口径的不一致**（同型于裁定 158 的 G14 锚点假绿修复）⇒ **裁定：修工具** —— D003 改**告警**（照常打印 + 单列计数；`--strict` 可判红；**删行即恢复判红**，与 ghostapi / deadopts 同一范式），**D002（硬阈 20）保持判红**；⚠ **阈值数值零改动**（`FANOUT_SOFT = 12` / `FANOUT_HARD = 20` 一律不动）。
   ⇒ **本仓现状登记**（纪律「**告警必须配台账**」）：`include/XF/Solver` = **13** 个公共头（本仓最大公共层；下一位 `Linalg` = 8）⇒ **消零条件**：该目录回到 ≤ 12，**或** L8 公共头规模经负责人裁定为「本层合理规模」并写进设计资料。
 - ⚠ **`tools/abi.py` 的 `void*` 字段盲点 —— 登记（工具缺陷，本轮不修）**：`abi.py` 的 `FIELD_RE` **不含 `void*`** ⇒ `XfSolverCtx.familyState` **不进 ABI 快照**（快照内只有 `FL fault` / `FL structSize`）⇒ 该字段的布局变更**不被 G5 捕获**。这是 G10「整结构体拷贝盲点」的**姊妹盲点** ⇒ 立 `GATE-ABI-VOIDPTR`（**先出影响面分析再修** —— 改 `FIELD_RE` 会让全仓所有 `void*` 字段进入快照 ⇒ 是一次**大范围重基线**）。
 - **过渡形态（`XfAnalysis` 仍是桩 ⇒ 分析对象不存在 ⇒ 无处安放 ctx）**：实现用一张**固定容量 32、零分配**的绑定表承载，**函数内 `static`**（不落文件作用域）且**有自旋锁**（`std::atomic_flag`）⇒ 并发借用安全；实现层已写**迁移 seam**（Analysis 层落地后 ctx 改为分析对象成员、表删除）。
   ⇒ **裁定：接受为过渡形态**，并登记**强制迁移义务**：`XfAnalysis` 真实化时**必须**删表改成员 ⇒ 立 `L8-CTX-BINDING-MIGRATE`（**依赖 Analysis 层真实化**）。
 - **负责人独立复现**（绕开在飞组员 `Precond.cpp` 的编译红，用**独立编译**把实现 + 单测 + `Fault.cpp` 链到 `libxf_core.a` 直跑）：`-Wall -Wextra -Werror` **编译通过** · **`asserts=110 failed=0`** · **两次运行 stdout 逐字节相同**（确定性）。组员另做 **3 处变异对照**：M1 失败时写出参 ⇒ failed=1；M2 绑定不唯一 ⇒ failed=1；M3 故障槽挪离偏移 0 ⇒ **编译期**静态断言失败 2 条；盒式自检脚本：合规头 **0 报** / 反例头 **2 报**。
-- **接线与重基线（负责人亲自做 —— 纪律「桩手术与 CMake 接线由负责人统一做」）**：`src/CMakeLists.txt` 加 `Solver/LayerCtx/LayerCtx.cpp` → **重跑 `gen_stub.py` 自动删除** `src/Solver/LayerCtx/Stub.cpp`（真实实现 193→**195**、桩 270→**268**）→ `tests/CMakeLists.txt` 注册 `xf_tests_solver_layerctx`；**`abi.py --accept` 重基线：2536 → 2541（纯新增 5、删除 0）**，**版本号保持 0.1.0**（裁定 55③：本 minor 内只增不改 ⇒ 纯新增属 minor 内允许）。`gen_stub --check` 桩同步 **0**；`depscan` 违规 **0** / 软阈告警 **1**（已登记）。
-- **验收结论**：**采信并合入**。裁定 60 关键路径的第 5.5 步**完成** ⇒ 3′（L8 写 fault + 强制 verdict）与 4（撤 6 处承诺）的闸门进入可解锁状态，**但仍须按裁定 52⑥ 的顺序**：**3′ 落地之后才可撤承诺**。
+- **接线与重基线（负责人亲自做 —— 纪律「桩手术与 CMake 接线由负责人统一做」）**：`src/CMakeLists.txt` 加 `Solver/LayerCtx/LayerCtx.cpp` → **重跑 `gen_stub.py` 自动删除** `src/Solver/LayerCtx/Stub.cpp`（真实实现 193→**195**、桩 270→**268**）→ `tests/CMakeLists.txt` 注册 `xf_tests_solver_layerctx`；**`abi.py --accept` 重基线：2536 → 2541（纯新增 5、删除 0）**，**版本号保持 0.1.0**（裁定 167③：本 minor 内只增不改 ⇒ 纯新增属 minor 内允许）。`gen_stub --check` 桩同步 **0**；`depscan` 违规 **0** / 软阈告警 **1**（已登记）。
+- **验收结论**：**采信并合入**。裁定 172 关键路径的第 5.5 步**完成** ⇒ 3′（L8 写 fault + 强制 verdict）与 4（撤 6 处承诺）的闸门进入可解锁状态，**但仍须按裁定 164⑥ 的顺序**：**3′ 落地之后才可撤承诺**。
 
 **关联章节**：`include/XF/Solver/LayerCtx.h`（rev1）· `src/Solver/LayerCtx/LayerCtx.cpp` · `tests/Unit/Solver/TestLayerCtx.cpp` · `docs/DEFECTS/evidence/l8_ctx_impl.md` · `include/XF/Solver/Fault.h:56/58/85/99/112` · `src/Solver/Fault/Fault.cpp` · `include/XF/Core/Entity.h:110-114` · `tools/depscan.py:50/109-114` · `tools/abi.py`（`FIELD_RE`）· `docs/ABI/XF_0.1.0-abi.txt`（2541 条）· `txt/XF/02_分层架构与数据流.md §6.1`。
-裁定 55、裁定 60、裁定 62。
+裁定 167、裁定 172、裁定 174。
 
 ---
 
-## 裁定 64：收敛诊断规则表的 **8 条设计缺口**处置（G9 口径 α · G10 补规则进设计资料 · G7 收紧 1 · 代理边界登记 · 甲为 P2 终态）
+## 裁定 176：收敛诊断规则表的 **8 条设计缺口**处置（G9 口径 α · G10 补规则进设计资料 · G7 收紧 1 · 代理边界登记 · 甲为 P2 终态）
 
 - **报出来源**：`CONVERGENCE-RULE-GAPS` 设计报告（`docs/DEFECTS/evidence/convergence_rule_gaps.md`，**505 行** · 只读调研 · 明写「裁定权归负责人」）。
 - **报告的自证**：**127 条行号引用断言，命中 127、失败 0**（`09 篇 §7.4` 全部 15 条规则行 + 冻结头 31 处 + 实现 33 处 + 裁定/台账/证据报告 20 处）；⚠ 首轮实跑 **19 处 FAIL** —— 因成稿期间 `Convergence.h`/`Fault.h` 被他人在飞并发改（`rev3` **+7 行**）⇒ 已按当前文件**重锚**（含 9 处裸 `:NNN` 续引）后复跑至全绿。
@@ -1689,7 +1689,7 @@
   2. **G10 —— 采信「补规则、补在 `09 篇 §7.4`」**：设计资料是**唯一设计事实源**，公共头只引用不复制 ⇒ 补进公共头会造成**两份事实源**。5 类方向（采信报告）：`DISP_CORRECTION`→步长族（与力残差分开）· `ENERGY`→步长族且**明确排除「放宽容差」** · `CONTACT_STATE`→接触族且**不得与规则 4/12 重叠** · `ARCLEN`→弧长参数族且**与规则 9/10 方向相反**（最需独立规则）· `ITER_LIMIT`→症状类兜底且**与规则 14 显式区分**。
      ⚠ **共同约束**：规则 13/14 **不看 `code`** ⇒ 专属规则**必须插在规则 13 之前** ⇒ **这会改变既有命中面** ⇒ 改动后**必须逐条核验**命中面。
   3. **G7 —— 采纳「收紧 1」**：在**代理层**加可判排除（**接触类失败不给「开线搜索」**）⇒ **零公共面 · 零 ABI**；⚠ 须**同步登记**到 `09 §7.4`（否则代理与规则文本的偏差继续扩大）。
-     评估依据：当前「偏宽」**可接受**（动作按 `09:1074` 无害、hint 半兜底、**不诱导放松精度** —— 规则 13/14 互斥），但**不满足**「枚举动作可被程序分支」的设计意图。**收紧 2**（按 `residRatio/residTolerance` 量级分档）**须改写设计事实源** ⇒ 须另裁；**收紧 3**（残差历史 ⇒ 恢复「振荡」原义）是**唯一真正收紧**，但依赖裁定 60 的第 3′ 步 ⇒ 登记待裁。
+     评估依据：当前「偏宽」**可接受**（动作按 `09:1074` 无害、hint 半兜底、**不诱导放松精度** —— 规则 13/14 互斥），但**不满足**「枚举动作可被程序分支」的设计意图。**收紧 2**（按 `residRatio/residTolerance` 量级分档）**须改写设计事实源** ⇒ 须另裁；**收紧 3**（残差历史 ⇒ 恢复「振荡」原义）是**唯一真正收紧**，但依赖裁定 172 的第 3′ 步 ⇒ 登记待裁。
   4. **G2–G6 代理边界 —— 登记（消音不消迹）**：把 5 条代理的**偏差方向**逐条登记进 `09 篇 §7.4` 的缺口表（§15.2）：G2 不可判定偏宽 · G3 语义错位双向不可判定 · G4 偏保守但随宿主配置漂移 · G5 偏宽且**建议不可执行** · G6 代理偏粗且**口径与文案不一**。⚠ **不得**因此删代理（代理是当前唯一可实现的路径）。
   5. **方案「甲」（另立公共头承载诊断元数据）= P2 终态，不现在做**：须先裁两件事 ——「元数据挂**公开面**（`XfSolverCtx`）还是**私挂载点**」与「**谁填**」⇒ 登记待裁；⚠ 若宿主看不见元数据 ⇒ **诊断价值减半** ⇒ 终态设计必须让宿主可读。
   6. **方案「乙」（既有字段组合编码）= 排除**：逐字段占用分析显示 5/6 缺口**无落点**；唯一可塞的 `actionHint` 是**人读文本** ⇒ 用它反哺规则表 = **自反馈循环** ⇒ 排除。
@@ -1697,11 +1697,11 @@
 - **验收结论**：**采信报告的分析**；按上述 1~5 落项。
 
 **关联章节**：`docs/DEFECTS/evidence/convergence_rule_gaps.md`（505 行）· `docs/DEFECTS/evidence/convergence_pure_impl.md` · `include/XF/Solver/Convergence.h`（`XfConvergeFaultCode` 枚举 · `XfSolver_AskFault` · `XfSolver_NextAction` · `XfSolver_FaultText`）· `src/Solver/Convergence/Convergence.cpp` · `include/XF/Solver/Fault.h` · `include/XF/Solver/Analysis.h`（`XfAnalysisSpec::maxCutback`）· `txt/XF/09_非线性与线性求解设计.md §6/§7.4/§15.2` · `txt/XF/21_架构决策记录.md`（ADR-0016）。
-裁定 52、裁定 60、裁定 62、裁定 63。
+裁定 164、裁定 172、裁定 174、裁定 175。
 
 ---
 
-## 裁定 65：码名全名化的**散文侧收口 + 8 头表内几何对齐**验收 · **列位坐标系统案** · 制度边界补全
+## 裁定 177：码名全名化的**散文侧收口 + 8 头表内几何对齐**验收 · **列位坐标系统案** · 制度边界补全
 
 - **报出来源**：`GATE-CODENAME-PROSE` 组员交稿（**8 个公共头**：`include/XF/{Field/DofReorder.h, Linalg/Precond.h, Linalg/Sparse.h, Mesh/Sew.h, Mesh/Topology.h, Solver/Convergence.h, Solver/Fatigue.h, Solver/Fault.h}` · 散文全名化 + 表内几何对齐）。
 - **负责人独立复现**（**自写剥离器 + 自写列位测量**，不用组员的 `tools/ghostapi.py`，以免工具同源导致假绿）：
@@ -1717,13 +1717,13 @@
   - **裁定：字符下标口径 = 本项目表格列位的现行惯例**。理由：① 表格的**数据域**（码列 / 出参列）全是 ASCII，字符下标口径下**数据域严格对齐**（这是可被脚本解析、可被人眼定位的实质对齐）；② 显示宽度口径的「对齐」必须靠**在 CJK 标签后补空格**来人为制造 —— 那是对 42 个头的**全仓性重排**，超出本项路权，且会让门禁脚本的列位解析口径分叉；③ 本仓 `prose_matrix_check.py` 等工具按**字符位置**解析矩阵块。
   - **副作用 —— 显式登记（全仓性既存现象）**：在 CJK 终端下，**表头标签比码列右偏 2 列**（因 CJK 占 2 显示宽），全仓 42 块**皆然** ⇒ **不是本项引入**，也不是本项可单独修复 ⇒ **另立裁定**（全仓列位显示宽度对齐是否值得做，须先评估门禁解析口径分叉的代价）。
 - ⚠ **组员漏改 2 处真裸码 —— 负责人已补正**：`Sparse.h` 的**当前契约散文**里仍有裸短码 —— ① 盒式头「对称性抽查已删除」段的 `ILL_COND` ⇒ 改为 `XF_LINALG_ILL_COND`；② 共同纪律段的 `NO_CONVERGE` ⇒ 改为 `XF_LINALG_NO_CONVERGE`（该处指代失败矩阵块里的 **LINALG 段**码，非 MATH 段的 `XF_MATH_NO_CONVERGE`）⇒ 补 `rev11` 记录（纯注释 · ABI 中性）。**教训登记**：组员自检脚本的裸码扫描**漏掉了 `Sparse.h`**（其扫描范围与「变更记录区」的边界判定有关）⇒ **组员自证不等于验收**，凡「0 命中」类主张仍须负责人独立复现。
-- ⚠ **制度边界补全 —— 枚举成员简称（族名）不在裁定 61 的「码名」范围内**：核对发现 `include/XF/Linalg/Precond.h` 的散文里**同一头内两种写法并存** —— 枚举成员用全名（`XF_PRECOND_SA_AMG` / `XF_PRECOND_HM_AMG`），散文列举族名时用简称（`SA_AMG` / `HM_AMG` / `NONE` / `JACOBI` / `IC`），连字符形式（`SA-AMG`）则是算法名（非符号引用）。
-  - **裁定**：`Core/Status.h` 是**状态码登记表**，`Precond.h` 的枚举成员是**族符号表** ⇒ **两张表**。裁定 61 的「码名全名化」制度**只针对状态码**，**不扩展**到枚举成员 ⇒ `SA_AMG` / `HM_AMG` **不是漏改**。
+- ⚠ **制度边界补全 —— 枚举成员简称（族名）不在裁定 173 的「码名」范围内**：核对发现 `include/XF/Linalg/Precond.h` 的散文里**同一头内两种写法并存** —— 枚举成员用全名（`XF_PRECOND_SA_AMG` / `XF_PRECOND_HM_AMG`），散文列举族名时用简称（`SA_AMG` / `HM_AMG` / `NONE` / `JACOBI` / `IC`），连字符形式（`SA-AMG`）则是算法名（非符号引用）。
+  - **裁定**：`Core/Status.h` 是**状态码登记表**，`Precond.h` 的枚举成员是**族符号表** ⇒ **两张表**。裁定 173 的「码名全名化」制度**只针对状态码**，**不扩展**到枚举成员 ⇒ `SA_AMG` / `HM_AMG` **不是漏改**。
   - **但**：同头两种写法并存**确属一致性缺口**，且全仓 42 头的口径需一致 ⇒ **立 `GATE-CODENAME-FAMILY`**（枚举成员在散文里的引用口径：全名 / 简称 / 二者分场景 —— **待裁**，本轮**不扩大改动面**）。**登记 ≠ 豁免**：该项在队列中可见、可被派工。
-- **验收结论**：**采信并合入**（8 头改动 + 负责人补正的 2 处裸码 + `rev11`）。裁定 61 的边界制度**维持原文**（矩阵码列 / 共同纪律段 / 当前契约散文全名化；**变更记录里的历史复述不改**）—— 本裁定只**补全**「码名 = 状态码登记表项」这一条口径澄清。
+- **验收结论**：**采信并合入**（8 头改动 + 负责人补正的 2 处裸码 + `rev11`）。裁定 173 的边界制度**维持原文**（矩阵码列 / 共同纪律段 / 当前契约散文全名化；**变更记录里的历史复述不改**）—— 本裁定只**补全**「码名 = 状态码登记表项」这一条口径澄清。
 
-**关联章节**：`include/XF/{Field/DofReorder.h, Linalg/Precond.h, Linalg/Sparse.h, Mesh/Sew.h, Mesh/Topology.h, Solver/Convergence.h, Solver/Fatigue.h, Solver/Fault.h}` · `include/XF/Core/Status.h`（状态码登记表）· `tools/prose_matrix_check.py` · `tools/abi.py` · `docs/DEFECTS/evidence/convergence_rule_gaps.md`（裁定 61 边界制度来源）。
-裁定 37、裁定 44、裁定 56、裁定 57、裁定 61。
+**关联章节**：`include/XF/{Field/DofReorder.h, Linalg/Precond.h, Linalg/Sparse.h, Mesh/Sew.h, Mesh/Topology.h, Solver/Convergence.h, Solver/Fatigue.h, Solver/Fault.h}` · `include/XF/Core/Status.h`（状态码登记表）· `tools/prose_matrix_check.py` · `tools/abi.py` · `docs/DEFECTS/evidence/convergence_rule_gaps.md`（裁定 173 边界制度来源）。
+裁定 37、裁定 156、裁定 168、裁定 169、裁定 173。
 
 ---
 
@@ -1731,36 +1731,36 @@
 
 - **报出来源**：`AMG-QUALITY-3` 组员交稿（`src/Linalg/Precond/Precond.cpp` + `docs/DEFECTS/evidence/amg_quality_baseline.md` · **公共面零变化**）。
 - **负责人独立复现**（**自建对拍**：BASE = 从 `git HEAD` 重抽的 `Precond.cpp` 快照（**逐字节一致**）· NEW = 工作区实现 · 探针为负责人自写的稠密 SpMV / Cholesky / A-范数 ⇒ **非组员自证**）：
-  - **硬前置（裁定 59 立的「各向异性不得劣于 BASE」）—— 达成**，逐条：
+  - **硬前置（裁定 171 立的「各向异性不得劣于 BASE」）—— 达成**，逐条：
     - y 弱：20² `0.2228 = 0.2228`（逐位相同）· 32² `0.4327 → 0.4299` · 48² `0.5922 → 0.5814`；
     - x 弱：20² `0.2235 = 0.2235`（逐位相同）· 32² `0.4330 → 0.4302` · 48² `0.5922 → 0.5814`；
     - 粗层校正（k=20）：各向异性 `D2 = 0.1825`（= BASE）· `D1b = 7.184e-16`（= BASE，**未退化**）⇒ **全部不劣于 BASE**。
   - **各向同性 M2（目标 ≤ 0.2）—— 达成**：12² `0.1768` · 16² `0.1590` · 20² `0.1458` · 24² `0.1354` · 32² `0.1199` · 40² `0.1087` · 48² `0.1770`（BASE 分别为 0.1768 / 0.3015 / 0.3527 / 0.3902 / 0.6318 / 0.6751 / 0.7117）⇒ **全线达标**。
-  - **方向线聚合恢复的实测**：各向异性第 0 层聚合与 BASE **逐位相同**（密度 **0.500** · 成员数恒为 **2** 的多米诺）⇒ 裁定 59 的「不得退化为各向同性 4 成员箱」**达成**；各向同性密度 0.250 / 成员数恒为 4（= BASE）。
+  - **方向线聚合恢复的实测**：各向异性第 0 层聚合与 BASE **逐位相同**（密度 **0.500** · 成员数恒为 **2** 的多米诺）⇒ 裁定 171 的「不得退化为各向同性 4 成员箱」**达成**；各向同性密度 0.250 / 成员数恒为 4（= BASE）。
 - ⚠ **达成手段的代价 —— 强制登记 ①**：各向同性 16²–40² 的层级被**压到 2 层**（40²：`1600→400`，BASE 为 `1600→400→71→10`）⇒ 主因是**「过粗层守卫」（单层粗化比 ≤ 4 且本层 ≤ 512 时停在本层）** —— 组员实测「同一实现只改停止条件：40² `0.5838 → 0.1767`、48² `0.2975 → 0.1716`」⇒ **各向同性达标主要由「砍层级」而非「更好的插值」取得**（48² 的修正经典插值条目/点实测 4.36，其余各向同性规模因只有 2 层而**用不到**该插值）。
   - **裁定：接受该取舍**（在本实现当前的粗层算子质量下，深层是**实测负收益**），**但登记为强制项**：层级变浅**削弱** AMG 的加速价值（多网格深度是 AMG 的本质）⇒ **立 `AMG-RATIO-SWEEP`**（阈值标定）+ **立 `AMG-COARSE-QUALITY`**（粗层算子质量改进目标）⇒ 若日后粗层几何结构改善，**必须重评粗化比上限 4**。
 - ⚠ **粗化比上限 4 是标定值、不是定理 —— 强制登记 ②**：依据是深层实测粗化比 5.6–6.3（必然 > 4 ⇒ 必停），**未做阈值扫描** ⇒ 「4」这个数字**没有标定依据**（组员已诚实标注）⇒ 登记 `AMG-RATIO-SWEEP`（须给出阈值—质量曲线，**判据只许变严**：不得为保现有数字而把上限调松）。
 - ⚠ **M1 未改善**：各向同性 M1 `0.5636–0.5832`（与 BASE 同量级）⇒ M1 由**平滑器**主导，属指标性质，**非本轮回归**，登记为已知上限。
 - ⚠ **其余诚实边界（采信组员自报）**：① 一维链判据**只在第 0 层判**（粗层强连接图被 Galerkin 的距离 2 弱耦合污染 ⇒ 代价是「像一维」的问题被保守处理，**少一层改善、不会更差**）；② 事前标量模型对强各向异性**高估**层数（模型假设 6，实测链上比 1.5–2.7）—— 该性质**一贯存在**，公共头已写明「量级估计」；③ 本轮**未触及** ILU / IC / JACOBI / NONE / USER 通道与 W 循环。
-- **验收结论**：**采信并合入**（`Precond.cpp` + 证据文档）。裁定 59 的退回**关闭**。**两项强制登记**（`AMG-RATIO-SWEEP` / `AMG-COARSE-QUALITY`）随裁定入档，**不得以「已达标」为由注销**。
+- **验收结论**：**采信并合入**（`Precond.cpp` + 证据文档）。裁定 171 的退回**关闭**。**两项强制登记**（`AMG-RATIO-SWEEP` / `AMG-COARSE-QUALITY`）随裁定入档，**不得以「已达标」为由注销**。
 
 **关联章节**：`src/Linalg/Precond/Precond.cpp` · `docs/DEFECTS/evidence/amg_quality_baseline.md` · `include/XF/Linalg/Precond.h` · `build/amg_q2/`（负责人独立探针：`probe.cpp` / `build.sh` / `sweep.sh` / `owner_sweep_r3.log`）。
-裁定 59。
+裁定 171。
 
 ---
 
 ## 裁定 67：`09 篇 §7.4` 规则表扩为 **20 条** 验收 + **实现侧对齐派生** + 头侧约束收紧
 
 - **报出来源**：`CONVERGENCE-RULE-FIX` 组员交稿（**唯一改动文件**：`txt/XF/09_非线性与线性求解设计.md`，+109 / −6 行；§7.4 由 26 行扩为 118 行 · §15.2 由 15 行扩为 26 行）。
-- **改动的实质**：规则表由 **15 条扩为 20 条** —— 新增 5 条专属规则（`DISP_CORRECTION` → 步长族 · `ENERGY` → 步长族且**显式排除放宽容差** · `CONTACT_STATE` → 接触族且**不与规则 4/12 重叠** · `ARCLEN` → 弧长参数族且**与规则 9/10 反向** · `ITER_LIMIT` → 症状类兜底且**与旧规则 14 显式区分**），**插在旧规则 13 之前** ⇒ 旧 13 / 14 / 15 **顺延为 18 / 19 / 20** ⇒ **命中面改变**（这正是裁定 64② 预先声明的必然结果）；配套写入**命中面对照表**（逐条列改前 / 改后）与 §15.2 的 **P-1~P-5 五条代理边界登记**（含「代理不得删」的纪律）+ `G-n` / `P-n` 编号族说明。
-- **验收**：组员交稿含 **109 条自证断言（命中 109 / 失败 0）** + 旧规则 1–12 与 `git HEAD` **逐字相同 12/12** + 旧 13→新 18 / 旧 15→新 20 **逐字未改**、旧 14→新 19 **仅追加收紧 1 排除项** ⇒ **设计侧改动落在裁定 64 的授权范围内**，**采信并合入**。
+- **改动的实质**：规则表由 **15 条扩为 20 条** —— 新增 5 条专属规则（`DISP_CORRECTION` → 步长族 · `ENERGY` → 步长族且**显式排除放宽容差** · `CONTACT_STATE` → 接触族且**不与规则 4/12 重叠** · `ARCLEN` → 弧长参数族且**与规则 9/10 反向** · `ITER_LIMIT` → 症状类兜底且**与旧规则 14 显式区分**），**插在旧规则 13 之前** ⇒ 旧 13 / 14 / 15 **顺延为 18 / 19 / 20** ⇒ **命中面改变**（这正是裁定 176② 预先声明的必然结果）；配套写入**命中面对照表**（逐条列改前 / 改后）与 §15.2 的 **P-1~P-5 五条代理边界登记**（含「代理不得删」的纪律）+ `G-n` / `P-n` 编号族说明。
+- **验收**：组员交稿含 **109 条自证断言（命中 109 / 失败 0）** + 旧规则 1–12 与 `git HEAD` **逐字相同 12/12** + 旧 13→新 18 / 旧 15→新 20 **逐字未改**、旧 14→新 19 **仅追加收紧 1 排除项** ⇒ **设计侧改动落在裁定 176 的授权范围内**，**采信并合入**。
 - ⚠ **强制派生 —— 实现侧尚未对齐（设计↔实现出现缺口）**：组员**如实报出**：实现侧 `kRules` **仍 15 条**、5 个新 `code` **均未出现**、收紧 1（接触类失败不给「开线搜索」）**未落地** ⇒ **裁定：不得以「设计先行」为由放任实现漂移** ⇒ **立 `CONVERGENCE-RULES-IMPL`**（实现侧对齐 20 条 + 收紧 1 落地 · **零公共面**），其硬约束为：① `09 篇 §7.4` 是**权威规则表**，实现**照抄语义**，**不得自造规则 / 不得改判据**；② 命中面变化**必须由测试显式锁住**（旧断言不得悄悄失效）；③ P-1~P-5 的代理**不得删**；④ **公共面零变化**（ABI 快照不变）；⑤ 既有断言**期望值不得改**（若发现期望本身有错 ⇒ 报我裁定，不自行改）。
 - ⚠ **头侧约束收紧（对 `CONVERGENCE-HDR-CONTRACT`）**：该头契约项本轮**只准改注释与散文**，**不得改任何公共签名 / 字段 / 枚举成员** ⇒ **G8**（`XfSolver_FaultText` 返回 `int32_t`，**表达不了**失败矩阵里列出的 `XF_BAD_PARAM` 一类状态码 ⇒ 修好前按「返回码判失败」的调用方会把 **0 误读成成功**）本轮**只出影响面分析 + 方案对比交我裁定**，**不许直接改签名**。理由：G8 的修法涉及公共签名 = 破坏性变更，属负责人裁定范围（且 G8 与 `Solver/Fault.h` 的 `XfSolver_AskFaultCtx` 出参口径相关，须一并看）。
 - ⚠ **措辞一致性义务**：头侧（`Solver/Convergence.h`）与设计侧（`09 篇 §7.4`）是同一件事的两面 ⇒ 头注「15 条」须改为「20 条」、规则编号范围一致、G9 口径 α 措辞一致 ⇒ 两批次**文件不重叠可并行**，但**措辞须一致**（由我在两侧验收时交叉核对）。
-- **验收结论**：**采信并合入**（`09 篇`）。**裁定 64 的 8 条设计缺口处置至此全部落地到设计侧**；**实现侧由 `CONVERGENCE-RULES-IMPL` 承接**（本裁定派生项）。
+- **验收结论**：**采信并合入**（`09 篇`）。**裁定 176 的 8 条设计缺口处置至此全部落地到设计侧**；**实现侧由 `CONVERGENCE-RULES-IMPL` 承接**（本裁定派生项）。
 
 **关联章节**：`txt/XF/09_非线性与线性求解设计.md §7.4 / §15.2` · `src/Solver/Convergence/Convergence.cpp`（`kRules`）· `include/XF/Solver/Convergence.h` · `include/XF/Solver/Fault.h` · `docs/DEFECTS/evidence/convergence_rule_gaps.md` · `docs/DEFECTS/evidence/convergence_pure_impl.md`。
-裁定 62、裁定 64。
+裁定 174、裁定 176。
 
 ---
 
@@ -1773,26 +1773,26 @@
   - **负责人独立核实**：① `XfHandle` = **`uint64_t`**（整数句柄）确证；② 但**组员的对照结论不准** —— 本仓**并非**「皆单指针」：`XfArena` / `XfPool` 是 `typedef struct XfArena XfArena;`（**不透明结构体**）⇒ 其 `Create` 出参用 `T**`（`XfArena**` / `XfPool**`）**完全正确** ⇒ **「`T**` 出参」本身是本仓既有惯例**；③ 真正的差别是：`typedef XfHandle` 的**整数句柄**族（`XfMesh` / `XfField` / `XfDofMap` / `XfAnalysis` / `XfStep`）出参应是**单指针**（`XfMesh*`），而 `Analysis.h` 写成了 `**` ⇒ **确属类型语义错误**（把整数句柄当不透明结构体指针用）。
   - **处置（裁定）**：**不改冻结头**。理由：① 改签名是**破坏性变更**（ABI 快照条目会变）⇒ 不满足「缺陷订正须既有 ABI 条目逐字不动」的例外口径 ⇒ 须走**独立批次 + minor 提升**，代价远大于收益；② `**` 签名在 C 语义下**完全可用**（调用方须声明 `XfAnalysis* ana = XF_HANDLE_NULL;` 再传 `&ana` ⇒ 类型匹配）⇒ 组员已按此实现并自测通过；③ 该族**此前为桩**（恒返 `XF_NOT_IMPLEMENTED`）⇒ **从未被真实实现兑现** ⇒ 无外部调用方受影响。
   - **强制登记**：**调用范式必须在头的散文里写清**（否则调用方按「整数句柄族」惯例写值参会踩编译错）⇒ 由负责人补 `Analysis.h` 散文（**纯注释 · ABI 中性**）⇒ 并立 `GATE-ANALYSIS-CONTRACT`（登记待裁：整数句柄族出参是否统一为单指针 ⇒ **须 minor 提升批次**，不在本轮）。
-- **⚠ 迁移义务转入（裁定 63 登记的强制迁移义务现已到期）**：过渡绑定表（`src/Solver/LayerCtx/LayerCtx.cpp` 的**固定容量 32** 模块级可变状态 · 函数内 `static` + `std::atomic_flag`）与 Analysis 层**同名**的 `XfSolver_AskCtx` 定义必须清除 ⇒ **立 `L8-CTX-BINDING-MIGRATE`**（已派工）：删表改「由分析对象自身持有」+ **改写既有冻结测试** `tests/Unit/Solver/TestLayerCtx.cpp`（建立在假句柄模型上，迁移后**必然失效** —— 组员实测先红后段错误）⇒ **改既有测试断言已获我授权**，但须**逐条列出改动与理由**交我复核。
+- **⚠ 迁移义务转入（裁定 175 登记的强制迁移义务现已到期）**：过渡绑定表（`src/Solver/LayerCtx/LayerCtx.cpp` 的**固定容量 32** 模块级可变状态 · 函数内 `static` + `std::atomic_flag`）与 Analysis 层**同名**的 `XfSolver_AskCtx` 定义必须清除 ⇒ **立 `L8-CTX-BINDING-MIGRATE`**（已派工）：删表改「由分析对象自身持有」+ **改写既有冻结测试** `tests/Unit/Solver/TestLayerCtx.cpp`（建立在假句柄模型上，迁移后**必然失效** —— 组员实测先红后段错误）⇒ **改既有测试断言已获我授权**，但须**逐条列出改动与理由**交我复核。
 - ⚠ **两段式迁移的必然中间态（不是缺陷）**：Analysis 层与 LayerCtx 层同时定义 `XfSolver_AskCtx` ⇒ 链接期 `multiple definition of 'XfSolver_AskCtx'` ⇒ 组员在**临时副本**上删掉 `LayerCtx.cpp` 的过渡表与同名定义后：**链接 OK · asserts=178 failed=0** ⇒ 迁移项的**可行性已由组员实证**。
 - ⚠ **接线纪律（负责人）**：`src/CMakeLists.txt` / `tests/CMakeLists.txt` 接线、**桩手术**（`src/Solver/Analysis/Stub.cpp` 的摘除由 `gen_stub.py` 依接线自动完成）、`abi.py --accept` 重基线，**由我统一做** ⇒ **本裁定只承认产物，不承认接线**；⚠ **顺序不得颠倒**：`Analysis.cpp` 接线**必须与** `LayerCtx.cpp` 的同名定义清除**同批**，否则目标链接失败。
 - ⚠ **组员自报的 5 条契约缺口（只报告、不代裁）**：G-2（`XF_RAMP_USER` 无回调字段 / `XF_RAMP_EXP` 无 α）· G-3（`AddStep` 矩阵缺 `XF_OOM`，且 `failmatrix` 的 W003 粒度是**头**不是**入口** ⇒ 工具抓不到）· G-4（`AskCtx` 的 `XF_OOM` 迁移后不可达）· G-5（`AskStep` 的 `@return` 与 `@note` 互斥）· G-6（四个入口矩阵均未列 `XF_STALE_HANDLE`）⇒ 登记待裁（其中 G-3 是**门禁粒度缺口**，与 G14 的 W003 结构性盲点同族）。
-- **验收结论**：**采信产物并合入**（3 个新文件）；**接线待迁移项交稿后由我一次性完成**。裁定 60 关键路径的 **5.5 步（ctx 公共面）已完成** ⇒ **3′**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）的闸门**尚未解除** —— 仍须先完成本裁定的**迁移 + 接线**，再进入 3′；**3′ 之后**才可撤那 6 处承诺（裁定 52⑥ 的顺序**不得颠倒**）。
+- **验收结论**：**采信产物并合入**（3 个新文件）；**接线待迁移项交稿后由我一次性完成**。裁定 172 关键路径的 **5.5 步（ctx 公共面）已完成** ⇒ **3′**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）的闸门**尚未解除** —— 仍须先完成本裁定的**迁移 + 接线**，再进入 3′；**3′ 之后**才可撤那 6 处承诺（裁定 164⑥ 的顺序**不得颠倒**）。
 
 **关联章节**：`src/Solver/Analysis/Analysis.cpp` · `tests/Unit/Solver/TestAnalysis.cpp` · `docs/DEFECTS/evidence/l8_analysis_impl.md` · `src/Solver/LayerCtx/LayerCtx.cpp`（过渡表）· `tests/Unit/Solver/TestLayerCtx.cpp` · `include/XF/Solver/Analysis.h` · `include/XF/Solver/LayerCtx.h` · `include/XF/Core/Handle.h`（`XfHandle` = `uint64_t`）· `include/XF/Core/Mem.h`（`XfArena**` 惯例对照）· `include/XF/Core/Thread.h`（`XfPool**` 惯例对照）· `tools/gen_stub.py` · `tools/failmatrix.py`（W003 粒度）。
-裁定 52、裁定 55、裁定 60、裁定 63。
+裁定 164、裁定 167、裁定 172、裁定 175。
 
 ---
 
-## 裁定 65 订正：**「8 头四者齐平」的表述订正**（码列精确齐平 · 出参列 7 头单值齐平 · Sparse.h 多值结构既存）
+## 裁定 177 订正：**「8 头四者齐平」的表述订正**（码列精确齐平 · 出参列 7 头单值齐平 · Sparse.h 多值结构既存）
 
-- **订正缘由（负责人自提）**：裁定 65 写「8 头矩阵块**四者齐平**实测全过」。随后我用**更严格的判据**复测（把码文本**起点**与分隔线组起点直接比，不留 ±1 容差）⇒ 发现我第一版判据「从 g1 起第一个非空白字符落在 g1」**存在盲点**（若码从 g1−1 开始，g1 处同样非空白 ⇒ 判不出）⇒ **必须复测并订正**。
+- **订正缘由（负责人自提）**：裁定 177 写「8 头矩阵块**四者齐平**实测全过」。随后我用**更严格的判据**复测（把码文本**起点**与分隔线组起点直接比，不留 ±1 容差）⇒ 发现我第一版判据「从 g1 起第一个非空白字符落在 g1」**存在盲点**（若码从 g1−1 开始，g1 处同样非空白 ⇒ 判不出）⇒ **必须复测并订正**。
 - **复测结果（字符下标口径）**：
-  - **码列（g1）**：**8 头全部精确齐平** —— 表头标签起点、数据行码文本起点、续行码文本起点**三者 == 分隔线第一组起点**，无一例外（g1 = 30 / 32 / 30 / 31 / 30 / 24 / 29 / 30）⇒ **组员的码列对齐真实成立，裁定 65 的码列结论维持**。
+  - **码列（g1）**：**8 头全部精确齐平** —— 表头标签起点、数据行码文本起点、续行码文本起点**三者 == 分隔线第一组起点**，无一例外（g1 = 30 / 32 / 30 / 31 / 30 / 24 / 29 / 30）⇒ **组员的码列对齐真实成立，裁定 177 的码列结论维持**。
   - **出参列（g2）**：**7 头单值齐平**（偏差恒为 0）—— `DofReorder.h`(100) / `Precond.h`(85) / `Sew.h`(91) / `Topology.h`(90) / `Convergence.h`(72) / `Fatigue.h`(88) / `Fault.h`(64)。
   - **`Sparse.h` 是例外**：其出参列为**多值结构** —— 主值「保持原值」@85（与 g2=85 齐）、另有「`x` 保持原值」@87、「`report 回填`」@92、以及**出参为空**的纯续行 ⇒ **单值判据不适用** ⇒ 「出参列四者齐平」在 `Sparse.h` 上**不成立**。
-- **裁定的实质结论（订正后）**：**裁定 65 的原表述「8 头四者齐平」过宽，订正为「8 头码列四者精确齐平；出参列 7 头单值齐平，`Sparse.h` 为多值出参列（既存结构，单值判据不适用）」**。`Sparse.h` 的多值出参列**不是本项引入**（组员只把分隔线第三组右移 1 列，消除了主值列的 +1 偏差；`x 保持原值` / `report 回填` / 空续行的偏差为**既存**）⇒ **立 `GATE-MATRIX-OUTCOL`**（多值出参列的表内几何口径待裁：是否统一为单值 / 是否允许标记列 / 门禁如何判），**登记 ≠ 豁免**，本轮**不扩大改动面**。
-- ⚠ **方法论登记（本轮第三次自我订正，累计：裁定 60③ / 裁定 62 计数 / 本条）**：**判据必须写清「测什么」与「不测什么」** —— 「g1 处非空白」≠「码起点 == g1」。⇒ **新规则**：几何类判据**必须以「被测对象的起点」为基准**，不得用「在被测位置上有非空白字符」近似；此类判据**必须配一条反例（变异）**自证有牙齿。
+- **裁定的实质结论（订正后）**：**裁定 177 的原表述「8 头四者齐平」过宽，订正为「8 头码列四者精确齐平；出参列 7 头单值齐平，`Sparse.h` 为多值出参列（既存结构，单值判据不适用）」**。`Sparse.h` 的多值出参列**不是本项引入**（组员只把分隔线第三组右移 1 列，消除了主值列的 +1 偏差；`x 保持原值` / `report 回填` / 空续行的偏差为**既存**）⇒ **立 `GATE-MATRIX-OUTCOL`**（多值出参列的表内几何口径待裁：是否统一为单值 / 是否允许标记列 / 门禁如何判），**登记 ≠ 豁免**，本轮**不扩大改动面**。
+- ⚠ **方法论登记（本轮第三次自我订正，累计：裁定 172③ / 裁定 174 计数 / 本条）**：**判据必须写清「测什么」与「不测什么」** —— 「g1 处非空白」≠「码起点 == g1」。⇒ **新规则**：几何类判据**必须以「被测对象的起点」为基准**，不得用「在被测位置上有非空白字符」近似；此类判据**必须配一条反例（变异）**自证有牙齿。
 
 ---
 
@@ -1809,7 +1809,7 @@
 - ⚠ **门禁影响实测**：矩阵行码列清空 ⇒ 该行的 PM002 **消 1**（`prose_matrix_check` 差异数由 329 降为 328）⇒ **判据只许变严**的方向上前进（消掉一条「矩阵比散文宽」的差异），**未放宽任何判据**。
 
 **关联章节**：`include/XF/Solver/Convergence.h`（`XfSolver_FaultText` 的 `@return` · 失败矩阵块 · 共同纪律段 · 变更记录）· `src/Solver/Convergence/Convergence.cpp`（实现：失败一律返 0）· `tests/Unit/Solver/TestConvergence.cpp`（4 处负路径断言已钉「返 0」）· `tools/prose_matrix_check.py`（PM002）· `tools/failmatrix.py`。
-裁定 62、裁定 67。
+裁定 174、裁定 67。
 
 ---
 
@@ -1828,7 +1828,7 @@
 - ⚠ **组员如实报出的两条未落项**（台账登记与证据索引登记**不在其路权**）：`docs/BACKLOG/queue.json` 与 `docs/DEFECTS/evidence/README.md` 的索引登记**由我在本裁定一并处理**（见队列与索引）。
 
 **关联章节**：`tools/abi.py`（`FIELD_RE`）· `docs/ABI/XF_0.1.0-abi.txt`（2541 条）· `include/XF/Core/Handle.h` · `docs/DEFECTS/evidence/abi_voidptr_impact.md` · `tools/deadopts.py`（G10 的解析器**看得见**这些字段 ⇒ 两门禁盲点**不重叠**）。
-裁定 58、裁定 63。
+裁定 170、裁定 175。
 
 ---
 
@@ -1844,23 +1844,23 @@
 - ⚠ **§15.2 未登记「残差趋势 → 量级」代理**（§7.4 表注④ 明写「残差历史缺口未纳入 §15.2 登记，另行待裁」）⇒ **由我在本裁定补登记**（见 §15.2 的 P-6 行）。
 
 **关联章节**：`src/Solver/Convergence/Convergence.cpp`（规则表 · 收紧 1 · 编译期对齐断言）· `tests/Unit/Solver/TestConvergence.cpp` · `txt/XF/09_非线性与线性求解设计.md §7.4 / §15.2` · `include/XF/Solver/Convergence.h`（头注「rev2 · 共 20 条」）· `docs/DEFECTS/evidence/convergence_rule_gaps.md`。
-裁定 62、裁定 64、裁定 67、裁定 69。
+裁定 174、裁定 176、裁定 67、裁定 69。
 
 ---
 
 ## 裁定 72：L8 **ctx 过渡绑定表迁移**验收（模块级可变状态清零）+ **G-7 双份初始化登记**
 
 - **报出来源**：`L8-CTX-BINDING-MIGRATE` 组员交稿（`src/Solver/LayerCtx/LayerCtx.cpp` 142→**66** 行 · `tests/Unit/Solver/TestLayerCtx.cpp` 257→**375** 行（断言 110→**974**）· `docs/DEFECTS/evidence/l8_ctx_binding_migrate.md` 426 行）。
-- **交付实质**：过渡绑定表（固定容量 32 的函数内 `static Binding table[32]`）与其自旋锁（函数内 `static std::atomic_flag`）、以及与 Analysis 层**同名**的 `XfSolver_AskCtx` 定义 ⇒ **全部删除**；绑定关系改为**由分析对象自身持有**（`AnalysisImpl::ctx` 内嵌成员）⇒ **裁定 63 登记的强制迁移义务履行完毕**。
+- **交付实质**：过渡绑定表（固定容量 32 的函数内 `static Binding table[32]`）与其自旋锁（函数内 `static std::atomic_flag`）、以及与 Analysis 层**同名**的 `XfSolver_AskCtx` 定义 ⇒ **全部删除**；绑定关系改为**由分析对象自身持有**（`AnalysisImpl::ctx` 内嵌成员）⇒ **裁定 175 登记的强制迁移义务履行完毕**。
 - **实测（组员 + 负责人复核 ctest）**：**模块级可变 `static` 2 → 0**（文件作用域 0→0，函数内 2→0；改后全文 `static` 仅剩 3 处，其中 1 处是 `static_cast`、2 处在注释里）；独立编译 `-Wall -Wextra -Werror` **零告警**；独立链接运行 **asserts=974 failed=0**；两次运行 md5 相同；**ASan+UBSan 零报告零泄漏**；**6/6 变异全部变红**（且改用空指针守卫后**只红不崩**，消除旧套件「先红后段错误」）；**ABI 快照一致（2541 条）⇒ 公共面零变化**。
 - **负责人裁定 ① —— 既有测试改写（组员请求复核）**：**采信**。逐条依据：`CaseLayout` / `CaseInit` **逐字保留**（布局与初始化契约与绑定形态无关）；`CaseAskUnique` / `CaseFaultInterop` / `CaseFamilyNotEnabled` **判据保留、句柄来源换真**（假句柄在新模型下必然借不到 ctx）；`CaseOomWhenTableFull` **整体删除**（它测的正是过渡表 ⇒ 新模型下 `XF_OOM` 永不出现 ⇒ 该用例必然失败），由 `CaseBorrowAfterDestroy` + `CaseBorrowManyAnalyses`（**40 个真分析 > 旧容量 32** ⇒ 直接证伪「固定容量」缺陷）替代；新增「借的是借用视图而非副本」「故障槽不串台」断言。
 - ⚠ **G-7（组员报出）—— 双份等价初始化（技术债，本裁定登记并派工）**：`Analysis.cpp` 的 `InitCtxInPlace` 与公共入口 `XfSolverCtx_Init` 是**两份等价初始化** ⇒ 两处将来可能漂移。组员给出的原理由（「避免把 `LayerCtx.o` 拉进链接」）**在重复符号消失后已不成立**（`Solver/LayerCtx/LayerCtx.cpp` 本就在 SOURCES 里）⇒ **采纳组员建议：改回调用公共入口**，并**登记为强制项**（一次实现、一次真值）⇒ **立 `L8-CTX-INIT-SINGLE`**，归 `src/Solver/Analysis/Analysis.cpp` 路权。
 - ⚠ **其余三条只报告**（不在本轮范围）：**G-4** `XF_OOM` 对 `XfSolver_AskCtx` 已**不可达**（矩阵仍列「惰性创建失败」⇒ 矩阵与实现有落差，须改矩阵或恢复可达性）⇒ 并入 `GATE-FAILMATRIX` 台账处置；**G-8** 头声明的 `ctx-confined` 与实现侧口径**不冲突**（实现更弱）⇒ 无需动作；**G-9** 本套件的跨层接线依赖（`xf_tests_solver_layerctx` 依赖分析层实现）⇒ 记录为**已知依赖**（冻结公共头下不可避免：`XfAnalysis_Create` 是唯一造分析对象的入口）。
 - ⚠ **裁定 68 的接线项已由负责人完成**：`src/CMakeLists.txt` 加 `Solver/Analysis/Analysis.cpp` ⇒ `gen_stub.py` 自动摘除 `src/Solver/Analysis/Stub.cpp`（真实实现 194→**203**、桩 269→**260**）⇒ `tests/CMakeLists.txt` 注册 `xf_tests_solver_analysis` ⇒ **ctest 40 → 41 用例，全绿**。⇒ **ABI 无需重基线**（公共头签名/字段/枚举**一字未动** ⇒ 快照 2541 条不变）。
-- **验收结论**：**采信并合入**。⇒ 裁定 60 关键路径：**5.5 步（ctx 公共面）完成 · 迁移完成 · 接线完成** ⇒ **3′**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）的闸门**现已解除**；**3′ 落地之后**才可撤那 6 处承诺（裁定 52⑥ 的顺序**不得颠倒**）。
+- **验收结论**：**采信并合入**。⇒ 裁定 172 关键路径：**5.5 步（ctx 公共面）完成 · 迁移完成 · 接线完成** ⇒ **3′**（L8 层把不收敛写进 ctx fault 槽 + 强制 verdict 出参）的闸门**现已解除**；**3′ 落地之后**才可撤那 6 处承诺（裁定 164⑥ 的顺序**不得颠倒**）。
 
 **关联章节**：`src/Solver/LayerCtx/LayerCtx.cpp` · `src/Solver/Analysis/Analysis.cpp` · `tests/Unit/Solver/TestLayerCtx.cpp` · `tests/Unit/Solver/TestAnalysis.cpp` · `docs/DEFECTS/evidence/l8_ctx_binding_migrate.md` · `docs/DEFECTS/evidence/l8_analysis_impl.md` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/gen_stub.py`。
-裁定 52、裁定 60、裁定 63、裁定 68。
+裁定 164、裁定 172、裁定 175、裁定 68。
 
 ---
 
@@ -1869,7 +1869,7 @@
 - **报出来源**：`L8-CTX-3PRIME` 组员的范围与方案对比报告（`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`，636 行 · **只出方案不代裁**）。
 - **负责人独立核验（8 条关键事实，逐条复现成立）**：
   1. `src/Solver/**` 返 `NO_CONVERGE` 的实现命中 **0** ⇒ 九族**全为桩** ⇒ 「不收敛降级成状态码」目前是**契约层承诺**，实现尚未兑现；
-  2. 九族 ctx 首参入口合计 **31**（Coupled 2 / Explicit 4 / Fatigue 2 / Fluid 3 / Heat 4 / Nonlinear 2 / Optimization 5 / Spectral 4 / Transient 5）⇒ 与裁定 60 登记一致；
+  2. 九族 ctx 首参入口合计 **31**（Coupled 2 / Explicit 4 / Fatigue 2 / Fluid 3 / Heat 4 / Nonlinear 2 / Optimization 5 / Spectral 4 / Transient 5）⇒ 与裁定 172 登记一致；
   3. `XfSolver_AskFault` 的实现落在 `src/Solver/Convergence/Stub.cpp` ⇒ **仍是桩**（而 `XfSolver_AskFaultCtx` / `XfSolver_AskVerdict` 在 `Fault.cpp` 已是真实现）；
   4. 7 个承载符号（`XfSolver_ReportVerdict` / `XfSolver_AskVerdict` / `XfSolver_AskFaultCtx` / `XfSolver_AskFault` / `XfSolver_AskCtx` / `XfSolver_NextAction` / `XfSolver_FaultText`）**全部已在 ABI 基线**（各命中 1）⇒ **零 ABI 变化**可行；
   5. `Analysis.cpp` 的 `RunStep` 内只有**注释标记**的「求解后端接入点」（`★` 注释）⇒ **ctx 从未传给族入口**；
@@ -1881,24 +1881,24 @@
   |---|---|---|
   | **数值不收敛（真·3′ 对象）** | Fatigue · Fluid · Coupled(4 处) | 写 ctx fault 槽；**保留**其状态码作为段语义（见裁定 ③） |
   | **模型事实（不可行 ≠ 不收敛）** | Optimization（`XF_MATH_NO_CONVERGE` 表「**无可行解**」） | **不并入**撤承诺清单 ⇒ **清单维持 6 处，不扩为 7**；但登记「该码在 Optimization 同时承担『不可行』与『不收敛』两义 ⇒ 需在 3′ 时区分（可能要两个码 ⇒ 公共面问题 ⇒ 另立裁定）」 |
-  | **段语义已正确** | Spectral（`XF_LINALG_NO_CONVERGE`，裁定 53③ 已明定不在清单内） | **允许双通道**（见裁定 ③）；**不入** 6 处清单 |
+  | **段语义已正确** | Spectral（`XF_LINALG_NO_CONVERGE`，裁定 165③ 已明定不在清单内） | **允许双通道**（见裁定 ③）；**不入** 6 处清单 |
   | **模型病态（有意设计）** | Heat（`XF_BAD_PARAM` + 「不收敛意味着约束/材料病态」） | **不纳入 3′ 写回清单，不改**；理由：把它写进 fault 槽反而**丢失**「模型病态 ⇒ 改模型」这个明确信号；**登记**为待复核（若日后 Heat 引入非线性 ⇒ 线性性前提失效 ⇒ 该定性需重审 ⇒ `GATE-HEAT-NOCONVERGE`） |
   | **已正确** | Nonlinear（`XF_OK` + `report->outcome`）· Transient（`XF_OK` + 失败计数） | 只需**接上 fault 槽**（补诊断细节），语义不动 |
   | **不适用** | Explicit（本层无迭代） | 无 |
 - **裁定 ②（「强制 verdict」的三种界定）—— 取路线 C**：**A 写侧强制**（每个不收敛出口必过 `XfSolver_ReportVerdict`）+ **读端义务**（宿主必须能读到 verdict）+ **Analysis 兜底检出**（族若忘了写 ⇒ Analysis 检出并报）。
-  理由：① **零公共面变化** ⇒ 裁定 60④「九族入口签名一字不改」**得以延续** ⇒ **路线 B（族入口加 verdict 出参）否**（必然 ABI 破坏）；② 承载符号 7 个**全在 ABI 基线**（实测）⇒ 不需要新增任何公共入口；③ `XfSolver_ReportVerdict` 本就标注 `[INTERNAL]`「调用方是求解层」⇒ 语义与「九族写槽」完全吻合；④ **「兜底」是防「族忘记写」的唯一机制** ⇒ 不可省。
-- **裁定 ③（重要澄清：3′ 是「增补诊断通道」，不是「取消状态码」）**：**凡「数值不收敛」的族，都可以**同时（a）返**段语义正确**的状态码（`XF_MATH_NO_CONVERGE` / `XF_LINALG_NO_CONVERGE`）+（b）写 ctx fault 槽（结构化诊断与建议）⇒ 二者**不冲突**：状态码表达「这一类失败」，fault 槽表达「细节与建议」。⇒ 与「数值失败与状态码严格分离」总纲**同向**。⇒ **推论**：裁定 60 那 6 处「承诺」的语义问题**不是**「码用错了」，而是「**只有码、没有结构化诊断**」⇒ 3′ 的落地形态是**补通道**，**不是**逐个改码。
+  理由：① **零公共面变化** ⇒ 裁定 172④「九族入口签名一字不改」**得以延续** ⇒ **路线 B（族入口加 verdict 出参）否**（必然 ABI 破坏）；② 承载符号 7 个**全在 ABI 基线**（实测）⇒ 不需要新增任何公共入口；③ `XfSolver_ReportVerdict` 本就标注 `[INTERNAL]`「调用方是求解层」⇒ 语义与「九族写槽」完全吻合；④ **「兜底」是防「族忘记写」的唯一机制** ⇒ 不可省。
+- **裁定 ③（重要澄清：3′ 是「增补诊断通道」，不是「取消状态码」）**：**凡「数值不收敛」的族，都可以**同时（a）返**段语义正确**的状态码（`XF_MATH_NO_CONVERGE` / `XF_LINALG_NO_CONVERGE`）+（b）写 ctx fault 槽（结构化诊断与建议）⇒ 二者**不冲突**：状态码表达「这一类失败」，fault 槽表达「细节与建议」。⇒ 与「数值失败与状态码严格分离」总纲**同向**。⇒ **推论**：裁定 172 那 6 处「承诺」的语义问题**不是**「码用错了」，而是「**只有码、没有结构化诊断**」⇒ 3′ 的落地形态是**补通道**，**不是**逐个改码。
 - **裁定 ④（实现路径的第一个子项 = 接线，不是写 fault）**：实测 `Analysis.cpp` 的 `RunStep` 只有**注释标记**的「求解后端接入点」⇒ **ctx 从未传给族入口** ⇒ 不接线则族**写不进槽**，且会以 `XF_BAD_PARAM` 形式**静默**失败（比报错更坏）。⇒ **裁定 3′ 的子项顺序**：
-  1. **接线**：把分析的内嵌 ctx 传给族入口（`RunStep` 的接入点）+ **真实化 `XfSolver_AskFault`**（仍是桩 ⇒ 换桩为真 ⇒ **零 ABI 变化** ⇒ 裁定 60 的解锁项一并落地）；
+  1. **接线**：把分析的内嵌 ctx 传给族入口（`RunStep` 的接入点）+ **真实化 `XfSolver_AskFault`**（仍是桩 ⇒ 换桩为真 ⇒ **零 ABI 变化** ⇒ 裁定 172 的解锁项一并落地）；
   2. 族侧写 fault 槽（九族按裁定 ① 的分类逐族落地）；
   3. Analysis 兜底检出「族未写 verdict」；
   4. 读端义务（宿主可读到 verdict）。
   ⇒ **立 `L8-CTX-WIRING`**（子项 1）—— ⚠ **与 `L8-CTX-INIT-SINGLE` 同改 `src/Solver/Analysis/Analysis.cpp` ⇒ 同文件多写者必须串行 ⇒ `blockedBy L8-CTX-INIT-SINGLE`**。
-- ⚠ **仍未解除的闸门**：本裁定**不**解除第 4 步「撤 6 处承诺」的前置（裁定 52⑥ 的顺序**不得颠倒**）：3′ 的 4 个子项全部落地后，才进入第 4 步。
+- ⚠ **仍未解除的闸门**：本裁定**不**解除第 4 步「撤 6 处承诺」的前置（裁定 164⑥ 的顺序**不得颠倒**）：3′ 的 4 个子项全部落地后，才进入第 4 步。
 - ⚠ **诚实边界**：裁定 ① 的分类基于**契约文本**（族全是桩）⇒ 实现真实化后**可能暴露新的分类问题**（例如 Optimization 的「不可行」在实现里如何判定）⇒ 3′ 落地时**逐族复核**，发现偏差**报我裁定**，不得自行改判据。
 
 **关联章节**：`docs/DEFECTS/evidence/l8_fault_writeback_scope.md`（636 行）· `include/XF/Solver/{Fault.h, LayerCtx.h, Convergence.h, Analysis.h}` · 九族族头与 `Stub.cpp` · `src/Solver/Analysis/Analysis.cpp`（`RunStep` 接入点 · `ReportVerdict` 生产者 2 处）· `src/Solver/Fault/Fault.cpp` · `src/Solver/Convergence/{Convergence.cpp, Stub.cpp}`（`XfSolver_AskFault` 仍是桩）· `docs/ABI/XF_0.1.0-abi.txt`（7 个承载符号）· `include/XF/Solver/{Optimization.h, Spectral.h, Heat.h}`（分类依据）。
-裁定 51、裁定 52、裁定 53、裁定 60、裁定 72。
+裁定 163、裁定 164、裁定 165、裁定 172、裁定 72。
 
 ---
 
@@ -1910,14 +1910,14 @@
   - **修复后实测**：`build/verify_fflush.sh` 的探针同样故意红一条后 `abort` ⇒ 输出里 **`FAIL ... 1 == 2` 与 `MARKER-AFTER-FAIL` 均可见** ⇒ **判据不再失声**。
   - **修复内容**：`Fail` / `Report` / `XF_ASSERT_OK` 的输出后各加一次 `std::fflush(stdout)`（**纯测试框架改动，不涉及任何被测代码**）⇒ `lint 0`（187 文件）· `plancheck 0` · `abi 快照一致（2541 条）`。
   - ⚠ **这条修复的意义超出单个套件**：**负责人验收所依赖的判据本身**必须可靠 —— 否则「组员说测试红了」与「我复现看到红」都可能被缓冲吞掉。
-- **L8 ctx 初始化归一验收（采信并合入）**：`src/Solver/Analysis/Analysis.cpp` **删除**自带的那份 ctx 初始化实现（`InitCtxInPlace`），改为调用公共入口 `XfSolverCtx_Init`（**显式检查返回码** ⇒ 失败则 `XfArena_Destroy` 回滚 + 返回该码 + 不写出参）；新增 2 条 `static_assert` 钉死 `offsetof(XfSolverCtx, fault) == 0` 与 `structSize` 的位置（裁定 60① 的硬约定）。组员自证：**逐字段等价表 7 项全同**（含 `fault` 全字段 `memcmp` 逐字节通过）· 断言 **178 → 230（+52）** · **7/7 变异全部有牙齿**（M3「分析层重新塞一份发散实现」被等价判据抓住；**M7 破坏 fault 偏移 ⇒ 编译期 `static_assert` 失败**）· ctest **41/41** · ABI 2541 一致 · 两次运行 stdout 逐字节相同。
+- **L8 ctx 初始化归一验收（采信并合入）**：`src/Solver/Analysis/Analysis.cpp` **删除**自带的那份 ctx 初始化实现（`InitCtxInPlace`），改为调用公共入口 `XfSolverCtx_Init`（**显式检查返回码** ⇒ 失败则 `XfArena_Destroy` 回滚 + 返回该码 + 不写出参）；新增 2 条 `static_assert` 钉死 `offsetof(XfSolverCtx, fault) == 0` 与 `structSize` 的位置（裁定 172① 的硬约定）。组员自证：**逐字段等价表 7 项全同**（含 `fault` 全字段 `memcmp` 逐字节通过）· 断言 **178 → 230（+52）** · **7/7 变异全部有牙齿**（M3「分析层重新塞一份发散实现」被等价判据抓住；**M7 破坏 fault 偏移 ⇒ 编译期 `static_assert` 失败**）· ctest **41/41** · ABI 2541 一致 · 两次运行 stdout 逐字节相同。
   - **负责人采信**：技术债**已消**（`InitCtxInPlace` 从源码删除 ⇒ 「只剩一份」是可审阅的事实，测试钉的是语义等价）；M1/M6 实测坐实「分析层 → 公共入口」的**运行期依赖边**真实存在（改公共入口默认值，分析对象的 ctx 同步跟着变）。
   - ⚠ **提交时序**：本项改动与在飞的 `L8-CTX-WIRING`（同改 `Analysis.cpp` 与 `TestAnalysis.cpp` ⇒ **同文件多写者必须串行**）**合并为一个提交**，提交信息分述两批 ⇒ **不单独提交半成品**。
 - ⚠ **两项登记（组员报出、不在其路权）**：① `src/Solver/Analysis/Analysis.cpp` 文件头 20–22 行的段落**已过时**（仍写「两份定义并存 ⇒ 链接期重复符号」「接线须知…」—— 过渡绑定表迁移已由裁定 72 完成）⇒ **登记**，随 `L8-CTX-WIRING` 一并订正（该文件当前由该批次持有）；② `docs/DEFECTS/evidence/l8_analysis_impl.md` §3.3「上下文的初始化**为什么不**调用 `XfSolverCtx_Init`」**已被本项推翻**（该文自己写明「迁移完成后，建议改回调用公共入口（待办，非缺陷）」）⇒ **登记**，须同步订正（证据件由负责人统一维护）。
 - ⚠ **另一条组员报出的既有隐患（已由组员在套件内修）**：`TestAnalysis.cpp` 的 `CaseRunStep` 有**裸解引用** `v.fault->code`（判定读不出来时崩在段错误 ⇒ 判据失声）⇒ 组员按姊妹套件同款加了空指针守卫（**断言数不变**）。
 
 **关联章节**：`tests/Framework/Assert.h`（`XfTest::Fail` / `Report` / `XF_ASSERT_OK`）· `src/Solver/Analysis/Analysis.cpp` · `tests/Unit/Solver/TestAnalysis.cpp` · `include/XF/Solver/LayerCtx.h`（`XfSolverCtx` 布局）· `src/Solver/LayerCtx/LayerCtx.cpp`（公共入口实现）· `build/fflush_cmp/`（对照探针）· `build/verify_fflush.sh`（修复后自证）。
-裁定 60、裁定 63、裁定 72、裁定 73。
+裁定 172、裁定 175、裁定 72、裁定 73。
 
 ---
 
@@ -1939,18 +1939,18 @@
 - **验收结论**：**采信并合入**。裁定 70 的主线 C **落地**：指针字段的增 / 删 / 改名 / 重排 / 类别变化**不再失明** ⇒ 与 G5 形成**互补双轨**（G5 记名字 + 字段名；G5-ptr 记指针槽位的存在性 + 序号 + 类别）⇒ 失明总数由 **22** 降为 **0**（指针域内）。
 
 **关联章节**：`tools/abi_ptr.py` · `docs/ABI/XF_0.1.0-abi-ptr.txt`（140 条槽位）· `tests/Unit/Gate/TestAbiPtr.py`（反例自测）· `tools/abi.py`（G5，**零改动**）· `tools/deadopts.py`（G10 解析器对照）· `include/XF/Core/Handle.h` · `include/XF/Solver/LayerCtx.h`（挂载点声明原文）· `docs/DEFECTS/evidence/abi_voidptr_impact.md` · `tests/CMakeLists.txt`。
-裁定 58、裁定 63、裁定 70。
+裁定 170、裁定 175、裁定 70。
 
 ---
 
-## 裁定 76：失败矩阵**出参列的锚点口径**定案（采信「单元格起点」）+ **裁定 65 订正的再订正**（第 4 次自我订正）+ `Solver/LayerCtx.h` 真错位**已修**
+## 裁定 76：失败矩阵**出参列的锚点口径**定案（采信「单元格起点」）+ **裁定 177 订正的再订正**（第 4 次自我订正）+ `Solver/LayerCtx.h` 真错位**已修**
 
 - **报出来源**：`GATE-MATRIX-OUTCOL` 组员的**全仓普查 + 口径方案对比**（`docs/DEFECTS/evidence/matrix_outcol_policy.md`，997 行 · 只出方案不代裁）。
-- ⚠ **裁定 65 订正的再订正（负责人第 4 次自我订正，累计：裁定 60③ / 裁定 62 计数 / 裁定 65 / 本条）**：裁定 65 订正把「出参列」表述为「**7 头单值齐平，`Sparse.h` 为多值出参列**」⇒ **该表述不精确，源于我把两个不同锚点混为一谈**：
+- ⚠ **裁定 177 订正的再订正（负责人第 4 次自我订正，累计：裁定 172③ / 裁定 174 计数 / 裁定 177 / 本条）**：裁定 177 订正把「出参列」表述为「**7 头单值齐平，`Sparse.h` 为多值出参列**」⇒ **该表述不精确，源于我把两个不同锚点混为一谈**：
   - **单元格起点**（出参区的第一个非空白字符）vs **值文本起点**（出参文本自身首字符）——当出参单元格里带 ASCII 标记词（如 `x 保持原值`）时二者相差该标记宽度；
   - 组员全仓普查（**42 块 / 63 头 / 281 数据行 / 56 续行 / 284 出参单元格**）的实测结论是：**41/42 块的出参单元格起点精确落在分隔线第三组起点**；`Sparse.h` / `Linalg/Dense.h` / `Linalg/Iter.h` 的「多值」是**同一入口的多个出参子项**（`x 保持原值` / `report 回填` / `status`），其**单元格起点仍精确齐平**（值文本起点多值只是标记词造成的表象）；
-  - ⇒ **裁定 65 订正的表述订正为**：「8 头**码列**四者精确齐平（成立，保留）；**出参列**：全仓 **41/42 块**出参**单元格起点**精确齐平（`Sparse.h` 等 3 头为多子项，单元格起点仍齐平）；**唯一真错位块 = `Solver/LayerCtx.h`**」。
-- ⚠ **真错位的归属与处置 —— 这是我的责任**：`include/XF/Solver/LayerCtx.h` 是**我**在裁定 63 新建的公共头，其失败矩阵块**从未做过几何对齐**（表头「失败状态码」@25 vs G2=26 偏 −1、「出参」@48 vs G3=54 偏 −6、数据行码@27 偏 +1、出参@56 偏 +2）⇒ **负责人自提订正并已落地**：表头两标签与两数据行按分隔线组起点重排 ⇒ **复核实测全部 Δ=0**（码@26 / 出参@54 / 表头标签@26、@54）⇒ 纯空白 ⇒ **ABI 快照零变化**；补 `rev2` 留痕。
+  - ⇒ **裁定 177 订正的表述订正为**：「8 头**码列**四者精确齐平（成立，保留）；**出参列**：全仓 **41/42 块**出参**单元格起点**精确齐平（`Sparse.h` 等 3 头为多子项，单元格起点仍齐平）；**唯一真错位块 = `Solver/LayerCtx.h`**」。
+- ⚠ **真错位的归属与处置 —— 这是我的责任**：`include/XF/Solver/LayerCtx.h` 是**我**在裁定 175 新建的公共头，其失败矩阵块**从未做过几何对齐**（表头「失败状态码」@25 vs G2=26 偏 −1、「出参」@48 vs G3=54 偏 −6、数据行码@27 偏 +1、出参@56 偏 +2）⇒ **负责人自提订正并已落地**：表头两标签与两数据行按分隔线组起点重排 ⇒ **复核实测全部 Δ=0**（码@26 / 出参@54 / 表头标签@26、@54）⇒ 纯空白 ⇒ **ABI 快照零变化**；补 `rev2` 留痕。
 - **口径定案（组员请裁的三点）**：
   1. **锚点取「单元格起点」**（出参区第一个非空白字符），**不取值文本起点** ⇒ 判据 = 「每个出参单元格首字符 == 分隔线第三组起点」。理由：单元格起点是**结构性**量（与内容文本无关），值文本起点会因 ASCII 标记词产生**假偏差**（`Dense.h` / `Iter.h` 会被误报）⇒ **只许变严的方向上**，锚点取单元格起点**更准**。
   2. **允许多子项**（同一入口的出参可有多个子项，如 `x 保持原值` / `report 回填` / `status`），**但子项边界须在共同纪律段声明** ⇒ 不引入「单元格内次级语法」的歧义。
@@ -1960,8 +1960,8 @@
 - ⚠ **量化事实（组员实测，我采信并复用了其方法 —— 复用 `tools/failmatrix.py` 的 `parse_matrix()`，不另写第二份解析器）**：42 块 / 281 数据行（与 `prose_matrix_check` 的 281 入口一致）/ 56 续行（53 空续行）/ 284 出参单元格 / 15 种出参文本；**码列 → 出参列的溢出余量全仓最小为 1**（无一行 ≤ 0）；块最宽行 120（5 块顶满 lint 硬限）⇒ **几何门禁须容许「余量为 1」而不得判红**。
 - ⚠ **组员如实报出的一个自查**：报告成稿过程中 `lint` 由 187 降为 186、`plancheck` 由 170 降为 169 —— 归因于**他人在飞改动**（`src/Solver/Convergence/Stub.cpp` 被删），两门禁只扫 `include|src|tests|tools` 的 `.h/.cpp/.py` ⇒ 本件（`docs/**.md`）不在扫描集内 ⇒ **与本件无关**；已在报告 §9.2 留痕。**负责人复核：认定该归因成立**（两门禁的扫描集确实不含 `docs/`）。
 
-**关联章节**：`docs/DEFECTS/evidence/matrix_outcol_policy.md`（997 行）· `include/XF/Solver/LayerCtx.h`（`rev2` · 失败矩阵块）· `include/XF/Linalg/{Sparse,Dense,Iter}.h`（多子项形态）· `tools/failmatrix.py`（`parse_matrix` · 块定位口径）· `tools/prose_matrix_check.py`（281 入口口径）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 57 / 61 / 65 及其订正段。
-裁定 57、裁定 61、裁定 63、裁定 65。
+**关联章节**：`docs/DEFECTS/evidence/matrix_outcol_policy.md`（997 行）· `include/XF/Solver/LayerCtx.h`（`rev2` · 失败矩阵块）· `include/XF/Linalg/{Sparse,Dense,Iter}.h`（多子项形态）· `tools/failmatrix.py`（`parse_matrix` · 块定位口径）· `tools/prose_matrix_check.py`（281 入口口径）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 169 / 61 / 65 及其订正段。
+裁定 169、裁定 173、裁定 175、裁定 177。
 
 ---
 
@@ -1970,11 +1970,11 @@
 - **报出来源**：`L8-CTX-WIRING`（3′ 子项① 接线）、`PROSE-GAP-SESSION-ASKCHECKPOINT`（散文补正）、`AMG-RATIO-SWEEP`（粗化比阈值标定）三份组员交稿。
 - **验收 ① `L8-CTX-WIRING`（3′ 子项①）—— 通过**：
   - **写侧**：`XfAnalysis_RunStep` 步驱动前**复位本分析自己的**故障槽（`XfFaultCtx_Init` ⇒ `hasVerdict=0` ⇒ **上一步判定不串台**，别的分析的槽不受影响）；把**本分析的内嵌 ctx** 交给族入口（`CallSolveBackend(ctx, …)` ⇒ 族写的正是本分析的槽）；步末做**二次合并**（族给的诊断 + 步级记账：`stepId`/`incId`/`tryNums`/`cutbackCount`/`incSize`）⇒ **故障里不再是写死的占位值**。
-  - **读侧**：`XfSolver_AskVerdict` 读回判定 ⇒ **判定与故障成对解读**（裁定 52⑤：非「已收敛」而无故障 ⇒ `XF_BAD_PARAM`；「已收敛」却带故障 ⇒ `XF_BAD_PARAM`）。
+  - **读侧**：`XfSolver_AskVerdict` 读回判定 ⇒ **判定与故障成对解读**（裁定 164⑤：非「已收敛」而无故障 ⇒ `XF_BAD_PARAM`；「已收敛」却带故障 ⇒ `XF_BAD_PARAM`）。
   - **未接入路径不伪装**：族侧全为桩 ⇒ `XF_NOT_IMPLEMENTED`（MILD）⇒ **不写出参、不写故障槽** ⇒ 与「接入但不收敛」**不混同**。
   - **`XfSolver_AskFault` 换桩为真**：只读转发（分析 → 内嵌 ctx → ctx 故障槽）⇒ 与 ctx 级通道是**同一份数据**的两种取法 ⇒ **零公共面变化**（入口早已在 ABI 基线）⇒ **不需要 ABI 重基线**。桩 `src/Solver/Convergence/Stub.cpp` 随之删除（它只承担这一个入口）⇒ **接线与摘桩由负责人统一做**。
   - **⚠ 入参形态已核实（非缺陷）**：公共头的 `void* analysis` 表达不了「整数句柄」，实现按 **与 `XfSolver_AskCtx` 同形**的约定承载 ⇒ 调用方传 `&ana`（`ana` 为 `XfAnalysis` 整数句柄变量）⇒ 与 `XfAnalysis_RunStep` / `XfSolver_AskCtx` 的调用范式**完全一致**（实测 `tests/Unit/Solver/TestAnalysis.cpp` 的 `CreateAnalysis` 辅助函数即此形态）。
-  - **⚠ 负责人硬化订正（本裁定新增，实现侧 4 行）**：步末补写判定时**不再 `(void)` 丢弃** `XfSolver_ReportVerdict` 的返回码（原实现把上报失败静默吞掉 ⇒ 会让「判定与故障不成对」的状态到达宿主）⇒ **上报失败即返回 `XF_BAD_PARAM` 且不写 `result`**（失败即「没有这个结果」）⇒ 与 `Solver/Fault.h` 的不变量「写不出故障的上报路径恒返 XF_BAD_PARAM（不降级 XF_OK）」**逐字对齐**（裁定 52⑤）。⚠ 纯实现内改动 ⇒ **公共面零变化、ABI 快照零漂移**。
+  - **⚠ 负责人硬化订正（本裁定新增，实现侧 4 行）**：步末补写判定时**不再 `(void)` 丢弃** `XfSolver_ReportVerdict` 的返回码（原实现把上报失败静默吞掉 ⇒ 会让「判定与故障不成对」的状态到达宿主）⇒ **上报失败即返回 `XF_BAD_PARAM` 且不写 `result`**（失败即「没有这个结果」）⇒ 与 `Solver/Fault.h` 的不变量「写不出故障的上报路径恒返 XF_BAD_PARAM（不降级 XF_OK）」**逐字对齐**（裁定 164⑤）。⚠ 纯实现内改动 ⇒ **公共面零变化、ABI 快照零漂移**。
 - **验收 ② `PROSE-GAP-SESSION-ASKCHECKPOINT` —— 通过**：`include/XF/Runtime/Session.h` 的 `XfSession_AskCheckpoint` 散文补齐**参数检查分支**（`@return` 补 `XF_BAD_PARAM`；另加 `@note` 点明本行另列的 `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` 由**共同纪律段**统一声明）。
   - **独立复核（负责人）**：矩阵块第 217 行确实列 `XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW`；共同纪律段（224–228 行）确实统一声明了 `XF_OVERFLOW` 与 `XF_NOT_IMPLEMENTED` 的语义 ⇒ **散文与矩阵现已对齐**。
   - **⚠ 门禁锚点未受扰**：本头的「入口失败矩阵」锚点仍在矩阵块本体（第 209 行），新写的 `rev4` 变更记录里用的是「**失败矩阵块**」记号 ⇒ **未在锚点之前引入新记号** ⇒ 不会造成整块漏解析的假绿。
@@ -1987,7 +1987,7 @@
 - **⚠ 已知缺口（登记，不假装覆盖）**：`Solver/LayerCtx.h` 的失败矩阵把 `XfSolver_AskCtx` 的码列写成 `XF_BAD_PARAM / XF_OOM`，而实现**从不返回 `XF_OOM`**（ctx 是分析对象的内嵌成员 ⇒ 借用零分配、无惰性创建）⇒ **契约多声明了一个不可达码** ⇒ 登记为待订正项（**不阻塞**：不可达码比漏码安全，且订正涉及公共头散文 ⇒ 走契约补正批次）。
 
 **关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev4）· `src/Solver/Convergence/Convergence.cpp`（rev3）· `src/Solver/Convergence/Stub.cpp`（**已删**）· `src/CMakeLists.txt` · `include/XF/Runtime/Session.h`（rev4）· `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `tests/Unit/Solver/TestAnalysis.cpp` · `include/XF/Solver/{Fault,LayerCtx,Convergence}.h`。
-裁定 52、裁定 60、裁定 63、裁定 66、裁定 69、裁定 72、裁定 73、裁定 74。
+裁定 164、裁定 172、裁定 175、裁定 66、裁定 69、裁定 72、裁定 73、裁定 74。
 
 ---
 
@@ -1995,7 +1995,7 @@
 
 - **报出来源**：`L8-CTX-FAM-WRITE-SCOPE` 组员交稿（`docs/DEFECTS/evidence/l8_fam_write_scope.md`，397 行 · **只出方案不代裁**）。
 - **⚠ 负责人独立复核（逐条复现，全部成立）**：
-  - **「撤 6 处承诺」定位准确**：全仓 `XF_MATH_NO_CONVERGE` 在 `include/XF/Solver/` 命中 **11** 处（4 个头）⇒ 逐条对账为 **6 处 `@return` 承诺** + **3 处矩阵/纪律段附带**（`Fatigue.h` 矩阵行与纪律段 · `Fluid.h` 矩阵行）+ **Optimization 的 2 处**（不在清单）。6 处主键：`XfFatigue_Life` · `XfFluid_Solve` · `XfBlockSolveFn` · `XfOverset_Create` · `XfCosi_Exchange` · `XfCoupled_Solve` ⇒ **与裁定 51①甲 逐条对应**，且与裁定 73①「清单维持 6 处、不扩为 7」一致。
+  - **「撤 6 处承诺」定位准确**：全仓 `XF_MATH_NO_CONVERGE` 在 `include/XF/Solver/` 命中 **11** 处（4 个头）⇒ 逐条对账为 **6 处 `@return` 承诺** + **3 处矩阵/纪律段附带**（`Fatigue.h` 矩阵行与纪律段 · `Fluid.h` 矩阵行）+ **Optimization 的 2 处**（不在清单）。6 处主键：`XfFatigue_Life` · `XfFluid_Solve` · `XfBlockSolveFn` · `XfOverset_Create` · `XfCosi_Exchange` · `XfCoupled_Solve` ⇒ **与裁定 163①甲 逐条对应**，且与裁定 73①「清单维持 6 处、不扩为 7」一致。
   - **两处易混项的排除正确**：`XfOpt_Solve`（承诺 `XF_MATH_NO_CONVERGE` 但语义是「**无可行解**」⇒ 模型事实 ≠ 不收敛 ⇒ 不并入）· `XfSpectral_Solve`（承诺 `XF_LINALG_NO_CONVERGE` ⇒ **LINALG 段码**，编排层透传已有同款先例 ⇒ 允许双通道）⇒ **两者均不入 6 处清单**。
   - **「九族零承诺写 ctx fault 槽」成立**：实测 `verdict` / `Solver/Fault.h` / `XfSolver_ReportVerdict` 在 `include/XF/Solver/` 下**只出现在 `Fault.h`（12 处）与 `LayerCtx.h`（5 处）**，**九族公共头零命中** ⇒ 九族今天**根本没有承诺**写 ctx 故障槽 ⇒ 3′ 子项② 是**新增族侧义务**，不是「兑现旧承诺」。
   - **「族不写判定 ⇒ 整步失败」的代码事实成立**：`src/Solver/Analysis/Analysis.cpp` 的 `XfAnalysis_RunStep` 在族返 `XF_OK` 后立刻 `XfSolver_AskVerdict`，`vs != XF_OK` ⇒ `return XF_BAD_PARAM`；而 `src/Solver/Fault/Fault.cpp` 的 `XfSolver_AskVerdict` 在 `hasVerdict == 0` 时返 `XF_NOT_IMPLEMENTED` ⇒ **族不写判定 ⇒ 整步失败**（判定与故障**成对**才放行）。
@@ -2014,16 +2014,16 @@
 - **⚠ 子项③ 兑现确认（组员请我确认的项 —— 确认成立）**：裁定 73④ 的子项③「Analysis 兜底检出『族未写 verdict』」**已由裁定 77 的实现落地**（`RunStep` 中 `vs != XF_OK ⇒ return XF_BAD_PARAM`）⇒ **3′ 的子项①③ 已完成**，**剩子项②（族侧写槽）与子项④（读端义务）**。
 - **族落地顺序（我裁定 —— 采用报告的「甲：模板先行」）**：**`Transient` → `Spectral` → 真 3′ 三族**。理由：按「全部形参有诚实来源」实测，**`Transient`（`XfTransient_Step`）与 `Spectral`（`XfSpectral_Solve`）是当前唯一两个既已接线（`CallSolveBackend` 的 `XF_STEPKIND_TRANSIENT` / `XF_STEPKIND_MODAL`）、又能立即写槽的族** ⇒ 先在最简单场景把 `familyState` 挂载点验证掉 ⇒ 真 3′ 三族（`Fluid` / `Fatigue` / `Coupled`）各自**缺诚实来源**（`steps` 无来源 · 曲线名属宿主语义 · 回调与场缺失 ⇒ 均属**独立的公共面/宿主语义问题**，**不属子项② 范围**）⇒ 逐族另立。
 - **⚠ 第 4 步「撤 6 处承诺」必须拆成三类（这是本裁定的关键修正 —— 6 处不是同一种撤法）**：
-  - **类甲（可由 ctx 通道承载，3 处）**：`XfFatigue_Life`（#1）· `XfFluid_Solve`（#2）· `XfCoupled_Solve`（#6）⇒ 走「删 `XF_MATH_NO_CONVERGE` + 族写 ctx 故障槽 + 矩阵/散文同批改」；⚠ **顺序不得颠倒**（裁定 52⑥：撤承诺严禁早于承载落地 ⇒ 否则「无出口 ⇒ 退化成返 `XF_OK` 伪成功」）。
+  - **类甲（可由 ctx 通道承载，3 处）**：`XfFatigue_Life`（#1）· `XfFluid_Solve`（#2）· `XfCoupled_Solve`（#6）⇒ 走「删 `XF_MATH_NO_CONVERGE` + 族写 ctx 故障槽 + 矩阵/散文同批改」；⚠ **顺序不得颠倒**（裁定 164⑥：撤承诺严禁早于承载落地 ⇒ 否则「无出口 ⇒ 退化成返 `XF_OK` 伪成功」）。
   - **类乙（回调边界，另立项）**：`XfBlockSolveFn`（#3）⇒ 回调返回值是 `int32_t`（**不是 `XfStatus`**）⇒ 无 verdict 出参位置；改已发布签名 = **破坏性变更** ⇒ ADR-0016 ⇒ **走 `SOLVER-FAULT-CALLBACK`**（先出方案对比，**不代裁**）。
   - **类丙（不是 XF 的「步不收敛」，2 处）**：`XfOverset_Create`（#4，**几何/插值搜索失败**，不接 ctx）· `XfCosi_Exchange`（#5，**外部模型**不收敛、**原样透传**，不接 ctx）⇒ 二者**不得**改写成「写 ctx 槽」⇒ 应改为**各自语义的专属码**（几何/搜索失败类、外部模型透传类）⇒ **这是公共面问题（`Core/Status.h` 段内码表 + 族头矩阵）⇒ 另立裁定**，**不混进子项②**。
   - ⇒ **「撤 6 处」不是一次动作，而是 3 类的 3 条路径**；**类甲的 3 处**在真 3′ 三族落地**之后**才可撤；**类乙**等 `SOLVER-FAULT-CALLBACK` 裁定；**类丙**等新裁定。
 - **失败矩阵块缺口（与族落地同批补）**：`Coupled.h` 与 `Transient.h` **无失败矩阵块** ⇒ 各自新建（行的码集合须与各自 `@return` 散文**逐条对齐**，否则新建即 PM001/PM002）⇒ `Coupled.h` 的新建块可**一次到位**（含类丙两处的定性结论），**避免同一头二次改表**。
 - **门禁口径提醒（随落地执行）**：① **矩阵与散文必须同批改**（否则既不产生 PM001 也不产生 PM002，但**语义失同步**，门禁不拦、只能靠人工对账）；② 散文里**不得新增未列进矩阵的状态码**（否则 PM001 判红）⇒ fault 通道本身**不引入新状态码** ⇒ 子项② **不产生 PM001**；③ **不得**为「让门禁安静」而改判据。
-- **⚠ 已知缺口（登记，不假装覆盖）**：① 私有表落地前，`XfSolver_AskCtx` 的 `XF_OOM` 仍不可达（D4 的连带项，待复评）；② `Coupled.h` / `Transient.h` 的失败矩阵块**今天不存在** ⇒ `tools/failmatrix.py` 的 W003 粒度是**头**不是**入口** ⇒ 这两个头的「块缺失」**工具抓不到**（与裁定 63 G-3 同族的粒度缺口）；③ 组员自报 readScope 偏差（另读了 `Explicit.h` 等路权外文件）**已披露且不构成问题**。
+- **⚠ 已知缺口（登记，不假装覆盖）**：① 私有表落地前，`XfSolver_AskCtx` 的 `XF_OOM` 仍不可达（D4 的连带项，待复评）；② `Coupled.h` / `Transient.h` 的失败矩阵块**今天不存在** ⇒ `tools/failmatrix.py` 的 W003 粒度是**头**不是**入口** ⇒ 这两个头的「块缺失」**工具抓不到**（与裁定 175 G-3 同族的粒度缺口）；③ 组员自报 readScope 偏差（另读了 `Explicit.h` 等路权外文件）**已披露且不构成问题**。
 
 **关联章节**：`docs/DEFECTS/evidence/l8_fam_write_scope.md`（397 行）· `include/XF/Solver/Fault.h` · `include/XF/Solver/LayerCtx.h` · `src/Solver/Analysis/Analysis.cpp`（rev4）· `src/Solver/Fault/Fault.cpp` · `include/XF/Solver/{Fatigue,Fluid,Coupled,Transient,Spectral,Optimization,Nonlinear,Heat,Explicit}.h` · `tools/prose_matrix_check.py` · `tools/failmatrix.py` · `tools/abi_ptr.py`（`MOUNT_SLOTS`）。
-裁定 51、裁定 52、裁定 53、裁定 60、裁定 73、裁定 77。
+裁定 163、裁定 164、裁定 165、裁定 172、裁定 73、裁定 77。
 
 ---
 
@@ -2034,7 +2034,7 @@
 - **⚠ 回调的 `ctx` 不是层内上下文（结构上不可写槽）**：回调的 `ctx` 是**子问题上下文**，与 `include/XF/Solver/LayerCtx.h` 头注「点名排除」的读法一致 ⇒ 把回调的 `ctx` 交给 `XfSolver_ReportVerdict` **结构上不成立**（`src/Solver/Fault/Fault.cpp` 的 `SlotOf` 把入参**直接当作 `XfFaultCtx`** 读，首字段尺寸不符即 `XF_BAD_PARAM`）⇒ 回调**不可能自己写层内 ctx 的槽**。
 - **路径裁定 ⇒ 走乙（新头 + 新回调 typedef + 新入口）**：甲（父层代报）与丁（用预留码 `XF_SOLVER_COUPLE_NOT_CONV`）**否**（甲 = 父层**臆断**故障类别；丁 = 仍**丢结构化诊断**，且与裁定 78 类甲的「删 MATH 段码」口径分叉）；丙（改返回 `XfStatus` + verdict 出参、回调自己写槽）**否**（与「回调期 ctx 点名排除」这条**已定案的公开契约**冲突）⇒ **只有乙同时满足 D0/D2/D5/D6** ⇒ **新公共头由负责人起草**（ADR-0016：新增入口一律新建头，**不改已冻结的 `Coupled.h`**）。
 - **D0–D10 逐条裁定**：
-  - **D0 ⇒ 撤码（读法 A）**，并**消解我方两处裁定间的表面张力**：裁定 73①③ 的「3′ 是**增补诊断通道、不是取消状态码**」针对的是**段语义正确**的码（Spectral 的 `XF_LINALG_NO_CONVERGE` ⇒ LINALG 段「迭代未达容差」，编排层透传已有 `Linalg/Sparse.h` 先例 ⇒ **该码保留**）；而「撤 6 处」承诺的是 **MATH 段的 `XF_MATH_NO_CONVERGE`**（MATH 段 = L1「算不动」类 ⇒ **用错段**）⇒ **撤**（裁定 51①甲 / 51③ / 78 类甲 一致）⇒ **统一口径为「按段语义用码」**（裁定 51③ 的分层限定原话）。
+  - **D0 ⇒ 撤码（读法 A）**，并**消解我方两处裁定间的表面张力**：裁定 73①③ 的「3′ 是**增补诊断通道、不是取消状态码**」针对的是**段语义正确**的码（Spectral 的 `XF_LINALG_NO_CONVERGE` ⇒ LINALG 段「迭代未达容差」，编排层透传已有 `Linalg/Sparse.h` 先例 ⇒ **该码保留**）；而「撤 6 处」承诺的是 **MATH 段的 `XF_MATH_NO_CONVERGE`**（MATH 段 = L1「算不动」类 ⇒ **用错段**）⇒ **撤**（裁定 163①甲 / 51③ / 78 类甲 一致）⇒ **统一口径为「按段语义用码」**（裁定 163③ 的分层限定原话）。
     ⇒ **推论（写死）**：回调侧最终**既无码也无 verdict 出参位** ⇒ **回调必须新增一个失败表达位**；若不新增而「回调恒返 0」⇒ 即**伪成功**，**严禁**。
   - **D1 ⇒ 同步**（回调必须在 `XfCoupled_Solve` 的调用栈内完成并返回）⇒ 仓内 41 个 `int32_t` 回调**全部**是同步返回形态 + ctx-confined 是硬约束。
   - **D2 ⇒ 回调带出**（不写 ctx）⇒ 与点名排除一致；父层只做**转发**。
@@ -2056,7 +2056,7 @@
 - **⚠ 类丙两处的处置（裁定 78 挂起项 ⇒ 本裁定给出方向）**：`XfOverset_Create`（几何/插值搜索失败）与 `XfCosi_Exchange`（**外部模型**不收敛、原样透传）**不是 XF 的「步不收敛」** ⇒ 二者**不得**改写成「写 ctx 槽」⇒ 须改为**各自语义的专属码**（几何/搜索失败类、外部模型透传类）⇒ 这是 `Core/Status.h` 的**段内码表 + 族头矩阵**的公共面问题 ⇒ **另立裁定 `GATE-COUPLED-GEOM-CODE`**（不在本裁定内）。
 
 **关联章节**：`docs/DEFECTS/evidence/callback_fault_outlet.md`（388 行）· `include/XF/Solver/Coupled.h` · `include/XF/Solver/LayerCtx.h`（点名排除段）· `src/Solver/Fault/Fault.cpp`（`SlotOf`）· `src/Solver/Coupled/Stub.cpp` · `src/Solver/Analysis/Analysis.cpp`（`CallSolveBackend`）· `include/XF/Core/Status.h`（登记表 60 码）· `tools/prose_matrix_check.py` · `tools/abi.py` · `tools/abi_ptr.py` · `docs/DEFECTS/evidence/l8_fam_write_scope.md`。
-裁定 51、裁定 52、裁定 60、裁定 73、裁定 75、裁定 78。
+裁定 163、裁定 164、裁定 172、裁定 73、裁定 75、裁定 78。
 
 ---
 
@@ -2089,10 +2089,10 @@
   - **⚠ C 路径已被实测证伪 ⇒ 不再评估**：双线性列重叠 ⇒ Galerkin 粗算子**必然带正非对角元**（iso L0 的非对角元 40→184 个，随 n 线性）⇒「保 M-矩阵」方向实测把 iso48 从 0.1770 改到 **0.4598** ⇒ **记入裁定**。
 - **由此立 `AMG-ISO48-ANCHOR`**：先**判定 iso48 的 0.1770 是什么** —— 是**真实的质量退化**（可改进）还是**判定口径问题**（M2 的固有下限）？⚠ 实测线索：iso48 在 R=2/3 是 **0.0000**（1 层退化、伪满分）、R=4 是 0.1770、R=6 仍是 0.1770（**不随阈值变**）⇒ 3 层形态下它是一个**稳定值** ⇒ **必须先做 iso48 的逐层归因**，才谈得上解锁 A/B/D 三条候选。
 - **⚠ 登记① 不可注销**：各向同性达标**主要由砍层级取得**（40² 只剩 2 层）⇒ 多网格深度这一 AMG 本质仍被削弱 ⇒ 裁定 66 的登记① **维持** ⇒ 且本报告**加强**了它（深度受限是**当前算子质量下的取舍**，不是终态）。
-- **决策点处理**：①插值是否按模板宽度分级 ⇒ **方向采信 A**，但**须先解 iso48 阻塞**；②粗层算子是否以保 M-矩阵为目标 ⇒ **否**（已证伪）；③守卫作用域是否统一 ⇒ **倾向统一**（代价最小），**但**须实测 iso48 与「最粗层 > 512 损 D1b 精确性」两项影响；④登记① 可否注销 ⇒ **不可**；⑤判据是否补逐层维度 ⇒ **要补**（逐层归因显示「每加一层都变差」⇒ 逐层维度是风险面的真实暴露面）；⑥各向异性「既有形态」的边界 ⇒ **登记待裁**（与裁定 59/66 硬前置的边界，**不在本裁定内**）；⑦iso48 的 0.1770 是硬锚还是可交易项 ⇒ **硬锚**（本裁定按硬锚处理，故不解 A/B/D）。
+- **决策点处理**：①插值是否按模板宽度分级 ⇒ **方向采信 A**，但**须先解 iso48 阻塞**；②粗层算子是否以保 M-矩阵为目标 ⇒ **否**（已证伪）；③守卫作用域是否统一 ⇒ **倾向统一**（代价最小），**但**须实测 iso48 与「最粗层 > 512 损 D1b 精确性」两项影响；④登记① 可否注销 ⇒ **不可**；⑤判据是否补逐层维度 ⇒ **要补**（逐层归因显示「每加一层都变差」⇒ 逐层维度是风险面的真实暴露面）；⑥各向异性「既有形态」的边界 ⇒ **登记待裁**（与裁定 171/66 硬前置的边界，**不在本裁定内**）；⑦iso48 的 0.1770 是硬锚还是可交易项 ⇒ **硬锚**（本裁定按硬锚处理，故不解 A/B/D）。
 
 **关联章节**：`docs/DEFECTS/evidence/amg_coarse_quality.md`（556 行）· `docs/DEFECTS/evidence/amg_ratio_sweep.md` · `src/Linalg/Precond/Precond.cpp`（**只读** · md5 `39ffd48f…`）· `include/XF/Linalg/Precond.h` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 66 / 裁定 77。
-裁定 59、裁定 66、裁定 77。
+裁定 171、裁定 66、裁定 77。
 
 ---
 
@@ -2124,8 +2124,8 @@
 - **⚠ 登记（容差必带来源 · 本项未闭合）**：① **`cond(B)` 的拒绝阈值（组员实测取 `1e8`）尚未给出来源** ⇒ 登记为**待补来源**项，落地前必须写清该阈值的依据（理论界 / 数值实验 / 保守裕度），**不得**直接照抄 `1e8`；② **B 的 LDLT 分解在 `Sparse.h` 侧对**「用户提供的 B」**的可用性待核**（`XfMat_Factorize` 的既有路径与 `XF_DIRECT_LDLT` 的实际行为须在实现批次里实测确认）⇒ 登记为实现批次的**前置核实项**；③ 非对称广义（D9）登记待裁。
 - **落地顺序（裁定）**：**先核 ①②（阈值来源 + LDLT 可用性）→ 再由负责人起草 `EigenGeneral.h` 公共头（ADR-0016）→ 才允许实现** ⇒ 立队列项 `EIGEN-GENERAL-IMPL`（**负责人起草头之前不得开工**）。
 
-**关联章节**：`docs/DEFECTS/evidence/eigen_general_design.md`（624 行）· `src/Linalg/Eigen/Eigen.cpp`（`:862-866` 的 CGS2 论证 · `:874-883` 的相对 breakdown 判据 · `:1784-1787` 的显式拒绝）· `include/XF/Linalg/Eigen.h`（冻结头 · 只读）· `include/XF/Linalg/Sparse.h`（`XfSolverKind` 的 `XF_DIRECT_LDLT` · `XfMat_Factorize`）· `include/XF/Core/Status.h`（LINALG 段码表）· `include/XF/Linalg/{Iter,Precond}.h`（只读）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 43⑥。
-裁定 43。
+**关联章节**：`docs/DEFECTS/evidence/eigen_general_design.md`（624 行）· `src/Linalg/Eigen/Eigen.cpp`（`:862-866` 的 CGS2 论证 · `:874-883` 的相对 breakdown 判据 · `:1784-1787` 的显式拒绝）· `include/XF/Linalg/Eigen.h`（冻结头 · 只读）· `include/XF/Linalg/Sparse.h`（`XfSolverKind` 的 `XF_DIRECT_LDLT` · `XfMat_Factorize`）· `include/XF/Core/Status.h`（LINALG 段码表）· `include/XF/Linalg/{Iter,Precond}.h`（只读）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 155⑥。
+裁定 155。
 
 ---
 
@@ -2197,31 +2197,31 @@
 - **⚠ 组员如实报出的一个与本裁定无关的观察**：`tools/matrix_geom.py` 在其取证时的仓库基线有 **14 处违规，全部在在飞项 `include/XF/Solver/Transient.h:235-241`**（**非其造成**）⇒ 我已独立核实（**MG001 7 + MG002 7**，7 个数据行码列与出参列各偏 −1）⇒ 归属 **`L8-FAM-TRANSIENT-VERDICT`**（已向该组员补正 brief，**我的 brief 漏了「矩阵块几何对齐」这一条** ⇒ 记为**我的 brief 缺陷**）。
 
 **关联章节**：`docs/DEFECTS/evidence/coupled_geom_code.md`（411 行）· `include/XF/Solver/Coupled.h` · `include/XF/Core/Status.h`（段内码表）· `tools/failmatrix.py`（W003 跳过生成桩 · `ALIASES` 范式）· `tools/prose_matrix_check.py` · `tools/matrix_geom.py` · `include/XF/Mesh/Topology.h`（续行约定先例）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 78（类丙）· 裁定 79（D8 先建块）。
-裁定 51、裁定 78、裁定 79。
+裁定 163、裁定 78、裁定 79。
 
 ---
 
 ## 裁定 87：`GATE-CODENAME-FAMILY` 验收（族名引用口径）—— **简称不算错** + **分场景**（表内不动 · 表外用全名）+ **否决并入 `prose_matrix_check`**（负责人实测必假 PM001）⇒ 独立门禁 `GATE-FAMILY-NAME` + ①~⑥ 逐条裁定
 
 - **报出来源**：`GATE-CODENAME-FAMILY` 组员交稿（`docs/DEFECTS/evidence/codename_family_policy.md`，405 行 · 只出报告不代裁）。
-- **采信的普查（实测数字）**：63 公共头 / **88 个族** / **470 个成员** / **402 个简称**；RAW（裸 token）**1086** = 全名 103 / 简称 981 / 连字符 2（涉及 60 头）⇒ 经**符号语境过滤**后 **786** = **103 全名 / 681 简称 / 2 连字符**（**59 头**）；简称中**多词 23 个**（机械 **0** 误报面）· **单词 658 个**（与英文词**不可区分**）；**可证误报 272 处**（`SI` 141 / `ABI` 94 / `N` 30 / `T` 4 / `GP` 3，模式化机械核验）；**简称歧义 30/402 个 tail 被多族共享**（`NONE`×23 / `USER`×15）；**同头并存** A 类（代码全名 + 散文简称）**19 头**、B 类（散文内全名 + 简称）**10 头**；**连字符 2 处全是 `SA-AMG`** ⇒ 实证裁定 65「连字符 = 算法名」。
+- **采信的普查（实测数字）**：63 公共头 / **88 个族** / **470 个成员** / **402 个简称**；RAW（裸 token）**1086** = 全名 103 / 简称 981 / 连字符 2（涉及 60 头）⇒ 经**符号语境过滤**后 **786** = **103 全名 / 681 简称 / 2 连字符**（**59 头**）；简称中**多词 23 个**（机械 **0** 误报面）· **单词 658 个**（与英文词**不可区分**）；**可证误报 272 处**（`SI` 141 / `ABI` 94 / `N` 30 / `T` 4 / `GP` 3，模式化机械核验）；**简称歧义 30/402 个 tail 被多族共享**（`NONE`×23 / `USER`×15）；**同头并存** A 类（代码全名 + 散文简称）**19 头**、B 类（散文内全名 + 简称）**10 头**；**连字符 2 处全是 `SA-AMG`** ⇒ 实证裁定 177「连字符 = 算法名」。
 - **⚠ 负责人独立复核（决定性机制实测 · 用真实 60 码登记表）**：`tools/failmatrix.py` 的 `resolve_code(token, ctx, known, archived)` 实测 ⇒
   - `SHAPE` → **`XF_LINALG_SHAPE`**（来源 `registry`，**唯一后缀命中**）⇒ ⇒ **组员「放宽散文 token 口径 ⇒ `SHAPE` 被解析成状态码 ⇒ 必假 PM001」这条主张成立**（`include/XF/Elem/Eval.h` 的散文里 `SHAPE` 指**单元形状**，不是状态码）；
   - `SA_AMG` / `HM_AMG` / `JACOBI` / `IC` / `NONE` → **dangling**（查无此码）⇒ ⇒ **族短名今天对解析器不可见** ⇒ 这正是当前树 **PM001 仍为 0** 的原因（**不是**因为门禁会正确区分族名，而是因为它**根本看不见**族名）；
   - `NO_CONVERGE` → **ambiguous**（**3 个候选**：`XF_LINALG_NO_CONVERGE` / `XF_MATH_NO_CONVERGE` / `XF_SOLVER_NO_CONVERGE`）⇒ 后缀匹配**贪心**。
   ⇒ ⇒ **并入 `prose_matrix_check` 必引入假 PM001**（机制已实测确认，不是推测）。
 - **① ~ ⑥ 逐条裁定**：
-  - **① 简称是否算错 ⇒ 不算错**（裁定 61 的全名化制度**只针对状态码**；裁定 65 已确认族名简称不是漏改）⇒ **但同头并存两种写法仍要收口**（A 类 19 头 / B 类 10 头）⇒ **收口方式 = 清单内须有全名锚**：凡用简称处，其所属清单的**全名**须在**同一头**某处出现一次 ⇒ 读者可反查。
-  - **② 表内表外是否同口径 ⇒ 分场景**：**表内不动**（表内是密集数据区，简称可读性优先；且 04 / 19 篇表格行已很长 ⇒ 最长 **1889 字符**）· **表外散文用全名** ⇒ 新增内容**优先写表下注**（裁定 48⑥ 的配套）。
+  - **① 简称是否算错 ⇒ 不算错**（裁定 173 的全名化制度**只针对状态码**；裁定 177 已确认族名简称不是漏改）⇒ **但同头并存两种写法仍要收口**（A 类 19 头 / B 类 10 头）⇒ **收口方式 = 清单内须有全名锚**：凡用简称处，其所属清单的**全名**须在**同一头**某处出现一次 ⇒ 读者可反查。
+  - **② 表内表外是否同口径 ⇒ 分场景**：**表内不动**（表内是密集数据区，简称可读性优先；且 04 / 19 篇表格行已很长 ⇒ 最长 **1889 字符**）· **表外散文用全名** ⇒ 新增内容**优先写表下注**（裁定 160⑥ 的配套）。
   - **③ 独立门禁 vs 并入 `prose_matrix_check` ⇒ 独立新门禁**（**否决并入**，依据即上条的实测机制）⇒ 立 **`GATE-FAMILY-NAME`**：**必须用「符号语境判别」而不是裸 token**（否则 272 处可证误报 + 30 处歧义 tail 会淹没真实问题）⇒ 零白名单、登记 ≠ 豁免、`--strict` 可判红、**删行即恢复判红**（借 `tools/failmatrix.py` 的 `ALIASES` 范式）。
   - **④ 登记行写法 ⇒ 借 `failmatrix.ALIASES` 范式**（登记**不是**白名单：每次运行照常打印、单列计数、`--strict` 可判红、**删掉登记行即恢复判红**）。
-  - **⑤ `Core/Status.h` 的枚举算不算族表 ⇒ 不算**（那是**状态码登记表**，不是族表；且其全名化已由裁定 61 覆盖）。
+  - **⑤ `Core/Status.h` 的枚举算不算族表 ⇒ 不算**（那是**状态码登记表**，不是族表；且其全名化已由裁定 173 覆盖）。
   - **⑥ 两表短名撞名 8 个如何排除 ⇒ 登记待裁**（须在 `GATE-FAMILY-NAME` 的基线里逐条给出消歧规则；本裁定不定）。
 - **⚠ 数字的诚实标注**：组员的普查数字绑定 **`HEAD f065aa2` + 17:04 工作区**（取证期有他人在飞改动 `include/XF/Solver/Transient.h` 等，其零改动）⇒ 我**采信其量级与结论**，**不把逐位数字当恒定事实**；落地 `GATE-FAMILY-NAME` 时须**重跑普查并以落地时的工作区为准**。
 - **⚠ 登记（不假装覆盖）**：① 组员自报**未普查 `src/**` 的散文**（本轮范围是公共头）⇒ 全仓族名引用的普查**不完整**；② 简称歧义 30 个 tail 的消歧规则**未裁**（⑥）；③ 「族名简称清单」本身**未成文**（本轮只普查，未落表）⇒ `GATE-FAMILY-NAME` 的基线**需要先有清单**。
 
-**关联章节**：`docs/DEFECTS/evidence/codename_family_policy.md`（405 行）· `tools/prose_matrix_check.py`（散文侧对账）· `tools/failmatrix.py`（`resolve_code` 后缀匹配 · `ALIASES` 范式）· `include/XF/Core/Status.h`（登记表 60 码）· `include/XF/Linalg/Precond.h`（裁定 65 点名的同头并存样本）· `txt/XF/{04,19}_*.md`（表格行长度）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 48⑥ / 裁定 61 / 裁定 65。
-裁定 48、裁定 61、裁定 65。
+**关联章节**：`docs/DEFECTS/evidence/codename_family_policy.md`（405 行）· `tools/prose_matrix_check.py`（散文侧对账）· `tools/failmatrix.py`（`resolve_code` 后缀匹配 · `ALIASES` 范式）· `include/XF/Core/Status.h`（登记表 60 码）· `include/XF/Linalg/Precond.h`（裁定 177 点名的同头并存样本）· `txt/XF/{04,19}_*.md`（表格行长度）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 160⑥ / 裁定 173 / 裁定 177。
+裁定 160、裁定 173、裁定 177。
 
 ---
 
@@ -2229,7 +2229,7 @@
 
 - **报出来源**：`L8-FAM-TRANSIENT-VERDICT` 组员交稿（**3′ 子项② 的模板族**：`src/Solver/Transient/Transient.cpp` 真实实现 + `src/Solver/SolverInternal.h` 内核私有头 + `include/XF/Solver/Transient.h` 新建失败矩阵块与散文补正 + `tests/Unit/Solver/TestTransient.cpp` 单测 + `src/Solver/Analysis/Analysis.cpp` 的私有表惰性创建）。
 - **验收（负责人独立复跑）**：**asserts=174 failed=0**（基线）；**4 组隔离变异**各自**独立**施加 ⇒ 变红 `failed=19`（族不写判定 · 不收敛路径）/ `45`（收敛路径）/ `25`（故障 code 改 NONE）/ `3`（去掉步首复位）⇒ 撤销后**全部 failed=0** ⇒ **判据有牙齿**；`gen_stub --check` **桩同步 0**（**真实实现 204 → 211** · 桩 **259 → 252**）⇒ 桩确已摘除且实现确已入构建；`matrix_geom --check` **0 违规**（我在途中补正的「矩阵块几何对齐」要求已落实）；`prose_matrix_check` **PM001 0**（288 入口）；`abi --check` **快照一致 2541 条**（公共头**纯散文**改动 ⇒ ABI 零漂移）；`lint 0` · `plancheck 0`。
-- **族的实际行为（采信 + 与裁定 78 D9 一致）**：`XfTransient_Step` **每次返回 `XF_OK` 都经 `XfSolver_ReportVerdict` 写一次判定**进 ctx 偏移 0 的故障槽 —— 收敛写 `XF_STEP_CONVERGED` 且**故障为空**；子步长低于 `dtMin` 写 `XF_STEP_TERM_MININC` + 故障 `code=XF_CONV_F_ITER_LIMIT`（`residRatio` = 相对欠量）⇒ **不收敛不是状态码** ⇒ 与裁定 52⑤ / 裁定 78 D9 逐字对齐。
+- **族的实际行为（采信 + 与裁定 78 D9 一致）**：`XfTransient_Step` **每次返回 `XF_OK` 都经 `XfSolver_ReportVerdict` 写一次判定**进 ctx 偏移 0 的故障槽 —— 收敛写 `XF_STEP_CONVERGED` 且**故障为空**；子步长低于 `dtMin` 写 `XF_STEP_TERM_MININC` + 故障 `code=XF_CONV_F_ITER_LIMIT`（`residRatio` = 相对欠量）⇒ **不收敛不是状态码** ⇒ 与裁定 164⑤ / 裁定 78 D9 逐字对齐。
 - **私有表的落位（裁定 78 D2/D4/D6/D7/D8 的逐条对照）**：表与族状态块**从分析自己的 Arena 分配** ⇒ 随分析销毁整体释放、**无泄漏**；族**只填自己的槽，不分配不释放**；未启用族时挂载点**保持为空**（`Solver/LayerCtx.h` 的公开承诺）⇒ D2 实质满足 ✓ · D6 ✓ · D7（`familyState` 仍为 `void*`）✓ · D8（诊断进公共槽、私有表只放族内工作面）✓。
 - **⚠ 裁定 78 D4 的连带订正 —— 二次订正（负责人第 6 次自我订正；**根源是我上轮措辞写错了**）**：裁定 78 的 D4 括注写「私有表惰性创建 ⇒ **`XfSolver_AskCtx` 可能返回 `XF_OOM`**」⇒ 但 `include/XF/Solver/LayerCtx.h` 的**公开承诺**是「**未启用族时挂载点保持为空**（空壳上下文）」⇒ ⇒ **这两条互斥**（若 `AskCtx` 分配，挂载点就非空）⇒ ⇒ **裁定：公共承诺优先** ⇒ 惰性创建放在**分派路径**（步驱动**之前**），`XfSolver_AskCtx` 保持**零分配** ⇒ `XF_OOM` 由**步驱动路径**返回，**不在 `AskCtx` 上**。
   - ⇒ **裁定 78 D4 的连带订正（"`XF_OOM` 将变为可达"）再次订正**：`XF_OOM` 在 `AskCtx` 上**仍不可达** ⇒ **裁定 77 登记的「`AskCtx` 矩阵多声明了不可达码 `XF_OOM`」一条 ⇒ 维持登记（不撤销）**（它随族状态表的确切落位重新复评，**当前**仍不可达）⇒ 且 **`Solver/LayerCtx.h` 的矩阵行不改**（**不追改**：不可达码比漏码安全）。
@@ -2241,7 +2241,7 @@
 - **⚠ 登记（不假装覆盖）**：① 族私有状态表只落地了**一个族**的槽 ⇒ 其余族的槽位形态**未验证**（真 3′ 三族的私有状态需求更大）；② 私有表**分配失败路径**（`XF_OOM`）**尚未有单测覆盖**（本族走不到）⇒ 登记；③ `XfEnergyBalance` 的物理项在本族**恒 0** ⇒ 族级**能量守恒判据**在本族**不可用**（已写进散文，但**门禁不覆盖**）。
 
 **关联章节**：`src/Solver/Transient/Transient.cpp` · `src/Solver/SolverInternal.h`（内核私有头）· `src/Solver/Analysis/Analysis.cpp` · `include/XF/Solver/Transient.h`（rev2/rev3）· `include/XF/Solver/Fault.h` · `include/XF/Solver/LayerCtx.h`（`familyState` 挂载点与「未启用族时保持为空」承诺）· `tests/Unit/Solver/TestTransient.cpp` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `tools/deadopts.py`（登记行）。
-裁定 52、裁定 60、裁定 63、裁定 77、裁定 78。
+裁定 164、裁定 172、裁定 175、裁定 77、裁定 78。
 
 ---
 
@@ -2256,8 +2256,8 @@
 - **⚠ 语义补正（同批落地 · 公共头散文，属我的裁定）**：本族**无场输入 ⇒ 不组装方程、不求解** ⇒ 当前判据只有**步长可行性** ⇒ ⇒ **`XF_STEP_CONVERGED` 是「执行性」判定（「本次步进可推进」），不是「物理量已收敛」** ⇒ 我已把这条写进 `include/XF/Solver/Transient.h` 的 `XfTransient_Step` 的 `@warning`（补 `rev4` · **纯散文** ⇒ ABI 零变化）⇒ ⚠ 与裁定 88 补的**能量账「空壳性」**同族：**宁可写明边界，不让调用方误读** ⇒ 「物理收敛判据」登记为**待族具备场输入与方程求解能力后落地**。
 - **⚠ 登记（不假装覆盖）**：① 族侧**没有物理收敛判据**（无场 ⇒ 只能判步长可行）⇒ 该族的 `XF_STEP_CONVERGED` **不承载物理语义**（已写进散文，但**门禁不覆盖**）；② 本族**不组装方程**⇒ `XfTransient_AskEnergy` 的物理项恒 0（裁定 88 已写进散文）⇒ **能量守恒判据在本族不可用**；③ 真 3′ 三族（`Fluid` / `Fatigue` / `Coupled`）落地时，其失败矩阵行与散文补正**须比本族更严**（它们有物理判据 ⇒ 不得照抄本族的「执行性」口径）。
 
-**关联章节**：`tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Transient.h`（rev2/rev3/rev4）· `src/Solver/Transient/Transient.cpp`（步长可行性分支）· `include/XF/Solver/Fault.h`（判定与故障成对）· `src/Solver/Analysis/Analysis.cpp`（分派与二次合并）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 52⑤ / 裁定 78 / 裁定 88。
-裁定 52、裁定 78、裁定 88。
+**关联章节**：`tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Transient.h`（rev2/rev3/rev4）· `src/Solver/Transient/Transient.cpp`（步长可行性分支）· `include/XF/Solver/Fault.h`（判定与故障成对）· `src/Solver/Analysis/Analysis.cpp`（分派与二次合并）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 164⑤ / 裁定 78 / 裁定 88。
+裁定 164、裁定 78、裁定 88。
 
 ---
 
@@ -2358,7 +2358,7 @@
 - **族的行为（采信）**：`XfSpectral_Solve` 每次返 `XF_OK` 都经 `XfSolver_ReportVerdict` 写判定进 ctx 故障槽（收敛 = `XF_STEP_CONVERGED` + 故障空；不收敛 = `XF_STEP_TERM_NOSOLUTION` + `code=XF_CONV_F_ITER_LIMIT`）；判据 = **每批阶数 ≤ 特征层默认 Krylov 维数上限 3000**（按 `include/XF/Linalg/Eigen.h` 的子空间口径 `m=min(n,maxIter,max(2k,k+8))` 预判），超出 ⇒ 迭代必然耗尽。
 - **⚠ 组员报出的「契约冲突」⇒ 裁定：不是真冲突，是**契约 5 的措辞**该精确化**（我作为负责人的裁定）**：
   - 契约 5「**不收敛不得用状态码**」与 `include/XF/Solver/Spectral.h` 的**冻结散文**（「迭代未达容差返回 `XF_LINALG_NO_CONVERGE`」）在字面上互斥 ⇒ 组员按**冻结散文 + 裁定 73①「Spectral 允许双通道」**实现为**返状态码 + 写槽** ⇒ **该实现正确**。
-  - ⇒ **精确表述**：契约 5 的准确含义是「**数值不收敛不得用「段语义错误」的状态码**」，**不是**「不得用状态码」⇒ 而 `XF_LINALG_NO_CONVERGE`（LINALG 段 =「迭代未达容差」）**段语义正确**（裁定 51③ 的分层限定；且 `include/XF/Linalg/Sparse.h` 的 `XfMat_Solve` 对迭代族返**同款码**，编排层透传**已有先例**）⇒ ⇒ **双通道（返码 + 写槽）是 Spectral 的既定口径**。
+  - ⇒ **精确表述**：契约 5 的准确含义是「**数值不收敛不得用「段语义错误」的状态码**」，**不是**「不得用状态码」⇒ 而 `XF_LINALG_NO_CONVERGE`（LINALG 段 =「迭代未达容差」）**段语义正确**（裁定 163③ 的分层限定；且 `include/XF/Linalg/Sparse.h` 的 `XfMat_Solve` 对迭代族返**同款码**，编排层透传**已有先例**）⇒ ⇒ **双通道（返码 + 写槽）是 Spectral 的既定口径**。
   - ⇒ **与 Transient 的差异不是口径冲突，而是段语义差异**：Transient 族**没有段语义正确的码可返**（它原先承诺的 `XF_MATH_NO_CONVERGE` 是 **MATH 段** =「算不动」类 ⇒ **用错段** ⇒ 裁定 78 类甲要**撤**）⇒ 它走「**返 `XF_OK` + 写槽**」；Spectral **有** ⇒ 它走「**返段语义正确的码 + 写槽**」⇒ ⇒ **两条都成立，规则统一为「按段语义用码」**。
   - ⇒ **登记**（措辞订正待回写设计资料）：契约 5 的表述需改为「不收敛**不得用段语义错误的码**」⇒ 立 `DOC-CONTRACT-5-WORDING`。
 - **⚠ 组员报出的「路权越界」⇒ 裁定：授权（并认账我的 brief 过严）**：为给 Spectral 独立私有槽，组员**最小追加**了 `src/Solver/SolverInternal.h`（**族枚举 + `XfSpectralState` + size case，共 4 处**；**纯追加、不改既有成员**、标 `rev2`）⇒ ⚠ 这**偏离**了我 brief 的「不得改该私有头」⇒ ⇒ **裁定：授权**。理由：**我的 brief 假设「Transient 的私有表布局可泛化到新族」** ⇒ **该假设是错的**（新族需要**自己的**状态槽）⇒ **认账我的 brief 过严**。⇒ ⇒ **后续规则（写入本裁定）**：新增族槽位**一律**在 `src/Solver/SolverInternal.h` **追加**（**不得改既有成员**）⇒ 该私有头的**族枚举**从此是**唯一的族槽位登记处** ⇒ 后续族落地**不再需要**越权追加（派工 brief 相应改为「**可追加，不得改既有成员**」）。
@@ -2367,8 +2367,8 @@
 - **3′ 的进度账（更新）**：子项①（接线）完成 · 子项③（Analysis 兜底）已兑现 · 子项②（族侧写槽）**已落 2 族**（`Transient` = 模板族 · `Spectral` = 双通道族）⇒ ⇒ **剩**真 3′ 三族（`Fluid` / `Fatigue` / `Coupled` · 各自缺**诚实来源** ⇒ 属独立的公共面/宿主语义问题）· 子项④（读端义务 · 族头散文补 fault 通道说明 —— 两族均已完成）。
 - **⚠ 登记（不假装覆盖）**：① 私有表目前只落地 **2 个族**的槽 ⇒ 其余族的槽位形态**未验证**；② **私有表分配失败路径**（`XF_OOM`）**仍无单测覆盖**（两族都走不到）⇒ 登记；③ **契约 5 的措辞**尚未回写设计资料（`DOC-CONTRACT-5-WORDING`）；④ **Spectral 族不求解特征值** ⇒ 它的「收敛」与 Transient 同为**执行性**判定 ⇒ 物理判据待族具备矩阵取值通道后落地。
 
-**关联章节**：`src/Solver/Spectral/Spectral.cpp` · `src/Solver/SolverInternal.h`（rev2 · 追加族槽）· `src/Solver/Analysis/Analysis.cpp` · `include/XF/Solver/Spectral.h`（rev4 · 纯散文）· `include/XF/Solver/Fault.h` · `include/XF/Linalg/Eigen.h`（Krylov 维数口径）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `tests/Unit/Solver/TestSpectral.cpp` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 51③ / 裁定 73① / 裁定 78 / 裁定 88 / 裁定 89。
-裁定 51、裁定 52、裁定 73、裁定 78、裁定 88。
+**关联章节**：`src/Solver/Spectral/Spectral.cpp` · `src/Solver/SolverInternal.h`（rev2 · 追加族槽）· `src/Solver/Analysis/Analysis.cpp` · `include/XF/Solver/Spectral.h`（rev4 · 纯散文）· `include/XF/Solver/Fault.h` · `include/XF/Linalg/Eigen.h`（Krylov 维数口径）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `tests/Unit/Solver/TestSpectral.cpp` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · `docs/DEFECTS/D-10-dense-rulings.md` 裁定 163③ / 裁定 73① / 裁定 78 / 裁定 88 / 裁定 89。
+裁定 163、裁定 164、裁定 73、裁定 78、裁定 88。
 
 ---
 
@@ -2380,14 +2380,14 @@
   - **编排级入口** `XfAnalysis_RunStep` 的**冻结**公共承诺是「**数值不收敛不产生错误码**，只体现于 `result.outcome`」（`include/XF/Solver/Analysis.h`）⇒ ⇒ **族级码不得从编排级外泄**。
   - ⇒ **裁定：Analysis 层必须把族返回的「数值失败码」翻译成判定** —— 读回族写进**同一 ctx** 的**成对判定** ⇒ 按判定推进（提交 / 切回 / 合法终止）⇒ **返 `XF_OK`** 并写 `result` ⇒ **族级码不外泄**。
   - ⇒ **白名单口径（关键）**：只列**段语义正确**的数值失败码（当前 = `XF_LINALG_NO_CONVERGE`）⇒ **段语义错误**的码（**MATH 段**的 `XF_MATH_NO_CONVERGE` —— 裁定 78 类甲要**撤**的正是它）**不在此列** ⇒ 仍按「族自身的失败」原样外泄 ⇒ ⇒ **实现里新增了 `IsNumericFailureCode(XfStatus)` 判定**（`src/Solver/Analysis/Analysis.cpp` rev7）。
-  - ⇒ **不伪装**：若族返了数值失败码却**没写判定** ⇒ 判定读回失败 ⇒ `XF_BAD_PARAM`（裁定 52⑤「写不出 fault 的路径必须返回 XF_BAD_PARAM，不得降级 XF_OK」）⇒ **不假装成功**。
+  - ⇒ **不伪装**：若族返了数值失败码却**没写判定** ⇒ 判定读回失败 ⇒ `XF_BAD_PARAM`（裁定 164⑤「写不出 fault 的路径必须返回 XF_BAD_PARAM，不得降级 XF_OK」）⇒ **不假装成功**。
   - ⇒ **3′ 契约的两种形态（现在写清楚）**：① 族的失败**没有**段语义正确的码（Transient）⇒ 「**返 `XF_OK` + 写槽**」；② 族的失败**有**段语义正确的码（Spectral）⇒ 「**族级返码 + 写槽**」⇒ 但**编排级一律**是「**返 `XF_OK` + `result.outcome` 体现**」⇒ ⇒ **宿主侧只有一种读法**。
 - **⚠ 冻结测试授权扩展（裁定 89 的补充）**：`CaseRunStepAllKinds` 的「已接入」段由 **1 类（TRANSIENT）扩为 2 类（TRANSIENT + MODAL）**（**Spectral 族已落地** ⇒ MODAL 走真实路径）⇒ 「未接入」段由 7 类缩为 **6 类**（`STATIC` / `HEAT` / `FLUID` / `COUPLED` / `OPTIMIZE` / `FATIGUE`）⇒ **未接入段的断言逐字保留**（`XF_NOT_IMPLEMENTED` · 出参保持原值 · 槽空）⇒ ⇒ **未放宽任何原有判据**（新增的是已接入路径的**契约断言**：成对性）。
 - **验收（负责人实测）**：`asserts=306 failed=3` ⇒ 改后 **`asserts=309 failed=0`**。
 - **⚠ 登记（不假装覆盖）**：① `IsNumericFailureCode` 的**白名单只有 1 个码** ⇒ 真 3′ 三族落地时若引入别的段语义正确的数值失败码 ⇒ **须同批补白名单**（否则会被当「族自身的失败」外泄）⇒ 登记为**后续义务**；② **族级码与编排级码的「同一件事、两种承诺」**在**公共散文层并存**（`Spectral.h` 承诺码 · `Analysis.h` 承诺不产生码）⇒ 已在裁定 94/95 说明，但**尚未回写设计资料**（`DOC-CONTRACT-5-WORDING` 扩到含本条）。
 
-**关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev7 · `IsNumericFailureCode`）· `tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Analysis.h`（冻结的编排级承诺）· `include/XF/Solver/Spectral.h`（族级承诺）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `include/XF/Core/Status.h`（段内码表）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 52⑤ / 裁定 73① / 裁定 78 / 裁定 89 / 裁定 94。
-裁定 52、裁定 73、裁定 78、裁定 89、裁定 94。
+**关联章节**：`src/Solver/Analysis/Analysis.cpp`（rev7 · `IsNumericFailureCode`）· `tests/Unit/Solver/TestAnalysis.cpp`（`CaseRunStepAllKinds`）· `include/XF/Solver/Analysis.h`（冻结的编排级承诺）· `include/XF/Solver/Spectral.h`（族级承诺）· `include/XF/Linalg/Sparse.h`（编排层透传 `XF_LINALG_NO_CONVERGE` 的先例）· `include/XF/Core/Status.h`（段内码表）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 164⑤ / 裁定 73① / 裁定 78 / 裁定 89 / 裁定 94。
+裁定 164、裁定 73、裁定 78、裁定 89、裁定 94。
 
 ---
 
@@ -2411,7 +2411,7 @@
 
 ## 裁定 97：裁定 93 代价表的**补充**（补三档倍率与 iso56 档）—— 承认组员**补上我漏掉的数** + `DOC-AMG-DENSE-CAP` 回写验收通过
 
-- **背景**：`DOC-AMG-DENSE-CAP` 组员交稿（`txt/XF/04_线性代数与稀疏求解设计.md` 新增 **§7.4.4**，行 688–726 · **纯新增 40 行 / 0 删除** · **未动任何既有行** · **未往长表格行塞内容**，符合裁定 48⑥ 的配套）。
+- **背景**：`DOC-AMG-DENSE-CAP` 组员交稿（`txt/XF/04_线性代数与稀疏求解设计.md` 新增 **§7.4.4**，行 688–726 · **纯新增 40 行 / 0 删除** · **未动任何既有行** · **未往长表格行塞内容**，符合裁定 160⑥ 的配套）。
 - **⚠ 组员指出的问题（成立，且是我 brief 的缺陷）**：我给的 brief 与裁定 93 的代价行**只给了绝对时间**（iso64 构造 12.263 → 230.196 ms）而**没给倍率** ⇒ ⇒ 组员按**证据**补上了倍率并**如实报出**与 brief 的出入 ⇒ ⇒ **裁定 93 的代价表不完整，补齐如下（数值全部来自 `docs/DEFECTS/evidence/amg_dense_threshold.md` §6 表 L233–238 + §6.1 L246–248）**：
   | 规模 | 构造耗时（×） | 单次施加耗时（×） | Arena |
   |---|---|---|---|
@@ -2432,7 +2432,7 @@
 
 ## 裁定 98：契约 5 措辞回写（`DOC-CONTRACT-5-WORDING`）验收通过 —— **3′ 契约的两种形态已写进设计资料** + **3 处残留字面互斥表述**的处置（**同批补**）+ 认账 brief 的**文件名错误** + `03 篇 §12.4` 另立
 
-- **报出来源**：`DOC-CONTRACT-5-WORDING` 组员交稿（**纯新增 48 行 / 0 删除**：`txt/XF/09_非线性与线性求解设计.md` **+29**（开篇纪律 ① 续写 4 行 + `§7.6` 表下注 25 行）· `txt/XF/00_总纲与架构设计.md` **+19**（`§1.1` 不变式 3 展开内））⇒ **就地精确化，未新开一节**；长文本全在段落/表下注（表格只放短单元格）⇒ 符合裁定 48⑥ 的配套。
+- **报出来源**：`DOC-CONTRACT-5-WORDING` 组员交稿（**纯新增 48 行 / 0 删除**：`txt/XF/09_非线性与线性求解设计.md` **+29**（开篇纪律 ① 续写 4 行 + `§7.6` 表下注 25 行）· `txt/XF/00_总纲与架构设计.md` **+19**（`§1.1` 不变式 3 展开内））⇒ **就地精确化，未新开一节**；长文本全在段落/表下注（表格只放短单元格）⇒ 符合裁定 160⑥ 的配套。
 - **验收（负责人实测）**：`enccheck` **0 处**（317 文件）· `lint` **0 处**（195）· `plancheck` **0 处**（172）⇒ **本项对既有门禁零增量**（两工具只扫 `include|src|tests|tools`，不扫 `txt/`）⇒ **编码**：UTF-8 / LF / 无 BOM / U+FFFD 0 ⇒ `git diff --stat`（txt/）= `00` +19、`09` +29（其余为他人在途）。
 - **写进去的内容（采信）**：① **措辞精确化**：「数值不收敛**不得用「段语义错误」的状态码**」（**不是**「不得用状态码」）——**段语义正确**的码（LINALG 段 `XF_LINALG_NO_CONVERGE`）在**族级**入口**可以**承诺；② **3′ 契约的两种形态**（表）：**族级**「可以**承诺段语义正确的码」⇒ 返码**与**写 ctx fault 槽并存（**双通道**，互不替代）；**编排级** `XfAnalysis_RunStep`「**一律**返 `XF_OK` + `result.outcome` 体现」⇒ 族级码由编排层**翻译成判定**、**不外泄** ⇒ ⇒ **宿主侧只有一种读法**；③ 两族当前落法各一例（`Transient` 无段语义正确的码 ⇒ 族级返 `XF_OK` + 写槽 / `Spectral` 有 ⇒ 族级返码 + 写槽、编排层翻译）；④ **白名单口径**：编排层翻译只覆盖段语义正确的码（当前仅 `XF_LINALG_NO_CONVERGE`）⇒ **MATH 段**的 `XF_MATH_NO_CONVERGE` **不在**白名单 ⇒ 仍原样外泄。
 - **⚠ 3 处残留的「字面互斥」表述（组员如实报出 —— 我采信并处置）**：新表述写完后，**同一份文件里**仍有 3 处与它**字面互斥**的旧表述：
@@ -2589,7 +2589,7 @@
 - **报出来来源**：`DOC-CONTRACT-5-RESIDUAL` 组员交稿（**只改** `txt/XF/09_非线性与线性求解设计.md` **+25/−3** 与 `txt/XF/00_总纲与架构设计.md` **+11/−1** · **未动** `include/` / `src/` / `tests/` / `docs/` / 队列 / 裁定文档）。
 - **6 处对照（采信）**：① `09:66` 的 §1.3 契约表行「数值失败时：状态码 `XfStatus`（`XF_SEG_SOLVER` 段，§7.6）」⇒ 改为「**编排级**一律返 `XF_OK`｜由 `result.outcome` + fault 槽体现（编排级不返数值失败状态码）」并新增**表下注**（SOLVER 段制度性留空 ⇒ 本表不列它；族级双通道 ⇒ 编排层翻译不外泄）② `09:1386`（步级驱动伪码头注）③ `09:1543`（ADR-2 单元格「状态码不承载」⇒ 加「（编排级口径）」+ **ADR 表下注**）④ `00:18`（**该行未改** ⇒ 只新增 `00:29-34` 的**表下注**：该行只对**编排级**成立、**不**禁止族级返码）⑤ `09:1104`（「段语义错误」的码 ⇒ 改为「**在编排层语境下**属段语义错误」+ 层级限定：L1 数学层 MATH 段是本分）⑥ `00:77`（同 ⑤ 的层级限定）。
 - **码名逐字核实（采信）**：`XF_LINALG_NO_CONVERGE`（`Status.h:127`）· `XF_MATH_NO_CONVERGE`（`:120`，段注释含「牛顿」）· `XF_SEG_SOLVER`（`:84`）· `XF_SOLVER_NO_CONVERGE`（`:215`）**均存在**；`XF_MATH_ILL_COND` 在**代码区 0 命中**（仅文档提及）⇒ ⇒ **未引用不存在的码** ✓。
-- **验收（负责人复核）**：门禁 `enccheck` **0 处**（325 文件）· `lint` **0 处**（198）· `plancheck` **0 处**（173）⇒ 编码 UTF-8 / LF / 无 BOM / U+FFFD 0；⚠ 组员如实报出「**裁定行号已被前批 +29/+19 行推移** ⇒ 按**符号/文本**定位」⇒ ⇒ 与裁定 64「引用公共头以符号名为主、行号为辅」一致 ✓。
+- **验收（负责人复核）**：门禁 `enccheck` **0 处**（325 文件）· `lint` **0 处**（198）· `plancheck` **0 处**（173）⇒ 编码 UTF-8 / LF / 无 BOM / U+FFFD 0；⚠ 组员如实报出「**裁定行号已被前批 +29/+19 行推移** ⇒ 按**符号/文本**定位」⇒ ⇒ 与裁定 176「引用公共头以符号名为主、行号为辅」一致 ✓。
 - **⚠ 组员报出的 3 条待裁 —— 3 条我都裁了**：
   1. **「族层必须先把 L1 的 MATH 码翻译掉」（裁定 100 决策点③ 的硬前置）属**新增义务**而非加限定 ⇒ 未写入散文** ⇒ ⇒ **裁定：它**不该**写进散文**（散文只承载**可观察契约**，不承载**族侧实现纪律**）⇒ ⇒ **归入实现批次的验收清单**：真 3′ 三族（`Fluid` / `Fatigue` / `Coupled`）落地时**必须**在族层把 L1 的 MATH 段码翻译掉（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的白名单口径一致）⇒ 已写入 `L8-FAM-FLUID-VERDICT` / `L8-FAM-FATIGUE-VERDICT` / `L8-FAM-COUPLED-VERDICT` 三项的 `acceptCriteria`（见下）⇒ **登记为实现义务，不登记为散文缺口**。
   2. `09:37`（§1.1 对比表「不收敛是 `XfStepOutcome`」—— 族级**不完整**但**非字面互斥**）与 `09:1496`（「终止用 `return outcome` 而非 `return XF_FAIL(...)`」—— 讲**代码写法**、非「不收敛↔状态码」互斥）⇒ ⇒ **裁定：不改**（低优先 · 非互斥）⇒ **登记**。
@@ -2733,7 +2733,7 @@
 - **报出来源**：`GATE-FAULT-TEXT-DRAFT` 组员交稿（`include/XF/Solver/FaultText.h` 草稿 · 102 行 · 只出草稿不落地实现）。
 - **负责人独立复跑（15 门禁 + 构建 + ctest）**：草稿态下 `lint` 0(202) · `plancheck` 0(177) · `matrix_geom` 0 违规（44 块 / 346 码行 / 293 单元格）· `prose_matrix_check` 309 差异（PM001 0 / PM002 12 / PM003 1 / PM004 296，与基线逐字相同）· `failmatrix` 0 违规（W003 1 · 登记 12）· `abi_ptr` 140 槽位 / `typedef_prose` 55 typedef / `family_name` 0 判红 / `handle_outdepth` 0 / `deadopts` 违规 0 / `depscan` 违规 0 · `dispatch` 164 项通过；`abi --check` **判红，明细恰 +2**（`# include/XF/Solver/FaultText.h` + `FN XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf, int32_t cap, int32_t* written);`）⇒ **与组员自报一致**；`gen_stub --check` 桩同步 **2 处**（新头无实现 ⇒ 需生成桩并接线）⇒ 均为「新头未落地」的**预期红**，非实现缺陷。
 - **⚠ 驳回草稿的「截断不报错」（我裁）**：草稿写「文本按 `cap` 封顶截断，本入口**不因容量不足而失败**（仍返回 XF_OK）」⇒ **与总纲 `00 篇 §1.3` 的容量通则直接冲突**：该节明写「`XF_OVERFLOW`（容量不足）⇒ 计数出参**必须写入需求数**」+「其余一切失败 ⇒ 计数出参**必须不**写」⇒ 草稿形态会让「缓冲不足」既不报错也不给需求数 ⇒ **调用方无从知道要扩容到多大** ⇒ 违反「失败即『没有这个结果』」与「扩容是调用方的唯一下一步」两条 ⇒ **驳回**。
-  ⇒ **裁定：码集合取 `{XF_BAD_PARAM, XF_NOT_IMPLEMENTED, XF_OVERFLOW}` 三码**（采信设计报告 `faulttext_status_design.md` §5-D3 的**倾向**；`XF_NOT_IMPLEMENTED` 另由裁定 44⑥「每行前瞻性列码」强制在列）；**容量不足 ⇒ 报 `XF_OVERFLOW` + `written` 写需求数（不含 NUL 的完整字符数）+ `buf` 不写**（调用方按 `written + 1` 分配后重试）⇒ `written` 的含义**统一为「字符数（不含 NUL）」**（成功 = 实际写入数 / 溢出 = 需求数）。
+  ⇒ **裁定：码集合取 `{XF_BAD_PARAM, XF_NOT_IMPLEMENTED, XF_OVERFLOW}` 三码**（采信设计报告 `faulttext_status_design.md` §5-D3 的**倾向**；`XF_NOT_IMPLEMENTED` 另由裁定 156⑥「每行前瞻性列码」强制在列）；**容量不足 ⇒ 报 `XF_OVERFLOW` + `written` 写需求数（不含 NUL 的完整字符数）+ `buf` 不写**（调用方按 `written + 1` 分配后重试）⇒ `written` 的含义**统一为「字符数（不含 NUL）」**（成功 = 实际写入数 / 溢出 = 需求数）。
 - **⚠ 两条可观察契约补进散文（设计报告 D4 的倾向，采信）**：① **与旧入口在「截断」上口径不同**（旧入口返 `int32_t` 字符数 ⇒ 表达不了状态码 ⇒ 容量不足**不报错**、只返 `cap−1`；本入口**明确报 `XF_OVERFLOW`**）⇒ **同一场景两个信号** ⇒ 头内明写「要『与旧入口同语义』用旧入口，要『明确知道被截断并扩容』用本入口」；② **文本与旧入口逐字节相同**（两通道共用同一渲染 ⇒ 实现批次据此写断言）。
 - **冻结动作（负责人做）**：`tools/gen_stub.py` 生成 `src/Solver/FaultText/Stub.cpp`（1 入口）⇒ **同批**接入 `src/CMakeLists.txt` 的 `xf_solver` 源清单（与 `Solver/Fault/Fault.cpp` 之间，字典序 `Fault/` < `FaultText/` < `Fatigue/`）⇒ `gen_stub --check` **桩同步 0**；4 份 ABI 基线**同批重生成**（`abi` 2541 → **2543（+2）** · `abi_ptr` 140 槽位 · `typedef_prose` 55 typedef / 72 承诺码 · `family_name` 9 条消歧登记）⇒ `--check` 与 `--strict` 全绿。
 - **构建与测试**：`cmake --preset dev` + `cmake --build build/dev -j` ⇒ **ok**；`ctest --preset dev` ⇒ **55/55 全绿**（107.03 s）。
@@ -2742,7 +2742,7 @@
 - **登记待办**：① `GATE-FAULT-TEXT-STATUS` 实现批次**现已解锁**（头已冻结 ⇒ 入口可实现）；② `xf_solver` 公共头的**安装/导出清单**在本仓**不存在**（实测 `grep` 全仓 CMakeLists：公共头**不进**安装清单，只有源文件进 `xf_add_library`）⇒ 登记为「本仓无公共头安装面」的事实（非缺陷）。
 
 **关联章节**：`include/XF/Solver/FaultText.h`（rev2 · 已冻结）· `src/Solver/FaultText/Stub.cpp`（骨架期桩）· `docs/DEFECTS/evidence/faulttext_status_design.md` · `docs/ABI/XF_0.2.0-{abi,abi-ptr,typedef-prose,family-name}.txt` · `docs/BACKLOG/queue.json`。
-裁定 44、裁定 52、裁定 69、裁定 103。
+裁定 156、裁定 164、裁定 69、裁定 103。
 
 ---
 
@@ -2755,11 +2755,11 @@
 - **⚠ 订正裁定 113 的一句（组员实测推翻）**：裁定 113 写「宿主在 `XfAnalysis_Create` **之前**注册」⇒ **与「注册表分析级」互斥**（分析级注册**先要有分析**）⇒ **装配顺序只能是** `XfAnalysis_Create` → 曲线注册 → `XfAnalysis_AddStep` → `XfAnalysis_RunStep` ⇒ 裁定 113 该句**作废**，以本条为准。
 - **⚠ 认账口径（写进台账，防再犯）**：「**ABI 条目数不变 ≠ ABI 零变化**」⇒ 台账凡写「条目数不变 ⇒ 非破坏性」的表述**一律订正**为「**须以 `tools/abi.py --check` 判绿为准**」（丙-2 实测：2541 条不动，G5 判红）。
 - **族侧（族仍是生成桩 `src/Solver/Fatigue/Stub.cpp` ⇒ 族侧判据仍无任何事实）**：裁定 113 登记②成立；组员另给 **F1–F7 判据候选与取证要求**，并**新发现三个缺口**：**F4/F5**（`XfFatigueResult` **既无网格尺寸字段、也无曲线名字段**，却有对应散文承诺；且该结构体**无 `structSize`** ⇒ 加字段**无版本护栏**，风险高于改版本化结构体）· **F7**（`XfFatigue_Life` 要的「循环历程」公共面**无载体** ⇒ 与「曲线名」同类的**第二个诚实来源缺口**）⇒ 三项**登记待办**，不进本条裁决范围。
-- **落地批次（裁定）**：**F0 公共面裁定（本条）→ F1 公共面一次性落地（**新公共头 + 新入口 + 分析级表**）→ F2 族侧判据取证 → F3 族侧实现 + 接线 → F4 撤承诺（末步；裁定 52⑥ 硬约束）** ⇒ **F4 必须最后**（承诺与实现分离 ⇒ 先落地再撤）。
+- **落地批次（裁定）**：**F0 公共面裁定（本条）→ F1 公共面一次性落地（**新公共头 + 新入口 + 分析级表**）→ F2 族侧判据取证 → F3 族侧实现 + 接线 → F4 撤承诺（末步；裁定 164⑥ 硬约束）** ⇒ **F4 必须最后**（承诺与实现分离 ⇒ 先落地再撤）。
 - **⚠ 新公共头的形态（负责人定，与 ADR-0016 一致）**：新增入口 ⇒ **新建头** `include/XF/Solver/FatigueCurve.h`（守卫 `XF_SOLVER_FATIGUECURVE_H`），承载「**分析级曲线登记**」：新入口形如 `XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);` ⇒ 旧 `XfFatigue_RegisterCurve` **保留但冻结为非规范**（裁定 79 D5 的同款处置：保留 ABI 兼容、**不再允许表达规范语义**）⇒ 曲线数据随分析存活、随分析销毁释放（分析级表 ⇒ 落族私有状态槽，裁定 78 D2/D6）。
 
 **关联章节**：`docs/DEFECTS/evidence/fatigue_curve_ownership.md`（389 行）· `include/XF/Solver/{Fatigue.h,Analysis.h}`（只读）· `src/Solver/Fatigue/Stub.cpp` · `docs/BACKLOG/queue.json`。
-裁定 52、裁定 78、裁定 113。
+裁定 164、裁定 78、裁定 113。
 
 ---
 
@@ -2835,7 +2835,7 @@
 - **实现落点（逐条对冻结头 rev2）**：① 容量不足 ⇒ `XF_OVERFLOW` + `*written = need`（**需求数 = 完整文本字符数，不含 NUL**）+ **`buf` 一个字节都不写**（`00 篇 §1.3` 允许写残缺但调用方不得依赖 ⇒ 本实现取**更严**形态）；② 参数非法 ⇒ `XF_BAD_PARAM` + **两个出参都不写**；③ 成功 ⇒ `XF_OK` + `*written` = 实际写入字符数 + buf 由**同一个渲染器**写并 NUL 收尾；④ **与旧入口逐字节相同** ⇒ 实现是**调用侧复用**（新入口调旧入口 `XfSolver_FaultText` ⇒ 同一个 `TextBuf` 渲染器 ⇒ **不是「比对着写」**）⇒ `Convergence.cpp` **一字未改**；⑤ 禁伪成功：任何「算不出文本」的路径**不返 `XF_OK`**。
 - **⚠ 一处设计代价（须登记）**：旧入口「装不下就截断、返回 `cap−1`」⇒ **「刚好装下」与「装不下」在同一次调用里不可区分** ⇒ 新入口先用**栈上探针缓冲**（`kProbeBytes = 1024`）量出完整长度，再决定「写」还是「报」。⇒ 探针容量的依据是**结构上限 391 字节**（渲染只含固定字面量 ≤27、整数 ≤20、科学计数 ≤10、**至多一条**主导自由度、固定中文片段）⇒ **非经验值**；单测 `CaseExtremeFaultFitsProbe` 是该前提的**守卫**（一旦结构上界被打破，它先变红）。
 - **⚠ 订正我冻结头 rev2 的一处语义（rev3 · 纯文档 · ABI 零变化）**：组员按 rev2 的散文把「**故障结构不符契约**（尺寸/枚举/条数越界）」实现为 **`XF_NOT_IMPLEMENTED`**（读作「本族无内容可写」）⇒ **我驳回**：① `Core/Status.h` 的 `XF_BAD_PARAM` 登记语义**明确含「非法枚举」** ⇒ 枚举越界就是**参数非法**；② `XF_NOT_IMPLEMENTED` 是 **MILD「该能力尚未落地」** ⇒ 用它掩盖一次**真实的参数错误** ⇒ 宿主按「可忽略」处理 ⇒ **会忽略一次真错误**（这与总纲「绝不伪成功」同向）；③ 同族先例 `XfSolver_NextAction` 对同一检查返 `XF_BAD_PARAM`。
-  ⇒ **裁定：结构不符契约 ⇒ `XF_BAD_PARAM`**；`XF_NOT_IMPLEMENTED` 的语义**收敛为「该能力尚未落地」** ⇒ 它是**前瞻性列码**（裁定 44⑥：每行都列它，以免桩换真实实现后头与实现失同步）⇒ 本族当前无此路径。
+  ⇒ **裁定：结构不符契约 ⇒ `XF_BAD_PARAM`**；`XF_NOT_IMPLEMENTED` 的语义**收敛为「该能力尚未落地」** ⇒ 它是**前瞻性列码**（裁定 156⑥：每行都列它，以免桩换真实实现后头与实现失同步）⇒ 本族当前无此路径。
   ⇒ **落地形式**：`include/XF/Solver/FaultText.h` **rev3**（**散文层**：@return / @warning / 说明段 / 共同纪律段 / 变更记录）⇒ **矩阵行与码集合一字未改**（仍为 `{XF_BAD_PARAM, XF_NOT_IMPLEMENTED, XF_OVERFLOW}`）⇒ **ABI 条目逐字不动**（`abi.py --check` 快照 2543 条不变）；实现与单测**同批**改（`CaseNoContentToWrite` ⇒ `CaseMalformedFaultIsBadParam`，四个期望码 `XF_NOT_IMPLEMENTED` ⇒ `XF_BAD_PARAM`）。
 - **接线（负责人统一做 · 组员不得改 CMakeLists）**：① `src/CMakeLists.txt` 的 `xf_solver` SOURCES：`Solver/FaultText/Stub.cpp` ⇒ `Solver/FaultText/FaultText.cpp`；② **同批摘除** `src/Solver/FaultText/Stub.cpp`；③ `tests/CMakeLists.txt` 注册 `xf_tests_solver_faulttext`（源 `Unit/Solver/TestFaultText.cpp`）+ `add_test(NAME unit_solver_faulttext ...)`（范式同 `xf_tests_solver_convergence`）。
 - **⚠ 纪律（组员 nm 实测 ⇒ 钉死）**：`libxf_solver.a` 的 `Stub.cpp.o` **已定义 `T XfSolver_FaultTextStatus`** ⇒ 若把实现接进 `xf_solver` 而**不删** `Stub.cpp` ⇒ **链接期重复符号**（组员的探针能链过，只是因为归档成员未被拉入）⇒ ⇒ **桩与实现必须同批切换**（这是「接线与摘桩同批」纪律的又一个实证，不是新规矩）。
@@ -2848,7 +2848,7 @@
   ⇒ ⇒ **教训（写进台账）**：**TPM 限流会打断组员 ⇒ 产物可能已落盘但未经门禁验证** ⇒ 负责人**必须以「实物 + 门禁」为准，不以「组员状态」为准**（第三次印证同一条纪律）。
 
 **关联章节**：`include/XF/Solver/FaultText.h`（rev3 · 已冻结）· `src/Solver/FaultText/FaultText.cpp` · `tests/Unit/Solver/TestFaultText.cpp` · `src/Solver/Convergence/Convergence.cpp`（`:82-198` 的 `TextBuf` 渲染器 · `:649` 的旧入口）· `include/XF/Core/Status.h`（`XF_BAD_PARAM` 登记语义 · `XF_NOT_IMPLEMENTED` 的 MILD 级）· `tools/abi.py`（快照 2543 条不变）。
-裁定 44、裁定 52、裁定 114。
+裁定 156、裁定 164、裁定 114。
 
 ---
 
@@ -3222,7 +3222,7 @@
 - **⚠ 登记（四条）**：① **本实现暂不接线**（等 C2/L1/L2 的族槽迁移）⇒ 这正是「**在飞实现不进 SOURCES**」纪律的正解（文件已入库，但不进构建面 ⇒ 不会被 CI 跑到半成品）；② 组员**未**跑全量 ctest（接线归我）与 ASan 构型 ⇒ **集成时补**；③ 「独立子问题上下文通道」列为**待裁**（ADR-0016 新入口 · 本轮不做）；④ 报告存储的**族槽归属**（`XF_FAMILY_COUPLED`）与疲劳族的槽位**同表** ⇒ 由 `SolverInternal.h` **一处**统一 ⇒ 集成时一次性落。
 
 **关联章节**：`src/Solver/Coupled/CoupledFault.cpp`（274 行 · **暂未接线**）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=119 · **暂未注册**）· `include/XF/Solver/CoupledFault.h`（**rev2** · 纯散文订正）· `src/Solver/SolverInternal.h`（族私有状态表 · **待迁移**）· `build/coupledfault_worker/`（组员自建脚本与日志）。
-裁定 52、裁定 79、裁定 127。
+裁定 164、裁定 79、裁定 127。
 
 ---
 
@@ -3378,7 +3378,7 @@
 - **✅ 裁定 ⑤（`failmatrix.py` 的**自我误判**修正）**：本工具的「已失效（该码已被矩阵引用 ⇒ **消零条件已达成**）」**断言了未证实的结论** ⇒ 两条 `RESERVED` 登记行（`XF_SOLVER_COSI_MODEL_FAIL` · `XF_SOLVER_NO_STEP`）的**消零条件都是合取**（前者 = 「共仿真族落地 **且** 矩阵列码」⇒ **族未落地** ⇒ 未达成；后者 = 「**判据落地**」⇒ 与「被矩阵引用」**不是**同一件事）⇒ ⇒ 裁定：**提示语改为只陈述事实**（「已被矩阵引用 ⇒ 该登记行对本码已无作用 ⇒ **请负责人核对消零条件**」）+ 两行**逐行注明假阳性** ⇒ ⇒ 门禁输出**不再断言**未证实的消零条件。
 - **⚠ 自订正（三条）**：① 我一度把 `XF_SOLVER_COSI_MODEL_FAIL` 的登记行**当作死行删除**（读成「消零条件 = 被矩阵引用」）⇒ 复核发现其消零条件是**合取**且**族未落地** ⇒ **已恢复该行** ⇒ ⇒ **逐行消零条件不可由「是否被矩阵引用」推断**（与「组员数字不可采信」同族：工具的结论同样要复核）② 裁定 136 台账里两处**裸行号引用**（`裁定 107:2561` / `:2654`）指向错行（2561 落在裁定 106 段内 · 2654 超出裁定 107 正文）⇒ 已改为**裁定号 + 小节名**（免漂移）③ 我给 `L9-CYCLE-SPECTRUM-TYPE` 的派工单把 `include/XF/Core/Value.h` 写成可读路径（**该头不存在**）⇒ 组员自行纠正（实为 `include/XF/Math/Value.h`）⇒ ⇒ **派工单里的路径也要先核实**。
 - **⚠ 登记待办（新增 6 项）**：`FATIGUE-FAMILY-RULING`（G-1/G-2/G-3/G-13 四个硬前置 + 15 条缺口）· `L8-L9-LAYER-CONFLICT`（裁定 ④ 的解法）· `GATE-W004-REVERSE-GAP`（`W003` 只查**单向**落差 ⇒ 缺「头承诺了但实现未返」的反向检查）· `GATE-FAILMATRIX-STALE-HEURISTIC`（失效启发式与逐行消零条件**不同源**）· `POST-CYCLESPECTRUM-SIZE`（24 KB 尺寸量级断点：**已接受**（结果载体 · 非求解热路径）⇒ 登记在案）· `D10-RULING-NUMBER-COLLISION`（**台账撞号**：见下）。
-- **⚠ 追加缺陷（本批结构自检首次跑到）**：**裁定 39..64 各出现两次**（第 11 行起 = **稠密批**，第 629 行起 = **稀疏批** ⇒ 内容不同）⇒ ⇒ ⚠ **【裁定 151 订正】本条原写「39..65」**不成立** —— **号 65 的两处**（行 1704 裁定本体 + 行 1787「裁定 65 订正」）**同在稀疏批内** ⇒ ⇒ 是**同批重复**，**不是跨批撞号** ⇒ ⇒ 故跨批撞号集是 **26 个号（39..64）**（不是 27）⇒ ⇒ **裁定编号二义** ⇒ 凡「按裁定号引用」都可能指错 ⇒ 登记为 `D10-RULING-NUMBER-COLLISION`（跨文档重编号工程，**不夹带**进本批）。⇒ ⇒ **本批不受影响**：空体小节 **0**（追加脚本未把新节插到旧节前面）· 本批新号段 **136..137 无撞号** · 本批对 78/90/95/106/107/134/135/136 的引用**均落在唯一号**上。
+- **⚠ 追加缺陷（本批结构自检首次跑到）**：**裁定 39..64 各出现两次**（第 11 行起 = **稠密批**，第 629 行起 = **稀疏批** ⇒ 内容不同）⇒ ⇒ ⚠ **【裁定 178 订正】本条原写「39..65」**不成立** —— **号 177 的两处**（行 1704 裁定本体 + 行 1787「裁定 177 订正」）**同在稀疏批内** ⇒ ⇒ 是**同批重复**，**不是跨批撞号** ⇒ ⇒ 故跨批撞号集是 **26 个号（39..64）**（不是 27）⇒ ⇒ **裁定编号二义** ⇒ 凡「按裁定号引用」都可能指错 ⇒ 登记为 `D10-RULING-NUMBER-COLLISION`（跨文档重编号工程，**不夹带**进本批）。⇒ ⇒ **本批不受影响**：空体小节 **0**（追加脚本未把新节插到旧节前面）· 本批新号段 **136..137 无撞号** · 本批对 78/90/95/106/107/134/135/136 的引用**均落在唯一号**上。
 - **✅ 门禁实测（全量 · 裁定 137 批次）**：`abi` **2626 一致** · `abi_ptr` 0 · `lint` **0**(217) · `plancheck` **0**(192) · `matrix_geom` **0** · `prose` **PM001 0** · `failmatrix` **0 违规** · `deadopts` **0 违规**(登记 18) · `depscan` **0**(1 软阈) · `enccheck` **0**(360) · `typedef_prose` 0 · `family_name` **判红 0** · `handle_outdepth` 0 · `gen_stub` **0 同步问题** · `dispatch` **183 项通过** ⇒ **ctest 62/62 全绿**（232.38 s；新增 `unit_solver_coupled` 105 断言 + `unit_post_resultmodel` 71 断言）。
 
 **关联章节**：`src/Solver/Coupled/Coupled.cpp` · `include/XF/Post/Result.h`（rev4）· `include/XF/Solver/Coupled.h` · `tools/gen_stub.py` · `tools/failmatrix.py` · `docs/DEFECTS/evidence/fatigue_family_wiring.md`（925 行）· `docs/DEFECTS/evidence/family_name_list.md` · `build/_wa_verify_result_h.md` · `build/_wb_verify_docbatch.md`（两份独立 oracle 报告）。
@@ -3428,7 +3428,7 @@
 - **⚠ 登记待裁 2 条**：① 「已登记为应落地 ⇒ **到期**未落地则判红」的升级路径**未实现**（需要「到期」口径：何为到期？按批次？按版本？）⇒ **须我裁定**；② `Analysis.h:277` 的 `XF_MESH_NOT_FOUND` **是否应改为实现侧返该码**（而非删矩阵行）⇒ 本裁定判「**删矩阵行**」（“序号越界”属参数非法 ⇒ `XF_BAD_PARAM` 语义更准）⇒ 若将来引入“步引用的网格已失效”这一真实场景 ⇒ 届时**同时**改实现与矩阵（并重基线）。
 
 **关联章节**：`tools/failmatrix.py`（`W005` · `PROMISED` 登记表）· `include/XF/Solver/Analysis.h`（矩阵行）· `src/Solver/Analysis/Analysis.cpp`（`XfAnalysis_AskStep` 实现）· `build/_w004_report.md`（组员报告 · 9 节均有非空正文）。
-裁定 37、裁定 44、裁定 45、裁定 137。
+裁定 37、裁定 156、裁定 157、裁定 137。
 
 ## 裁定 141：疲劳族 **PSD（频域）路径**的正本口径定案（取证 739 行）—— 采**版本 B**（最小改动 + 公式完整 + 带宽判据落地）· **O-1** 采「逐法区间照抄 + **显式标出空隙区**」· **O-2** 采「**拒绝**（`XF_MATH_DOMAIN`）= XF 的保守化选择」· **O-3** `n_eq = ν_p·T` · **O-4** **Hz 约定** · **O-5** **G 记法** · **O-6** **删除「Morrow 频域法」** · **O-7** **XF 不使用单一谱形因子** ⇒ **连带**：正本三处公式**量纲不成立**须整段重写 · `Post/Result.h` rev4 的 `foldDFactor[3]` 语义**连带失效**（**ABI 破坏性** ⇒ 登记）
 
@@ -3462,7 +3462,7 @@
 - **报出来源**：`FATIGUE-IMPL-AB` 组员交稿（`src/Solver/Fatigue/Fatigue.cpp` + `tests/Unit/Solver/TestFatigue.cpp`）⇒ **我独立复算后才采信**。
 - **✅ 验收（实测）**：`asserts=103 failed=0` · **4 组隔离变异每组单独判红**（M1 归约改原下标升序 → 红 2 · M2 插值改半对数 → 红 5 · M3 去掉单调性校验 → 红 5 · M4 扫描步数改 18 → 红 2）⇒ ⇒ **没有空证明**（每组单独去掉即红）· **ABI 2626 条逐字一致**（冻结头与 CMake 一字未动）· 9 道门禁全绿 · `deadopts` 登记 **18 → 24**（G-14 的 6 个未消费 `XfFatigueConfig` 字段**已登记** ⇒ 登记是**验收项**，不是事后补）· 闭式值实测：`N(150)=67619973.86218984` · `N(250)=793086.5296536802` · 单轴 `param={75,25}` · 纯剪切 `param={50,0}`（相对差 2.8e-16）· 旋转 120° 循环置换后 `param` **memcmp 逐位相同**。
 - **⚠ 自订正 A（我自己的错 · 组员抓出）**：我在裁定 139 的**执行件与派工单**里写的 G-1 验收算例是 `N(150) = 1e8` / `N(250) = 1e6` ⇒ **我独立复算证实：那两个数是按 σ 线性插值算的**（σ 线性给 150 ⇒ 恰在中点 ⇒ logN = 8）⇒ ⇒ 与我自己在同一份文件里写下的**口径**（**log10–log10 分段线性**）**互斥**（相对差 **4.79e-1** / **2.61e-1**）⇒ ⇒ **是我的算例错了，不是口径错了** ⇒ ⇒ **组员按口径实现是对的**（其实测值与我的正确复算**逐位吻合**）⇒ ⇒ **已订正**执行件与台账（复算脚本 `build/_r142_oracle.py`）。⇒ ⇒ **教训（可推广）**：我把「口径公式」与「验收算例」**分两处写** ⇒ ⇒ 两者**没有互查** ⇒ ⇒ **派工单里的验收算例必须由口径公式在同一处推导**（否则组员会拿到一对互斥的数）。
-- **✅ 接线动作（负责人职责 · 同批）**：`src/CMakeLists.txt` 加 `Solver/Fatigue/Fatigue.cpp` ⇒ 桩**保留**（另 3 个入口 `RegisterCurve`/`AskCurve`/`Life` 仍是桩 ⇒ **不整份删桩** ⇒ 走裁定 137 的**部分摘桩**机制）· `tests/CMakeLists.txt` 注册 `unit_solver_fatigue` · `gen_stub.py` 重生成（6 → 3 入口）· **`include/XF/Solver/Fatigue.h` rev3 → rev4**（**块 + 码 + 散文三者同批** · 裁定 90 / 裁定 57 ③）：
+- **✅ 接线动作（负责人职责 · 同批）**：`src/CMakeLists.txt` 加 `Solver/Fatigue/Fatigue.cpp` ⇒ 桩**保留**（另 3 个入口 `RegisterCurve`/`AskCurve`/`Life` 仍是桩 ⇒ **不整份删桩** ⇒ 走裁定 137 的**部分摘桩**机制）· `tests/CMakeLists.txt` 注册 `unit_solver_fatigue` · `gen_stub.py` 重生成（6 → 3 入口）· **`include/XF/Solver/Fatigue.h` rev3 → rev4**（**块 + 码 + 散文三者同批** · 裁定 90 / 裁定 169 ③）：
   ① **失败矩阵块**：`XfFatigue_Damage` 行**加 `XF_INVALID_DATA`**（裁定 139 的 G-13）⇒ 码列撑破 ⇒ **整块几何重排**（码列宽 58 → 68 · 出参列 88 → 98 · **块标题一字未动** ⇒ 改标题会让门禁对三块表失明）⇒ `matrix_geom` **0 违规**；
   ② **共同纪律**：6 个入口「**全部**是生成桩」⇒ 改为 **3 实 3 桩**；
   ③ 共同纪律新增 `XF_INVALID_DATA` 的释义（**数据**问题 ≠ 参数非法 ⇒ 独立成码）；
@@ -3562,19 +3562,22 @@
 **关联章节**：`tools/abi.py`（三个采集器）· `tools/abi_ptr.py`（**已登记** 22 个非 const 指针字段的盲区 · 且它**独立**记指针字段的存在性 + 成员序号 + 指针类别）· `docs/ABI/XF_0.2.0-abi.txt`（2626 → 2632 条）· `docs/DEFECTS/evidence/abi_fl_capture_width.md`（372 行 · 30 组受控实验）· `docs/DEFECTS/evidence/abi_voidptr_impact.md`（已登记的同类缺口）。
 裁定 70、裁定 144、裁定 145。
 
-## 裁定 149：G5 `FL` 采集口径 **rev2** 落地验收（**净增 3 类检出、0 项放松**）· 既有 **1232** 条 `FL` **一条不少**· 体积 **+66.7 %**（**接受**）· 连带订正**三处**（`abi.py` 头注 · `abi_ptr.py` 的过时缺口条目 · `TestAbiPtr.py` 一条**前提被推翻**的断言）· 「22 处」**口径订正**（那是**行数口径**，引用处数是 **15**）
+## 裁定 149：G5 `FL` 采集口径 **rev2** 落地验收（**净增 3 类检出、0 项放松**）· 既有 **1232** 条 `FL` **一条不少**· 体积 **+67.9 %**（rev2 态实测 · **接受** · ⚠ **原记 +66.7 % 系记账错 · 已订正见裁定 179**）· 连带订正**三处**（`abi.py` 头注 · `abi_ptr.py` 的过时缺口条目 · `TestAbiPtr.py` 一条**前提被推翻**的断言）· 「22 处」**口径订正**（那是**行数口径**，引用处数是 **15**）
 
 - **报出来源**：`ABI-FL-TYPE-CAPTURE` 组员交稿（`tools/abi.py` 的 `FL` 采集口径 rev2 + `docs/ABI/XF_0.2.0-abi.txt` 重基线 + 新增 `tests/Unit/Gate/TestAbiFieldType.py`）⇒ **我独立复核后才采信**。
 - **✅ 采集口径（rev2）**：`FL <名字> <类型>[<维数>] ///< <尾随注释>` ⇒ **名字放最前**（rev1 唯一记的东西 ⇒ 放首位即「不可能因改格式而丢名字」）· **类型**原样记（`FIELD_RE` 白名单**一字未动** ⇒ 采集集合与 rev1 逐条相同 ⇒ 那 **22** 个非 const 指针字段**仍失明** ⇒ 与 `abi_ptr.py` 的**互补性不变**）· **数组维数**逐维记（记**边界表达式文本**，非求值结果）· **尾随注释只记行注释**（不记 `/* */` 块注释 ⇒ 散文噪音不进契约 ⇒ 负控仍绿）⇒ ⇒ `FN` / `EN` 两族采集**一字未动**。
-- **✅ 迁移**：旧 **1232** → 新 **1232**（一对一）⇒ 名字序列 `cmp` **逐条相同**、顺序守恒、不删不合并 ⇒ ⇒ 快照总条目 2641（`FL` 1232 / `FN` 446 / `EN` 487）⇒ ⇒ **只重基线 1 份**（另 4 份 sha256 与基准**逐字节相同**）。
+- **✅ 迁移**：旧 **1232** → 新 **1232**（一对一）⇒ 名字序列 `cmp` **逐条相同**、顺序守恒、不删不合并 ⇒ ⇒ 快照总**行**数 2641（rev2 态：`FL` 1232 / `FN` 446 / `EN` 487 = **2165 条条目**⇒ ⇒ 2641 行 = 2165 条条目 + **476** 非条目行（分组头 + `EN` 跨行续行））⇒ ⇒ **只重基线 1 份**（另 4 份 sha256 与基准**逐字节相同**）。
 - **✅ 4 条新增检出（实测 · 旧 → 新）**：改**类型** `int32_t→double` ⇒ 绿 → **红**（`[字段·类型变化]`）· 改**维数** `[64]→[65]` ⇒ 绿 → **红**（`[字段·维数变化]`）· 改**尾随注释** ⇒ 绿 → **红**（`[字段·尾随注释变化]`）· 枚举型 `int32_t→XfEventKind` ⇒ 绿 → **红**。
 - **✅ 4 条不放松 + 负控**：改名 ⇒ 红（旧版**只打印「+ 新增」** ⇒ 读起来像凭空新增；新版 `[字段·改名]`）· 顺序交换 ⇒ 红（旧版**打印 0 行** ⇒ 新版 `[字段·顺序变化]`）· 增字段 ⇒ 红 · 删字段 ⇒ 红（旧版**打印 0 行** ⇒ 新版 `[字段·消失]`）⇒ ⇒ **负控**：改散文 `@note` 块注释 ⇒ **绿**；改无关文件 ⇒ **绿** ⇒ ⇒ ⇒ **判据只许变严**这条守住（**净增检出、零放松**）⇒ ⇒ ⚠ `EN` 族尾随注释**新旧皆红** ⇒ 那**不是放松**（`EN` 族本就记注释），是让 `FL` 与 `EN` **对齐**。
 - **✅ 裁定（体积）**：实测 **100 825 → 168 141 B（+66.7 %）**，**远超**我在裁定 148 里预估的 +11.0 % ⇒ ⇒ 差额**全部**来自第三类检出（**记尾随注释**：占 `FL` 段增量的 **68 %**）⇒ ⇒ 备选「注释**记哈希**」可把体积压到 **+28.1 %**，代价是**诊断里看不到原文** ⇒ ⇒ ⇒ **裁定：接受现状（记原文）** ⇒ 理由：① 基线是**文本产物**（可读、可 diff、门禁输出能**直接引用原文**）⇒ ② 「记哈希」让诊断失去原文 ⇒ **诊断不可用比体积大更糟** ⇒ ③ 168 KB 无性能问题 ⇒ ⇒ ⇒ ⚠ **同时订正裁定 148 的预估数字**（+11.0 % → 实测 +66.7 %）⇒ ⇒ **这是我的预估错，不是组员的错** ⇒ ⇒ ⇒ **教训**：成本估算若**未经实测**，只能写成「约」并标注「**待实测**」⇒ ⇒ **不能**当作「已核事实」写进裁定。
+  - ⚠ **已订正（裁定 179）—— 这条的数字是我记错的**：本条写的「实测 **100 825 → 168 141 B（+66.7 %）**」**不成立** ⇒ ⇒ 我从仓库复算的真实值是 **100 825 → 169 329 B（增量 +68 504 B = +67.9 %）**（rev1 `cd497ea` = 100 825 B / 2626 行 / `FL` 1232 ⇒ rev2 = 169 329 B / 2641 行 / `FL` 1242）⇒ ⇒ **+67.9 % 是实测值，+66.7 % 是我的记账错** ⇒ ⇒ **原句保留作考古线索**（它记录了我当时信了哪个数、错在哪）。⇒ ⇒ ⚠ **现行值**（rev3 后，HEAD `3505de8`）= **169 371 B / 2641 行 / 2179 条条目** ⇒ ⇒ **体积随口径演进 ⇒ 不是契约** ⇒ 以 `wc -c docs/ABI/XF_0.2.0-abi.txt` 为准。
+  - ⚠ **同条的「口径」也错**：「占 `FL` 段增量的 **68 %**」⇒ ⇒ 实测：尾随注释 **56 335 B**，占 **rev2 `FL` 段（82 503 B）的 68.3 %**、占 `FL` 段**增量**（68 118 B）的 **82.7 %** ⇒ ⇒ **「增量」应改为「rev2 `FL` 段」**（或改用 82.7 % 的增量口径）。
+  - ⇒ **新纪律**：凡**成本 / 体积**类数字入台账，必须**当场从仓库复算**并把**复算命令**写进台账 ⇒ 不许凭上一轮的数字转述（我这次正是转述了裁定 148 的**预估**、又未复算实测值 ⇒ 错记）。
 - **✅ 连带订正三处**：① `tools/abi.py` 顶部那句「**快照内容只取签名与枚举，不取注释**」**按族**写准（`EN` 含注释 · `FL` rev2 含类型/维数/注释 · `FN` 记整条原型 ⇒ **「改文档零成本」只对文档块成立**）⇒ ⇒ 这是**唯一事实源** ⇒ ⇒ ② `tools/abi_ptr.py` 的「标量字段的类型/宽度 = G5 的更大盲区」那条**已知缺口已闭合**（G5 rev2 记**类型**）⇒ ⇒ 改为只登记「**宽度**仍不记（32/64 位假红）」⇒ ⇒ 并写明两门禁**仍是不同维度**（G5 看**字段** · G5-ptr 看**指针槽**）⇒ ③ `tests/Unit/Gate/TestAbiPtr.py` 的 1 条断言：其**前提**（「G5 只记名字 ⇒ 指针类别变化 G5 放行」）**被 rev2 推翻** ⇒ ⇒ **改为更严的期望**（G5 现在**也判红** ⇒ **双轨同报** ⇒ 断言还加了「输出须含『类型变化』」）⇒ ⇒ ⇒ **这是收紧，不是放宽** ⇒ ✅ 符合「判据只许变严」。
 - **✅ 口径订正（「22 处」）**：取证组员复核发现 **22** 是**行数口径**（6 个证据文档里「含『注释』且含门禁词」的**行数** = 3+2+5+9+0+3）⇒ ⇒ **引用处数**是 **15**（13 处直接引用 + 2 处同族推论），**登记处** 4 处 ⇒ ⇒ ⇒ ⇒ **裁定：台账与队列里的「22 处」订正为「15 处引用 + 22 行」**（两个数都留 ⇒ 口径清楚）⇒ ⇒ ⚠ 取证组员还指出**两处最要紧的**：`convergence_rule_gaps.md:250/:330` 规划改 `Convergence.h:142` —— 那是**枚举成员行**（`XF_CMODE_NO_TRANSFER = 5 ///< 无接触力传递（刚体分离，罚过软）`）⇒ 真实基线逐字含该注释 ⇒ ⇒ 照做会**直接判红** ⇒ 「版本号不动、不重基线」**不成立** ⇒ ⇒ ⇒ 登记为**待裁**（属该证据文档的规划 ⇒ 不夹带进本批）。
 - **⚠ 登记待办**：`ABI-ENUM-COMMENT-STALE-REFS`（15 处引用的**适用范围表**已由取证组员出 ⇒ 头注已由我按 rev2 写准 ⇒ 表待我入台账）· `convergence_rule_gaps` 的两处枚举成员行规划（**会判红**）· `README.md:172`「快照中带尾随注释的 `FL` 行 = 0 条」在 rev2 后失效（**我改**）· `fatigue_family_ruling_candidates.md` 的「`FL` 是否含尾随注释」待核项（**已答**）。
 
-**关联章节**：`tools/abi.py`（rev2 采集 + 头注按族写准）· `tools/abi_ptr.py`（已知缺口条目订正）· `tests/Unit/Gate/TestAbiFieldType.py`（**新增** · 正控 10 / 负控 2 · asserts=31）· `tests/Unit/Gate/TestAbiPtr.py`（1 条断言改判）· `docs/ABI/XF_0.2.0-abi.txt`（2641 条）· `docs/DEFECTS/evidence/abi_fl_capture_width.md` · `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md`。
+**关联章节**：`tools/abi.py`（rev2 采集 + 头注按族写准）· `tools/abi_ptr.py`（已知缺口条目订正）· `tests/Unit/Gate/TestAbiFieldType.py`（**新增** · 正控 10 / 负控 2 · asserts=31）· `tests/Unit/Gate/TestAbiPtr.py`（1 条断言改判）· `docs/ABI/XF_0.2.0-abi.txt`（**2641 行**；rev2 态 **2165 条条目** ⇒ 现 HEAD（rev3）**2179 条条目**）· `docs/DEFECTS/evidence/abi_fl_capture_width.md` · `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md`。
 裁定 70、裁定 144、裁定 145、裁定 148。
 
 ## 裁定 150：**0.1.0 → 0.2.0 破坏性变更公告**验收通过（`docs/BREAKING-CHANGES.md` · **364 行**）—— 6 条（B-0~B-5）**每条带「怎么坏 / 怎么改 / 怎么验证」** + 总览（**4 类**受影响宿主）+ **自检清单**（宿主可逐条打勾）⇒ 顺带**登记一条派工纪律**：我在派工单里把 B-3 的出处写成裁定 123/126/139 ⇒ **三者与耦合入口无关** ⇒ 组员**按台账取证并如实上报偏差** ⇒ 真实出处是 **裁定 79 D5 / 129 C1 / 132 / 137**
@@ -3584,16 +3587,25 @@
 - **✅ 四类受影响宿主（总览）**：**返回值语义变化**（B-1 值型错配码 `XF_NOT_IMPLEMENTED`/MILD → `XF_LINALG_SHAPE`/SERIOUS · B-5 失败矩阵新增 `XF_INVALID_DATA`）· **契约形状变化**（B-2 `PrecondRaw` v2 强制 `apply == NULL` · B-3 耦合族旧入口冻结为「非规范」）· **路径与符号变化**（B-4 载体计划下沉到 L8 ⇒ **计划中、现在不必动**）· **工作流影响**（B-0 ABI 基线格式强化 ⇒ 公共契约未变 ⇒ **宿主无需改代码**）。
 - **⚠ 纪律登记（派工单里的引用同样不可采信）**：我在派工单里把 **B-3** 的出处写成**裁定 123 / 126 / 139** ⇒ ⇒ **三者与耦合入口无关**（123 = `ND-ISOLATED-DEGEN` 缺陷验收 · 126 = 层内三角解接缝验收 · 139 = 疲劳族族侧接线正本口径）⇒ ⇒ 真实出处是 **裁定 79 D5**（「旧路径冻结为『非规范』」）· **裁定 129 C1** · **裁定 132** · **裁定 137** ⇒ ⇒ 组员**按台账实际取证**并**如实上报与派工单不符** ⇒ ⇒ 公告引的是后者 ⇒ ⇒ ⇒ **这是「组员数字/结论须自验」的镜像面**：**我给组员的引用也会错** ⇒ ⇒ **派工单里的裁定号/行号同样要核实后再发**。
 - **✅ 数字差异已对齐（两数都留）**：台账裁定 149 记 `FL` **1232** 条（`PrecondRaw` 落地**前**）· 基准 commit `907b1b1` 实测 **1242**（差额 = `PrecondRaw` v2 追加的 **10** 个 `FL` 字段 ⇒ 与裁定 147 的「**+15 = 1 分组头 + 4 FN + 10 FL**」可对账）⇒ ⇒ 公告**两个数都写**并标注差异来源 ⇒ ⇒ **不静默改一个数**。
-- **⚠ 组员的诚实边界（写对了）**：它**未实跑 ctest**（本机无已配置的 CMake 构建目录 ⇒ `build/` 是共享暂存区）⇒ ⇒ 清单里 ctest 的**预期数字取自台账并逐条标注出处**；它**自己实跑**的是 `tools/abi.py --check`（**绿，2641 条**）· `tests/Unit/Gate/TestAbiFieldType.py`（**asserts=31 failed=0**）· `grep -c '^FL '`（**1242**）· `test -f include/XF/Solver/CycleSpectrum.h`（**不存在** ⇒ 证明 B-4 确实「计划中未执行」）⇒ ⇒ 公告末尾已声明该区分 ⇒ ⇒ **「哪些是实跑、哪些是引用」分得清楚** ⇒ ✅ 这正是本项目要的诚实边界。
+- **⚠ 组员的诚实边界（写对了）**：它**未实跑 ctest**（本机无已配置的 CMake 构建目录 ⇒ `build/` 是共享暂存区）⇒ ⇒ 清单里 ctest 的**预期数字取自台账并逐条标注出处**；它**自己实跑**的是 `tools/abi.py --check`（**绿，2641 行**（rev2 态 2165 条条目））· `tests/Unit/Gate/TestAbiFieldType.py`（**asserts=31 failed=0**）· `grep -c '^FL '`（**1242**）· `test -f include/XF/Solver/CycleSpectrum.h`（**不存在** ⇒ 证明 B-4 确实「计划中未执行」）⇒ ⇒ 公告末尾已声明该区分 ⇒ ⇒ **「哪些是实跑、哪些是引用」分得清楚** ⇒ ✅ 这正是本项目要的诚实边界。
 - **✅ 登记待办**：**B-0 与 B-4 的宿主侧具体改法待裁定**（台账裁定 148/149 面向**仓内**门禁与基线，未对外部宿主给迁移动作 ⇒ 公告给的是**由台账事实直接推出**的可执行做法，并显式标注「待裁定」）⇒ ⇒ B-1/B-2/B-3/B-5 的迁移动作台账**均有明文** ⇒ 非待裁定。
 
 **关联章节**：`docs/BREAKING-CHANGES.md`（**364 行**）· `docs/DEFECTS/D-10-dense-rulings.md`（裁定 79 / 123 / 126 / 129 / 132 / 137 / 139 / 142 / 145 / 147 / 149）· `include/XF/Solver/Coupled.h` · `include/XF/Solver/Fatigue.h`（rev4）· `include/XF/Linalg/PrecondRaw.h`（rev2）· `tools/abi.py`（rev2 采集）。
 裁定 79、裁定 129、裁定 132、裁定 137、裁定 138、裁定 142、裁定 145、裁定 147、裁定 149。
 
-## 裁定 151：台账**撞号**治理方案**批准**（采 **Option A**：稀疏批 39..65 整体迁到**新号段 151..177**）· **号段预留**生效 · **订正**我台账的「39..65」错误登记（实为 **39..64**，26 个）· **两处「目标不可定案」裁决 = 稠密批**（⇒ 不受迁移影响）· 阶段 2 分 **5 批互斥路权**执行 · 收尾**常驻自检脚本**（撞号 + 悬空引用 + 变异对照）
+## 裁定 178：台账**撞号**治理方案**批准**（**原号 151** · 因预留段与**自身**撞号而改号）（采 **Option A**：稀疏批 39..65 整体迁到**新号段 151..177**）· **号段预留**生效 · **订正**我台账的「39..65」错误登记（实为 **39..64**，26 个）· **两处「目标不可定案」裁决 = 稠密批**（⇒ 不受迁移影响）· 阶段 2 分 **5 批互斥路权**执行 · 收尾**常驻自检脚本**（撞号 + 悬空引用 + 变异对照）
+
+> ⚠ **本裁定的号由「151」改为「178」（负责人订正 · 修「自撞」）** —— **原号 151 保留在本行的标注里作考古线索**；它**不是**另一个裁定：
+>
+> - **根因**：本裁定**自己预留了 `151..177`**，而**它自己就叫 151** ⇒ ⇒ **预留段与自身撞号（自撞）** ⇒ ⇒ 阶段 1 的迁移把稀疏批的**原裁定 39** 落到 **151** ⇒ ⇒ 台账出现**两处 `## 裁定 151`**。
+> - **修法（采「改本裁定之号」，**不**采「改预留段」）**：本裁定 **151 → 178**；**预留段 `151..177` 保持不变** ⇒ ⇒ 稀疏批（39..65 → 151..177）的**全部迁移成果有效、零返工**。
+> - **为什么不改预留段**：① 改预留段（整体 +1 ⇒ 152..178）要**返工阶段 1 已提交的 401 处 + 阶段 2 的 49 个文件**；② 改本裁定之号只需改**本行标题 + 指向本裁定的引用点** ⇒ ⇒ **断链面小得多** ⇒ ⇒ 与本裁定裁定 ① 同款判据（**决定性理由是「断链面更小」，不是成本**）。
+> - ⚠ **稀疏批的 151（原裁定 39 · `Sparse.h` 新建失败矩阵块）的引用点一律不动**（`docs/DEFECTS/evidence/g14_b_class_plan.md` 12 处 · `docs/DEFECTS/evidence/eigen_general_design.md` 1 处 · `include/XF/Linalg/Sparse.h` 1 处 · 本台账内 6 处）⇒ ⇒ **不按号全局替换**（承本裁定裁定 ④ 硬规则 ①）。
+> - **号段终局**：稀疏批 **151..177** · **178** = 本裁定（撞号治理）· **179** = ABI 复审落地 · **180** = 派工器修复与队列串行化 ⇒ ⇒ **178..180 连续、无空洞**。
+> - ⇒ **纪律（新增）**：立号之前必须**先查台账的**实际**号全集**（含**已迁移**的号段）⇒ **不许**凭「上次到 151」的印象发号 ⇒ ⇒ 与「派工单里的数字与裁定号同样要核实后再发」同族 —— **号也是数字**。
 
 - **报出来源**：取证组员交稿（`build/_d10coll_report.md` · **2500 行** · 含 **1440 处**逐处明细 · 覆盖 **129 个文件**）⇒ ⇒ 阶段 1 只出方案、不改文件；阶段 2（实际迁移）**本裁定批准后才派**。
-- **✅ 订正一条我自己的错**：我台账行 3381 登记的是「**裁定 39..65 各出现两次**」⇒ ⇒ **不成立** —— **号 65 的两处**（行 1704 裁定本体 + 行 1787「裁定 65 订正」）**同在稀疏批内** ⇒ ⇒ 是**同批重复**，**不是跨批撞号** ⇒ ⇒ 故**跨批撞号集 = 26 个号（39..64）**（线索里的「27」= 稀疏批的**裁定条数**，不是撞号数）⇒ ⇒ **已就地订正**（保留原句作考古线索 + 标注订正）。
+- **✅ 订正一条我自己的错**：我台账行 3381 登记的是「**裁定 39..65 各出现两次**」⇒ ⇒ **不成立** —— **号 177 的两处**（行 1704 裁定本体 + 行 1787「裁定 177 订正」）**同在稀疏批内** ⇒ ⇒ 是**同批重复**，**不是跨批撞号** ⇒ ⇒ 故**跨批撞号集 = 26 个号（39..64）**（线索里的「27」= 稀疏批的**裁定条数**，不是撞号数）⇒ ⇒ **已就地订正**（保留原句作考古线索 + 标注订正）。
 - **✅ 裁定 ①（选型）＝ 采 Option A：稀疏批 39..65 → 新号段 151..177**。三案成本（取证组员实测）：搬**稀疏批** 需改外部引用 **786** 处（**102** 处在冻结公共头）· 搬**稠密批** 只需 **285** 处（**9** 处冻结头）· 连 **66..150** 一起搬则 **2474** 处 ⇒ ⇒ **成本不是决定性理由**（稠密批更省）⇒ ⇒ **决定性理由是「断链面」**：① 搬稠密批会**断稠密裁定链**（39..64 是 **D-09 的 27..38 的直接延续** ⇒ 逐条修订 D-09 的裁定 27/28/29/33）⇒ ⇒ ② 搬稀疏批只**断一处**（稀疏批 39..65 续着 66..150 ⇒ 断「65→66」这一处接续）⇒ ⇒ ③ 66..150 **本身仍是连续的一段**（只是 39..65 离开）⇒ ⇒ ⇒ **故选断链面更小的 Option A**。⇒ ⇒ **另两条硬理由**：④ 台账**行数不变** ⇒ ⇒ **91 处 `D-10:<行号>` 引用不漂移**；⑤ 两处「目标不可定案」判为**稠密批**（见下）⇒ ⇒ ⇒ **它们不随迁移改变** ⇒ ⇒ ⇒ 冻结头里**唯一**要改的撞号引用因此**大幅减少**。
 - **✅ 裁定 ②（两处 AMBIG 的裁决）＝ 均判「稠密批」**：① `txt/XF/00:157`（引「D-10 裁定 41、裁定 58」）—— 该句语境是「**跨族调用同一段逻辑时不能按单一码判分支**」⇒ ⇒ 正对应**稠密批裁定 42「跨族码义分叉登记 —— 稀疏 `ILL_COND` vs 稠密 `SHAPE`」** ⇒ ⇒ 连带裁定 41（稠密 `tol` 口径）⇒ ⇒ ⇒ **判稠密批**（⇒ 稠密批号**不变** ⇒ ⇒ **这两处引用在 Option A 下不动**）；② `txt/XF/21_架构决策记录.md:1319`（引「裁定 50」）—— 裁定 50 属**稠密批**（方法论类）⇒ ⇒ **判稠密批**。
 - **✅ 附带发现并订正**：同一句里的「`docs/DEFECTS/D-09-dense-contract-rulings.md` 裁定 41 / 42」是**指向不存在裁定的陈旧引用**（**D-09 只到 38**）⇒ ⇒ 须订正（D-09 的对应内容是它的 **27..38** 段）⇒ ⇒ 登记入阶段 2 的「遗留清理」步。
@@ -3604,3 +3616,96 @@
 
 **关联章节**：`docs/DEFECTS/D-10-dense-rulings.md`（裁定 137 登记的行 3381 **已订正**）· `docs/DEFECTS/D-09-dense-contract-rulings.md`（**只到 38** ⇒ 那处陈旧引用的对象）· `txt/XF/00_总纲与架构设计.md:157` · `txt/XF/21_架构决策记录.md:1319` · `build/_d10coll_report.md`（取证报告 2500 行 · 1440 处逐处明细）。
 裁定 137。
+
+## 裁定 179：ABI 采集口径 **rev2 落地后的剩余缺口复审**落地裁定 —— **维持 rev2**（**不采**路线 D）· **采方案 E**（维数记解析值 · 纯文本 · 零编译 · 不锁平台 · **只加严**）· **字段尾随注释留在契约里**（**不瘦身**）· **方案 H（owner 化）暂不实施**（排在 E 之后）· **12 项缺口逐条登记** · ⚠ **连带订正三处**（裁定 149 的体积数字 **+66.7 % → +67.9 %** / 复审报告 **606 方向读反** / 公告 B-0 **负控表述收窄**）
+
+- **报出来源**：ABI 复审组员交稿 `docs/DEFECTS/evidence/abi_layout_fingerprint.md`（**500 行** · 六例受控变异 + 12 项缺口量化 + 路线 D 复审 + 三方案对照）⇒ ⇒ **我独立复核后才采信**（下面的数字凡与报告不一致的，以我的实测为准）。
+- **✅ 裁定 ①（选型）＝ 维持 rev2，**不采**路线 D（结构体级布局指纹）**。理由（逐条含我自己的复算）：
+  - **主战场已被 rev2 占据**：标量类型 / 数组维数 / 尾随注释三类变更在**纯文本层**已实测判红 ⇒ 路线 D 当初立项时主打的能力**已被覆盖**；
+  - **历史收益对比**：路线 D 对**真实发生过的 2 次漏检检出数 = 0**（那 2 次的 `sizeof` / 偏移**零变化**）⇒ **rev2 = 2 次**；
+  - **剩余增量不足以支撑「需编译 + 平台锁定」**：路线 D 剩余 = **3 项窄口径检出**（符号维数值 / 结构体名 / 对齐（**当前 0 实例**））+ **1 项宽口径诊断力**（owner ⇒ **606 / 1242 = 48.8 %** 的 `FL` 行**当前无 owner** ⇒ owner 化后**新增可定位 606 条**）⇒ ⇒ **唯一宽口径的那一项，纯文本就能拿到**（方案 H）⇒ ⇒ **为诊断力付平台锁定的代价不划算**；
+  - **平台假红的量级不是噪声**：锁 64 位基线 ⇒ 32 位构建上 **96/159 结构体、409/1265 成员**判红（**最多 505 条**），最大 `sizeof` 差 **132 B**、最大偏移差 **60 B**；仓库原生例 `XfRegEntry` 差 **12 B**（28 → 40）⇒ ⇒ 平台口径必须**显式分档** ⇒ ⇒ 又引入新的治理对象（平台清单 + 分档基线）；
+  - **固构成本（报告里未被计入的一条）**：**68 个公共头不可共处一个 TU**（`Mesh/Renumber.h` 与 `Linalg/Ordering.h` 的枚举项同名冲突 ⇒ 实测编译失败）⇒ ⇒ 指纹探针**必须多 TU** ⇒ ⇒ 这是**固构成本**（不随实现变好而消失），且顺带暴露一个既有 ABI 面缺陷（两组枚举项同名、取值不同）。
+- **✅ 裁定 ②（采方案 E「维数记解析值」）** —— 纯文本 · 零编译 · **不锁平台** · **只加严**（把原来看不见的**值**也冻住）· **退化安全**（解析不到 ⇒ 记 token ⇒ 行为与现状一致）· 工程量低 · **只重基线 1 份**。⇒ 记法：`FL <名字> <类型>[<宏名>=<值>] ///< <尾随注释>`。⇒ ⇒ **裁定边界 11 条**（只解析公共头里的**整数字面量**宏 · 解析不到记 token · **不许放松任何判红** · **枚举项不许依赖「枚举的末项」**（增删成员不得造成假红）· 宏必须在 `include/XF/**` · 同名宏歧义 ⇒ 记 token · **条件块内的宏不解析** · `FN` / `EN` 两族**一字不动** · 只重基线 `-abi.txt` 一份（另 4 份 sha256 须**逐字节不变**）· 头注**按族写准` ⇒ **已作为实施项派工**。
+- **✅ 裁定 ②.b（方案 E 的 **include-guard** 边界 —— 组员请示，**我裁**）**：**采「include-guard 透明」** ⇒ 判据 = 「文件的**首个**条件指令是 `#ifndef G` 且**紧邻下一条**是 `#define G`」（实测 **68/68** 公共头合规、非规范 **0** 个）⇒ ⇒ **其余一切** `#if` / `#ifdef` / `#ifndef`（含 `#else` / `#elif` 分支）**一律不解析** ⇒ ⇒ 配置相关假红防护强度**不变**。
+  - **理由 ①（语义正确）**：include guard 在头文件**首次包含**时**恒为真** ⇒ guard 内的 `#define` **无条件生效** ⇒ 它**不是**「条件定义」。
+  - **理由 ②（字面口径会让整条规则**空转**）**：XF 的 **68/68** 公共头一律用 `#ifndef XF_X_H` 包住全文 ⇒ ⇒ 若把 guard 当条件块 ⇒ **全仓一条宏都解析不到** ⇒ rev3 **恒为空转** ⇒ ⇒ **一条永远不可能触发的规则 = 空规则 = 无效规则**（与「负向自证为空证明」同族）。
+  - **理由 ③（判据可静态复核）**：guard 的识别是**机械的**（首个条件指令 + 紧邻的 `#define`）⇒ 实测 68/68 合规 ⇒ ⇒ 判据本身**可被反例测试覆盖**。
+  - **⚠ 自订正 D（我的措辞写死了空规则）**：我写在派工单里的边界「**条件块（`#if`/`#ifdef`）内的宏不解析**」**漏了 include guard 这一类** ⇒ ⇒ 该措辞若字面执行 ⇒ **全仓零解析** ⇒ ⇒ **订正为「非 include-guard 的条件块内的宏不解析」** ⇒ ⇒ **这是我的错**（派工单的措辞缺陷），**不是组员的错**（它按**边界意图**处理并**如实上报**，还附了「68/68 头合规」的实测）。
+  - ⇒ **纪律（新增）**：**规则也要能回答「它真能触发吗」** ⇒ 一条**永不触发**的规则，和一条**没有反例**的规则，**同样是没有牙齿的规则** ⇒ ⇒ 与「负向自证必须能回答『单独去掉这条规则，会不会红？』」并列为同一条纪律的两面。
+  - ⚠ **附带事实（缺口复核组员实测）**：XF 公共头**无语义条件块**（6 个维数宏的定义点**只被 include guard 包裹**）⇒ ⇒ 本条边界**当前不会削减方案 E 的收益面**（实测可解析 **16** 条）⇒ ⇒ 但**规则仍要写准**（将来若引入条件编译的公共头，它就会起作用）。
+
+- **✅ 裁定 ③（**不采**方案 F「维数记上界 / 分桶」）** —— 理由：实测 `[64] → [65]` **真的改布局**（`sizeof` 120 → 128）⇒ ⇒ 把「上界」当免红条件 = **放松判据**（与「判据只许变严」直接冲突）⇒ ⇒ 且会**掩盖 D1**（符号维数改值后上界可能仍在同一桶内 ⇒ 又变回看不见）⇒ ⇒ **否决**。（若日后要「容量上限」口径 ⇒ 那是**产品口径**问题，须另立裁定，不得以采集口径夹带。）
+- **✅ 裁定 ④（**不采**方案 G「按头分组哈希」）** —— 理由：**诊断力全失**（只知「某头变了」）· 不可逐条比对 · 与现有 `-abi.txt` 的逐条契约**不能互相替代** ⇒ ⇒ 可作**未来第二道廉价烟雾门禁**（体积 -98 %），**不替代**现有基线。
+- **✅ 裁定 ⑤（方案 H「owner 化」**暂不实施**）** —— 理由：实测体积 **FL 段 42 616 B（×2.96）· 全基线 129 057 B（+28.0 %）** ⇒ **叠加**在 rev2 的 **+67.9 %** 之上；**1242 条逐行全变**（迁移成本高）；且**与方案 E 同属 `tools/abi.py`** ⇒ 必须**排在 E 之后** ⇒ ⇒ 保留登记 `ABI-FL-OWNER-DIAG`（实施项）。⚠ 但**不因此搁置「同名项顶替」这个真漏检** ⇒ 另立「**名字唯一性 advisory 标记**」的登记（只标记、不判红 ⇒ 不制造假红、不放松判据）。
+- **✅ 裁定 ⑥（字段尾随注释**留在契约里**，**不瘦身**）** —— 理由：**与裁定 149 同款**（基线是**文本产物** ⇒ 诊断能**直接引用原文** ⇒ **诊断不可用比体积大更糟**）⇒ ⇒ 且「瘦身」= **放松判据** ⇒ **不许**。⚠ 若日后体积真成问题，**先裁的是 O1**（治理口径：改字段说明要不要走版本流程）⇒ **不是** ABI 契约本身。
+- **⚠ 连带订正 ①（**我自己的错**）**：裁定 149 记的体积「实测 **100 825 → 168 141 B（+66.7 %）**」⇒ ⇒ **数字错**。我独立复算（仓库现状 `wc -c`）：rev1（`cd497ea`）**100 825 B / 2626 行 / `FL` 1232** ⇒ rev2 **169 329 B / 2641 行 / `FL` 1242** ⇒ ⇒ **实际增量 +68 504 B = +67.9 %** ⇒ ⇒ **+66.7 % 是我的记账错**，**+67.9 % 是实测值** ⇒ ⇒ 已就地订正（**保留原句作考古线索** + 标注订正）。
+  - ⚠ **连带订正 ①.b（口径错，同一条）**：裁定 149 原文「差额**全部**来自第三类检出（记尾随注释：占 `FL` 段增量的 **68 %**）」⇒ ⇒ **口径错** ⇒ 实测：尾随注释 **56 335 B**，占 **rev2 `FL` 段（82 503 B）的 68.3 %**、占 `FL` 段**增量**（68 118 B）的 **82.7 %** ⇒ ⇒ 已就地订正。
+  - ⇒ **纪律（沿用裁定 144 自订正 A 同款）**：「成本数字」同样**不可由「改了什么」倒推」** —— 裁定 149 之所以写错，正是因为它把「预估（+11.0 %）」与「实测」**混记**，且实测值本身**没有从仓库复算**就写进了台账 ⇒ ⇒ **新纪律：凡成本/体积类数字入台账，必须当场从仓库复算并把复算命令写进台账**（不许凭上一轮的数字转述）。
+- **⚠ 连带订正 ②（组员报告的**方向性读反**）**：复审报告 §⑤ / §③.4 把 **606** 条读成「owner 化后**可定位**的行数」⇒ ⇒ 实为「**当前无 owner**（字段名在整个基线中**不唯一**）的行数」。我独立复算：名字**唯一**（⇒ 可定位）= **636 / 1242 = 51.2 %**、名字**非唯一**（⇒ 无 owner）= **606 / 1242 = 48.8 %**（**141** 个名字被多个结构体共用）⇒ ⇒ **方案 H 的收益量级不变**（**新增**可定位 606 条 = 48.8 %），但**表述方向**已订正 ⇒ ⇒ 证据文档**原文保留**作考古线索，订正记在此处。
+  - ⚠ **连带订正 ②.b（另一处引用错）**：复审报告 §④.4 写「裁定 149 写的是 **+11.0 %**」⇒ ⇒ **不成立** ⇒ **+11.0 %** 是**裁定 148** 里的**预估**（当时尚未实测），**裁定 149 已把它订正** ⇒ ⇒ 复审把**两个裁定**的数字混为一谈 ⇒ ⇒ 已就地订正（原文保留）。
+  - ⇒ **纪律（沿用「组员『数字』声明不可采信」同款）**：**方向性表述**与数字一样需要独立复算 —— 数字对而**口径方向反**，比数字错更隐蔽（它会让读者把「要补的」当成「已有的」）。
+- **✅ 裁定 ⑦（12 项缺口逐条登记）** —— **检测 4**（D1 符号维数值 ⇒ **由方案 E 闭** · D2 非 const 指针字段失明 ⇒ 与 `abi_ptr.py` **互补**（不重复登记）· D3 结构体名不可见 ⇒ **由方案 H 闭** · D4 编译器/构建配置层布局 ⇒ **当前 0 实例**）· **诊断 3**（G1 无 owner ⇒ **由方案 H 闭** + advisory 标记先止血 · G2「消失型」误诊 ⇒ **部分**缓解 · G3 `EN` 族整块消失 ⇒ **预存于 rev2 之前**，一并复测）· **平台 2**（P1 `size_t` 字段 ⇒ token 不蕴含宽度 · P2 32/64 位布局差在纯文本层**不可表达** ⇒ 需平台分档口径）· **其它 3**（O1 治理成本 · O2 判据脆弱性（白名单未扩 + 三类写法让条目整条消失）· O3 历史可比性（0.2.0 基线语义已变））⇒ ⇒ **每项独立成条进队列**，并注明「是否已被既有门禁覆盖」。
+- **✅ 连带订正 ③（对外公告 `docs/BREAKING-CHANGES.md` 的 B-0）**：原写「**负控仍绿**：改散文 `@note` 块注释 ⇒ 绿（`/* */` 块注释不进契约）」⇒ ⇒ **须收窄** —— 复审实测 **A10 / A10b / A11 三例判红**（字段行 `///<` 改写 / 换成 `/* */` / 在 `///<` 之后追加 `/* */`）⇒ ⇒ 精确表述：**「只有字段行之外的散文仍判绿」**（文档块 / 文件说明段 / 非头文件三例实测 rc=0）⇒ 且「块注释不记」只对「**独立的**块注释（不跟在 `///<` 之后）」成立（**A10b 实测块注释被吸进被记的注释文本**）⇒ ⇒ 公告正文**已改**（并同步订正其体积数字与 owner 缺口数字为实测值）。
+- **⚠ 连带订正 ④（复审报告 §①.2 D1 / §③.1 的收益面数字）**：复审写「**15 个字段**（**12** 个可解析成字面值 + **3** 个是枚举项值）」⇒ ⇒ **不成立**。我与缺口复核组员**两条独立路径**各自复算（**只读公共头**、不看工具）⇒ ⇒ 一致得到：**16 个 `FL` 条目 = 13 个公共头整型宏 + 3 个枚举项值**，且 **0 个字面值**（字面值维度**本来就记了值** ⇒ 本来就不构成缺口）⇒ ⇒ **方案 E 的落地结果正是 16 条改号**（rev3 实测 16/16）⇒ ⇒ **复审的 D1 数字与分类都要订正**（原文保留 + 顶部订正注记）。
+  - ⇒ **D1 的真实规模（修订口径）**：rev2 基线里**带数组维数的 `FL` 条目 = 69**（**63 个数组字段**）⇒ 其中**符号维数**（= 真缺口）**仅 16 条**、**字面量维数** 53 条（**本来就记了值** ⇒ 改字面量已判红）⇒ ⇒ ⇒ **D1 是一条「窄缺口」而不是「63 个字段的缺口」** ⇒ ⇒ 这也说明路线 D 的「15 个数组字段」口径**本就是按符号维数算的**（只是数字偏小 1）。
+
+- **⚠ 登记（不在本波范围）**：**跨台账命名空间撞号**（D-09 的 34..38 vs D-10 的 34..38）仍**只登记事实、未出方案**（承裁定 151）；⇒ 本裁定**不占用** 151..177 号段（该号段归稀疏批迁移专用）。
+
+**关联章节**：`docs/DEFECTS/evidence/abi_layout_fingerprint.md`（500 行 · 复审报告）· `docs/DEFECTS/evidence/abi_fl_capture_width.md`（372 行 · rev2 取证）· `docs/BREAKING-CHANGES.md`（B-0 负控收窄）· `tools/abi.py`（rev3 待实施）· `docs/ABI/XF_0.2.0-abi.txt`（169 329 B / 2641 行 / `FL` 1242 · `FN` 450 · `EN` 487）。
+裁定 148、裁定 149。
+
+## 裁定 180：派工器的**文件所有权冲突判定必须认「目录包含关系」**（修一条**并行踩踏**漏洞）· **队列串行化**（公共面变更一次到位 + 重基线互斥）· **`include/XF/Solver` 目录目标结构定案**（6 子目录 × ≤4 头）· ⚠ **自订正 C：我自己违反了裁定 151 的号段预留**（152/153 ⇒ **178/179**）
+
+- **报出来源**：我在登记「ABI 复审落地」相关队列项时，`dispatch.py --check` 突然报出一条**真实冲突** ⇒ ⇒ 追查出根因：**冲突判定只比「逐字符相同」** ⇒ 「拥有**目录** `include/XF/Solver/`」与「拥有其下**文件** `include/XF/Solver/Fatigue.h`」被判为**不冲突** ⇒ ⇒ 两个组员会被**同时**派到同一目录树 ⇒ ⇒ **并行踩踏**（正是「组员领互斥路权」这条规则要防的那件事）⇒ ⇒ 旧实现的门禁**看起来是绿的，实则没在咬**。
+- **✅ 裁定 ①（修判据 · **只加严、零放松**）**：`tools/dispatch.py` 新增 `paths_conflict(a, b)` ⇒ owns 冲突判定改为**路径包含关系**（任一方是另一方的**目录前缀**即冲突）⇒ ⇒ ① 原先判冲突的**仍判冲突** ② 原先判不冲突的**只在「确为目录包含关系」时**才新增为冲突 ③ **同前缀不同名的兄弟文件不误伤**（`Fatigue.h` vs `FatigueCurve.h`；`XF_0.2.0-abi.txt` vs `XF_0.2.0-abi-ptr.txt`）⇒ ⇒ **本条只增检出、零放松** ⇒ 符合「判据只许变严」。
+- **✅ 裁定 ②（自测必须能回答「单独去掉这条规则，会不会红？」）**：新增 `tests/Unit/Gate/TestDispatch.py`（注册为 `gate_dispatch_selftest`）⇒ **6 组变异**：N1 目录 vs 其下文件 ⇒ 判冲突（**含牙齿自证**：把规则**退回「逐字符相同」** ⇒ 必须**漏检变绿** ⇒ 证明这条规则确实在咬）· N2 **反向包含** ⇒ 判冲突（方向对称）· N3 **同前缀兄弟文件** ⇒ **不**判冲突（阴性对照）· N4 **in-flight 目录** ⇒ 拥有其下文件的 ready 项被 `pick_next` **跳过** · N5 同文件 ⇒ 判冲突（既有行为不回归）· N6 **真实仓库** `--check` ⇒ rc=0。⚠ **门禁纪律**：一条判据若「单独去掉会不会红？」答不上来 ⇒ 它就是**空证明**。
+- **✅ 裁定 ③（队列串行化 —— 三条排序原则）**：
+  - **重基线互斥**：任何动公共头的批次都要重基线 `docs/ABI/XF_0.2.0-abi.txt` ⇒ ⇒ 与在飞的 `ABI-FL-DIM-VALUE` **互斥** ⇒ 排在它之后；
+  - **公共面变更一次到位**：疲劳族四批（**载体下沉 → 平均应力 → 结果结构 → 谱形因子**）**全部先做完**，再做 Solver **目录搬迁** ⇒ ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组** ⇒ 搬头 = 头注释行全变 ⇒ 等于全量重基线）**只重基线一次**（搬两次 = 白搬一次）；
+  - **目录搬迁的时机**：**0.2.0 尚未对宿主发布**（本地领先远端、未推送）⇒ ⇒ 头路径变更对宿主的破坏性成本**此刻为零** ⇒ ⇒ **不推迟到 0.3.0**，只等上面两条链走完即可。
+- **✅ 裁定 ④（`include/XF/Solver` 目录目标结构定案 —— 现状 16 个平铺头 / 3847 行 · `depscan` D003 软阈 12）**：按**簇**分子目录，**每个 ≤ 4 头** ⇒
+  - `include/XF/Solver/core/` —— `Analysis.h` · `Convergence.h` · `LayerCtx.h`
+  - `include/XF/Solver/fault/` —— `Fault.h` · `FaultText.h`
+  - `include/XF/Solver/algo/` —— `Explicit.h` · `Nonlinear.h` · `Optimization.h` · `Transient.h`
+  - `include/XF/Solver/coupled/` —— `Coupled.h` · `CoupledFault.h`
+  - `include/XF/Solver/physics/` —— `Fluid.h` · `Heat.h` · `Spectral.h`
+  - `include/XF/Solver/fatigue/` —— `Fatigue.h` · `FatigueCurve.h`
+  ⇒ ⇒ 扇出从 **16 个平铺头**变成 **6 个子目录 × ≤4 头** ⇒ 低于软阈 12 ⇒ ⇒ ⚠ **不动** `depscan` 的软阈（改阈 = 放松判据 ⇒ **不许**）⇒ ⚠ `depscan` D003 **仍只告警不判红**（**登记 ≠ 豁免**：它继续打印，`--strict` 可判红）。
+- **⚠ 自订正 C（**我自己的错**）**：我写「裁定 152」「裁定 153」时**违反了裁定 151 裁定 ③**（「**151..177 预留** ⇒ 阶段 2 的任何新裁定**不得**占用」）⇒ ⇒ 而阶段 1 迁移**已经**把稀疏批的 39..65 占到了 **151..177**（`裁定 153` = 原裁定 41 ⇒ `docs/DEFECTS/evidence/g15_pm001_ledger.md` 引的「裁定 153 ①」正是它）⇒ ⇒ **本两条裁定改号为 178 / 179** ⇒ ⇒ 全仓相关引用（`docs/BACKLOG/queue.json` · `tools/dispatch.py` · `tests/Unit/Gate/TestDispatch.py` · `tests/CMakeLists.txt`）**已同步订正**。
+  ⇒ ⇒ **纪律（新增）**：立号之前必须**先查台账的**实际**号全集**（含**已迁移**的号段）⇒ **不许**凭「上次到 151」的印象发号 ⇒ ⇒ 与「派工单里的数字与裁定号同样要核实后再发」同族 —— **号也是数字**。
+- **⚠ 登记（不在本波范围）**：`include/XF/Solver` 的**子目录名**（`core` / `fault` / `algo` / `coupled` / `physics` / `fatigue`）在**执行批**（`SOLVER-HEADER-FANOUT`）时若与既有 `depscan` 词表或族名口径冲突 ⇒ 以**族名口径门禁**（`tools/family_name.py`）为准 ⇒ 届时逐处核对。
+
+**关联章节**：`tools/dispatch.py`（`paths_conflict` · `check_queue` · `pick_next`）· `tests/Unit/Gate/TestDispatch.py` · `docs/BACKLOG/queue.json`（串行化链）· `tools/depscan.py`（D003 扇出软阈）· `include/XF/Solver/`（16 个平铺头）。
+裁定 151、裁定 179。
+
+## 裁定 181：疲劳族 **G-5「平均应力修正」拆批**（**应力型先行 · 应变型另立**）· 批 C-1 公共面**冻结**（`XfFatigueCurve` 追加 `tensileUlt` / `yieldUlt` + `XfMeanStressKind` 追加 2 个成员 · **只增不改**）· **默认值不改**（内核**不替宿主**决定强度数据是否可信 ⇒ ⇒ **正本 §3.2 裁定 1 须订正**）· 批 C-2 方向（**采 S-2：补 `structSize`** ⇒ 旧宿主被**大声拒绝**而非**静默越界写**）· **⚠ 自订正 E：`XfFatigueResult` 没有 `structSize`**（真缺陷 · 且 `22 篇` 的 A-nnn 登记表**漏登记**）
+
+- **报出来源**：`FATIGUE-RESULT-STRUCT-DESIGN` 取证组员交稿（`docs/DEFECTS/evidence/fatigue_result_struct_design.md` · **870 行** · 19 行逐条对账 + 4 变体**实测** ABI 增量 + **8 个裁点**）⇒ ⇒ **我逐条复核后才采信**（下面凡与组员不同处均已标注）。
+- **✅ 裁定 ①（G-5 必须拆批 —— 一句话：平均应力修正是**一族**，不是一项）**：正本 `14 篇 §3.2` 的五种修正**要的量不同** ⇒ ⇒ 不能一次做完：
+  - **应力型**（**Goodman** `σ_a/σ_f + σ_m/σ_UTS` · **Gerber** `σ_a/σ_f + (σ_m/σ_UTS)²` · **Soderberg** `σ_a/σ_f + σ_m/σ_YS`）⇒ 只要**强度数据** ⇒ ⇒ **批 C-1 落地**。
+  - **应变型**（**Morrow** `ε_a = (σ'_f − σ_m)/E·(2N)^b + ε'_f·(2N)^c` · **SWT** `σ_max·ε_a = …`）⇒ 要 **ε-N 四参数**（`σ'_f / b / ε'_f / c`）+ **应变输入通道** ⇒ ⇒ **另立批次（G-5b）** ⇒ ⇒ **理由**：现有 `XfFatigueCurve` 是**表驱动**（`logN[]` + `stress[]`）⇒ **表驱动推不出 SWT 需要的 `σ'_f·ε'_f` 乘积项** ⇒ ⇒ **必须新增四参数字段**；且现 `XfFatigue_Life` 的输入是**应力场序列** ⇒ ⇒ **两条前置都不在 G-5a 范围内**。
+- **✅ 裁定 ②（批 C-1 的公共面变更 —— 精确到字段 / 位置 / 语义）**：
+  - `XfFatigueCurve` **追加**两个 `double`（**追加在 `_pad0` 之后** ⇒ ⇒ **既有字段偏移逐字不动** ⇒ ⇒ 满足「只增不改」）：`tensileUlt`（σ_uts · Pa · **> 0** · Goodman/Gerber 需要）· `yieldUlt`（σ_ys · Pa · **> 0** · Soderberg 需要）⇒ ⚠ **`_pad0` 保留原位不动**（删它是**破坏性**变更）。
+  - `XfMeanStressKind` **追加**两个成员（**末尾 + 显式赋值** ⇒ ⇒ 既有 5 个成员的**值逐字不动**）：`XF_MEAN_GERBER = 5` · `XF_MEAN_SODERBERG = 6` ⇒ ⚠ **`XF_MEAN_MORROW` / `XF_MEAN_SMITH` 不删**（枚举成员行 = ABI 条目 ⇒ 删 = 破坏性）⇒ ⇒ 改为**散文标注「应变型 · 本批不实现」**。
+  - **不**新增状态码（用已有 `XF_BAD_PARAM` ⇒ **零 ABI**）· **不**改 `XfFatigueConfig` · **不**动 `XfFatigueResult`（属批 C-2）· **不**新增入口。
+- **✅ 裁定 ③（错误口径 —— 用已有码，零 ABI）**：所选修正**所需强度数据缺失**（`tensileUlt <= 0` / `yieldUlt <= 0`）⇒ **`XF_BAD_PARAM`**（**调用方前提不满足** ⇒ 与裁定 145 的 Oper 口径同款 ⇒ **不新增码**）；`yieldUlt > tensileUlt`（数据**自相矛盾**）⇒ **`XF_BAD_PARAM`**；`meanStress == MORROW / SMITH` ⇒ **`XF_NOT_IMPLEMENTED`**（MILD · **绝不静默降级为「不修正」** ⇒ 那会让寿命**偏乐观** ⇒ **安全风险**）⇒ ⇒ 失败一律**出参保持原值**。
+- **✅ 裁定 ④（默认值不改 ⇒ ⚠ 与正本冲突 ⇒ 两边都要动）**：**`XF_MEAN_NONE` 仍是 `XfFatigue_Defaults` 的默认** ⇒ ⇒ ① 批 C-1 是**增量**批次 ⇒ 静默改默认值会让**已有宿主的寿命值无声地变**（寿命**变短**）⇒ 违反「已发布契约只增不改」的精神；② 正本 §3.2 裁定 1 的「默认 Goodman」是**产品默认**，该由**宿主配置层**决定（**宿主才知道自己的 σ_UTS 是否可信**）⇒ ⇒ **内核无权替宿主决定**。
+  - ⇒ ⚠ **安全侧风险必须显式登记**：宿主若按正本「默认 Goodman」写代码 ⇒ 在 XF 上会得到**未修正**的寿命 ⇒ **偏乐观** ⇒ ⇒ 必须在① 公共头散文 ② `docs/BREAKING-CHANGES.md` ③ 台账**三处明写**。
+  - ⇒ **正本订正（归我）**：`14 篇 §3.2` 裁定 1 改为「**XF 内核默认不修正**；产品默认（Goodman）**由宿主配置层显式设定** ⇒ 理由：内核不得替宿主决定强度数据是否可信」。
+- **✅ 裁定 ⑤（批 C-2 的方向 —— **采 S-2**）**：取证组员给三变体（**实测**：S-1 只增不改 = `sizeof` **296 B** / ABI **2671** 条；S-2 补 `structSize` = **304 B** / **2673** 条；S-3 平行新类型）⇒ ⇒ **采 S-2（`structSize` 置首）** ⇒ 理由：S-1 ⇒ 旧宿主出参缓冲（**64 B**）比新结构（296/304 B）小 ⇒ ⇒ 内核写出参 ⇒ **静默越界写** ⇒ ⇒ 宿主**收不到任何错误** ⇒ ⇒ **S-2 用 8 B + 2 条 ABI 条目换「旧宿主被大声拒绝（`XF_BAD_PARAM`）」** ⇒ ⇒ **变严** ✓ ⇒ ⇒ **否决 S-3**（制造两个真源 + 入口翻倍）。
+- **⚠ 自订正 E（真缺陷 —— `XfFatigueResult` 没有 `structSize`）**：同头的 `XfFatigueCurve:108` / `XfFatigueConfig:120` **都有** `structSize` ⇒ ⇒ `XfFatigueResult` 是**局部违例** ⇒ ⇒ 而 `22 篇 §2.1` 明写「**结构体首字段一律 `int32_t structSize`**；漏打要登记 A-nnn」⇒ ⇒ ⇒ 它**违反纪律**且 **`22 篇` 的 A-nnn 登记表（末条 A-116）漏登记了它** ⇒ ⇒ **批 C-2 补上它**（S-2）⇒ ⇒ **全仓同款违例的普查已派**（`result_structsize_audit.md`）⇒ ⇒ 普查结果出来后再统一登记 A-nnn 条目。
+- **✅ 裁定 ⑥（批 C-2 的其余裁点 —— 逐条裁）**：
+  - **C-2 保守性承载**：**采「甲（掩码 + 逐项寿命区间）」**（实测 296 B · 乙 136 B · 丙 448 B）⇒ 理由：正本 §12.2 要的是**「表」且含「寿命区间」** ⇒ ⇒ 「位掩码」**不是**等价物（缺口）⇒ ⇒ 另加 `XfFatigueConservItem` 枚举 ⇒ ⚠ **位序必须逐条写进字段注释**（防表增删行导致掩码静默错位）。
+  - **C-3 平均应力语义**：**「三档槽位」与「应力型修正实现」必须同批** ⇒ 否则「只扩结构不填值 = **假增量**」⇒ ⇒ 但三档（Goodman/Gerber/Soderberg）与「默认是否修正」**无关** ⇒ ⇒ 默认 `NONE` 时三档**仍有值**（前提：σ_UTS/σ_YS 存在）⇒ ⇒ 三档槽位**可独立于默认值的决策**落地 ✓。
+  - **C-4 「部分缺失」**：**裁**：**部分缺失不拒绝计算**（有 σ_UTS 无 σ_YS ⇒ Gerber 可算、Soderberg 不可算）⇒ 结果面用**逐档可用性标志** + 该档寿命用哨兵 ⇒ 只有**所选修正**所需数据缺失时才 `XF_BAD_PARAM` ⇒ ⇒ **正本缺口订正**：§3.2 裁定 4 的「**都**缺失时拒绝计算」改为「**所选修正所需数据**缺失时拒绝计算」。
+  - **C-5 「不可算」哨兵**：**统一用 `−1`**（不用 `NaN`）⇒ 理由：寿命是循环数**必为正** ⇒ `−1` 天然不歧义；XF 既有口径同族（`hotElemId` 用 `−1 = 无`）；`NaN` 会污染下游算术与序列化。
+  - **C-6 补 `damageRule`（正本 §12.1）与「外推拟合点数 + 外推距离」（§14.2）**：**都补** ⇒ 理由：不补则结果**不可解释**（宿主不知用了哪条损伤规则）/ **不可判断可信度**（不知外推了几点、伸了多远）⇒ ⇒ **队列判据 ① 漏了这两条 ⇒ 一并补入**。
+  - **C-7 同批补登 `22 篇` A-nnn**：**补**（见自订正 E）⇒ ⇒ 且**待普查结果**统一登记。
+  - **C-8 保守性「表」与队列判据不等价**：**坚持「表 + 区间」** ⇒ ⇒ **订正队列判据**（`queue.json` 的「位掩码」措辞 ⇒ 「掩码 + 逐项寿命区间」）⇒ ⇒ 判据**变严**（不是放宽）。
+- **⚠ 连带事实（实测 —— 影响每一次「给枚举加成员」）**：`tools/abi.py` 的 `ENUM_RE` 按 `,` 切分枚举体 ⇒ ⇒ **追加枚举成员必然改写既有**末位**成员的 `EN` 条目文本**（实测 **+31 / −1**）⇒ ⇒ ⇒ **每次给枚举加成员都要重基线**，且**基线里末位成员的行会变**（**不是**「只增不改」）⇒ ⇒ 这也**印证**裁定 179 边界 ④ 的必要性（维数解析值**不许依赖「枚举的末项」** ⇒ 否则增删成员会造成与布局无关的噪声）。
+- **✅ 附带订正（设计资料）**：`14 篇` **TBD-5**（「`XfFatigueResult` 在已冻结公共头中不存在」）**已过期**（头已存在）⇒ ⇒ 补正；`14 篇` §14.2 规定 1 与 §12.1 两条结果面要求 ⇒ ⇒ **补进队列判据**。
+- **⚠ 登记（不在本波范围）**：`14 篇` §4.2 的「寿命输出**分布** + 保守性标记表」中，**「分布」半边归 L9**（`Post/Result.h`）· **「保守性标记表」归 L8** ⇒ ⇒ **分层归属**须在批 C-2 落笔时写清；`14 篇` §12.3 的「性能目标：三解同时计算额外开销 ≤ 10%」属**实现期**验收项（非结构面）。
+
+**关联章节**：`docs/DEFECTS/evidence/fatigue_result_struct_design.md`（870 行 · 取证）· `include/XF/Solver/Fatigue.h`（rev4 · `XfFatigueCurve` / `XfFatigueConfig` / `XfFatigueResult` / `XfMeanStressKind`）· `txt/XF/14_疲劳与寿命设计.md`（§3.2 / §4.x / §12 / §14.2 / TBD-5）· `txt/XF/22 篇`（§2.1 `structSize` 纪律 + A-nnn 登记表）· `txt/XF/21 篇`（架构决策记录 §838）· `docs/BACKLOG/queue.json`（`FATIGUE-MEAN-STRESS` / `FATIGUE-RESULT-STRUCT`）。
+裁定 138、裁定 139、裁定 179。

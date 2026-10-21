@@ -364,7 +364,7 @@ set_tests_properties(unit_solver_fatigue PROPERTIES TIMEOUT 900)
 #   `DenseCheck.cpp`）⇒ `Dense/Stub.cpp` 已由 `gen_stub.py` 重生成并摘掉这 6 个桩。
 #   判据实测（组员自验 + 负责人复验）：**asserts=235 failed=0**；axpy/scal/symv
 #   逐元素最大偏差 **0.000e+00**；dot 参考 2.25 相对误差 **0.000e+00**；
-#   nrm2 = 6.2299678971885557；全零矩阵 `CheckSymmetry` ⇒ `XF_OK`（D-10 裁定 52）；
+#   nrm2 = 6.2299678971885557；全零矩阵 `CheckSymmetry` ⇒ `XF_OK`（D-10 裁定 164）；
 #   负路径逐条复验「失败时出参保持哨兵」。
 #   ⚠ 该目标**只**链 `xf_linalg`：`Dense` 族走裸 `XfScalar*` 通道，不接 `XfField`。
 add_executable(xf_tests_linalg_dense_blas Unit/Linalg/TestDenseBlas.cpp)
@@ -545,7 +545,7 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_arena CACHE INTERNAL "" FORCE)
 add_test(NAME unit_arena COMMAND xf_tests_arena)
 set_tests_properties(unit_arena PROPERTIES TIMEOUT 120)
 
-# ── L8 收敛故障通道单元测试（D-10 裁定 52：ctx 级 fault 通道 + 强制 verdict）────
+# ── L8 收敛故障通道单元测试（D-10 裁定 164：ctx 级 fault 通道 + 强制 verdict）────
 add_executable(xf_tests_solver_fault Unit/Solver/TestSolverFault.cpp)
 target_link_libraries(xf_tests_solver_fault PRIVATE xf_solver xf_core)
 target_include_directories(xf_tests_solver_fault PRIVATE
@@ -556,9 +556,9 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fault CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_fault COMMAND xf_tests_solver_fault)
 set_tests_properties(unit_solver_fault PROPERTIES TIMEOUT 120)
 
-# ── L8 收敛诊断规则引擎单元测试（D-10 裁定 62：NextAction + FaultText 两纯函数真实化）──
+# ── L8 收敛诊断规则引擎单元测试（D-10 裁定 174：NextAction + FaultText 两纯函数真实化）──
 # ⚠ 这两个入口此前是**生成桩**（恒返 XF_NOT_IMPLEMENTED）⇒ 「有 fault 读不出」= 事实上的
-#   无出口（裁定 52 判据 4）。本测试覆盖 09 篇 §7.4 的 15 条规则表**逐条**映射。
+#   无出口（裁定 164 判据 4）。本测试覆盖 09 篇 §7.4 的 15 条规则表**逐条**映射。
 add_executable(xf_tests_solver_convergence Unit/Solver/TestConvergence.cpp)
 target_link_libraries(xf_tests_solver_convergence PRIVATE xf_solver xf_core)
 target_include_directories(xf_tests_solver_convergence PRIVATE
@@ -587,8 +587,8 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_faulttext CACHE INTERNAL "" FORCE)
 add_test(NAME unit_solver_faulttext COMMAND xf_tests_solver_faulttext)
 set_tests_properties(unit_solver_faulttext PROPERTIES TIMEOUT 120)
 
-# ── L8 层内上下文单元测试（D-10 裁定 60：唯一层内上下文类型 + 按分析借用入口）────
-# ⚠ 覆盖：fault 位于**偏移 0**（裁定 60 ① 的硬约定，用 static_assert 钉死）·
+# ── L8 层内上下文单元测试（D-10 裁定 172：唯一层内上下文类型 + 按分析借用入口）────
+# ⚠ 覆盖：fault 位于**偏移 0**（裁定 172 ① 的硬约定，用 static_assert 钉死）·
 #   structSize 语义 · AskCtx 的三条负路径（不写出参）· 同一分析两次借用**同一指针**·
 #   不同分析**不同指针** · 与 Solver/Fault.h 的接缝（ReportVerdict 写入 ⇒ AskVerdict 读回，
 #   且**另一分析不串台**）· 惰性创建 XF_OOM（FATAL）的哨兵语义。
@@ -828,7 +828,7 @@ if(Python3_FOUND)
                      --root ${CMAKE_SOURCE_DIR})
     # G15 散文层对账门禁：逐入口比对该头的 `@return`/`@retval` 散文与入口失败矩阵块
     # （`tools/prose_matrix_check.py`）。⚠ 默认**只报不判红**（PM001 = 散文承诺了而矩阵
-    # 未列 ⇒ 真实契约缺口；PM002 = 矩阵列了而散文未提，多为裁定 44⑥ 的**前瞻性列码**
+    # 未列 ⇒ 真实契约缺口；PM002 = 矩阵列了而散文未提，多为裁定 156⑥ 的**前瞻性列码**
     # ⇒ 不判红；PM003 = 矩阵有行但找不到散文 ⇒ 先单列）。`--strict` 可令 PM001 判红。
     #   矩阵侧一律 import 复用 `tools/failmatrix.py` 的解析器（不另写定位逻辑）。
     #   自证见 `tools/prose_matrix_check.py --selftest`（反例改前 0 报 / 改后 1 报）。
@@ -928,6 +928,27 @@ if(Python3_FOUND)
                      --check --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_handle_outdepth_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestHandleOutdepth.py)
+    # G13 常驻开发队列门禁（`tools/dispatch.py`）的**反例自测**。
+    # ⚠ **被测的是「文件所有权冲突」判定必须认目录包含关系**（裁定 180）：
+    #   旧实现按逐字符相同判 ⇒ 「拥有目录 `include/XF/Solver/`」与
+    #   「拥有其下文件 `include/XF/Solver/Fatigue.h`」被判为**不冲突**
+    #   ⇒ 两个组员会被同时派到同一目录树 ⇒ **并行踩踏**。
+    # ⚠ 自测含**牙齿自证**：把规则退回「逐字符相同」⇒ 必须**漏检**（变绿）
+    #   ⇒ 证明这条规则确实在咬，而不是本来就有别的机制在拦。
+    # ⚠ 含**阴性对照**：同前缀不同名的兄弟文件（`Fatigue.h` vs `FatigueCurve.h`）
+    #   ⇒ **不得**判冲突（前缀检测不得误伤）。
+    add_test(NAME gate_dispatch_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestDispatch.py)
+    # G13 常驻开发队列的**撞号 / 悬空引用**自检门禁（`tools/ruling_ref_check.py`）。
+    # ⚠ 它是**台账自身的完整性门禁**：裁定号撞号（同一号两处标题）与**悬空引用**
+    #   （引用了不存在的裁定号）⇒ 判红 ⇒ ⇒ 阶段 2 的号段迁移正是靠它闭合的。
+    # ⚠ **登记项 ≠ 豁免**：已登记的已知问题照常打印、单列计数、`--strict` 判红、
+    #   **删掉登记行即恢复判红** ⇒ ⇒ 门禁不会「靠登记装作在工作」。
+    add_test(NAME gate_ruling_ref
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ruling_ref_check.py
+                     --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_ruling_ref_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestRulingRefCheck.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
@@ -935,6 +956,8 @@ if(Python3_FOUND)
                          gate_typedef_prose gate_typedef_prose_selftest
                          gate_family_name gate_family_name_selftest
                          gate_handle_outdepth gate_handle_outdepth_selftest
+                         gate_dispatch_selftest
+                         gate_ruling_ref gate_ruling_ref_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING

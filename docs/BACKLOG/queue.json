@@ -4115,8 +4115,9 @@
         "ctest --preset dev 全绿"
       ],
       "acceptCriteria": "按裁定 78/96/106 的族范式：① 每次返回 XF_OK 都写一次判定 ② **诚实来源先解**：`XfFatigue_Life` 需要的**曲线名**由**宿主语义**给定（`XfFatigue_RegisterCurve` 是**进程级**注册表 ⇒ 曲线名不是内核能自造的）⇒ 须先定它怎么进来（宿主传名？句柄？）⇒ **未解清不得开工**；③ 私有状态走 XF_FAMILY_FATIGUE 槽 ④ 宿主侧可读回成对判定与故障 ⑤ 矩阵块与散文逐条对齐（PM001 0）且几何对齐 ⑥ 单测须配隔离变异（≥3 组）⑦ 接线与摘桩由负责人统一做。 ⚠ **裁定 106 的族层实现义务（必查）**：族层**必须先把 L1 的 MATH 段码翻译掉**（否则该码会从编排层原样外泄 ⇒ 与裁定 95 的 `IsNumericFailureCode` 白名单口径不一致）⇒ 族**不得**把 MATH 段码直接返给编排层。⚠ 该义务**不写进散文**（散文只承载可观察契约）⇒ 只作为**实现批次的验收项**。",
-      "notes": "3' 子项② 的第 5 族。⚠ 与其他两族**串行**。⚠ **曲线名属宿主语义** ⇒ 是真 3' 三族里「诚实来源」最硬的一个。⚠ **Fatigue 族今天的 `XF_MATH_NO_CONVERGE` 承诺是「撤 6 处」的第 1 处** ⇒ 撤它必须**同批**完成（裁定 90：三者同批）。 ⚠ **裁定 113**：Fatigue 的「诚实来源」（**曲线名**）**属宿主语义** ⇒ 内核**无权自造** ⇒ 编排路径**保持未接线**（**不是「缺来源」，是「来源在宿主那边」**）⇒ 接线前提**在公共面**（宿主怎么把曲线交给内核）⇒ **被 `L8-FAM-FATIGUE-SCOPE` 阻塞** ⇒ 该项做完前**不得开工**。\n【裁定 132 复核阻塞源】原 `blockedBy` 里的 `L8-FAM-FATIGUE-CURVE-PUBLIC` **已 done** ⇒ 但**本项的真实前提不是它** ⇒ **裁定 113**（曲线名属**宿主语义** ⇒ 内核无权自造 ⇒ 编排路径**保持未接线**）⇒ 真实前提 = 「**宿主怎么把曲线交给内核**」这条**公共面通道**⇒ 新立 `L8-FAM-FATIGUE-CURVE-CHANNEL` 作为 blocker ⇒ **本项维持 blocked**。\n【裁定 134】blocker 已换成 `L8-FAM-FATIGUE-CYCLE-CARRIER`（**公共面通道已不是障碍** —— 层内接缝现成且够用 ⇒ 候选丙 ⇒ 零 ABI 变化）⇒ ⇒ 剩下两件：① **族实现**（`src/Solver/Fatigue/Fatigue.cpp` 不存在）② **循环历程的公共面载体**（F7）。\n【裁定 135】循环历程载体 = **L9 追加 `XfCycleSpectrum`**（`14 篇` G-1 正本）⇒ blocker 换成 `L9-CYCLE-SPECTRUM-TYPE`（类型先落地）⇒ 本项随后开工：族侧接线 + 按名解析分析级曲线（裁定 134 候选丙）+ 写 ctx 判定与故障。\n【2026-10-21 裁定 137 改判】原 `blockedBy` = `L9-CYCLE-SPECTRUM-TYPE` **已 done** ⇒ 阻塞失效；但取证组员实测**疲劳族 6 个入口无一被别处实现**（族侧接线实为「**从零写族**」）⇒ 且正本缺 **15 条口径**（其中 **4 条是硬前置**：G-1 S-N 插值 / G-2 `loadSpectrum` 布局 / G-3 临界平面二选一 / G-13 `logN[]` 单调性）⇒ ⇒ **改判为「被 `FATIGUE-FAMILY-RULING` 阻塞」**（口径不裁就开工 ⇒ 组员自选插值 ⇒ 数值不可复现）。⚠ 另登记**层依赖冲突**（`L8-L9-LAYER-CONFLICT`）⇒ 批 C（`XfFatigue_Life`）开工前还须先解它。",
+      "notes": "3' 子项② 的第 5 族。⚠ 与其他两族**串行**。⚠ **曲线名属宿主语义** ⇒ 是真 3' 三族里「诚实来源」最硬的一个。⚠ **Fatigue 族今天的 `XF_MATH_NO_CONVERGE` 承诺是「撤 6 处」的第 1 处** ⇒ 撤它必须**同批**完成（裁定 90：三者同批）。 ⚠ **裁定 113**：Fatigue 的「诚实来源」（**曲线名**）**属宿主语义** ⇒ 内核**无权自造** ⇒ 编排路径**保持未接线**（**不是「缺来源」，是「来源在宿主那边」**）⇒ 接线前提**在公共面**（宿主怎么把曲线交给内核）⇒ **被 `L8-FAM-FATIGUE-SCOPE` 阻塞** ⇒ 该项做完前**不得开工**。\n【裁定 132 复核阻塞源】原 `blockedBy` 里的 `L8-FAM-FATIGUE-CURVE-PUBLIC` **已 done** ⇒ 但**本项的真实前提不是它** ⇒ **裁定 113**（曲线名属**宿主语义** ⇒ 内核无权自造 ⇒ 编排路径**保持未接线**）⇒ 真实前提 = 「**宿主怎么把曲线交给内核**」这条**公共面通道**⇒ 新立 `L8-FAM-FATIGUE-CURVE-CHANNEL` 作为 blocker ⇒ **本项维持 blocked**。\n【裁定 134】blocker 已换成 `L8-FAM-FATIGUE-CYCLE-CARRIER`（**公共面通道已不是障碍** —— 层内接缝现成且够用 ⇒ 候选丙 ⇒ 零 ABI 变化）⇒ ⇒ 剩下两件：① **族实现**（`src/Solver/Fatigue/Fatigue.cpp` 不存在）② **循环历程的公共面载体**（F7）。\n【裁定 135】循环历程载体 = **L9 追加 `XfCycleSpectrum`**（`14 篇` G-1 正本）⇒ blocker 换成 `L9-CYCLE-SPECTRUM-TYPE`（类型先落地）⇒ 本项随后开工：族侧接线 + 按名解析分析级曲线（裁定 134 候选丙）+ 写 ctx 判定与故障。\n【2026-10-21 裁定 137 改判】原 `blockedBy` = `L9-CYCLE-SPECTRUM-TYPE` **已 done** ⇒ 阻塞失效；但取证组员实测**疲劳族 6 个入口无一被别处实现**（族侧接线实为「**从零写族**」）⇒ 且正本缺 **15 条口径**（其中 **4 条是硬前置**：G-1 S-N 插值 / G-2 `loadSpectrum` 布局 / G-3 临界平面二选一 / G-13 `logN[]` 单调性）⇒ ⇒ **改判为「被 `FATIGUE-FAMILY-RULING` 阻塞」**（口径不裁就开工 ⇒ 组员自选插值 ⇒ 数值不可复现）。⚠ 另登记**层依赖冲突**（`L8-L9-LAYER-CONFLICT`）⇒ 批 C（`XfFatigue_Life`）开工前还须先解它。\n【2026-10-22 裁定 179 排序】本项 owns `include/XF/Solver/Fatigue.h` ⇒ ⇒ 与疲劳族公共面变更**必须串行** ⇒ 排在 `FATIGUE-CYCLE-CARRIER-SINK` 之后。",
       "blockedBy": [
+        "FATIGUE-CYCLE-CARRIER-SINK",
         "FATIGUE-FAMILY-RULING"
       ]
     },
@@ -5047,9 +5048,9 @@
     {
       "id": "D10-RULING-NUMBER-COLLISION",
       "title": "**台账撞号**：`D-10-dense-rulings.md` 里裁定 **39..65 各出现两次**（稠密批 vs 稀疏批 · 内容不同）⇒ **裁定编号二义** ⇒ 凡「按裁定号引用」都可能指错",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
-      "owner": null,
+      "owner": "worker-d10-stage2",
       "source": "D-10 裁定 137 收尾结构自检（撞号自检首次跑到 27 处）",
       "owns": [
         "docs/DEFECTS/D-10-dense-rulings.md"
@@ -5066,7 +5067,7 @@
         "撞号自检脚本：重复编号集合为空（或逐个显式豁免并登记）"
       ],
       "acceptCriteria": "① 逐个列出 39..65 的**两处**标题与内容归属（稠密批 / 稀疏批）② 选一种**消歧**方案并执行：**(a) 重编号**（第二段整体移到独立号段并**同步全部交叉引用** —— `docs/DEFECTS/README.md` · `queue.json` 的 `source` 字段 · `evidence/*.md` · `txt/XF/*.md` ⇒ 引用面必须**全仓扫净**）**或** **(b) 加序列限定符**（标题加「（稠密批）/（稀疏批）」⇒ 裸编号引用仍二义 ⇒ 必须同时把裸引用改全）③ **判据只许变严**：重编号后凡仍指旧号的引用一律判红（须有**自检脚本**常驻）④ 不得**静默**改写历史裁定的**内容**（只改编号/限定符）⑤ 消歧后**编号单调递增**（新号段追加在末尾）⑥ **不夹带**进其它批次的改动。",
-      "notes": "裁定 137 收尾时**结构自检首次跑到 27 处撞号**（39..65 各 2 次）⇒ **既存缺陷**（非本批引入）⇒ 登记为独立项。⚠ 本批已确认：① 空体小节 **0**（追加脚本未把新节插到旧节前面）② 编号 **66..137 单调递增**（本批新号段无撞号）③ 撞号**不影响**本批对 78/90/95/106/107/134/135/136 的引用（这些号**唯一**）⇒ 但**其它文档**若引 39..65 ⇒ 需逐处核对。",
+      "notes": "裁定 137 收尾时**结构自检首次跑到 27 处撞号**（39..65 各 2 次）⇒ **既存缺陷**（非本批引入）⇒ 登记为独立项。⚠ 本批已确认：① 空体小节 **0**（追加脚本未把新节插到旧节前面）② 编号 **66..137 单调递增**（本批新号段无撞号）③ 撞号**不影响**本批对 78/90/95/106/107/134/135/136 的引用（这些号**唯一**）⇒ 但**其它文档**若引 39..65 ⇒ 需逐处核对。\n【2026-10-22】**阶段 1 已提交**（`7ecbb41`：53 文件 / 401 行 / 我独立逐字验证 **401/401 通过** · 只改号 · 映射正确 · 行数未变）⇒ ⇒ **阶段 2 在飞**（`include/` + `txt/XF/` + 台账 27 个稀疏批标题改号 + 常驻自检脚本 `tools/ruling_ref_check.py` + 自测）⇒ ⇒ ⚠ **行号锚已漂移**：逐处清单锚在 `e6c03c4`，此后追加了裁定 150/151 ⇒ **D-10 行号已漂移** ⇒ **「裁定 N」（N ∈ 39..64）本身二义** ⇒ 必须按「**号 + 批次**二元组**逐处判 ⇒ **不得按号全局替换**（承裁定 178 硬规则）。\n**【2026-10-22 阶段 2 验收通过 · 负责人独立复核】** 稀疏批号段迁移**全范围落位**：`include/**` 46 文件 + `txt/XF/**` 3 文件 + 台账 27 个标题 ⇒ **50 文件 / 411 处 / 310 行**；台账行数 **3606 → 3606 不变**（迁移阶段）；标题 151..177 **各恰好 1 条**。⇒ ⇒ **我独立验收**：182 处逐处核对（166 机械 + **10 处二义逐处按裁定*内容*人工判**）⇒ **全部正确**（153④=变体A · 169①=表内自洽 · 156①=全名 · 173=边界制度 · 164=fault通道 · 160=SINGULAR归属行 · dense 47「未落地入口」**未被误改**）⇒ ⇒ ⚠ **登记一条**：逐处清单的 `BATCH` 列**有误标** ⇒ ⇒ **必须按内容判**，不可按列信。⇒ ⇒ **常驻自检门禁 `tools/ruling_ref_check.py` 落地且有牙齿**（rc=0 · `--strict` rc=1 · 7 组变异对照 · 自测 20 asserts）⇒ ⇒ ⚠ **「151」与「撞号治理裁定」的自撞已消解**（该裁定**改号 178** ⇒ 预留段 151..177 **不变** ⇒ 迁移成果零返工）。",
       "blockedBy": []
     },
     {
@@ -5100,8 +5101,9 @@
         "ctest --test-dir build/dev"
       ],
       "acceptCriteria": "按裁定 138 与 `l8_l9_layer_conflict.md` §6 执行：① 新建 `include/XF/Solver/CycleSpectrum.h` 承载三型（盒式头 8 字段 · 行宽 ≤120 · 第 5-40 行注释 ≤100 · `structSize` 首字段 · **不带 `status`**）② `Post/Result.h` rev4 → rev5：删该三型的定义并 include 新头 ⇒ **导出清单**少 3 个符号 ⇒ P005/P006 同步（⚠ **只改清单、保留块标题**）③ `Fatigue.h` include 新头 ⇒ **L8→L8 允许**、`Result.h`→新头 **L9→L8 允许** ⇒ `depscan` **D001 0** ④ **ABI 条目（FN/EN/FL 行）逐字不动**（**仅分组头注释变**）⇒ 条目数不变 ⇒ **同批**重基线 ⑤ `family_name_list.md` 族表块**重生成**（**不可手改** —— 族表行含头路径列）⑥ `TestResultModel.cpp` 的 include 同步 ⇒ **断言数不变**（若变 ⇒ 必须查清搬移改了什么）⑦ ⚠ **不得**改枚举成员的**尾随注释**（那是 ABI 条目）—— 只改文档块。",
-      "notes": "裁定 138 登记。⚠ **不立即执行** ⇒ 与批 C（`XfFatigue_Life` 的公共面变更）**合一批** ⇒ ⇒ **两个公共面变更合成一批 ⇒ ABI 一次重基线**。⚠ **反向风险**：本项落地前，任何按 rev4（L9）落位的实现都要返工。⚠ 连带：`include/XF/Solver` 扇出 16 → 17（软阈 12）⇒ 目录树治理见 `SOLVER-HEADER-FANOUT`。",
+      "notes": "裁定 138 登记。⚠ **不立即执行** ⇒ 与批 C（`XfFatigue_Life` 的公共面变更）**合一批** ⇒ ⇒ **两个公共面变更合成一批 ⇒ ABI 一次重基线**。⚠ **反向风险**：本项落地前，任何按 rev4（L9）落位的实现都要返工。⚠ 连带：`include/XF/Solver` 扇出 16 → 17（软阈 12）⇒ 目录树治理见 `SOLVER-HEADER-FANOUT`。\n【2026-10-22 裁定 179 排序】**重基线互斥**：本项要动公共头 ⇒ 必须重基线 `docs/ABI/XF_0.2.0-abi.txt` ⇒ 与在飞的 `ABI-FL-DIM-VALUE` **互斥** ⇒ 排在它之后。\n⚠ **与 `FATIGUE-MEAN-STRESS` 的先后**：本项**先**（裁定 138：载体下沉与批 C **合批**，而批 C 的公共面冻结**要按载体下沉后的依赖关系做**）⇒ ⇒ 本项完成后才轮到批 C。",
       "blockedBy": [
+        "ABI-FL-DIM-VALUE",
         "FATIGUE-FAMILY-RULING"
       ]
     },
@@ -5130,12 +5132,16 @@
     {
       "id": "SOLVER-HEADER-FANOUT",
       "title": "目录树治理：`include/XF/Solver` 扇出 **16 个文件**（软阈 12 · `depscan` D003 只告警）⇒ 载体下沉后将达 **17** ⇒ 须评估分子目录",
-      "status": "ready",
+      "status": "blocked",
       "priority": 3,
       "owner": null,
       "source": "D-10 裁定 137 登记 + 裁定 138 连带影响",
       "owns": [
-        "include/XF/Solver/"
+        "include/XF/Solver/",
+        "src/Solver/",
+        "docs/ABI/XF_0.2.0-abi.txt",
+        "docs/BREAKING-CHANGES.md",
+        "docs/DEFECTS/evidence/solver_dir_tree.md"
       ],
       "readScope": [
         "tools/depscan.py（只读 · D003 扇出软阈）",
@@ -5149,8 +5155,15 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "评估并（若采纳）执行 `include/XF/Solver` 的**分子目录**方案：① 先给出**归属簇清单**（哪些头属同族：Coupled / Fatigue / Nonlinear / Optimization / Explicit / Spectral / Transient / Heat / Fluid / Analysis / Convergence / Fault / FaultText / LayerCtx …）② 分子目录会**改变 include 路径**（`XF/Solver/X.h` → `XF/Solver/<簇>/X.h`）⇒ ⇒ **公共面路径变更 = 破坏性**（下游 include 全要改）⇒ ⇒ 必须**先评估代价**并**登记破坏性变更**（与 0.1.0→0.2.0 公告合并）③ ⚠ **裁定期望**（裁定 123 的先例）：`src/Solver/Coupled/` 的目录**保留** ⇒ 目录归属**按族**而非按文件数 ⇒ ⇒ 正确解法可能是**只把同族头归到子目录**、不追求把扇出压到 12 以下 ⇒ ④ 结论须落进台账（裁定 139）+ 队列。",
-      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。",
-      "blockedBy": []
+      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。\n【2026-10-22 裁定 179 —— 目录树目标结构定案】**目标结构（按簇分子目录，每个 ≤ 4 头）**：\n  `include/XF/Solver/core/`     Analysis.h · Convergence.h · LayerCtx.h\n  `include/XF/Solver/fault/`    Fault.h · FaultText.h\n  `include/XF/Solver/algo/`     Explicit.h · Nonlinear.h · Optimization.h · Transient.h\n  `include/XF/Solver/coupled/`  Coupled.h · CoupledFault.h\n  `include/XF/Solver/physics/`  Fluid.h · Heat.h · Spectral.h\n  `include/XF/Solver/fatigue/`  Fatigue.h · FatigueCurve.h\n⇒ ⇒ 扇出从 **16 个平铺头**变成 **6 个子目录 × ≤4 头** ⇒ 低于 `depscan` 软阈 12。\n⚠ **时机**：**排在所有 Solver 公共面变更之后** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组** ⇒ 搬头 = 头注释行全变）**只重基线一次**。\n⚠ **破坏性成本此刻为零**：0.2.0 **尚未对宿主发布**（本地领先远端 139 提交、未推送）⇒ ⇒ 头路径变更**现在做**不产生宿主侧破坏 ⇒ ⇒ **不推迟到 0.3.0**。\n⚠ **先决**：等 `D10-RULING-NUMBER-COLLISION`（阶段 2 正在改 `include/**`）完成 ⇒ ⇒ 不可并发。",
+      "blockedBy": [
+        "ABI-FL-DIM-VALUE",
+        "D10-RULING-NUMBER-COLLISION",
+        "FATIGUE-CYCLE-CARRIER-SINK",
+        "FATIGUE-MEAN-STRESS",
+        "FATIGUE-RESULT-STRUCT",
+        "POST-CYCLESPECTRUM-DFACTOR-SEMANTICS"
+      ]
     },
     {
       "id": "FATIGUE-IMPL-AB",
@@ -5245,7 +5258,7 @@
     {
       "id": "FATIGUE-MEAN-STRESS",
       "title": "平均应力修正能力（G-5）：公共面增 `tensileUlt` / `yieldUlt` **+ ε-N 参数** ⇒ **ABI 变更** ⇒ 解开 Goodman/Gerber/Soderberg **与 SWT**（二者需的量不同）",
-      "status": "ready",
+      "status": "blocked",
       "priority": 3,
       "owner": null,
       "source": "D-10 裁定 139 裁定 ⑤（G-5）",
@@ -5262,8 +5275,10 @@
         "python3 tools/plancheck.py --root ."
       ],
       "acceptCriteria": "① 公共面增 `tensileUlt` / `yieldUlt`（正本 `XfSNCard` **已有**这两个量 ⇒ **正本有、公共面无** ⇒ 属**承载缺口**不是正本缺口）② ⚠ **同时**须增 **ε-N 参数**（`ε'_f` / `b` / `c`）⇒ ⇒ **只补强度字段解不开 SWT**（正本 `:133` 明写 SWT 是 ε-N 的高周版）③ **ABI 变更** ⇒ minor 提升 + 同批重基线 ④ 承载位置裁定：`XfFatigueCurve`（材料数据）**或** `XfFatigueConfig`（本次评估的强度）⇒ 须裁（材料强度是**材料属性** ⇒ 倾向入曲线）⑤ 与 `FATIGUE-RESULT-STRUCT` **同占 `Fatigue.h`** ⇒ **必须合批**。",
-      "notes": "裁定 139 登记。⚠ 本波**不阻塞**（三档修正 + SWT 一律返 `XF_NOT_IMPLEMENTED`）⇒ 低优先。",
-      "blockedBy": []
+      "notes": "裁定 139 登记。⚠ 本波**不阻塞**（三档修正 + SWT 一律返 `XF_NOT_IMPLEMENTED`）⇒ 低优先。\n【2026-10-22 裁定 179 排序】排在 `FATIGUE-CYCLE-CARRIER-SINK` 之后（载体下沉先 ⇒ `Fatigue.h` 的依赖关系先定 ⇒ 再冻结批 C 的公共面）⇒ ⇒ 本项**本身仍待负责人给出公共面冻结文本**（增 `tensileUlt` / `yieldUlt` + ε-N 参数 ⇒ **ABI 变更** ⇒ 须走「接口先行」：冻结头先落，再实现）。",
+      "blockedBy": [
+        "FATIGUE-CYCLE-CARRIER-SINK"
+      ]
     },
     {
       "id": "GATE-W005-EXPIRY-POLICY",
@@ -5391,7 +5406,7 @@
       "id": "ABI-FL-OWNER-DIAG",
       "title": "门禁缺口（**诊断**侧）：`FL` 条目**无 owner** ⇒ 593/1232 行（**48.1%**）的字段名被别的结构体共用（`_pad0`×96 · `structSize`×91 · `kind`×31）⇒ 改名/删除被**同名项顶替** ⇒ 门禁**判红但诊断为空**（打印 0 行）⇒ **目前无任何登记**",
       "status": "blocked",
-      "priority": 3,
+      "priority": 4,
       "owner": null,
       "source": "D-10 裁定 148 新事实 ②",
       "owns": [
@@ -5407,17 +5422,17 @@
         "python3 tools/abi_ptr.py --check --root ."
       ],
       "acceptCriteria": "给 `FL` 条目**加 owner**（结构体名）⇒ 诊断能指出「**哪个结构体**的哪个字段变了」⇒ ⚠ **本项是「诊断增强」不是「检测增强」** ⇒ ⇒ **不改变判红条件**（任何原本判红/判绿的情形**必须**保持原判）⇒ ⇒ **不得**放松任何东西 ⇒ 判定：**改前判红的条目数 = 改后判红的条目数**（逐条对照）⇒ ⇒ ⚠ 代价：`abi.txt` 体积 **+28.0%**（取证实测 129 057 B）⇒ ⇒ 须**带正控**（改一个字段名 ⇒ 诊断**必须**指出结构体 + 字段名）⇒ ⇒ ⚠ 与「只补类型/维数」那项**共用 `tools/abi.py`** ⇒ ⇒ **串行**（先做类型/维数，再做本项）⇒ ⇒ ⚠ 若类型/维数那项已把 owner 带入，则本项**自动关闭** ⇒ ⇒ **先查再动**。",
-      "notes": "裁定 148 登记。⚠ **本项与「只补类型/维数」共用 `tools/abi.py`** ⇒ **串行**。⚠ 本项**不放松**任何判红条件（只增强诊断）⇒ ⇒ 需**逐条对照**改前/改后的判红条目数。",
+      "notes": "裁定 148 登记。⚠ **本项与「只补类型/维数」共用 `tools/abi.py`** ⇒ **串行**。⚠ 本项**不放松**任何判红条件（只增强诊断）⇒ ⇒ 需**逐条对照**改前/改后的判红条目数。\n【2026-10-22 裁定 178】**owner 化暂不实施**（排在方案 E 之后）⇒ 理由：实测体积 **FL 段 42 616 B（×2.96）· 全基线 129 057 B（+28.0 %）**⇒ **叠加**在 rev2 的 **+67.9 %** 之上；**1242 条逐行全变**（迁移成本高）；且**与方案 E 同属 `tools/abi.py`** ⇒ 必须串行 ⇒ ⇒ 阻塞源由 `ABI-FL-TYPE-CAPTURE`（已 done）改为 **`ABI-FL-DIM-VALUE`**。⚠ **收益数字口径订正**：可定位的行数 = **636 / 1242（51.2 %）**；**当前无 owner** 的行数 = **606 / 1242（48.8 %）**（141 个名字被多个结构体共用）⇒ ⇒ owner 化的**新增可定位**量 = 606 条（48.8 %）⇒ ⇒ 「同名项顶替」这个**真漏检**不得因此搁置 ⇒ 另立 advisory 标记登记（只标记、不判红）。",
       "blockedBy": [
-        "ABI-FL-TYPE-CAPTURE"
+        "ABI-FL-DIM-VALUE"
       ]
     },
     {
       "id": "ABI-LAYOUT-FINGERPRINT",
       "title": "登记（**未采**路线）：结构体级**布局指纹**（`sizeof` / `offsetof`）⇒ 可一并覆盖标量类型/宽度/数组维数/语义漂移 ⇒ 代价：G5 从**纯文本门禁**变**需编译的门禁** + 平台口径锁定 + 32/64 位假红风险（裁定 70 当初正是因此否掉绝对宽度）⇒ 裁定 148 **不采**，留待复审",
-      "status": "ready",
+      "status": "done",
       "priority": 4,
-      "owner": null,
+      "owner": "worker-abi-layout-fp",
       "source": "D-10 裁定 148 裁定（方向）的第 ⑥ 条",
       "owns": [
         "docs/DEFECTS/evidence/abi_layout_fingerprint.md"
@@ -5431,7 +5446,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "**本项是「复审登记」不是实施项** ⇒ 须先**复审**是否仍不采 ⇒ 复审要回答：① 「只补类型/维数」落地后，**还剩哪些缺口**（语义类型漂移？owner？顺序？）② 那些缺口**值不值得**引入编译门禁的代价 ③ ⚠ 平台口径怎么锁（32/64 位假红怎么隔离）⇒ ⇒ 结论落台账（裁定 149）⇒ ⇒ **本轮不实施** ⇒ ⇒ 任何实施动作须**另立**批次。",
-      "notes": "裁定 148 登记（低优先 · 不阻塞）。⚠ 与「只补类型/维数」**不同层**：那项是**纯文本门禁内的增强**⇒ 本项是**门禁形态变更**（纯文本 → 需编译）⇒ ⇒ 代价与风险都高一档 ⇒ ⇒ 留待复审。\n【2026-10-21 裁定 148 订正】⚠ 本项原写「owns: []」⇒ `dispatch --check` 判 **P1 缺 owns** ⇒ 已改为**新建一份复审记录**（`docs/DEFECTS/evidence/abi_layout_fingerprint.md`）⇒ ⇒ **它是「复审登记」不是实施项** ⇒ 但仍需一个可写的载体 ⇒ ⇒ 产物 = 复审结论。⚠ 与 `ABI-FL-TYPE-CAPTURE` **不同文件** ⇒ ⇒ **可并行**。",
+      "notes": "裁定 148 登记（低优先 · 不阻塞）。⚠ 与「只补类型/维数」**不同层**：那项是**纯文本门禁内的增强**⇒ 本项是**门禁形态变更**（纯文本 → 需编译）⇒ ⇒ 代价与风险都高一档 ⇒ ⇒ 留待复审。\n【2026-10-21 裁定 148 订正】⚠ 本项原写「owns: []」⇒ `dispatch --check` 判 **P1 缺 owns** ⇒ 已改为**新建一份复审记录**（`docs/DEFECTS/evidence/abi_layout_fingerprint.md`）⇒ ⇒ **它是「复审登记」不是实施项** ⇒ 但仍需一个可写的载体 ⇒ ⇒ 产物 = 复审结论。⚠ 与 `ABI-FL-TYPE-CAPTURE` **不同文件** ⇒ ⇒ **可并行**。\n【2026-10-22 裁定 178 关闭】复审交稿 `docs/DEFECTS/evidence/abi_layout_fingerprint.md`（500 行）⇒ ⇒ **我独立复核后才采信** ⇒ 裁定：**维持 rev2，不采路线 D**（理由逐条落 D-10 裁定 178：主战场已被 rev2 占据 · 路线 D 对历史 2 次真实漏检检出数 = 0 而 rev2 = 2 次 · 剩余增量仅 3 项窄口径检出 + 1 项宽口径诊断力（owner ⇒ 纯文本即可拿到）· 平台假红量级非噪声（32 位构建上最多 505 条判红）· **68 个公共头不可共处一个 TU** ⇒ 指纹探针必须多 TU（固构成本））⇒ ⇒ **本项结案**（路线 D 不实施）。⚠ **三处订正同时落台账**：① 裁定 149 的体积数字 **+66.7 % → +67.9 %**（实测 100 825 → 169 329 B；**原记 168 141 B 是我的记账错**）② 复审 §④.4「裁定 149 写的是 +11.0 %」**不成立**（+11.0 % 是**裁定 148 的预估**，裁定 149 已订正）③ 复审 §⑤/§③.4 把 **606** 条读成「owner 化后可定位」**方向反了**（606 = **当前无 owner**；可定位的是 **636 / 1242 = 51.2 %**）⇒ ⇒ 证据文档原文保留作考古线索 + 加订正注记。",
       "blockedBy": []
     },
     {
@@ -5483,6 +5498,174 @@
       ],
       "acceptCriteria": "① 既有 **1232** 条 `FL` **一条不少**（名字集合相同 ⇒ 顺序/增删/改名**未放松**）② **新增检出**：改**字段类型** ⇒ 判红 · 改**数组维数** ⇒ 判红 · 改**尾随注释** ⇒ 判红（与 `EN` 族对齐）③ **不放松**：改**名字** / 改**顺序** / **增**字段 / **删**字段 ⇒ **仍**判红 ④ **负控**：改**散文**（非 `EN` 族）⇒ 仍**判绿**（`EN` 族判红是**对齐**不是放松 ⇒ 须在报告里写清区别）⑤ **自测**照 `TestAbiPtr.py` 范式给 **≥8 正控 + 1 负控** ⑥ **只重基线 1 份**（另 4 份零重基线）⇒ ⚠ **不得**弱化任何现有判据（只许变严）⇒ ⇒ ⚠ 落地范式与格式由实现者定，但必须满足 ①~⑥。",
       "notes": "裁定 148 登记。⚠ 与 `ABI-FL-OWNER-DIAG` **共用 `tools/abi.py`** ⇒ **串行**（本项先）。⚠ 本项**不放松**任何判红条件 ⇒ 属「判据只许变严」⇒ ⇒ **不进经验 6**。\n【2026-10-21 裁定 149 关闭】组员交稿 ⇒ **我独立复核后才采信**：`FL` 采集口径 rev2 = **名字 + 类型 + 数组维数 + 尾随行注释**（`FN`/`EN` 两族一字未动）⇒ **净增 3 类检出、0 项放松** ⇒ 既有 **1232** 条 `FL` **一条不少**（一对一迁移 · 名字序列逐条相同）⇒ **只重基线 1 份**（另 4 份 sha256 与基准逐字节相同）⇒ 4 条新增检出（旧绿新红：类型 / 维数 / 尾随注释 / 枚举型）+ 4 条不放松（改名 / 顺序 / 增删字段）+ 负控（改散文仍绿）⇒ ⇒ **判据只许变严**这条守住。**它还顺手修好了两处诊断缺陷**：旧版**改名只打印「+ 新增」**、**顺序交换与删字段打印 0 行** ⇒ 现分别是 `[字段·改名]` / `[字段·顺序变化]` / `[字段·消失]` ⇒ ⇒ ⇒ **「48.1% 字段行无 owner ⇒ 判红但诊断为空」这个已登记的诊断缺陷被顺带缓解**（仍不引 owner ⇒ 跨结构体归属仍不可知）。⚠ 体积实测 **+66.7 %**（远超我预估的 +11.0 % ⇒ **我的预估错**）⇒ **裁定：接受**（基线是文本产物 ⇒ 诊断能直接引用原文 ⇒ 比体积更要紧）⇒ ⇒ ⚠ 顺带订正：旧版「改名/重排/删除打印 0 行」在 rev2 前**未被发现** ⇒ ⇒ **诊断缺陷的暴露依赖「有 diff 且落在窗口里」** ⇒ ⇒ 又一条「量具/判据要覆盖真实路径」的例子。",
+      "blockedBy": []
+    },
+    {
+      "id": "ABI-FL-DIM-VALUE",
+      "title": "实施（**方案 E**）：`FL` 维数记**解析值** —— 维数 token 是公共头里的整型宏时记 `[<宏名>=<值>]` ⇒ **宏值漂移从「看不见」变成「判红」** · 纯文本 · 零编译 · **不锁平台** · **只加严**（退化安全：解析不到就记 token）· 只重基线 1 份",
+      "status": "done",
+      "priority": 2,
+      "owner": "worker-abi-dimvalue",
+      "source": "D-10 裁定 178 裁定 ②（+ 复审报告 §③.1 方案 E）",
+      "owns": [
+        "tools/abi.py",
+        "docs/ABI/XF_0.2.0-abi.txt",
+        "tests/Unit/Gate/TestAbiFieldType.py",
+        "docs/DEFECTS/evidence/abi_fl_dim_value.md"
+      ],
+      "readScope": [
+        "tools/abi.py（只读 · FIELD_RE / field_facts / fl_line / 诊断比对段）",
+        "docs/DEFECTS/evidence/abi_layout_fingerprint.md（只读 · §①.2 D1 与 §③.1 方案 E）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 149 / 152 段（只读）",
+        "include/XF/**（只读 · 只为查公共头里的整型宏定义）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/abi.py --selftest --root .",
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① `FL` 条目数仍 **1242**、总**行**数仍 2641 / **条目** 2179、`FN`/`EN` 两族**逐字节不变**、`FL` 名字序列与顺序逐条不变（**只许维数 token 文本变化**）② **只重基线 1 份**：另 4 份基线 sha256 **逐字节不变** ③ 正控：公共头整型宏改值 ⇒ **判红**（可复用现有「维数变化」诊断，不新增类别优先）④ 负控：改无关文件 / 改字段行之外的散文 ⇒ **判绿** ⑤ 退化安全：不可解析的维数（表达式 / 非公共头宏 / 同名歧义 / **条件块内定义**）⇒ **不崩**、记 token、行为同现状 ⑥ `--selftest` 断言数**只增不减**且为「宏值变」新增至少 1 条正控 ⑦ `TOOL_VERSION` → **rev3** 且顶部头注**按族写准** ⑧ 既有门禁（`abi_ptr` / `typedef_prose` / `lint` / `plancheck`）仍 rc=0 ⑨ 全量 ctest 全绿",
+      "notes": "**裁定 178 裁定 ② 派工**（2026-10-22）。⚠ **11 条实现边界已写进派工单**，其中最易踩的三条：① **枚举项不许依赖「枚举的末项」**（增删枚举成员不得造成假红）② **同名宏歧义 ⇒ 记 token**（不许挑一个 ⇒ 保确定性）③ **条件块（`#if`/`#ifdef`）内的宏不解析**（避免配置相关假红）。⚠ 与 `ABI-FL-OWNER-DIAG` **同属 `tools/abi.py`** ⇒ 必须**串行**（本项先）。⚠ **不采**方案 F（维数上界/分桶 ⇒ 放松判据 + 掩盖 D1）、**不采**方案 G（按头哈希 ⇒ 诊断力全失）、**不采**路线 D（布局指纹 ⇒ 需编译 + 平台锁定 + 505 条量级假红 + 68 个公共头不可共 TU）。\n**【2026-10-22 裁定 179 验收通过 · 负责人独立复现】** 方案 E 已落地（`tools/abi.py` **rev3**）：基线 diff **16/16 行全落在 `FL ` 行** · `FL` 名字序列逐条相同 · `FN`/`EN` **1399 行逐字节相同** · 条目数不变（FL 1242 / FN 450 / EN 487）· 另 4 份基线 sha256 **逐字节不变** · `--selftest` **正控 13 / 负控 7 · asserts=41 failed=0**（原 11/2/25）· 12 道门禁 rc=0。⇒ **裁定 179 裁定 ②.b（include-guard 边界）＝ 采「include-guard 透明」**（68/68 头合规）+ **自订正 D**（我的边界 7 措辞写死到不可能触发）。",
+      "blockedBy": []
+    },
+    {
+      "id": "ABI-GAPS-REMAINING-12",
+      "title": "登记 + 逐条复核：rev2 落地后的 **12 项剩余缺口**（**检测 4** D1~D4 · **诊断 3** G1~G3 · **平台 2** P1~P2 · **其它 3** O1~O3）⇒ 每项独立定性（真缺口 / 已被既有门禁覆盖 / 治理问题）· **登记 ≠ 豁免**",
+      "status": "done",
+      "priority": 3,
+      "owner": "worker-abigaps",
+      "source": "D-10 裁定 178 裁定 ⑦ + 复审报告 §①",
+      "owns": [
+        "docs/DEFECTS/evidence/abi_remaining_gaps.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/abi_layout_fingerprint.md（只读 · §① 缺口分类与 §①.6 小结表）",
+        "tools/abi.py（只读 · 采集与诊断口径）",
+        "tools/abi_ptr.py（只读 · D2 的互补边界）",
+        "docs/ABI/XF_0.2.0-abi.txt（只读 · 基线实测）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 12 项**逐条**给出「复审声称 / 独立实测 / 判定（成立·部分成立·不成立）」⇒ **不得直接抄报告数字** ② **D1 专项**：独立统计数组维数条数、其中维数 token 为**公共头整型宏** / **带显式赋值的枚举成员** / **不可解析**（表达式·非公共头·同名歧义·**条件块内定义**）的分类计数 ③ **G1 口径专项**：独立复算「名字唯一（可定位）」与「名字非唯一（无 owner）」两个数并**判定方向**（复审把 **606** 读成「可定位」⇒ 实为「无 owner」；可定位 = **636 / 1242 = 51.2 %**）④ 负控六例（A8/A9/A12 rc=0 · A10/A10b/A11 rc=1）**自己造隔离树复跑**并给诊断摘录 ⑤ 每项标注「是否已被既有门禁覆盖」与**建议优先级** ⑥ **不得**改 `docs/BACKLOG/queue.json`（负责人路权）⇒ 只在报告里列「建议登记清单」",
+      "notes": "**裁定 178 裁定 ⑦ 派工**（2026-10-22）。⚠ 本项是**复核 + 登记**，不是实施 ⇒ 产物 = 逐条定性 + 建议登记清单。⚠ 已知待裁决点：**D1 由方案 E 闭**（`ABI-FL-DIM-VALUE`）· **D3 与 G1 由 owner 化闭**（`ABI-FL-OWNER-DIAG`，**暂不实施**）· **D2 与 `tools/abi_ptr.py` 互补**（不重复登记）· **D4 当前 0 实例**（低优先）· **G3 预存于 rev2 之前**（一并复测）· **P1/P2 需平台分档口径**（另立）。\n**【2026-10-22 裁定 179 验收通过 · 负责人独立复现】** 12 项缺口**逐条成立**；组员**独立确认**了 636/606 的方向（可定位 636 = 51.2% · 无 owner 606 = 48.8% · 141 个名字被共用）⇒ ⇒ 与我的独立复算**逐位一致** ⇒ ⇒ 并另给 3 处订正（**N2**「15 条 EN」是物理行 ⇒ 实为 8 条条目 · **N3** 方案 E 收益面少算 1 ⇒ 实为 **16 = 13 宏 + 3 枚举** · **N4** 指纹基线体积不可独立复现）⇒ ⇒ **D1 的真实规模**：带数组维数的 `FL` 条目 69 条里，**符号维数仅 16 条**是真缺口（字面量维数本来就记了值）",
+      "blockedBy": []
+    },
+    {
+      "id": "ABI-NUMBER-AUDIT",
+      "title": "普查：全仓**过期 ABI 数字**（基线字节/行数/条目数 · `FL`/`FN`/`EN` 条目数 · 体积增量 % · 「无 owner 比例」及其分子分母 · 尾随注释字节数）⇒ 逐处判定「**正确** / **过期但结论不变** / **过期且结论会误导**」· **只出清单，不改既有文件**",
+      "status": "done",
+      "priority": 3,
+      "owner": "worker-abinum",
+      "source": "D-10 裁定 178 连带订正 ①②③（公告 B-0 实测出 3 处过期数字）",
+      "owns": [
+        "docs/DEFECTS/evidence/abi_number_consistency_audit.md"
+      ],
+      "readScope": [
+        "docs/ABI/XF_0.2.0-abi.txt（只读 · 真值来源）",
+        "docs/BREAKING-CHANGES.md（只读 · B-0 等处）",
+        "docs/DEFECTS/D-10-dense-rulings.md（只读 · 裁定 148/149 段）",
+        "docs/DEFECTS/evidence/abi_fl_capture_width.md（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 先**自己算出当前真值**（不得抄任何文档里的数字）并给复算命令 ② 匹配必须覆盖多种书写形态（千分位空格 `100 825` / 无分隔 / 带或不带 `%` / 中文「体积·字节·条目·条」/ **表格内**的数字）③ 逐处给出「引用值 / 真值 / 判定 / 建议订正措辞」④ **必须区分**「过期但结论不变」与「过期且结论会误导」——只有后者是必须立刻改的 ⑤ 单列**方向性写反**类错误（如「无 owner 的条数」被写成「可定位的条数」）⑥ **不得**改 `tools/**`、`docs/ABI/**`、`docs/BACKLOG/queue.json`、任何台账、`docs/BREAKING-CHANGES.md`",
+      "notes": "**裁定 178 连带订正 派工**（2026-10-22）。⚠ 起因：公告 B-0 实测出**三处**过期数字（体积 +66.7 %→+67.9 % · 168 141 B→169 329 B · 48.1 %/593/1232 → 48.8 %/606/1242）⇒ ⇒ 「文档里的数字当已核事实」是**系统性**风险 ⇒ 须普查而非单点纠错。⚠ 与 `ABI-GAPS-REMAINING-12` **不同文件** ⇒ **可并行**。\n**【2026-10-22 验收通过】** 全仓过期 ABI 数字普查（567 行）⇒ **必须立刻订正 15 项（A 级）** ＋ **新发现 9 项** ⇒ ⇒ **已执行**：A1 源头（`tools/abi.py` 把**物理行数**当「条」打印 ⇒ 已修，输出改为「2641 行 / 2179 条条目」· 新增 `_entries()`）· A2/A5/A7/A8/A9/A10/A11/A13/A14/A15 ⇒ ⇒ ⚠ **A3/A4/A12（D-10 台账内 3 处）已由我在裁定 149 就地订正时一并修** · ⚠ **A6（`txt/XF/22:95/:133` 的版本/头数陈旧）未做** ⇒ 登记为独立待办。",
+      "blockedBy": []
+    },
+    {
+      "id": "FATIGUE-RESULT-STRUCT-DESIGN",
+      "title": "取证 + 公共面冻结草案（**批 C-2**）：`XfFatigueResult` 的**三档修正寿命**（正本 §3.2 裁定 3）+ **保守性标记**（正本 §12）+ **网格尺寸字段**（G-11）⇒ 与「正本 vs 公共面」的逐条对账 ⇒ **只出草案，不定案、不实现**",
+      "status": "done",
+      "priority": 2,
+      "owner": "worker-fatigue-result-design",
+      "source": "D-10 裁定 178（G-5 拆批裁定 · 批 C-1 应力型先行 / 批 C-2 结果结构）+ D-10 裁定 139 的 G-11",
+      "owns": [
+        "docs/DEFECTS/evidence/fatigue_result_struct_design.md"
+      ],
+      "readScope": [
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §3.2 / §12 / §4.x 与三档修正、保守性标记、网格尺寸相关条款）",
+        "include/XF/Solver/Fatigue.h（只读 · rev4 · `XfFatigueResult` 与 `XfFatigue_Defaults`）",
+        "include/XF/Post/Result.h（只读 · rev4 · L9 结果承载面）",
+        "include/XF/Core/Status.h（只读 · 码与严重级 · 「出参保持原值」口径）",
+        "docs/DEFECTS/evidence/fatigue_family_ruling.md（只读 · G-11 条目）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① **逐字引用**正本原文并给**文件 + 行号**（不转述后当事实用）② **正本条款 → 公共面现状**逐条对账表（条款 / 原文位置 / 现状 / 差距 / 是否需改公共面 / 改公共面 ⇒ **是否 ABI 变更**）③ 冻结草案给出**具体**结构体改法（字段名 / 类型 / 顺序 / 位置 / 语义注释文字）与枚举·码处置，**标「建议」且不自行定案** ④ 明确列出「**不属**批 C-2」的条目 ⑤ **⚠ 正本 §3.2 裁定 1「默认 Goodman」vs 公共面默认 `XF_MEAN_NONE`** 的两处原文都要引出 ⑥ 「只增不改」的追加位置建议（末尾追加 · 不动既有字段偏移）⑦ **禁止编造实测数**（每个数字给复现命令）⑧ **不得**改 `include/**` `src/**` `tests/**` `tools/**` 任何台账 · `queue.json` · `BREAKING-CHANGES.md` · `txt/**`",
+      "notes": "**裁定 178 派工**（2026-10-22）。⚠ 背景：G-5 已拆批 —— **批 C-1 = 应力型平均应力修正**（Goodman/Gerber/Soderberg · 只需 σ_UTS/σ_YS）⇒ **批 C-2 = 结果结构**（三档寿命 + 保守性 + 网格尺寸）⇒ **批 C-3 = 谱形因子 D** ⇒ ⇒ **G-5b 应变型另立**（需 ε-N 四参数 + 应变输入通道）。⚠ 本项**只出草案**：公共面定案与实现由负责人另行派工（改公共面 = ABI 变更 ⇒ 须走冻结）。⚠ `include/XF/Post/Result.h` 与 `include/XF/Solver/Fatigue.h` **正被阶段 2 迁移组员改动** ⇒ 本项**只读**这两个文件。\n**【2026-10-22 裁定 181 验收通过 · 负责人逐条裁】** 批 C-2 取证（870 行 · 19 行对账 + 4 变体**实测** ABI 增量 + 8 个裁点）⇒ ⇒ **裁点全部已裁**（C-1 **采 S-2 补 `structSize`** ⇒ 旧宿主被**大声拒绝**而非**静默越界写** · C-2 **采「掩码 + 逐项寿命区间」** · C-3 **三档槽位与应力型实现必须同批** · C-4 **部分缺失不拒绝计算** · C-5 **哨兵统一 `−1`** · C-6 **补 `damageRule` + 外推拟合点数/距离** · C-7 **补登 22 篇 A-nnn** · C-8 **坚持「表 + 区间」并订正队列判据**）⇒ ⇒ **自订正 E**：`XfFatigueResult` **无 `structSize`**（真缺陷）",
+      "blockedBy": []
+    },
+    {
+      "id": "RESULT-STRUCTSIZE-AUDIT",
+      "title": "普查（**真缺陷**）：公共**出参结构体**缺 `int32_t structSize` ⇒ 追加字段时旧宿主**静默越界写**（不被大声拒绝）⇒ 已确认违例：`XfFatigueResult`（同头的 `XfFatigueCurve` / `XfFatigueConfig` **都有**）⇒ 逐个出参结构体定性 + 量化风险 + 补登 `22 篇` A-nnn",
+      "status": "in-flight",
+      "priority": 2,
+      "owner": "worker-structsize-audit",
+      "source": "D-10 裁定 181 自订正 E（批 C-2 取证组员发现）+ 裁定 181 裁点 C-7",
+      "owns": [
+        "docs/DEFECTS/evidence/result_structsize_audit.md"
+      ],
+      "readScope": [
+        "include/XF/**（只读 · 全部公共出参结构体）",
+        "txt/XF/22 篇（只读 · §2.1 `structSize` 纪律 + A-nnn 登记表）",
+        "txt/XF/21 篇（只读 · 架构决策记录）",
+        "docs/DEFECTS/evidence/fatigue_result_struct_design.md（只读 · F6 与 C-7）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 枚举全仓**公共出参结构体**（判据须逐个给出，并有**反例自证** ⇒ 不把「入参兼出参 / 只读视图 / 纯值类型」误算进来）② 每个给 `sizeof`/`alignof` **实测**（`g++`）与作出参的公共入口列表 ③ 按「有无 `structSize`」分组 ⇒ **违例清单** ④ 逐个量化：追加字段后旧宿主**少多少字节**（越界量）· 仓内消费者 · 桩还是真实实现 ⑤ **独立复核** `22 篇` A-nnn 登记表**是否漏登记** ⑥ 建议**标「建议」不自行定案** ⑦ **不得**改 `include/**` `src/**` `tests/**` `tools/**` 任何台账 · `queue.json` · `BREAKING-CHANGES.md` · `txt/**`",
+      "notes": "**裁定 181 自订正 E 派工**（2026-10-22）。⚠ 这是**安全类**问题（静默越界写 ⇒ 宿主缓冲被写穿且**收不到任何错误**）⇒ ⇒ 优先级高于一般登记项。⚠ 已知违例：`XfFatigueResult`（批 C-2 采 S-2 补 `structSize` ⇒ 该条**由批 C-2 闭合**）⇒ ⇒ 本项的价值在于**发现同款违例的其它结构体**。",
+      "blockedBy": []
+    },
+    {
+      "id": "ABI-FL-OWNER-ADVISORY",
+      "title": "门禁增强（**诊断侧 · 不判红**）：`FL` 行**名字不唯一**时在诊断里**标记出来**（当前 48.8 % 的字段行名字被 ≥2 结构体共用 ⇒ 改名/删除被**同名项顶替** ⇒ 判红但归属不可知）⇒ 只标记 + 提示，**不新增判红条件** ⇒ 不放松判据",
+      "status": "ready",
+      "priority": 4,
+      "owner": null,
+      "source": "D-10 裁定 179 裁定 ⑤（owner 化暂不实施 ⇒ 另立 advisory 标记止血）+ 裁定 148 登记的 `ABI-FL-OWNER-DIAG`",
+      "owns": [
+        "tools/abi.py"
+      ],
+      "readScope": [
+        "tools/abi.py（只读 · 字段级诊断段）",
+        "docs/DEFECTS/evidence/abi_remaining_gaps.md（只读 · G1 段）",
+        "docs/DEFECTS/evidence/abi_layout_fingerprint.md（只读 · §①.3 G1）"
+      ],
+      "acceptance": [
+        "python3 tools/abi.py --check --root .",
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 诊断输出在**该字段名不唯一**时**显式标出**（如「该名字被 N 个结构体共用 ⇒ 归属不可知」）⇒ **不改**判红条件（**只加诊断、不加判红** ⇒ 判据零放松）② **不引 owner**进快照（那会 +28 % 体积 ⇒ 裁定 179 裁定 ⑤ 已判暂不实施）③ 正控：造一个**重名字段**的变更 ⇒ 诊断里**必须**出现该标记；阴性对照：名字唯一的字段变更 ⇒ **不得**出现该标记 ④ `abi.py --selftest` 断言数**只增不减** ⑤ 既有门禁 rc=0 · ctest 全绿",
+      "notes": "裁定 179 裁定 ⑤ 的**止血项**（owner 化本体排在方案 E 之后且 +28 % 体积 ⇒ 暂不实施）⇒ ⇒ 本项用**零快照改动**的办法缓解「归属不可知」的症状。⚠ **只加诊断、不加判红** ⇒ 符合「判据只许变严」的精神（诊断力增强 ≠ 判据放松）⇒ ⇒ **不进经验 6**。⚠ 与 `ABI-FL-DIM-VALUE` **同属 `tools/abi.py`** ⇒ 必须**串行**（本项在 E 之后）。",
+      "blockedBy": [
+        "ABI-FL-DIM-VALUE"
+      ]
+    },
+    {
+      "id": "DOC-ABI-COUNT-UNIT",
+      "title": "订正：`txt/XF/22 篇:95/:133` 的**版本 / 公共头数 / ABI 快照数**陈旧（「版本 0.1.0」「45 个公共头」等）⇒ 按现 HEAD 实测（版本 `0.2.0` / 公共头 **68** 个 / 快照 **2641 行 / 2179 条条目**）⇒ **设计正本层**的同款订正（`README.md` 已改）",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 179 连带订正 ⑤（ABI 数字普查 A6）",
+      "owns": [
+        "txt/XF/22_接口先行与头文件冻结计划.md"
+      ],
+      "readScope": [
+        "txt/XF/22 篇（只读 · :90-:140）",
+        "README.md（只读 · 已按实测校准的门脸事实）",
+        "docs/DEFECTS/evidence/abi_number_consistency_audit.md（只读 · §3 A6）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① `:95`/`:133` 的**版本 / 公共头数 / ABI 快照数**按**现 HEAD 实测**改写（不得凭印象）② 若该处还有**逐层头数分解** ⇒ 一并重算或明确标注「待重算」③ **不静默改写历史引用**：凡指**历史时点**的数字 ⇒ 保留并标注时点 ④ 改后 `prose_matrix_check` / `plancheck` / `lint` / `enccheck` 仍 rc=0 ⑤ **不得**改 `include/**` `src/**` `tests/**` `tools/**` 任何台账 · `queue.json`",
+      "notes": "**ABI 数字普查 A6**（2026-10-22）。⚠ `README.md` 的同款门脸已由我改（A5）⇒ ⇒ 设计正本层是**最后一条**未订正的传播面。⚠ ⚠ **「历史引用 vs 过期引用」要分清**（普查报告 §2 的三分类）⇒ ⇒ 不得把历史时点的数字改成当前值。",
       "blockedBy": []
     }
   ]

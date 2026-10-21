@@ -34,13 +34,13 @@
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B7：求解编排契约）
  *      2026-10-20  rev2  **失败矩阵块补列散文已承诺的码**（G15-PM001 批 1A ·
- *                        裁定 53 ①③）：`XfSpectral_Solve` 行补
+ *                        裁定 165 ①③）：`XfSpectral_Solve` 行补
  *                        `XF_LINALG_SINGULAR` 与 `XF_LINALG_NO_CONVERGE`（散文
  *                        `:129` 已承诺「质量矩阵缺秩」/「迭代未达容差」两码，矩阵
  *                        漏列 ⇒ 调用方无从知道会收到该码）⇒ 纯注释，ABI 快照不变。
  *      2026-10-20  rev3  **失败矩阵块的码列整表归一为全名**（XF_ 前缀；本块 `186–193`）· 纯注释 · ABI 不变（`abi.py --check`
  *                        快照零漂移）：本块码列原先用**短名**（去 `XF_` 前缀，如 `NOT_IMPLEMENTED` / `OVERFLOW`）⇒
- *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 44①
+ *                        读者须自己补前缀才能与 `Core/Status.h` 的段内码表对上；现按裁定 156①
  *                        整表归一为**全名**（`XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` …），与登记表**逐字对得上**。
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
@@ -248,7 +248,7 @@ XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
  *   · 除 XF_OVERFLOW 外，一切失败**保持出参原值**（`00 篇 §1.3`）；
  *   · XF_NOT_IMPLEMENTED 是**失败码**（MILD），调用方须用 XfStatus_Severity
  *     决定是否可忽略，不得用 XF_SUCCEEDED 判定（它按低 16 位判，会误判）；
- *   · 数值上"算不出来"**按段语义分三类**（D-10 裁定 53④）：**MATH 段**码 = 「算不动」
+ *   · 数值上"算不出来"**按段语义分三类**（D-10 裁定 165④）：**MATH 段**码 = 「算不动」
  *     类（L1 数学用法）；**LINALG 段**码 = 「迭代未达容差」类（**任何编排层可用** ——
  *     本表的 `XF_LINALG_NO_CONVERGE` 即属此类）；**SOLVER 段**码 = **制度性留空**
  *     （数值结果走 XfStepOutcome + XfConvergeFault，`09 篇 §7`）⇒ 本表的码一律表达

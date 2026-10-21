@@ -137,7 +137,7 @@ XfStatus XfFatigueCurve_Ask(XfAnalysis* ana, const char* name,
  *   · **码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码，**并**补
  *     `XF_NOT_IMPLEMENTED` —— 两入口当前**尚未实现**（公共面先行批次）⇒ 桩换
  *     真实实现后若不列该码，头与实现就会失同步 ⇒ 每行**一律**列它
- *     （裁定 44 ⑥）。
+ *     （裁定 156 ⑥）。
  *   · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；
  *     `XfFatigueCurve_Register` 行**无出参** ⇒ 该条在此为空真（失败不写任
  *     何出参）；`XfFatigueCurve_Ask` 行失败**不写** `curve` ⇒ 出参保持原值。

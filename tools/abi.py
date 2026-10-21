@@ -164,6 +164,20 @@ def _norm_ws(text: str) -> str:
     return " ".join(text.split())
 
 
+def _entries(snapshot_text: str) -> list:
+    """快照文本里的 **ABI 条目**（`FL` / `FN` / `EN` 三族）。
+
+    ⚠ **为什么要单列这个函数**（裁定 179 · 连带订正 ⑤）：
+      快照文件里**一行不一定是一条条目** ⇒ 除条目行外还有
+      **分组头**（`# include/XF/…`）与 **`EN` 族跨行续行** ⇒ ⇒
+      **物理行数 ≠ 条目数**（现 HEAD：2641 **行** / 2179 **条条目**）
+      ⇒ ⇒ 打印时**必须分清两个数**，否则读者会把 ABI 规模**高估 21.2 %**
+      ⇒ ⇒ 本函数只数**真正的条目**（以 `FL ` / `FN ` / `EN ` 开头的行）。
+    """
+    return [l for l in snapshot_text.splitlines()
+            if l.startswith(("FL ", "FN ", "EN "))]
+
+
 def field_facts(text: str, m: re.Match) -> tuple:
     """一个 `FL` 匹配 → (类型, 维数列表, 尾随注释)。
 
@@ -656,7 +670,7 @@ def main() -> int:
         docs.mkdir(parents=True, exist_ok=True)
         baseline.write_text(cur, encoding="utf-8")
         print(f"abi: 已接受基线 {baseline.relative_to(root).as_posix()}"
-              f"（{len(cur.splitlines())} 条）")
+              f"（{len(cur.splitlines())} 行 / {len(_entries(cur))} 条条目）")
         return 0
 
     if args.check:
@@ -667,7 +681,7 @@ def main() -> int:
             return 1
         old = baseline.read_text(encoding="utf-8")
         if old == cur:
-            print(f"abi: 快照一致（版本 {ver}，{len(cur.splitlines())} 条）")
+            print(f"abi: 快照一致（版本 {ver}，{len(cur.splitlines())} 行 / {len(_entries(cur))} 条条目）")
             return 0
         old_set, new_set = set(old.splitlines()), set(cur.splitlines())
         if baseline_is_legacy(old):
