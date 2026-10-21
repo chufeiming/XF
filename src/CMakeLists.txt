@@ -234,6 +234,15 @@ xf_add_library(xf_solver SOURCES
     Solver/Fault/Fault.cpp
     Solver/FaultText/FaultText.cpp
     Solver/Fatigue/Stub.cpp
+    # ✅ `Solver/Fatigue/Fatigue.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 142）：
+    #   疲劳族**批 A + 批 B** 真实实现（`XfFatigue_Defaults` / `XfFatigue_Damage` /
+    #   `XfFatigue_CriticalPlane`）⇒ 同名桩由 `gen_stub.py` 重生成并**摘掉这 3 个**
+    #   （其余 3 个入口 `XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` /
+    #   `XfFatigue_Life` 的桩**仍在** ⇒ 该头**尚未全族落地** ⇒ 桩**不整份删除**）。
+    #   判据核心（裁定 139 口径 · 零 ABI）：G-1 log10–log10 分段线性（σ 为自变量）·
+    #   G-2 交错谱 + `kf`＝寿命上限 + 表外**拒绝** + 归约次序写死 · G-13 **求值层**
+    #   单调性校验（严格递减）· G-3 固定 36 步（`[0,π)` 完备）+ G-3.0 固定主轴框架方向。
+    Solver/Fatigue/Fatigue.cpp
     # ✅ `Solver/FatigueCurve/FatigueCurve.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 130）：
     #   疲劳曲线的**分析级**登记与回读落地（裁定 115 丙-3）⇒ **`Solver/FatigueCurve/Stub.cpp`
     #   已同批摘除**（桩与实现同批切换）。曲线表住在**族私有状态槽**

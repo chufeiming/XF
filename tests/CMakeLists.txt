@@ -323,6 +323,24 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_post_resultmodel CACHE INTERNAL "" FORCE)
 add_test(NAME unit_post_resultmodel COMMAND xf_tests_post_resultmodel)
 set_tests_properties(unit_post_resultmodel PROPERTIES TIMEOUT 900)
 
+# ── L8 疲劳族 **批 A + 批 B** 单测（裁定 139 口径 · 裁定 142 验收）────────────────
+# ✅ 2026-10-21 接线（负责人集成验证）：`Solver/Fatigue/Fatigue.cpp` 真实实现 ⇒
+#   同名桩由 `gen_stub.py` 重生成并**摘掉这 3 个**（其余 3 个入口的桩**仍在**）。
+#   判据核心：**闭式 oracle**（裁定 139 给定）· 确定性（两次调用逐位相同）·
+#   **4 组隔离变异每组单独判红**（归约次序 / 插值形式 / 单调性校验 / 扫描步数）·
+#   旋转不变性（`param` 逐位相同）· 失败路径出参保持原值。
+#   ⚠ **诚实边界**：本批三个入口**均无 `ctx` 形参** ⇒ **物理上无法写判定** ⇒
+#   判定纪律**不适用**（不伪造 ctx 通道、不改签名）。
+add_executable(xf_tests_solver_fatigue Unit/Solver/TestFatigue.cpp)
+target_link_libraries(xf_tests_solver_fatigue PRIVATE xf_solver xf_core xf_math xf_linalg)
+target_include_directories(xf_tests_solver_fatigue PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fatigue CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_fatigue COMMAND xf_tests_solver_fatigue)
+set_tests_properties(unit_solver_fatigue PROPERTIES TIMEOUT 900)
+
 # ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
 # ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
 #   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/

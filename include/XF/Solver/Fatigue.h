@@ -21,8 +21,10 @@
  *      细节）看起来只是"多给了几个参数"。
  *
  *      **网格相关性的诚实登记**：局部应变法对网格尺寸敏感（应变集中区的
- *      峰值随网格细化而升）。本层输出**带网格尺寸**的寿命，并在结果元数据
- *      里登记，避免"寿命随网格收敛到无穷大"的静默失效。
+ *      峰值随网格细化而升）。**当前** `XfFatigueResult` **无网格尺寸字段**
+ *      ⇒ 本层**不**输出网格尺寸 ⇒ **调用方须自行记录**，否则"寿命随网格收敛
+ *      到无穷大"的静默失效无人察觉（该矛盾已登记 ⇒ 裁定 139 ⑤ 的 G-11；
+ *      结构扩展留待批 C 与循环历程输入**同批**处理）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem、mesh/data、field/data
  *  导出:   XfFatigueKind、XfMultiaxialMethod、XfMeanStressKind、XfFatigueConfig、
@@ -44,6 +46,22 @@
  *                           整体右移 1 列 ⇒ 全部码列落在第 29 列；② **出参列**：表头
  *                           标签与分隔线第三组同步落到第 88 列（表宽不变）；③ **码集合
  *                        与码文本一字未改**（本块 `224–231`）。
+ *      2026-10-21  rev4  **裁定 142 接线批**：疲劳族**批 A + 批 B** 真实实现后的
+ *                        **块 + 码 + 散文三者同批**（裁定 90 · 裁定 57 ③）——
+ *                        **纯注释 / 纯空白级 ⇒ 接口、字段、枚举成员、宏一字未动
+ *                        ⇒ ABI 快照零变化**（`abi.py --check` 仍 2626 条一致）：
+ *                        ① **失败矩阵块**：`XfFatigue_Damage` 行**加
+ *                           `XF_INVALID_DATA`**（裁定 139 的 G-13：求值层校验
+ *                           非严格递减的 `logN[]`）⇒ 码列撑破 ⇒ **整块几何重排**
+ *                           （码列宽与出参列位置同步 ⇒ `matrix_geom` 0 违规）⇒
+ *                           **块标题一字未动**（改标题 ⇒ 门禁对三块表失明）；
+ *                        ② 共同纪律：6 个入口「**全部**是生成桩」⇒ 改为
+ *                           **3 实（`Fatigue.cpp`）3 桩（`Stub.cpp`）**；
+ *                        ③ 共同纪律新增 `XF_INVALID_DATA` 的释义 bullet；
+ *                        ④ 入口散文：补裁定 139 的口径（G-1 / G-2 / G-3 / G-3.0 /
+ *                           G-13）**与** G-11 的**散文降级**（`XfFatigueResult`
+ *                           无网格尺寸字段 ⇒ 承诺改为「调用方须自行记录」⇒
+ *                           结构扩展留待批 C 同批 ⇒ **零 ABI**）。
  *============================================================================*/
 #ifndef XF_SOLVER_FATIGUE_H
 #define XF_SOLVER_FATIGUE_H
@@ -177,8 +195,9 @@ XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 result；曲线未注册返回
  *         XF_NOT_IMPLEMENTED（MILD）；评估不收敛返回 XF_MATH_NO_CONVERGE。
  * @note 输入必须是**循环历程**（经雨流计数），不是单次峰值——见文件头第一段。
- * @warning 结果元数据**必须**带网格尺寸：局部应变法的寿命随网格细化而变，
- *          不带网格尺寸的寿命数值没有可比性。
+ * @warning **网格尺寸当前不在结果元数据里**：`XfFatigueResult` **无网格尺寸
+ *          字段** ⇒ 调用方须**自行记录**网格尺寸，否则"寿命随网格收敛到
+ *          无穷大"的静默失效无人察觉（该矛盾已登记 ⇒ 裁定 139 ⑤ 的 G-11）。
  * @see XfFatigue_CriticalPlane()
  */
 XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
@@ -197,6 +216,14 @@ XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
  *         XF_BAD_PARAM。
  * @note 角度扫描用**固定步长**（默认 36 步）而不是自适应细分：自适应会让
  *      结果随初始点依赖而变，破坏确定性门禁。
+ * @note **口径（裁定 139 · 逐字给定）**：① 扫描族是**固定 36 步**
+ *       （`θ_k = k·π/36, k = 0..35` ⇒ 36 个 10° 步**恰好覆盖 `[0, π)`**，
+ *       而 `n ≡ −n` ⇒ 该族**完备**，不重不漏）；② 平面内主方向取**固定主轴
+ *       框架方向**（时间平均应力张量 `σ̄` 的特征基，按特征值降序；特征值相等时
+ *       取与全局 x 轴夹角更小者并把其首非零分量规范为正）⇒ **旋转不变**；
+ *       ③ `param` = 该平面内主方向应力的**幅值/均值**。
+ * @warning ⚠ **10° 网格的漏检上界**：最坏相对漏检 ≈ `1 − cos 5° = 3.8e-3`
+ *          （≈0.38%）⇒ 窄峰**可能漏检**（已知近似误差，登记在案）。
  * @warning 法向符号不唯一（n 与 −n 等价）：本层约定"使第三剪应变为正"的
  *         方向，调用方比对结果时须知此约定。
  * @see XfMultiaxialMethod
@@ -215,9 +242,20 @@ XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFatigueConfig* cfg,
  * @param[out] damage       出参累积损伤（≥0；>1 即失效）。
  * @param[out] lifeTotal    出参总寿命（循环数；由损伤 = 1 反解）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；曲线外推返回
- *         XF_MATH_DOMAIN（**不是错误**：外推段本就不该用，需换曲线）。
+ *         XF_MATH_DOMAIN（**不是错误**：外推段本就不该用，需换曲线）；曲线
+ *         **不自洽**（`logN[]` 非严格递减）返回 XF_INVALID_DATA 且不写出参。
  * @note 谱内条目**按给定次序**累加，故同一谱在不同次序下结果相同（加法可交换
  *       在浮点下不严格，故 XF 内部按幅值降序归约以保逐位一致）。
+ * @note **口径（裁定 139 · 逐字给定）**：① `loadSpectrum` 是**交错单数组**
+ *       （第 i 条 = `n_i` 与 `σ_a_i` 两个**连续** double）；② `kf` = **寿命上限**
+ *       （循环数）⇒ 总寿命取 `min(·, kf)`；③ 插值是 **log10–log10 分段线性**
+ *       （**σ 为自变量**、`logN` 为因变量）；④ 归约次序**写死**：幅值降序 ⇒
+ *       `n_i` 降序 ⇒ 原下标升序 ⇒ **并列条目次序唯一** ⇒ 逐位可复现；
+ *       ⑤ 谱条落在曲线表外（或低于 `fatigueLimit`）⇒ `XF_MATH_DOMAIN`
+ *       （**不静默跳过** ⇒ 消音不消迹）。
+ * @note **单调性契约（裁定 139）**：S-N 曲线要求 `stress[]` 升序 ⇔ `logN[]`
+ *       **严格递减**；本入口**在求值层校验**（曲线形参是宿主直接给的裸指针 ⇒
+ *       **绕过登记层**）⇒ 非严格递减 ⇒ `XF_INVALID_DATA`。
  * @see XfFatigueResult
  */
 XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
@@ -227,19 +265,22 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
 /* ---------------------------------------------------------------------------
  *  入口失败矩阵（`00 篇 §1.3`；D-10 裁定 37 ⑤ S-4 新建块 · G14-B6 批次）
  *
- *   入口                      失败状态码                                                      出参
- *   ----------------------- ---------------------------------------------------------- ------
- *   XfFatigue_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_AskCurve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_Life          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_NO_CONVERGE    保持原值
- *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                          保持原值
- *   XfFatigue_Damage        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN         保持原值
- *   ----------------------- ---------------------------------------------------------- ------
+ *   入口                      失败状态码                                                                出参
+ *   ----------------------- -------------------------------------------------------------------- ------
+ *   XfFatigue_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
+ *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
+ *   XfFatigue_AskCurve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
+ *   XfFatigue_Life          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_NO_CONVERGE              保持原值
+ *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                    保持原值
+ *   XfFatigue_Damage        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN / XF_INVALID_DATA 保持原值
+ *   ----------------------- -------------------------------------------------------------------- ------
  *
  *  共同纪律（对全表成立）：
  *  · **码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码，**并**补
- *    `XF_NOT_IMPLEMENTED` —— 本层 6 个入口当前**全部**是生成桩（实现侧
+ *    `XF_NOT_IMPLEMENTED` —— 本层 6 个入口中**3 个已真实实现**
+ *    （`XfFatigue_Defaults` / `XfFatigue_Damage` / `XfFatigue_CriticalPlane` ⇒
+ *    `src/Solver/Fatigue/Fatigue.cpp`），**3 个仍是生成桩**
+ *    （`XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` / `XfFatigue_Life` ⇒
  *    `src/Solver/Fatigue/Stub.cpp` 恒返该码）⇒ 桩换真实实现后若不列该码，
  *    头与实现就会失同步 ⇒ 每行**一律**列它（裁定 44 ⑥）。
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；
@@ -252,6 +293,10 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
  *  · `XF_MATH_DOMAIN` = **曲线外推**（`XfFatigue_Damage`）—— **不是错误**：外推段
  *    本就不该用，需换曲线；它与 `XF_BAD_PARAM` 的调用方动作不同（换曲线 vs 改
  *    参数本身），故独立成码（`Core/Status.h` 的粒度判据）。
+ *  · `XF_INVALID_DATA` = **数据不变量被破坏**（`XfFatigue_Damage`）—— 曲线
+ *    **不自洽**（如 `logN[]` 非严格递减 ⇒ S-N 曲线折返）⇒ 属**数据**问题
+ *    （不是参数本身非法）⇒ 故与 `XF_BAD_PARAM` 独立成码（`Core/Status.h` 的
+ *    粒度判据）；**出参保持原值**。
  *  · 本表**不列 `XF_OK`**（失败矩阵只列失败码）。
  * ------------------------------------------------------------------------- */
 

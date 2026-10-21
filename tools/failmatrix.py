@@ -82,6 +82,25 @@
 #        立法依据：D-10 篇 **裁定 37 ④**；C 类各条的清单与消零条件见
 #        `docs/DEFECTS/evidence/g14_warning_ledger.md` §3.3。
 #
+#      **「失效行」判定（rev7 · 由**登记行自声明**，工具**不猜**）**：
+#        `RESERVED` 的每一行必须在**值文本的开头**声明它的**消零条件类型**
+#        （固定前缀 `消零条件=<类别> | `）⇒ 工具只读**声明**、**不猜**逐行消零
+#        条件 ⇒ 旧启发式（「该码已被矩阵引用 ⇒ 消零条件已达成 ⇒ 登记行成死行」）
+#        的**假阳性从根上消除**（该启发式**假定**每行的消零条件都是「被矩阵
+#        引用」，而本仓实有**合取**型与**「判据落地」**型 ⇒ 假阳性）。
+#          · 声明「`消零条件=矩阵引用`」的行 ⇒ 该码被矩阵引用时**点出**
+#            （「消零条件已达成 ⇒ 成死行 ⇒ 建议删行」；**只提示，不改判红**）；
+#          · 声明其它类别（合取 / 判据落地 / 制度留空 / 其它）的行 ⇒ **不点出**
+#            ⇒ 若它已被矩阵引用 ⇒ 单列**中性**提示（只陈述事实：已被矩阵引用
+#            ⇒ 本行对本码已无作用；**你的消零条件不是这一条** ⇒ 未消零）
+#            ⇒ **消音不消迹**（该行仍在输出里）且**不误点**；
+#          · **未声明 / 类别 token 不认识** ⇒ **不参与**判定（工具不猜 ⇒ 保守
+#            不报 ⇒ 不会造成假阳性）⇒ 且被**显式点出**（「未声明消零条件类型」）
+#            ⇒ 拼错前缀不会静默漏检。
+#        ⚠ **只改「告警的可判定性」，不改任何判红条件**：F001~F003/W001~W005
+#          的定义与计数、退出码语义**一字未动**；失效提示**从来只是 ⚠ 告警**
+#          （从不判红）⇒ 本项**未放松任何判红条件**（非放宽）。
+#
 #      **已知覆盖缺口（宁可承认，不假装覆盖）**：
 #        ① **只查「有失败矩阵块」的头**：没有矩阵块的头（当前 61 个公共头里
 #           28 个）本门禁**不覆盖** —— 没有表就没有"表与码表对不上"这回事。
@@ -190,6 +209,23 @@
 #                          迹」行为、退出码语义**全部原样**；`RESERVED` 的
 #                          「失效」提示语**一字未动**（归
 #                          `GATE-FAILMATRIX-STALE-HEURISTIC` 批次）。
+#      2026-10-21  rev7  **「失效行」判定改由登记行自声明**（批次
+#                          `GATE-FAILMATRIX-STALE-HEURISTIC`）：`RESERVED` 的
+#                          每一行在**值文本开头**声明其**消零条件类型**（固定
+#                          前缀 `消零条件=<类别> | `）⇒ 工具只读声明、**不猜**
+#                          逐行消零条件 ⇒ 旧启发式（「已被矩阵引用 ⇒ 消零条件
+#                          已达成 ⇒ 死行」）的**假阳性消除**：`XF_SOLVER_NO_STEP`
+#                          （**判据落地**型）与 `XF_SOLVER_COSI_MODEL_FAIL`
+#                          （**合取**型）**不再被点成死行**。
+#                          ⇒ 只有声明「`消零条件=矩阵引用`」的行才参与判定；
+#                            声明其它类别的行若已被矩阵引用 ⇒ 单列**中性**提示
+#                            （陈述事实、**不断言**消零）⇒ 消音不消迹；
+#                            **未声明**的行 ⇒ 不参与判定且被显式点出。
+#                          ⚠ **判据只许变严这条守住**：F001~F003/W001~W005 的
+#                          定义与计数、退出码语义、`ALIASES`/`RESERVED`/
+#                          `PROMISED` 三表的「消音不消迹」行为**全部原样**；
+#                          失效提示**从来只是 ⚠ 告警、从不判红** ⇒ 本项
+#                          **未放松任何判红条件**（非放宽）。
 #==============================================================================
 from __future__ import annotations
 
@@ -297,52 +333,72 @@ SELFTEST_ALIAS = "SELFTEST_ALIAS"
 # ⚠ **键写错不会藏住任何东西**：W002 只对「登记表里的码」出发现 ⇒ 表外（写错
 #   的）键**无处可藏**，只是多一行死登记 ⇒ 汇总里的「预留 N 项」= **本表当前
 #   起作用的条目数**（命中数）⇒ 与表行数对不上时，那几行即死行。
-# ⚠ **失效行会被点出来**：登记码一旦被矩阵引用（⇒ 消零条件已达成），本次运行
-#   单列提示「已失效 ⇒ 建议删行」（只提示，不改判红状态）。
-# ⚠ 该启发式**假定**登记行的消零条件 = 「被矩阵引用」；**逐行消零条件不同**
-#   的行（如消零条件 = 「判据落地（实现能真返此码）」的**前瞻性承诺**行）
-#   会被**假阳性**点到 ⇒ 本表内已逐行注明 ⇒ 依注保留，不删。
+# ⚠ **失效行会被点出来 —— 但「是否失效」由**登记行自己声明**（工具**不猜**）**：
+#   登记行的**值文本必须以固定声明前缀开头**（`消零条件=<类别> | `）⇒ 工具只读
+#   **声明**、**不猜**逐行消零条件 ⇒ 旧启发式（「已被矩阵引用 ⇒ 消零条件已达成
+#   ⇒ 死行」）对**合取**型 / **「判据落地」**型行的**假阳性从根上消除**。
+#   ⇒ 声明「`消零条件=矩阵引用`」的行：被矩阵引用时**点出**「建议删行」
+#     （只提示，不改判红状态 ⇒ 删不删仍由负责人裁定）；
+#   ⇒ 声明其它类别的行：**不点出**；若它已被矩阵引用 ⇒ 单列**中性**提示
+#     （陈述事实：已被矩阵引用 ⇒ 本行对本码已无作用；你的消零条件**不是**这一
+#     条 ⇒ 未消零）⇒ **消音不消迹**且**不误点**；
+#   ⇒ **未声明 / 类别 token 不认识**：**不参与**判定（保守不报 ⇒ 不会假阳性），
+#     且被**显式点出**（「未声明消零条件类型」）⇒ 拼错前缀不会静默漏检。
 # 立法依据：D-10 篇 **裁定 37 ④**；C 类各条的逐条清单、消零条件与责任项见
 #   `docs/DEFECTS/evidence/g14_warning_ledger.md` §3.3。
+# =============================================================================
+# ── 登记行的**自声明**（消零条件类型）—— 机器可识别的固定前缀 ────────────────
+# ⚠ **类别是登记行自己写的**（不是工具推断的）⇒ 工具只做「读声明 ⇒ 按声明判定」
+#   这一件事 ⇒ 工具**不猜**逐行消零条件 ⇒ 假阳性的根被拔掉。
+# ⚠ **合法类别**（写错 ⇒ 该行被判「未声明」⇒ 不参与判定 + 被显式点出）：
+#   · `矩阵引用` —— 消零条件**就是**「被矩阵引用」⇒ **唯一参与失效判定的类别**；
+#   · `判据落地` —— 消零条件是「判据落地（该入口能真返此码）」；
+#   · `合取`     —— 消零条件是**合取**（如「判据落地 **且** 矩阵列码」）；
+#   · `制度留空` —— 制度性留空 ⇒ **永不消零**；
+#   · `其它`     —— 其它形态（**不是**「被矩阵引用」）。
+# ⚠ **声明与理由的分隔符**固定为 ` | `（前缀后**必须**有）⇒ 机器可解析。
+DECL_EXPIRES_ON_REFERENCE = "矩阵引用"
+DECL_CLASSES = ("矩阵引用", "判据落地", "合取", "制度留空", "其它")
+DECL_RE = re.compile(r"^消零条件\s*=\s*([^\s|]+)\s*\|(.*)$", re.S)
 # =============================================================================
 RESERVED: dict = {
     # ── L7 约束域（FORM 1-2）：无任何公共头承诺 ⇒ 纯预留 ───────────────────
     "XF_CONSTRAINT_RANK_DEFICIENT":
-        "**段内预留码（FORM 1，约束秩亏）**：L7 约束域无任何公共头承诺它 —— "
+        "消零条件=合取 | **段内预留码（FORM 1，约束秩亏）**：L7 约束域无任何公共头承诺它 —— "
         "`Form/Constraint.h` 有失败矩阵块但码列里没有它，实现侧 "
         "`src/Form/Constraint/Stub.cpp` 恒返 `XF_NOT_IMPLEMENTED` ⇒ 纯预留，"
         "不是缺陷。**消零条件**：约束秩亏判据落地（该入口能真返此码）且 "
         "`Form/Constraint.h` 把它列进失败矩阵。**责任项**：G14-C-RESERVED",
     "XF_CONSTRAINT_CONFLICT":
-        "**段内预留码（FORM 2，约束相互矛盾）**：同上（SPC 与 Dirichlet 异值并存"
+        "消零条件=合取 | **段内预留码（FORM 2，约束相互矛盾）**：同上（SPC 与 Dirichlet 异值并存"
         "这一语义无任何公共头承诺）⇒ 纯预留，不是缺陷。**消零条件**：同上"
         "（约束矛盾判据落地且 `Form/Constraint.h` 把它列进失败矩阵）。"
         "**责任项**：G14-C-RESERVED",
     # ── L7 接触域（FORM 3-5）：码列与散文都没有 ⇒ 纯预留 ───────────────────
     "XF_CONTACT_PENETRATION":
-        "**段内预留码（FORM 3，接触穿透）**：L7 接触域无任何公共头承诺它 —— "
+        "消零条件=合取 | **段内预留码（FORM 3，接触穿透）**：L7 接触域无任何公共头承诺它 —— "
         "`Form/Contact.h` 的码列与散文都没有它，实现侧 "
         "`src/Form/Contact/Stub.cpp` 恒返 `XF_NOT_IMPLEMENTED` ⇒ 纯预留，"
         "不是缺陷。**消零条件**：穿透判据落地（该入口能真返此码）且 "
         "`Form/Contact.h` 把它列进失败矩阵。**责任项**：G14-C-RESERVED",
     "XF_CONTACT_CHATTER":
-        "**段内预留码（FORM 4，接触状态抖动）**：同上（`Form/Contact.h` 的码列"
+        "消零条件=合取 | **段内预留码（FORM 4，接触状态抖动）**：同上（`Form/Contact.h` 的码列"
         "与散文都没有它）⇒ 纯预留，不是缺陷。**消零条件**：同上（抖动判据落地"
         "且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED",
     "XF_CONTACT_FRICTION_STATE":
-        "**段内预留码（FORM 5，摩擦状态振荡）**：同上（`Form/Contact.h` 的码列"
+        "消零条件=合取 | **段内预留码（FORM 5，摩擦状态振荡）**：同上（`Form/Contact.h` 的码列"
         "与散文都没有它）⇒ 纯预留，不是缺陷。**消零条件**：同上（摩擦状态判据"
         "落地且 `Form/Contact.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED",
     # ── 网格段（MESH 10）：连「承诺」都还没有 ⇒ 纯预留 ─────────────────────
     "XF_MESH_SYMMETRY_BROKEN":
-        "**段内预留码（MESH 10，对称性五项校验不通过）**：`Core/Status.h` 的"
+        "消零条件=合取 | **段内预留码（MESH 10，对称性五项校验不通过）**：`Core/Status.h` 的"
         "MESH 段自述「详见 `Symmetry.h`」，但 `Mesh/Symmetry.h` 的散文只提 "
         "`XF_MESH_DEGENERATE`，从未提它 ⇒ 纯预留（连「承诺」都还没有）。"
         "**消零条件**：对称性五项校验落地且 `Mesh/Symmetry.h` 把它列进失败"
         "矩阵。**责任项**：G14-C-RESERVED",
     # ── 求解段（SOLVER 1）：制度性留空 ⇒ 登记不是「暂缓」 ───────────────────
     "XF_SOLVER_NO_CONVERGE":
-        "**段内预留码（SOLVER 1，迭代达上限仍未满足准则）——制度性留空**："
+        "消零条件=制度留空 | **段内预留码（SOLVER 1，迭代达上限仍未满足准则）——制度性留空**："
         "`Core/Status.h` 的 SOLVER 段自述「迭代达上限仍未满足准则（数值结果，"
         "非内核失败）…细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`）」"
         "⇒ XF「数值失败与状态码严格分离」的总纲**要求**它不被使用 ⇒ 本条"
@@ -351,45 +407,44 @@ RESERVED: dict = {
         "**责任项**：G14-C-RESERVED",
     # ── 求解段（SOLVER 2-5）：判据尚未落地 ⇒ 纯预留 ───────────────────────
     "XF_SOLVER_STEP_CUTBACK_MAX":
-        "**段内预留码（SOLVER 2，步长二分达上限）**：步长二分上限判据尚未落地"
+        "消零条件=合取 | **段内预留码（SOLVER 2，步长二分达上限）**：步长二分上限判据尚未落地"
         "（L8 非线性/弧长族未实现，实现为 Stub）⇒ 纯预留，不是缺陷。"
         "**消零条件**：非线性步长控制落地且 `Solver/Nonlinear.h` 把它列进失败"
         "矩阵。**责任项**：G14-C-RESERVED",
     "XF_SOLVER_SNAPBACK":
-        "**段内预留码（SOLVER 3，弧长法 snap-back）**：同上（弧长法 snap-back "
+        "消零条件=合取 | **段内预留码（SOLVER 3，弧长法 snap-back）**：同上（弧长法 snap-back "
         "判据尚未落地，L8 非线性/弧长族未实现）⇒ 纯预留，不是缺陷。"
         "**消零条件**：同上（弧长族落地且 `Solver/Nonlinear.h` 把它列进失败"
         "矩阵）。**责任项**：G14-C-RESERVED",
     "XF_SOLVER_ENERGY_DIVERGE":
-        "**段内预留码（SOLVER 4，能量平衡发散）**：同上（能量平衡发散判据尚未"
+        "消零条件=合取 | **段内预留码（SOLVER 4，能量平衡发散）**：同上（能量平衡发散判据尚未"
         "落地）⇒ 纯预留，不是缺陷。**消零条件**：同上（非线性族落地且 "
         "`Solver/Nonlinear.h` 把它列进失败矩阵）。**责任项**：G14-C-RESERVED",
     "XF_SOLVER_COUPLE_NOT_CONV":
-        "**段内预留码（SOLVER 5，耦合不收敛）**：耦合不收敛判据尚未落地"
+        "消零条件=合取 | **段内预留码（SOLVER 5，耦合不收敛）**：耦合不收敛判据尚未落地"
         "（`Solver/Coupled.h` 无失败矩阵块，散文只复用 `XF_MATH_NO_CONVERGE`）"
         "⇒ 纯预留，不是缺陷。**消零条件**：耦合判据落地且 "
         "`Solver/Coupled.h` 把它列进失败矩阵。**责任项**：G14-C-RESERVED",
     # ── 求解段（SOLVER 6-7）：裁定 107 登记的**非数值失败**类 ⇒ 纯预留 ─────────
-    # ⚠ 本节两行的**消零条件都是合取**（不止「被矩阵引用」）⇒ 本工具的「已被
-    #   矩阵引用 ⇒ 消零」启发式对它们是**假阳性** ⇒ 逐行注明 ⇒ 依注保留。
+    # ⚠ 本节两行的**消零条件都不是**「被矩阵引用」（一为**判据落地**、一为
+    #   **合取**）⇒ 本工具**自 rev7 起**只认登记行**自声明**的类别 ⇒ 这两行
+    #   **不参与**「失效」判定 ⇒ 旧启发式对它们的**假阳性已消除** ⇒ 逐行保留。
     "XF_SOLVER_NO_STEP":
-        "**段内预留码（SOLVER 6，步序非法）——非数值失败类**：裁定 107 登记的"
+        "消零条件=判据落地 | **段内预留码（SOLVER 6，步序非法）——非数值失败类**：裁定 107 登记的"
         "**非数值失败**类（步序非法 = 模型/输入非法 ⇒ 不受「数值失败不入状态码」"
         "的制度性留空约束）；`Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行已"
         "**前瞻性列**它（承诺该入口可能返它），但**步序校验判据尚未落地**（该入口对"
         "本码的返回路径尚无实现 ⇒ 该承诺是**前瞻性**的）"
         "⇒ 纯预留，不是缺陷。**消零条件**：步序校验判据落地（该入口能真返此码）"
         "⇒ 由 L8 求解编排族消费。**责任项**：G14-C-RESERVED",
-        # ⚠ 本行会被本工具的「已被矩阵引用 ⇒ 登记行对本码已无作用」提示点到 ⇒
-        #   **那是假阳性**（裁定 137）：本行的**消零条件是「判据落地」**（该入口能
-        #   真返此码），与「被矩阵引用」**不是同一件事** ⇒ 矩阵已引用它**不构成**
-        #   消零 ⇒ 保留。
-        #   ⚠ 由此暴露的**门禁缺口**（已登记待办）：① 本工具的「失效」启发式用
-        #   「被矩阵引用」当消零信号，**与逐行消零条件不同源**；② `W003` 只查
-        #   **单向**落差（实现返了但头未列），**缺**「头承诺了但实现未返」的反向
-        #   检查 ⇒ 「前瞻性承诺」这一状态目前**无门禁覆盖**。
+        # ✅ **假阳性已从根上消除**（本批 `GATE-FAILMATRIX-STALE-HEURISTIC`）：
+        #   本行**自声明** `消零条件=判据落地` ⇒ **不参与**「失效」判定 ⇒
+        #   矩阵已引用它**不再**被点成死行 ⇒ 旧机制（工具拿「被矩阵引用」当消零
+        #   信号 ⇒ **与逐行消零条件不同源**）的假阳性消失 ⇒ 保留。
+        #   ⚠ 本行仍是**已登记的前瞻性承诺**（`PROMISED` 表 · 裁定 140 验收）⇒
+        #   「头承诺了而实现不返」由 `W005` 覆盖（反向落差检查已落地）。
     "XF_SOLVER_COSI_MODEL_FAIL":
-        "**段内预留码（SOLVER 7，外部模型本次交换失败）——非数值失败类**：裁定 107 "
+        "消零条件=合取 | **段内预留码（SOLVER 7，外部模型本次交换失败）——非数值失败类**：裁定 107 "
         "登记的**非数值失败**类（第三方 FMU 失败，XF 只转述 ⇒ 不受「数值失败不入"
         "状态码」的制度性留空约束）；`Solver/Coupled.h` 的失败矩阵块**已新建**"
         "（2026-10-21 · 裁定 137）并**已列入**本码 ⇒ 该码**已被公共面承诺**；但"
@@ -398,8 +453,9 @@ RESERVED: dict = {
         "**都**达成才消零）：① 共仿真族落地且 `XfCosi_Exchange` 能真返本码；"
         "② `Solver/Coupled.h` 的失败矩阵块已把它列进去（**已达成**）。"
         "**责任项**：G14-C-RESERVED",
-        # ⚠ 本行的消零条件是**合取**（① 族落地 **且** ② 矩阵列码）⇒ 本工具的
-        #   「已被矩阵引用 ⇒ 消零」启发式对它**不成立**（只达成了 ②）⇒ 保留。
+        # ✅ **假阳性已从根上消除**（本批 `GATE-FAILMATRIX-STALE-HEURISTIC`）：
+        #   本行**自声明** `消零条件=合取` ⇒ **不参与**「失效」判定 ⇒ 「已被矩阵
+        #   引用」只达成合取的一半（②）⇒ **不被点成死行** ⇒ 保留。
 }
 
 # 自测专用的**样本**段内码（**不写进上面的登记表**）：自测在运行时临时登记它，
@@ -508,6 +564,27 @@ def _is_separator(text: str) -> bool:
     if len(t) < 3:
         return False
     return all(ch in "-─—" for ch in t)
+
+
+def _reserved_declaration(value: str) -> tuple:
+    """把登记行的**值文本**拆成 (消零条件类型, 理由正文, 原始 token)。
+
+    ⚠ **登记行自己声明**（值文本的固定前缀 `消零条件=<类别> | `）⇒ 工具
+      **不猜**逐行消零条件（旧机制拿「被矩阵引用」当消零信号 ⇒ 对**合取**型 /
+      **「判据落地」**型行是**假阳性** ⇒ 门禁输出断言了未证实的结论）。
+    返回：
+      · (类别, 理由, 类别) —— 声明**合法**；
+      · (None, 值原文, token) —— **未声明**（无前缀）或**类别 token 不认识**
+        ⇒ 该行**不参与**「失效」判定（工具不猜 ⇒ 保守不报 ⇒ 不会假阳性），
+        且会被**显式点出** ⇒ 拼错前缀不会静默漏检。
+    """
+    m = DECL_RE.match(value)
+    if not m:
+        return None, value, ""
+    token = m.group(1)
+    if token not in DECL_CLASSES:
+        return None, value, token
+    return token, m.group(2).strip(), token
 
 
 # =============================================================================
@@ -950,7 +1027,10 @@ def analyze(root: pathlib.Path) -> dict:
         _seg, _num, line = reg.codes[name]
         reason = RESERVED.get(name)
         if reason is not None:
-            reserved_hits[name] = (line, reason)
+            cls, body, _tok = _reserved_declaration(reason)
+            # 登记栏里带上**自声明的消零条件类型** ⇒ 汇总与输出里「谁在什么条件
+            # 下被判失效」**一眼可查**（声明缺失 ⇒ 显示「未声明」）。
+            reserved_hits[name] = (line, cls if cls else "未声明", body)
             registered.append(Finding(
                 _rel(root, status), line, "已登记",
                 f"段内码 `{name}` 未被任何入口失败矩阵引用"
@@ -963,22 +1043,41 @@ def analyze(root: pathlib.Path) -> dict:
             f"（可能是为未来能力预留的段内码，不是缺陷）",
             "warn"))
 
-    # 登记行是否已失效（该码**在本树的登记表里**，却已被矩阵引用 ⇒ 消零条件
-    # 已达成 ⇒ 登记行成死代码，应当删掉）。
+    # ── 登记行「是否失效」：**由登记行自己声明**（工具**不猜**）────────────
+    # ⚠ **旧机制（已废）**：「该码被矩阵引用 ⇒ 消零条件已达成 ⇒ 登记行成死代码」
+    #   —— 它**假定**每行的消零条件都是「被矩阵引用」⇒ 对**合取**型 /
+    #   **「判据落地」**型行是**假阳性**（`XF_SOLVER_NO_STEP` ·
+    #   `XF_SOLVER_COSI_MODEL_FAIL`）⇒ 门禁输出**断言了未证实的结论**。
+    # ⇒ 新机制：登记行在**值文本开头**声明其**消零条件类型**
+    #   （`消零条件=<类别> | `）⇒ 工具只读**声明** ⇒ 只有声明
+    #   「`消零条件=矩阵引用`」的行才参与判定 ⇒ **假阳性从根上消除**。
     # ⚠ **只提示、不改判红状态**（登记行的存废由负责人裁定）。
     # ⚠ **不在本树登记表里的键不提示**：W002 只对「登记表里的码」出发现 ⇒ 表外
     #   的键**无处可藏**（写错键名只是多一行死登记，不会藏住任何东西）⇒ 无须
     #   报警。（自测的样本树登记表里本就没有真实仓库的码 ⇒ 不提示才不噪音。）
-    reserved_stale: list = []
+    reserved_stale: list = []        # 失效行（自声明「消零条件=矩阵引用」且已被引用）
+    reserved_referenced: dict = {}   # 已被矩阵引用、但自声明的消零条件**不是**它
+    reserved_undeclared: list = []   # 未声明消零条件类型（⇒ 不参与判定）
     for name in sorted(RESERVED):
+        cls, reason, token = _reserved_declaration(RESERVED[name])
+        if cls is None:
+            # 未声明 / 类别 token 不认识 ⇒ **不参与**判定（工具不猜）⇒ 点出来
+            reserved_undeclared.append((name, token))
         if name in reserved_hits:
             continue
         if name == "XF_OK":
             continue         # `XF_OK` 被 W002 循环显式排除（它不是失败码）⇒
                               # 不是「已失效」，而是**根本不是候选** ⇒ 不提示
                               # （否则提示语会误导：「已被矩阵引用」是假话）。
-        if name in reg.codes:
+        if name not in reg.codes:
+            continue         # 本树登记表里没有这个码 ⇒ 键写错（不是「已失效」）
+        if name not in referenced:
+            continue         # 兜底：既未命中 W002、又未被矩阵引用 ⇒ 不是候选
+        # 走到这里 ⇒ 该码在本树登记表里、**已被矩阵引用**（事实，非推断）。
+        if cls == DECL_EXPIRES_ON_REFERENCE:
             reserved_stale.append(name)
+        else:
+            reserved_referenced[name] = (cls, reason)
 
     # ── 头与实现的落差（W003，只告警）────────────────────────────────────
     src = root / "src"
@@ -1113,6 +1212,8 @@ def analyze(root: pathlib.Path) -> dict:
         "alias_hits": alias_hits,
         "reserved_hits": reserved_hits,
         "reserved_stale": reserved_stale,
+        "reserved_referenced": reserved_referenced,
+        "reserved_undeclared": reserved_undeclared,
         # ── W005（反向落差）──────────────────────────────────────────────
         "promise_unbacked": sum(1 for fd in warnings
                                 if fd.rule == ADV_PROMISE_UNBACKED),
@@ -1151,21 +1252,35 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
     print(f"failmatrix: W005 反向落差（头列了码 / 实现从不返回）："
           f"{res['promise_unbacked']} 处"
           f"（其中登记为「前瞻性承诺」{len(res['promised_hits'])} 项）")
+    print(f"failmatrix: 失效判定（**由登记行自声明**消零条件类型 ⇒ 工具不猜）："
+          f"失效 {len(res['reserved_stale'])} 行 · "
+          f"已引用未消零 {len(res['reserved_referenced'])} 行 · "
+          f"未声明 {len(res['reserved_undeclared'])} 行")
     if registered:
         print("  ⚠ 登记项**不是豁免**：每次运行照常打印，`--strict` 可令其判红，"
               "删掉登记行即恢复判红")
         for tok, (name, reason) in sorted(res["alias_hits"].items()):
             print(f"  ⚠ 登记别名 `{tok}` → `{name}`：{reason}")
-        for code, (_line, reason) in sorted(res["reserved_hits"].items()):
-            print(f"  ⚠ 登记预留 `{code}`：{reason}")
+        for code, (_line, cls, reason) in sorted(res["reserved_hits"].items()):
+            print(f"  ⚠ 登记预留 `{code}`（消零条件类型：**{cls}**）：{reason}")
     for code, (_line, reason) in sorted(res["promised_hits"].items()):
         print(f"  ⚠ 登记前瞻承诺 `{code}`：{reason}")
     for code in res["reserved_stale"]:
+        print(f"  ⚠ 登记预留 `{code}` **已被矩阵引用** ⇒ 该登记行**自声明**的消零"
+              "条件**就是**「被矩阵引用」⇒ **消零条件已达成** ⇒ 该登记行**成死行**"
+              " ⇒ **建议删行**（只提示，不改判红状态；删行后该码退回 W002 告警）")
+    for code, (cls, reason) in sorted(res["reserved_referenced"].items()):
         print(f"  ⚠ 登记预留 `{code}` **已被矩阵引用** ⇒ 该登记行**对本码已无作用**"
-              "（`RESERVED` 表只决定未引用码落在「登记」栏还是「告警」栏）⇒ "
-              "**请负责人核对该行的消零条件**：若其消零条件**就是**「被矩阵引用」"
-              "⇒ 删行；若为**合取**/「判据落地」等其它条件 ⇒ 本提示是**假阳性**，"
-              "按行内注记保留")
+              "（W002 不再需要它消音）⇒ 但本行**自声明**的消零条件类型是"
+              f"「**{cls}**」（**不是**「被矩阵引用」）⇒ **未消零** ⇒ "
+              "**不是失效行**（保留）")
+        print(f"      该行的消零条件全文：消零条件={cls} | {reason}")
+    for code, token in res["reserved_undeclared"]:
+        print(f"  ⚠ 登记预留 `{code}` **未声明消零条件类型** ⇒ 该行**不参与**「失效」"
+              "判定（工具**不猜**消零条件 ⇒ 保守不报）⇒ 请在其值文本开头补上"
+              " `消零条件=<类别> | `（合法类别："
+              + "、".join(DECL_CLASSES) + "）"
+              + (f"（当前声明的类别 token「{token}」不在合法类别里）" if token else ""))
     if strict and (warnings or registered):
         print(f"  ⚠ `--strict`：{len(warnings)} 处告警 + {len(registered)} 处登记项一并判红")
     code = 1 if (violations or (strict and (warnings or registered))) else 0
@@ -1492,7 +1607,7 @@ def selftest() -> int:
         #   `RESERVED` 表里当前有若干条 C 类预留码，但自测**不得依赖表里恰好
         #   有某一条**（将来各条全被消零 ⇒ 机制仍必须有反例覆盖）⇒ 运行时
         #   临时登记一个**自测专用**的样本段内码，跑完即撤。
-        RESERVED[SELFTEST_RESERVED] = ("自测用的登记项（登记 ≠ 豁免）："
+        RESERVED[SELFTEST_RESERVED] = ("消零条件=矩阵引用 | 自测用的登记项（登记 ≠ 豁免）："
                                         "消零条件 = 该码被矩阵引用")
         try:
             code_res, res_res = run(reserved)
@@ -1554,13 +1669,17 @@ def selftest() -> int:
                   file=sys.stderr)
             ok = False
 
-        # 反例 ⑤：**失效登记行必须被点出来**（该码已被矩阵引用 ⇒ 消零条件已
-        #   达成 ⇒ 登记行成死代码 ⇒ 建议删行）⇒ 防止「登记行悄悄失效」。
-        RESERVED["XF_BAD_PARAM"] = "自测用的失效登记项（该码已被矩阵引用）"
+        # 反例 ⑤：**失效行的判定由登记行自声明**（**真阳性**）—— 登记行**自声明**
+        #   `消零条件=矩阵引用` ⇒ 该码已被矩阵引用 ⇒ 消零条件达成 ⇒ 登记行成死
+        #   代码 ⇒ **必须被点出**（防「登记行悄悄失效」）。
+        # ⚠ **登记项在运行时现造**（与 `ALIASES`/`PROMISED` 的自证同款）⇒ 机制
+        #   始终有反例覆盖，哪怕将来真实表里各条都被消零。
+        RESERVED["XF_BAD_PARAM"] = ("消零条件=矩阵引用 | "
+                                    "自测用的失效登记项（该码已被矩阵引用）")
         try:
             _code_stale, res_stale = run(reserved)
-            print(f"failmatrix --selftest: 失效登记行 {len(res_stale['reserved_stale'])}"
-                  f" 项（应被点出 ⇒ 建议删行）")
+            print(f"failmatrix --selftest: 失效登记行（自声明「消零条件=矩阵引用」）"
+                  f" {len(res_stale['reserved_stale'])} 项（应被点出 ⇒ 建议删行）")
             if "XF_BAD_PARAM" not in res_stale["reserved_stale"]:
                 print("  ✘ 失效登记行未被点出（登记行会悄悄失效）",
                       file=sys.stderr)
@@ -1569,8 +1688,88 @@ def selftest() -> int:
                 print("  ✘ 失效登记行被算成命中（登记计数会虚高）",
                       file=sys.stderr)
                 ok = False
+            if "XF_BAD_PARAM" in res_stale["reserved_referenced"]:
+                print("  ✘ 失效登记行被算成「已引用未消零」（两栏互斥被破坏）",
+                      file=sys.stderr)
+                ok = False
+            printed_stale = _capture(reserved)
+            if "建议删行" not in printed_stale:
+                print("  ✘ 失效提示语未给出「建议删行」（提示失去可执行性）",
+                      file=sys.stderr)
+                ok = False
         finally:
             RESERVED.pop("XF_BAD_PARAM", None)
+
+        # 反例 ⑥：**假阳性**（本项要修的正是它）—— 登记行**自声明**
+        #   `消零条件=合取`（或「判据落地」）⇒ 「已被矩阵引用」**不构成**消零
+        #   ⇒ **不得**被点成死行。
+        # ⚠ 旧机制在这里是**假阳性**（工具拿「被矩阵引用」当消零信号 ⇒ 与逐行
+        #   消零条件**不同源**）⇒ 本反例就是「假阳性已消除」的牙齿。
+        RESERVED["XF_BAD_PARAM"] = ("消零条件=合取 | "
+                                    "自测用的合取型登记项（消零条件 = 判据落地 且 矩阵列码）")
+        try:
+            _code_fp, res_fp = run(reserved)
+            print(f"failmatrix --selftest: 假阳性样本（自声明「消零条件=合取」）"
+                  f" 失效 {len(res_fp['reserved_stale'])} 项（应为 0）")
+            if res_fp["reserved_stale"]:
+                print("  ✘ 合取型登记行被点成死行（旧启发式的假阳性未消除）",
+                      file=sys.stderr)
+                ok = False
+            printed_fp = _capture(reserved)
+            if "建议删行" in printed_fp:
+                print("  ✘ 合取型登记行仍被提示「建议删行」（假阳性未消除）",
+                      file=sys.stderr)
+                ok = False
+            if "XF_BAD_PARAM" not in res_fp["reserved_referenced"]:
+                print("  ✘ 已引用但未消零的登记行未被单列（消音不消迹被破坏）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            RESERVED.pop("XF_BAD_PARAM", None)
+
+        # 反例 ⑦：**未声明**消零条件类型的登记行 ⇒ **不参与**判定（工具**不猜**
+        #   ⇒ 保守不报）⇒ 不得被点成死行，且**必须被显式点出**（拼错前缀不会
+        #   静默漏检）。
+        RESERVED["XF_BAD_PARAM"] = "自测用的未声明登记项（没有声明前缀）"
+        try:
+            _code_un, res_un = run(reserved)
+            print(f"failmatrix --selftest: 未声明登记行 "
+                  f"{len(res_un['reserved_undeclared'])} 项（应被点出 ⇒ 补声明）")
+            if res_un["reserved_stale"]:
+                print("  ✘ 未声明的登记行被点成死行（工具不该猜消零条件）",
+                      file=sys.stderr)
+                ok = False
+            if not any(name == "XF_BAD_PARAM"
+                       for name, _tok in res_un["reserved_undeclared"]):
+                print("  ✘ 未声明的登记行未被点出（拼错前缀会静默漏检）",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            RESERVED.pop("XF_BAD_PARAM", None)
+
+        # 反例 ⑧：**同一棵树里两行并存** ⇒ 判定必须**逐行**（一行声明
+        #   「消零条件=矩阵引用」⇒ 失效；另一行声明「消零条件=判据落地」⇒ 不失效）
+        #   ⇒ 证明判定是**按登记行自声明**走的，不是「全表一刀切」。
+        RESERVED["XF_BAD_PARAM"] = ("消零条件=矩阵引用 | 自测：声明「消零条件=矩阵引用」")
+        RESERVED["XF_OVERFLOW"] = ("消零条件=判据落地 | 自测：声明「消零条件=判据落地」")
+        try:
+            _code_mix, res_mix = run(promise)
+            print(f"failmatrix --selftest: 同树并存样本 失效 "
+                  f"{len(res_mix['reserved_stale'])} 项（应恰为 1：只有声明"
+                  f"「消零条件=矩阵引用」的那一行）")
+            if res_mix["reserved_stale"] != ["XF_BAD_PARAM"]:
+                print("  ✘ 判定不是逐行按自声明走（真阳性/假阳性未分开）",
+                      file=sys.stderr)
+                ok = False
+            if "XF_OVERFLOW" in res_mix["reserved_referenced"]:
+                pass          # 「判据落地」型行**应当**落在「已引用未消零」栏
+            else:
+                print("  ✘ 判据落地型登记行未落在「已引用未消零」栏",
+                      file=sys.stderr)
+                ok = False
+        finally:
+            RESERVED.pop("XF_BAD_PARAM", None)
+            RESERVED.pop("XF_OVERFLOW", None)
 
         # ── 反向落差（W005）的**反例**：真阳性 / 假阳性 / 登记联动 ─────────
         # 纪律：`lint.py` 头注那条「任何一条规则的"新增即红"承诺，都必须有一条
