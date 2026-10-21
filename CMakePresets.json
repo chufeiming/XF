@@ -19,7 +19,7 @@
     {
       "name": "dev",
       "inherits": "base",
-      "displayName": "dev（默认日常构型；-O1 + 断言全开）",
+      "displayName": "dev（默认日常构型；断言全开 · **未开优化** -O0 · 无调试符号 ⇒ 要符号请用 debug 预设）",
       "description": "落 build/dev/。显式清空 XF_SANITIZE：CMake 缓存会保留上一次 asan/ubsan/tsan 写入的值，切回 dev 时不清空则编译仍带消毒器旗串，而链接阶段找不到 libasan，表现为 'cannot find -lasan'——这正是 XK 记录过的假象。binaryDir 按构型分离，避免 dev 与 release 抢同一棵缓存。",
       "cacheVariables": {
         "XF_SANITIZE": ""

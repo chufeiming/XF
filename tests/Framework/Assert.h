@@ -53,8 +53,18 @@ inline int& FailCount() { static int n = 0; return n; }
 ///   在 `-Werror` 下这让"测试越界防护"这件事本身无法被编译——
 ///   也就是说，**编译纪律会悄悄地把负路径测试挡在门外**。
 ///   `memcpy` 对任意可平凡复制类型都是良定义的，且零告警。
+/// ⚠ **局部豁免 UBSan 的 `enum` 检查**（裁定 183 · B-1）
+///   `BadEnum` **故意**造越界枚举值来验证负路径 ⇒ 它的**读**在 C++ 里是 UB
+///   ⇒ UBSan `-fsanitize=enum` 必然报（实测 12 处）。⇒ ⇒ 只豁免**这一个检查**
+///   ⇒ ⇒ ⚠ **不得**全局关 `enum` 检查（那会放过**真实**的枚举越界）。
+#if defined(__GNUC__) || defined(__clang__)
+#  define XF_NO_SANITIZE_ENUM __attribute__((no_sanitize("enum")))
+#else
+#  define XF_NO_SANITIZE_ENUM
+#endif
+
 template <typename E>
-inline E BadEnum(int32_t raw)
+XF_NO_SANITIZE_ENUM inline E BadEnum(int32_t raw)
 {
     static_assert(sizeof(E) == sizeof(int32_t),
                   "BadEnum 仅适用于 4 字节枚举（XF 全部枚举皆然）");

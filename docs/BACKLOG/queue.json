@@ -5785,6 +5785,75 @@
       "acceptCriteria": "① **逐条**列出 §3.2.1 / §5.2 的每个缺口 ⇒ 给「**现状**（文件:行 + 原文）」⇒ 判定「**已闭合** / **仍开放** / **部分闭合**」⇒ ⇒ **不得**用「大概已实现」这类措辞 ② **已闭合**的 ⇒ 给出**闭合证据**（哪个冻结头的哪一行 / 哪个实现的哪个入口）③ **仍开放**的 ⇒ **保留**原状态 ⇒ ⇒ **不许**因为「看起来接近了」就判闭合 ④ ⚠ **本项只改** `txt/XF/22 篇` 的**缺口状态**与**依据** ⇒ ⇒ **不许**顺手改判据/阈值/公式 ⇒ ⇒ 若发现缺口状态背后是**真缺陷**（不是文档陈旧）⇒ ⇒ **单列上报**，不自行修 ⑤ 改后 5 道门禁 rc=0 ⑥ 每个判定给**复现命令**；不得编造",
       "notes": "**W2 上报项**（2026-10-22）。⚠ **为什么单开而不是并进数字订正**：数字订正只动**数字**；缺口状态要**逐条判定「闭合了没有」**⇒ ⇒ 那是**判断**不是**测量**⇒ ⇒ 混在一起会让「订正」变成「顺手判闭合」⇒ ⇒ 分开做。⚠ ⚠ 另注：`22 篇` 里的**公共头数 68** 会被在飞的 `FATIGUE-BATCH-C` 改成 **69**（新增 `include/XF/Solver/CycleSpectrum.h`）⇒ ⇒ **该数字届时须再校一次**（归负责人，随批 C 落地一并做）。",
       "blockedBy": []
+    },
+    {
+      "id": "BUILD-LTO-WIRE",
+      "title": "修（**性能类缺陷**）：`XF_LTO` 是**死选项** ⇒ `release` **从未启用 LTO**（实测 61 条编译命令里 `-flto` **0** 条）⇒ ⇒ **真接** `CMAKE_INTERPROCEDURAL_OPTIMIZATION`（**仅** `XF_LTO=ON` **且** `CMAKE_BUILD_TYPE=Release`）⇒ ⇒ ⚠ **必须同批验证**：跑一次 `release` 构建 + 全量 ctest ⇒ ⇒ ⇒ ⚠ **不得**只改选项不验证",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 183 裁定 ④ C-2（消毒器取证实测）",
+      "owns": [
+        "cmake/XFOptions.cmake",
+        "cmake/XFFlags.cmake",
+        "CMakePresets.json"
+      ],
+      "readScope": [
+        "cmake/**（只读）",
+        "CMakePresets.json（只读）",
+        "docs/DEFECTS/evidence/sanitizer_baseline.md（只读 · C-2 段）"
+      ],
+      "acceptance": [
+        "python3 tools/depscan.py --root .",
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① `release` 构建的编译命令里 **`-flto` / `-flto=auto` 出现**（给出**计数**与命令）② `dev` / `debug` / `asan` / `ubsan` / `tsan` 构型的编译命令里 **LTO 旗串为 0**（LTO **只对 Release 有意义** ⇒ 不得外溢）③ `release` 全量 ctest **全绿**（LTO 会暴露新的告警/UB ⇒ 这是它的一部分）④ ⚠ **不得**靠「把 `XF_LTO` 默认改成 OFF」来「修」⇒ ⇒ 那只是**把假的 LTO 变成**明确没有 LTO** ⇒ ⇒ **要么真接、要么如实说明**；本项裁的是「真接」⑤ 改后 `depscan` / `dispatch --check` rc=0",
+      "notes": "**裁定 183 C-2 派工**（2026-10-22）。⚠ **这是性能类缺陷**：XF 的质量底线含「性能稳定高效」⇒ ⇒ 而 `release` 一直在**没有 LTO** 的状态下交付 ⇒ ⇒ ⇒ **「快」是假的**。⚠ ⚠ **注意与在飞 `FATIGUE-BATCH-C` 的关系**：它动公共头与实现 ⇒ ⇒ 若本项同时改 `cmake/` ⇒ ⇒ 构建面会交叠 ⇒ ⇒ **建议排在批 C 之后**（或由我串行执行）。",
+      "blockedBy": []
+    },
+    {
+      "id": "SANITIZE-MULTIVALUE",
+      "title": "修（构建门禁）：`cmake/XFSanitize.cmake` 只接受**单值** ⇒ 项目**没有** ASan+UBSan 联合通道 ⇒ ⇒ 且 `xf_verify_toolchain()` 在 `XF_SANITIZE` 为空时直接 `return` ⇒ ⇒ **联合构型绕过项目自带的防假绿自检** ⇒ ⇒ 改支持**多值**（`address,undefined`）⇒ ⇒ **且多值下 `xf_verify_toolchain()` 也要跑**",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 183 裁定 ④ C-3",
+      "owns": [
+        "cmake/XFSanitize.cmake"
+      ],
+      "readScope": [
+        "cmake/**（只读）",
+        "docs/DEFECTS/evidence/sanitizer_baseline.md（只读 · C-3 段与 preset 文本）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 支持**多值**（如 `address,undefined`）⇒ ⇒ 编译与链接旗串**两个消毒器都有**（给出编译命令原文与计数）② ⚠ **多值下 `xf_verify_toolchain()` 必须真跑**（现在 `XF_SANITIZE` 为空就 `return` ⇒ 联合构型等于**跳过了防假绿自检**）⇒ ⇒ 改后**必须能观察到自检被调用** ③ **单值路径不得回归**（`asan` / `ubsan` / `tsan` 三个既有预设行为不变）④ 联合构型的**全量 ctest** 结果给出（预期：现为 **54/67**，因 A-1/B-1 已修 ⇒ **应升到 67/67** ⇒ ⇒ 若仍红 ⇒ 说明**还有第三个根因** ⇒ ⇒ **必须报出来而不是解释掉**）⑤ `dispatch --check` rc=0",
+      "notes": "**裁定 183 C-3 派工**（2026-10-22）。⚠ **第 ④ 条是真正的验收**：A-1（arena 泄漏）与 B-1（`BadEnum`）已由我修 ⇒ ⇒ 联合构型**应当**全绿 ⇒ ⇒ 若仍红 ⇒ ⇒ **说明枚举错误掩盖了第二个根因** ⇒ ⇒ 那正是取证报告 §7「豁免 B-1 后需复跑一次才能确定」那一条 ⇒ ⇒ ⇒ **不许把红灯解释掉**。",
+      "blockedBy": []
+    },
+    {
+      "id": "CONCURRENCY-TEST-REAL",
+      "title": "补（**门禁内容**）：TSan 构型的「零发现」**覆盖为空**（`tests/` 里 `XfThread_Spawn`/`XfThread_Join`/`XfPool_*`/`std::thread`/`std::async`/`#pragma omp` 命中**全为 0**）⇒ ⇒ 「TSan 是并发正确性的必过门禁」**目前是装饰** ⇒ ⇒ 补一个**真并发**用例（走 `XfThread_Spawn`/`XfThread_Join`）⇒ ⇒ 让 TSan 门禁**有内容**",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 183 裁定 ④ C-4",
+      "owns": [
+        "tests/Unit/Core/TestConcurrency.cpp",
+        "tests/CMakeLists.txt"
+      ],
+      "readScope": [
+        "include/XF/Core/Thread.h（只读 · 线程 API 契约）",
+        "src/Core/Service/Thread.cpp（只读 · 实现）",
+        "docs/DEFECTS/evidence/sanitizer_baseline.md（只读 · C-4 段）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 新用例**真的并发**（≥2 个工作线程同时跑**可观测**的工作 ⇒ **不是**「起线程就 join」的假并发）⇒ ⇒ **断言要能抓到竞态**：故意写一个共享计数器**无原子**的版本 ⇒ ⇒ **TSan 必须报 data race**（**牙齿自证**）⇒ ⇒ 再写原子版本 ⇒ ⇒ TSan **必须不报** ⇒ ⇒ **两个方向都要有** ② 该用例在**无消毒器**基线下**必须全绿**（不得因为加了并发而让常规 ctest 变红）③ **确定性**：不得引入 flaky（⇒ ⇒ 用**屏障/握手**而非 sleep）④ 注册进 `tests/CMakeLists.txt`（**该文件归负责人** ⇒ ⇒ 交稿时给**照抄文本**）⑤ TSan 构型下该用例**通过** ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 「TSan 必过门禁」从此有内容**",
+      "notes": "**裁定 183 C-4 派工**（2026-10-22）。⚠ **一条没有内容的门禁比没有门禁更坏**（它给出「并发已验证」的**错觉**）⇒ ⇒ ⇒ 本项要把 TSan 从「装饰」变成「有内容」。⚠ ⚠ **必须做双向牙齿自证**（无原子 ⇒ 必报；原子 ⇒ 必不报）⇒ ⇒ 否则「TSan 零发现」又是空结论。⚠ ⚠ **确定性纪律**：并发用例**不许用 sleep 同步** ⇒ ⇒ 必须用屏障/握手 ⇒ ⇒ 否则会 flaky ⇒ ⇒ flaky 的门禁会被习惯性忽略 ⇒ ⇒ **比没有更坏**。",
+      "blockedBy": []
     }
   ]
 }

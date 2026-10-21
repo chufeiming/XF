@@ -874,6 +874,10 @@ void CasePositivePivot()
         }
         XfMat_Destroy(mat);
     }
+
+    // ⚠ **必销毁**：`CasePositivePivot` 曾建了 arena 却从不销毁 ⇒ LSan 报
+    //   **1 MiB 泄漏**（消毒器取证实测）⇒ ⇒ 同族用例均有配对销毁。
+    XfArena_Destroy(arena);
 }
 
 // ══ 用例 4：失败码逐条 + **失败不写出参** ════════════════════════════════
