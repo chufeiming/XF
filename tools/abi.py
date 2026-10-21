@@ -22,8 +22,9 @@
 #        · `EN`（枚举成员）：**整条成员文本入快照**（`ENUM_RE` 只剥 `/* */`
 #          块注释）⇒ 成员**行内**的 `//` / `///<` 尾随注释**进 ABI**
 #          ⇒ **改枚举成员的尾随注释 = ABI 变更 = 门禁判红**（不得静默改）；
-#        · `FL`（结构体字段）：记 **名字 + 类型 + 数组维数 + 尾随行注释**
-#          ⇒ **改字段类型 / 维数 / 尾随注释 = ABI 变更 = 门禁判红**；
+#        · `FL`（结构体字段）：记 **名字 + 类型 + 数组维数（符号 + 解析值）+
+#          尾随行注释** ⇒ **改字段类型 / 维数（文本或**宏的值**）/ 尾随注释
+#          = ABI 变更 = 门禁判红**；
 #        · `FN`（函数原型）：记**整条原型文本**（返回类型 → 终止 `;`）
 #          ⇒ **改签名 = ABI 变更 = 门禁判红**；原型**分号之后**的尾随注释
 #          不在原型内 ⇒ 改它不判红。
@@ -49,14 +50,49 @@
 #          **绝对宽度**（`sizeof`）⇒ 不引 owner（方案 B 体积 +28%）、不做
 #          结构体级布局指纹（那要把本门禁变成**需编译**的门禁 ⇒ 平台口径
 #          锁定 + 32/64 位假红风险）。
-#          ⚠ **不记 owner 的残留后果（已知未修的诊断缺陷）**：全仓 **48.1%**
-#            的字段名被别的结构体共用 ⇒ 改动这些字段时**判红**但**归属不可
+#          ⚠ **不记 owner 的残留后果（已知未修的诊断缺陷）**：全仓 **48.8%**
+#            的字段名被别的结构体共用（实测 **606 / 1242** · **141** 个名字被
+#            ≥2 个结构体共用 ⇒ 对应的 **636 / 1242 = 51.2%** 是名字唯一、
+#            可直接定位的）⇒ 改动这些字段时**判红**但**归属不可
 #            定位**。rev2 用**按序对齐**（而非集合差）报出「类型 / 维数 /
 #            注释 / 改名 / 增删 / 顺序」，保证**诊断不为空**（不再是「打印
 #            0 行」）；但**跨结构体的归属**仍然不可知（owner 化**不在**本项）。
-#          ⚠ **`FIELD_RE` 的类型白名单一字未动** ⇒ 失明的 22 个非 const 指针
-#            字段**仍然失明** ⇒ 与 `tools/abi_ptr.py` 的**互补**关系不变
+#          ⚠ **`FIELD_RE` 的类型白名单一字未动** ⇒ 失明的**非 const 指针字段**
+#            （`void*` 类 · `FIELD_RE` 的候选表里**没有 `void`**）**仍然失明**
+#            ⇒ 与 `tools/abi_ptr.py` 的**互补**关系不变
 #            ⇒ `tests/Unit/Gate/TestAbiPtr.py` 的互补性断言仍然成立。
+#            ⚠ **本头注不复述「失明条数」**：该计数随公共头演化而变（实测出现
+#            **22** 与 **23** 两个口径并存 · 计数基准未公开）⇒ ⇒ **以
+#            `tools/abi_ptr.py` 的登记为准** ⇒ 免得本头注再次过期。
+#
+#      **【rev3】`FL` 维数口径：从「只记符号」升级为「记符号 + 解析出的整数值」**：
+#          **为什么改**：rev2 把**数组维数**纳入冻结，但记的是**边界表达式文本**
+#          ⇒ 字段写 `char text[XF_DIAG_TEXT_MAX]` 时，快照里记的是**符号**
+#          `XF_DIAG_TEXT_MAX` ⇒ **改宏的值（96→128）门禁看不见**，而布局
+#          **真变了**（`sizeof` 变）⇒ rev3 让维数记成 `XF_DIAG_TEXT_MAX=96`
+#          ⇒ **改宏的值即判红**。
+#          **记什么**：`FL <名字> <类型>[<宏名>=<值>] ///< <尾随注释>`
+#            · **纯文本、零编译**：只解析 `#define <名字> <整数>` 这类**整数字
+#              面量**定义 ⇒ **不做 sizeof、不做表达式求值、不引编译器**；
+#            · **枚举成员**：只认**带显式赋值**的成员（`XF_QG_COUNT = 5`）⇒
+#              ⚠ **绝不依赖「枚举的最后一项」**（增删成员会改变末项 ⇒ 假红）。
+#          **解析边界（逐条 ⇒ 见 `docs/DEFECTS/evidence/abi_fl_dim_value.md`）**：
+#            · **只认无条件定义**：位于 `#if` / `#ifdef` / `#ifndef` 条件块内的
+#              定义**不解析**（配置相关假红防护）；⚠ **include guard 透明**
+#              （XF 公共头一律用 `#ifndef XF_X_H` 包住全文 ⇒ 若不透明则
+#              **全仓一条宏都解析不到** ⇒ rev3 退化成空转）⇒ 判据 = **文件
+#              首个**条件指令是 `#ifndef G` 且**紧邻下一条**指令是 `#define G`）；
+#            · **只认公共头**（`include/XF/**`）里的定义 ⇒ 私有头的宏不解析；
+#            · **歧义 ⇒ 不解析**（不许挑一个 ⇒ 保证确定性）：同名宏出现在
+#              **多个公共头**、名字**既是宏又是枚举成员**、名字在**条件块**里
+#              另有定义 ⇒ 记 token。
+#          **退化安全（0 项放松）**：解析不到 ⇒ **照旧只记 token**（现状行为）
+#          ⇒ **绝不**因为解析失败而放松任何判红。
+#          **诊断复用**：维数文本 `XF_DIAG_TEXT_MAX` → `XF_DIAG_TEXT_MAX=96`
+#          本身就是**维数变化** ⇒ **复用既有「[字段·维数变化]」诊断**
+#          ⇒ **不新增诊断类别**（少改代码、少加面）。
+#          ⚠ **口径变更 ⇒ 基线须重基线**（`docs/ABI/XF_0.2.0-abi.txt`）
+#          ⇒ 历史可比性口径变更（rev2 那次同理）。
 #------------------------------------------------------------------------------
 #  依赖:   Python 3.9+ 标准库（argparse/contextlib/difflib/io/pathlib/re/
 #          shutil/sys/tempfile）
@@ -71,6 +107,13 @@
 #                      注释」（净增 3 类检出、0 项放松）；新增**按序对齐**的
 #                      字段级诊断（判红时不再「打印 0 行」）；新增
 #                      `--selftest`（正控 11 条 / 负控 2 条 + 迁移自检）。
+#      2026-10-22  rev3  `FL` 维数从「只记符号」升级为「记**符号 + 其解析出的
+#                      整数值**」（`FL <名字> <类型>[<宏名>=<值>] ///< <尾随注释>`）
+#                      ⇒ 改公共头整型宏的**值**（96→128）现在判红（**复用**既有
+#                      「维数变化」诊断，不新增诊断类别）；**纯文本、零编译**
+#                      （不引编译器、不做 sizeof、不做表达式求值）；解析不到
+#                      ⇒ **退化记 token**（0 项放松）。`--selftest` 扩到
+#                      **正控 13 / 负控 7**（新增 2 正控 + 5 负控）。
 #===============================================================================
 from __future__ import annotations
 
@@ -84,7 +127,7 @@ import shutil
 import sys
 import tempfile
 
-TOOL_VERSION = "rev2"
+TOOL_VERSION = "rev3"
 
 VER_RE = re.compile(r"#define\s+XF_VERSION_(MAJOR|MINOR|PATCH)\s+(\d+)")
 SIG_RE = re.compile(r"^[A-Za-z_][\w \t\*]*\bXf[A-Za-z0-9_]+\s*\([^;{]*\)\s*;", re.M)
@@ -95,6 +138,19 @@ FIELD_RE = re.compile(
     r"^\s{4}(?P<type>int32_t|int64_t|uint32_t|uint64_t|double|float|char|"
     r"size_t|Xf\w+|const \w+\*?)\s+(?P<ptr>\**)(?P<name>\w+)\s*(?P<tail>\[|;)",
     re.M)
+
+# ── rev3：维数**解析值**的纯文本解析（零编译、零表达式求值）────────────
+# ⚠ **只认「整数字面量」**：不做 sizeof、不做表达式求值、不引编译器依赖。
+DEFINE_RE = re.compile(r"^\s*#\s*define\s+(?P<name>[A-Za-z_]\w*)(?P<fn>\()?")
+COND_IF_RE = re.compile(
+    r"^\s*#\s*(?P<kind>ifdef|ifndef|if)\b(?P<arg>.*)$")
+COND_ENDIF_RE = re.compile(r"^\s*#\s*endif\b")
+COND_ELSE_RE = re.compile(r"^\s*#\s*(?P<kind>else|elif)\b")
+INT_LIT_RE = re.compile(
+    r"^[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)[uUlL]*$")
+IDENT_RE = re.compile(r"^[A-Za-z_]\w*$")
+LINE_COMMENT_RE = re.compile(r"//[^\n]*")
+BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
 
 # ── 快照文本的解析（读回基线，用于字段级诊断）────────────────────────────
 FL_LINE_RE = re.compile(r"^FL\s+(\S+)\s*(.*)$")
@@ -190,7 +246,193 @@ def version_of(texts: dict[pathlib.Path, str]) -> str:
     return "0.0.0"
 
 
+# =============================================================================
+# 采集：维数的**解析值**（rev3）——纯文本、零编译、零表达式求值
+# =============================================================================
+def _int_value(text: str):
+    """整数字面量 → int；**不是**整数字面量 ⇒ `None`（⇒ 退化安全）。"""
+    t = text.strip()
+    if not INT_LIT_RE.match(t):
+        return None
+    try:
+        return int(t.rstrip("uUlL"), 0)
+    except ValueError:
+        return None
+
+
+def _next_is_define_of(lines: list, idx: int, name: str) -> bool:
+    """`#ifndef <name>` 的**紧邻下一条**指令是不是 `#define <name>`（对象式）。
+
+    ⚠ 这是 **include guard 识别**的唯一判据（见 `_conditional_map`）。
+    """
+    if not name:
+        return False
+    for j in range(idx + 1, min(idx + 4, len(lines))):
+        s = lines[j].strip()
+        if not s or s.startswith("//") or s.startswith("/*") or s.startswith("*"):
+            continue
+        m = DEFINE_RE.match(s)
+        return bool(m and not m.group("fn") and m.group("name") == name
+                    and not s[m.end():].strip())
+    return False
+
+
+def _conditional_map(lines: list) -> list:
+    """逐行给出「该行是否位于**条件块**内」（**include guard 透明**）。
+
+    ⚠ **为什么 include guard 必须透明**：XF 的公共头**一律**用
+      `#ifndef XF_X_H` / `#define XF_X_H` / … / `#endif` 把全文包住 ⇒
+      若把 guard 也当条件块 ⇒ **全仓一条宏都解析不到** ⇒ rev3 退化成空转。
+    ⚠ **判据（唯一）**：**文件首个**条件指令是 `#ifndef <G>` 且**紧邻下一条**
+      指令是 `#define <G>`（同名、对象式、后面无其它记号）⇒ 判为 include guard
+      ⇒ 该块**透明**（不计入条件深度）。
+    ⚠ **其余条件块一律计入**（`#if` / `#ifdef` / `#ifndef`，含 `#else` /
+      `#elif` 分支）⇒ **配置相关假红防护**（规则 7）。
+    """
+    out: list = []
+    stack: list = []          # 每项 = 该条件块是否 include guard
+    seen_cond = False
+    for idx, line in enumerate(lines):
+        m = COND_IF_RE.match(line)
+        if m:
+            guard = (not seen_cond and m.group("kind") == "ifndef"
+                     and _next_is_define_of(lines, idx,
+                                            m.group("arg").strip()))
+            seen_cond = True
+            stack.append(guard)
+            out.append(True)
+            continue
+        if COND_ENDIF_RE.match(line):
+            out.append(True)
+            if stack:
+                stack.pop()
+            continue
+        if COND_ELSE_RE.match(line):
+            out.append(True)
+            continue
+        out.append(any(not g for g in stack))
+    return out
+
+
+def _scan_defines(lines: list, cond: list) -> tuple:
+    """头里的 `#define` ⇒ (无条件定义 [(名字, 值)], 条件块内出现过的名字 set)。
+
+    ⚠ **只取无条件定义**（规则 7）⇒ 条件块内的定义**进「遮蔽集」**：
+      同名宏在别的公共头**条件块**里另有定义 ⇒ 歧义（配置相关）⇒ 不解析。
+    ⚠ **只取对象式宏 + 整数字面量**（规则 1）⇒ 函数式宏、跨行宏、表达式值、
+      括号值一律**不解析** ⇒ 记 token（退化安全）。
+    """
+    uncond: list = []
+    shadowed: set = set()
+    for idx, line in enumerate(lines):
+        m = DEFINE_RE.match(line)
+        if not m or m.group("fn"):
+            continue
+        name = m.group("name")
+        if cond[idx]:
+            shadowed.add(name)
+            continue
+        rest = line[m.end():]
+        if rest.rstrip().endswith("\\"):
+            continue                      # 跨行（续行）宏 ⇒ 不解析
+        val = BLOCK_COMMENT_RE.sub("", rest)
+        val = LINE_COMMENT_RE.sub("", val).strip()
+        v = _int_value(val)
+        if v is None:
+            continue                      # 非整数字面量 ⇒ 不解析
+        uncond.append((name, v))
+    return uncond, shadowed
+
+
+def _enum_values_at(text: str, cond: list) -> list:
+    """头里枚举的**带显式整型赋值**的成员 ⇒ [(成员名, 值)]。
+
+    ⚠ **只认显式赋值**（规则 4）：枚举的「最后一项」是**隐式递增**的 ⇒
+      增删成员会改变它的值 ⇒ 用它做维数解析会产出**与语义无关的假红**
+      ⇒ **禁止**依赖「枚举的最后一项」。
+    ⚠ 枚举体内的**行注释必须先剥**（`///<` 尾注里含全角逗号会把成员名切脏）。
+    """
+    out: list = []
+    for m in ENUM_RE.finditer(text):
+        start = text.count("\n", 0, m.start())
+        if start < len(cond) and cond[start]:
+            continue                      # 条件块内的枚举 ⇒ 不解析
+        body = BLOCK_COMMENT_RE.sub("", m.group(2))
+        body = LINE_COMMENT_RE.sub("", body)
+        for item in body.split(","):
+            item = item.strip()
+            if not item or "=" not in item:
+                continue
+            name, _, val = item.partition("=")
+            name = name.strip()
+            v = _int_value(val)
+            if not name or v is None:
+                continue
+            out.append((name, v))
+    return out
+
+
+def value_tables(root: pathlib.Path) -> tuple:
+    """公共头的**可解析整数值表** ⇒ (宏表, 枚举成员表)。
+
+    ⚠ **只认公共头**（规则 5）⇒ 私有头（`src/**` 等）里的宏**不解析**。
+    ⚠ **歧义 ⇒ 不解析**（规则 6，不许挑一个 ⇒ 保证确定性）：
+      · 同一宏名在**多个公共头**出现 ⇒ 记 token；
+      · 同一名字**既是宏又是枚举成员** ⇒ 记 token；
+      · 同一名字在**条件块**里另有定义（遮蔽）⇒ 记 token。
+    ⚠ **行号口径**：`lines` 用 `text.split("\\n")` 切（**不是** `splitlines()`）
+      ⇒ 与 `_enum_values_at` 里的 `text.count("\\n", 0, …)` **同一分隔符**
+      ⇒ 两处的行号**恒等**（`splitlines()` 还会额外切 `\\v`/`\\f`/`\\u2028` 等
+      ⇒ 一旦公共头里出现这类字符，两套行号就会错位）。
+    """
+    macros: dict = {}
+    enums: dict = {}
+    shadowed: set = set()
+    for h in public_headers(root):
+        try:
+            text = h.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        lines = text.split("\n")
+        cond = _conditional_map(lines)
+        uncond, shadow = _scan_defines(lines, cond)
+        shadowed |= shadow
+        for name, v in uncond:
+            macros.setdefault(name, []).append(v)
+        for name, v in _enum_values_at(text, cond):
+            enums.setdefault(name, []).append(v)
+    mac = {n: v[0] for n, v in macros.items()
+           if len(v) == 1 and n not in shadowed}
+    enu = {n: v[0] for n, v in enums.items()
+           if len(v) == 1 and n not in shadowed}
+    return mac, enu
+
+
+def resolve_dim(token: str, macros: dict, enums: dict) -> str:
+    """维数 token → 快照里的维数表示（rev3）。
+
+    ⚠ **记「符号 + 其解析出的整数值」**：`XF_DIAG_TEXT_MAX` ⇒
+      `XF_DIAG_TEXT_MAX=96` ⇒ **改宏的值（96→128）门禁看得见**。
+    ⚠ **退化安全**（规则 2）：解析不到 ⇒ **照旧只记 token**（现状行为）
+      ⇒ **绝不**因为解析失败而放松任何判红。
+    ⚠ 数字维数（`64`）与表达式维数（`256 * 8`）⇒ **原样**，不追加 `=值`。
+    """
+    t = token.strip()
+    if not IDENT_RE.match(t):
+        return token                     # 数字 / 表达式 ⇒ 原样
+    in_mac = t in macros
+    in_enum = t in enums
+    if in_mac and in_enum:
+        return token                     # 宏与枚举成员同名 ⇒ 歧义 ⇒ 只记 token
+    if in_mac:
+        return f"{t}={macros[t]}"
+    if in_enum:
+        return f"{t}={enums[t]}"
+    return token                         # 解析不到 ⇒ 只记 token（退化安全）
+
+
 def snapshot(root: pathlib.Path) -> str:
+    macros, enums = value_tables(root)
     out: list[str] = []
     for h in public_headers(root):
         try:
@@ -209,6 +451,7 @@ def snapshot(root: pathlib.Path) -> str:
                     out.append(f"EN {m.group(1)}.{item}")
         for m in FIELD_RE.finditer(text):
             typ, dims, note = field_facts(text, m)
+            dims = [resolve_dim(d, macros, enums) for d in dims]
             out.append(fl_line(m.group("name"), typ, dims, note))
     return "\n".join(out) + "\n"
 
@@ -249,7 +492,7 @@ def field_findings(old_text: str, new_text: str) -> list:
     """基线 vs 当前 → **字段级**诊断（顺序固定：按快照位置）。
 
     ⚠ **为什么不用集合差**：rev1 的集合差在「字段名被别的结构体共用」时
-      （全仓 48.1%）会把改动**顶替**掉 ⇒ 判红却**打印 0 行**。本函数改用
+      （全仓 **48.8%**）会把改动**顶替**掉 ⇒ 判红却**打印 0 行**。本函数改用
       **按序对齐**（`difflib`）⇒ 每一处改动都能定位到**头文件 + 字段 + 属性**
       ⇒ **诊断不为空**。
     ⚠ **改名配对是位置启发式**：`FL` 行**不带 owner** ⇒ 改名后的新名字若
@@ -271,7 +514,7 @@ def field_findings(old_text: str, new_text: str) -> list:
                         f"{' → '.join(old_names[:12])}… ⇒ "
                         f"{' → '.join(new_names[:12])}…")
         # ⚠ **纯重排时不再逐名配对**：条目文本集合相同 ⇒ 属性没变 ⇒ 配对只会
-        #   把**不同结构体的同名字段**错配（`FL` 行无 owner ⇒ 全仓 48.1% 的
+        #   把**不同结构体的同名字段**错配（`FL` 行无 owner ⇒ 全仓 **48.8%** 的
         #   名字被共用）⇒ 报出**伪**属性变化。⇒ 文本集合不同（重排之外还有
         #   属性改动）时，才交给下面的窗口逻辑逐条比对。
         if sorted(old_lines) != sorted(new_lines):
@@ -449,7 +692,7 @@ def main() -> int:
 
 
 # =============================================================================
-# 自测（`--selftest`）：正控 11 条 / 负控 2 条 + 迁移自检
+# 自测（`--selftest`）：正控 13 条 / 负控 7 条 + 迁移自检
 # =============================================================================
 SELFTEST_HEADER = """/*==============================================================================
  *  XF — 最小公共头（`tools/abi.py --selftest` 用）
@@ -460,6 +703,9 @@ SELFTEST_HEADER = """/*=========================================================
 #define XF_VERSION_MAJOR 0
 #define XF_VERSION_MINOR 1
 #define XF_VERSION_PATCH 0
+
+/* rev3：公共头里的整型宏 ⇒ 维数解析源（`buf` 字段）。 */
+#define XF_SAMPLE_BUF_MAX 32
 
 /**
  * @brief 样例回调。
@@ -476,6 +722,15 @@ typedef enum XfSampleKind {
 } XfSampleKind;
 
 /**
+ * @brief 样例计数枚举（成员**带显式赋值** ⇒ 可作维数解析源）。
+ */
+typedef enum XfSampleCount {
+    XfSampleCountA = 0,   ///< 甲
+    XfSampleCountB = 1,   ///< 乙
+    XfSampleCountN = 2    ///< 计数上限（数组尺寸）
+} XfSampleCount;
+
+/**
  * @brief 样例函数。
  * @param[in] ctx 上下文。
  * @return 0 成功。
@@ -486,6 +741,8 @@ typedef struct XfSample {
     int32_t     structSize;  ///< 首字段：尺寸
     double      value;       ///< 数值
     char        text[64];    ///< 文本缓冲
+    char        buf[XF_SAMPLE_BUF_MAX];  ///< 宏维数缓冲
+    int32_t     counts[XfSampleCountN];  ///< 枚举显式值维数
     XfSampleFn  onEvent;     ///< 回调槽
 } XfSample;
 
@@ -522,7 +779,8 @@ def _make_tree(base: pathlib.Path, header: str) -> pathlib.Path:
 
 
 def selftest() -> int:
-    """门禁自测：正控（新增检出 4 + 不放松 4 + 不回归 3）/ 负控 2 / 迁移自检。
+    """门禁自测：正控（新增检出 4 + 不放松 4 + 不回归 3 + **rev3 新增检出 2**）
+    / 负控（2 + **rev3 退化安全 5**）/ 迁移自检。
 
     ⚠ 沙箱落**系统临时目录**（`tempfile.mkdtemp`）⇒ 绝不写进仓库。
     """
@@ -725,6 +983,96 @@ def selftest() -> int:
         code1, out1 = _run(base, [])
         code2, out2 = _run(base, [])
         check(out1 == out2, "两次快照输出应逐字节相同")
+
+        # ── 16 正控（rev3）：公共头**宏的值**变 ⇒ 红（新增检出）─────────
+        positives += 1
+        tree = tmp / "m_macro_value"
+        shutil.copytree(base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER.replace("#define XF_SAMPLE_BUF_MAX 32",
+                                    "#define XF_SAMPLE_BUF_MAX 33"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"公共头宏的值变应 exit=1，实为 {code}")
+        contains(out, "维数变化", "宏值变的诊断应含「维数变化」")
+        contains(out, "XF_SAMPLE_BUF_MAX=33", "宏值变的诊断应显示新维数值")
+
+        # ── 17 正控（rev3）：枚举成员**显式值**变 ⇒ 红 ──────────────────
+        positives += 1
+        tree = tmp / "m_enum_value"
+        shutil.copytree(base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER.replace(
+                "XfSampleCountN = 2    ///< 计数上限（数组尺寸）",
+                "XfSampleCountN = 3    ///< 计数上限（数组尺寸）"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"枚举成员显式值变应 exit=1，实为 {code}")
+        contains(out, "维数变化", "枚举显式值变的诊断应含「维数变化」")
+
+        # ── 18 负控（rev3）：维数是**表达式** ⇒ 只记 token（不崩）──────
+        negatives += 1
+        tree = tmp / "m_expr_dim"
+        shutil.copytree(base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER.replace("buf[XF_SAMPLE_BUF_MAX]",
+                                    "buf[8 * 4]"), encoding="utf-8")
+        code, out = _run(tree, [])
+        check(code == 0, f"表达式维数应可采集（不崩），实为 {code}")
+        contains(out, "[8 * 4]", "表达式维数应原样记 token")
+        check("XF_SAMPLE_BUF_MAX=32" not in out,
+              "表达式维数不应被解析出值")
+
+        # ── 19 负控（rev3）：宏定义在**私有头** ⇒ 不解析 ⇒ 只记 token ──
+        negatives += 1
+        tree = tmp / "m_private_macro"
+        shutil.copytree(base, tree)
+        (tree / "src").mkdir(parents=True, exist_ok=True)
+        (tree / "src" / "Private.h").write_text(
+            "#define XF_SAMPLE_BUF_MAX 32\n", encoding="utf-8")
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER.replace("#define XF_SAMPLE_BUF_MAX 32\n", ""),
+            encoding="utf-8")
+        code, out = _run(tree, [])
+        check(code == 0, f"私有头宏应可采集（不崩），实为 {code}")
+        contains(out, "[XF_SAMPLE_BUF_MAX]", "私有头宏应只记 token")
+
+        # ── 20 负控（rev3）：宏定义在**条件块**内 ⇒ 不解析 ⇒ 只记 token ─
+        negatives += 1
+        tree = tmp / "m_cond_macro"
+        shutil.copytree(base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER.replace(
+                "#define XF_SAMPLE_BUF_MAX 32",
+                "#ifdef XF_SAMPLE_OPT\n#define XF_SAMPLE_BUF_MAX 32\n#endif"),
+            encoding="utf-8")
+        code, out = _run(tree, [])
+        check(code == 0, f"条件块内的宏应可采集（不崩），实为 {code}")
+        contains(out, "[XF_SAMPLE_BUF_MAX]", "条件块内的宏应只记 token")
+
+        # ── 21 负控（rev3）：同名宏出现在**两个公共头** ⇒ 歧义 ⇒ 记 token
+        negatives += 1
+        tree = tmp / "m_dup_macro"
+        shutil.copytree(base, tree)
+        (tree / "include" / "XF" / "Other.h").write_text(
+            "#ifndef XF_OTHER_H\n#define XF_OTHER_H\n"
+            "#define XF_SAMPLE_BUF_MAX 32\n#endif\n", encoding="utf-8")
+        code, out = _run(tree, [])
+        check(code == 0, f"同名宏歧义时应可采集（不崩），实为 {code}")
+        contains(out, "[XF_SAMPLE_BUF_MAX]", "同名宏歧义时应只记 token")
+
+        # ── 22 负控（rev3）：枚举成员**无显式赋值** ⇒ 不依赖「末项」─────
+        negatives += 1
+        tree = tmp / "m_enum_implicit"
+        shutil.copytree(base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER.replace(
+                "XfSampleCountN = 2    ///< 计数上限（数组尺寸）",
+                "XfSampleCountN        ///< 计数上限（数组尺寸）"),
+            encoding="utf-8")
+        code, out = _run(tree, [])
+        check(code == 0, f"无显式赋值的枚举成员应可采集（不崩），实为 {code}")
+        contains(out, "[XfSampleCountN]", "无显式赋值的枚举成员应只记 token")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

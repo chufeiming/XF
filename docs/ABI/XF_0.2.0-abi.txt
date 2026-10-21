@@ -43,7 +43,7 @@ FL segment int32_t ///< 来源模块段（XF_SEG_*）
 FL stepId int64_t ///< 关联步序号（−1 = 与步无关）
 FL iter int32_t ///< 关联迭代号（−1 = 无关）
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL text char[XF_DIAG_TEXT_MAX] ///< 文本；**恒以 NUL 收尾**
+FL text char[XF_DIAG_TEXT_MAX=96] ///< 文本；**恒以 NUL 收尾**
 # include/XF/Core/Diag.h
 FN int32_t XfDiag_FillText(char* buf, int32_t cap, const char* fmt, ...);
 FN XfStatus XfDiag_SetSink(XfDiagSink sink, void* ctx);
@@ -67,7 +67,7 @@ FL why int32_t ///< 结构化原因码；0 表示无附加原因
 FL step int64_t ///< 关联分析步序号；-1 表示与步无关
 FL line int32_t ///< 关联迭代号；-1 表示与迭代无关
 FL _pad int32_t ///< 显式填充，保证载荷 8 字节对齐
-FL text char[XF_DIAG_TEXT_MAX] ///< NUL 结尾文本；**恒以 NUL 收尾**
+FL text char[XF_DIAG_TEXT_MAX=96] ///< NUL 结尾文本；**恒以 NUL 收尾**
 # include/XF/Core/Entity.h
 EN XfValueKind.XF_VALUE_F64  = 0
 EN XfValueKind.///< 双精度（结构/热的主力）
@@ -1136,9 +1136,9 @@ FL speed double ///< 归一化等效速度（**无量纲**，蠕变/率相关用
 FL threadPt int32_t ///< 点在单元内的序号（族内自定义用途）
 FL layer int32_t ///< 层序号（层状单元；否则 0）
 FL n int32_t ///< 有效分量数（≤ XF_MATL_STATE_CAP）
-FL unit int32_t[XF_MATL_STATE_CAP] ///< 逐分量单位标记（XF_MATL_UNIT_*）
-FL name const char*[XF_MATL_STATE_CAP] ///< 逐分量名（恒非 NULL，不释放）
-FL v double[XF_MATL_STATE_CAP] ///< 分量值（按 desc 的单位解释）
+FL unit int32_t[XF_MATL_STATE_CAP=32] ///< 逐分量单位标记（XF_MATL_UNIT_*）
+FL name const char*[XF_MATL_STATE_CAP=32] ///< 逐分量名（恒非 NULL，不释放）
+FL v double[XF_MATL_STATE_CAP=32] ///< 分量值（按 desc 的单位解释）
 FL n int32_t ///< 有效分量数（= desc.n）
 FL flags int32_t ///< XF_MATL_FLAG_* 位或组合
 FL desc const XfMatlStateDesc* ///< 分量单位与名字（静态表，恒非 NULL）
@@ -1249,8 +1249,8 @@ FL eInf double ///< 长期模量（SI Pa；蠕变终值）
 FL e0 double ///< 瞬时模量（SI Pa；t=0⁻ 刚度）
 FL termNums int32_t ///< 有效臂数（1..XF_VISCO_PRONY_MAX）
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL term XfViscoTerm[XF_VISCO_PRONY_MAX] ///< 各臂参数
-FL q double[XF_VISCO_PRONY_MAX] ///< 各臂内部变量（应力贡献，SI Pa）
+FL term XfViscoTerm[XF_VISCO_PRONY_MAX=8] ///< 各臂参数
+FL q double[XF_VISCO_PRONY_MAX=8] ///< 各臂内部变量（应力贡献，SI Pa）
 FL aged int32_t ///< 已老化步数（诊断用）
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/Math/Predicate.h
@@ -1409,8 +1409,8 @@ FL name const char* ///< 稳定名（如 "HEX20"），恒非 NULL，不释放
 FL xi double[3] ///< 自然坐标（三节点以上单元用前二维；第三维为 0）
 FL x double[3] ///< 物理坐标（SI，米）
 FL jacobian double ///< 积分权重 × |det J|（乘好了，单位 m^dim）
-FL dNdx double[3][XF_ELEM_MAX_NODE] ///< 形函数梯度 ∂N_a/∂x_b（**行主序**，a=节点，b=方向）
-FL N double[XF_ELEM_MAX_NODE] ///< 形函数值 N_a
+FL dNdx double[3][XF_ELEM_MAX_NODE=24] ///< 形函数梯度 ∂N_a/∂x_b（**行主序**，a=节点，b=方向）
+FL N double[XF_ELEM_MAX_NODE=24] ///< 形函数值 N_a
 FL nodeNums int64_t ///< 节点数
 FL elemNums int64_t ///< 单元数
 FL faceNums int64_t ///< 内部面数（已缝合）
@@ -1473,7 +1473,7 @@ FL x double[3] ///< 单元重心（SI 米，便于报告定位）
 FL grade int32_t ///< XfQualityGrade 取值
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL elemNums int64_t ///< 参与统计的单元数
-FL gradeNums int64_t[XF_QG_COUNT] ///< 各分级单元数（下标 = XfQualityGrade）
+FL gradeNums int64_t[XF_QG_COUNT=5] ///< 各分级单元数（下标 = XfQualityGrade）
 FL negativeJacNums int64_t ///< 存在 det J ≤ 0 积分点的单元数
 FL sliverNums int64_t ///< 被 |det J| 绝对量级判出的 SLIVER 单元数
 FL meanSkew double ///< skew 的单元均值（按单元号升序折叠）
@@ -1487,7 +1487,7 @@ FL hi double ///< 桶上界（不含；落在 hi 的计入 aboveHi）
 FL mean double ///< 该指标均值
 FL minVal double ///< 该指标最小值（空网格给 0）
 FL maxVal double ///< 该指标最大值
-FL counts int64_t[XF_QUALITY_HIST_BINS] ///< 各桶计数（下标 0 为 [lo, lo+w)）
+FL counts int64_t[XF_QUALITY_HIST_BINS=32] ///< 各桶计数（下标 0 为 [lo, lo+w)）
 FL structSize int32_t ///< **首字段，必须 == sizeof(XfQualityMask)**
 FL metric int32_t ///< XfQualityMetric：按哪个指标判不合格
 FL grade int32_t ///< XfQualityGrade：低于该等级即置位（Q3 = 标出 Q3+Q4）
@@ -1716,10 +1716,10 @@ FL checkContact XfSymmCheckFn ///< ④接触（L7 实现；NULL = 未注册）
 FL checkPost XfSymmCheckFn ///< ⑤求解后验证（L8/L9 实现；NULL = 未注册）
 FL structSize int32_t ///< **首字段，必须 == sizeof(XfSymmVerifyReport)**
 FL geometryPass int32_t ///< 1 = 几何/拓扑侧对称（L3 自查）；0 = 网格本身不对称
-FL itemPass int32_t[XF_SYMCHK_COUNT] ///< 逐项结果：1=通过 0=不过 −1=未注册
+FL itemPass int32_t[XF_SYMCHK_COUNT=6] ///< 逐项结果：1=通过 0=不过 −1=未注册
 FL keepPermille int32_t ///< 保留比例（千分数）：500=1/2、250=1/4、125=1/8
 FL parityState int32_t ///< XfSymmParity；**L3 产出时恒为 UNVERIFIED**
-FL itemBreakNums int64_t[XF_SYMCHK_COUNT] ///< 各项破坏实体数
+FL itemBreakNums int64_t[XF_SYMCHK_COUNT=6] ///< 各项破坏实体数
 FL totalBreakNums int64_t ///< 破坏实体总数
 FL writtenBreakNums int64_t ///< 本次实际写入调用方缓冲的条目数（受 cap 限制）
 # include/XF/Mesh/Topology.h
@@ -2106,11 +2106,11 @@ FL cutbackCount double ///< 连续切割次数
 FL residRatio double ///< 末次迭代的最大归一化残差
 FL residTolerance double ///< 对应准则的容差（复述）
 FL incSize double ///< 末次尝试的增量大小
-FL dominantDof XfDominantDof[XF_CONV_MAX_DOF] ///< ④ 主导自由度（降序）
+FL dominantDof XfDominantDof[XF_CONV_MAX_DOF=8] ///< ④ 主导自由度（降序）
 FL dominantDofNums int32_t ///< 实际条数（≤ XF_CONV_MAX_DOF）
 FL elementMinJac double ///< 全模型最小雅可比比（>0）
 FL contactPairNums int64_t ///< 活动接触对数（0 = 无接触）
-FL actionHint char[XF_DIAG_TEXT_MAX] ///< 建议动作的文字补充
+FL actionHint char[XF_DIAG_TEXT_MAX=96] ///< 建议动作的文字补充
 # include/XF/Solver/Coupled.h
 FN XfStatus XfOverset_Defaults(XfOversetCfg* cfg);
 FN XfStatus XfCosi_Defaults(XfCosiCfg* cfg);
@@ -2178,7 +2178,7 @@ FL iterNums int32_t ///< 末次尝试的迭代数
 FL maxIterNums int32_t ///< 迭代上限（复述，便于报告自足）
 FL residRatio double ///< 末次迭代的最大归一化残差
 FL residTolerance double ///< 对应准则的容差（复述）
-FL actionHint char[XF_DIAG_TEXT_MAX] ///< 建议动作的文字补充
+FL actionHint char[XF_DIAG_TEXT_MAX=96] ///< 建议动作的文字补充
 # include/XF/Solver/Explicit.h
 FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
 FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
