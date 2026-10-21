@@ -3272,3 +3272,29 @@
 
 **关联章节**：`src/Solver/SolverInternal.h`（`XF_FAMILY_COUPLED` 槽 · `XfCoupledFaultState` · `XfSolver_AskCtxFamilyState` 声明）· `src/Solver/Analysis/Analysis.cpp`（接缝实现：**按 ctx 反查归属分析**）· `src/Solver/Coupled/CoupledFault.cpp`（改走族槽）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=133）· `include/XF/Solver/CoupledFault.h`（**rev4**）· `src/CMakeLists.txt` + `tests/CMakeLists.txt`（接线与摘桩）。
 裁定 78、裁定 79、裁定 129、裁定 130。
+
+---
+
+## 裁定 132：耦合族**算法侧**落地（`COUPLED-ALGO-ITERATION`）—— 三个算法参数**真消费**（`subIter` / `relaxFactor` / `convResid`）⇒ 消 **3 条 DO01 契约缺口**（已登记 **21 → 18**）· 冻结头 `CoupledFault.h` **rev5**（回调语义 + 场间测量的诚实边界）· **ctest 60/60 全绿** + **裁定解掉 `LINALG-SOLVE-KIND-MISMATCH-CODE` 的阻塞**（两处「声明矛盾」统一判 `XF_LINALG_SHAPE`）
+
+- **报出来源**：`COUPLED-ALGO-ITERATION` 组员交稿（`src/Solver/Coupled/CoupledFault.cpp` · `tests/Unit/Solver/TestCoupledFault.cpp` · `tools/deadopts.py`（**仅删 3 条登记**）· 未接线外的改动均申报）。
+- **✅ 负责人独立验收（先复现、后采信）**：单测 **asserts=208 failed=0**（组员原 133 + 新增 75）· **3 组隔离变异全红**（M1 `subIter` 当 1 ⇒ **12** 失败 · M2 忽略 `relaxFactor` ⇒ **5** · M3 忽略 `convResid` ⇒ **5**）⇒ **断言有牙**（不是恒绿）· `deadopts` **违规 0 / 已登记 21 → 18**（**只少了那 3 条**，另 5 条「其它子域」登记与判据逻辑**一字未动**）· `abi --check` **仍 2582 条 / exit 0**（**公共面贡献 0 条**）· `lint` 0(214) · `plancheck` 0(189) · **ctest 60/60 全绿**（183.09 s）· 组员另跑 **ASan 构型 208/0**（exit 0）。
+- **✅ 算法语义（逐条依 `Coupled.h` 的字段承诺，不凭印象）**：
+
+| 字段 | `Coupled.h` 的承诺 | 实现口径 |
+|---|---|---|
+| `subIter` | 「弱耦合的内迭代上限（强耦合时忽略）」 | 轮数上限 = `subIter`；`XF_CPL_STRONG`/`EXPLICIT` ⇒ **只跑一轮**；每轮**按子问题号升序**各调一次回调 |
+| `relaxFactor` | 「场间松弛因子（0..1；1 = 不松弛）」 | 场更新后就地欠松弛 `x ← (1−ω)·x_old + ω·x_new` |
+| `convResid` | 「场间耦合收敛判据（归一化残差）」 | 残差 = `‖x_new−x_old‖₂ / max(‖x_new‖₂, ‖x_old‖₂, ε)`，逐场取最大；`≤ convResid` ⇒ **收敛并提前退出** |
+
+  ⇒ **不收敛 ⇒ 仍返 `XF_OK`** + 判定 `XF_STEP_CUTBACK` + 结构化故障（`XF_CONV_F_ITER_LIMIT` / `XF_ACT_REDUCE_STEP`，规则 17 口径）⇒ **不映射成状态码** ✓（与「数值失败不是状态码」一致）⇒ 归约按下标升序串行 · 无 RNG · 无文件作用域可变状态 · 零内部分配（栈上定长块）。
+- **✅ 我裁定的三处**：
+  1. **回调语义 ⇒ 冻结头 `CoupledFault.h` **rev5** 写明「**每轮每子问题调用一次**；轮数 ≤ `cfg->subIter`」**：原注写「每个子问题调用一次」⇒ 与「场间松弛 / 场间收敛判据**只能在多轮里被父层消费**」**互相矛盾** ⇒ 若坚持全程一次 ⇒ 那三个参数**根本无法被消费** ⇒ 契约缺口**不可消** ⇒ ⇒ **采信组员的实现口径**，**原型文本一字未动**（⇒ ABI 条目逐字不动）。
+  2. **场间测量的诚实边界入头（rev5）**：场间松弛与场间收敛判据作用在**场的数据段**上 ⇒ **场没有绑定数据段**（或数据段超出本族快照容量）时 ⇒ **该场不参与**残差与松弛 ⇒ 父层**不编造残差** ⇒ 判定由「各子问题自身已收敛」背书（**不是**静默截断，也不据此判不收敛）⇒ ⇒ **我复核了实现代码：残差是真算的**（`CouplingResidual` 真在数据段上逐元素算）⇒ ⇒ **不是空壳**（否则「字段被读」只是过门禁的空转）✓。
+  3. **组员额外改了 `deadopts.py` 的段内小节注释**（「8 条契约缺口」→「5 条门禁盲区 + 3 条已消零」）⇒ **裁定：接受**（不改即在台账里留**一句已不成立的话** ⇒ 与「台账里留一句已经不成立的话，比多改一行更坏」同款）；⚠ 5 条登记正文与**判据逻辑未动** ✓。
+- **✅ 裁定（解掉 `LINALG-SOLVE-KIND-MISMATCH-CODE` 的阻塞）**：该队列项原写「**须由负责人另行裁定后才可开工**」⇒ **现已裁定**：「**要 LDLT 但矩阵声明为全存储**」与「**对称存储的矩阵却请求 LU 路径**」**两处**声明矛盾 ⇒ **统一判 `XF_LINALG_SHAPE`**（SERIOUS · 调用方**前提不满足** ⇒ 改声明/请求就能继续 ⇒ **不是** FATAL 的 `XF_LINALG_ILL_COND`（那会让宿主「丢弃重建」一个**根本没坏**的矩阵））⇒ 依据三条：① 同层 `Oper.h` 对同一类错误用 `XF_LINALG_SHAPE`（**同层同错两码** ⇒ 统一方向**早已由负责人裁定为 SHAPE**，就写在 `Sparse.h` 自己的变更记录里）② `SolveImpl` 里的**明文判据边界**（「长度/值型错配 = 调用方前提不满足 ⇒ SHAPE」；「`XF_BAD_PARAM` 只留给参数本身非法」）③ **失败矩阵块无须改**（`XF_LINALG_SHAPE` 与 `XF_LINALG_ILL_COND` **都已在该行里**）⇒ ⇒ **只改散文 + 实现** ⇒ **冻结头 `Sparse.h` 走 rev→rev+1 缺陷订正** ⇒ **须证明 ABI 条目逐字不动**。
+- **⚠ 登记（组员自曝的六项，我逐项表态）**：① **强耦合下判据仍评估一次**（未达即判「本增量作废」）⇒ **裁定：不改**（判据是判据，不因耦合方式而变；强耦合一轮即结束 ⇒ 达不到即作废 ⇒ 语义一致）；② **场间不收敛不写回调报告**（无回调报告可转发 ⇒ **不编造**）⇒ **采信**（报告是**回调**的产物；场间不收敛是**父层**的判定 ⇒ 不该伪造回调报告）✓；③ **快照定容 4096 doubles** ⇒ 更大的场**不参与**残差与松弛 ⇒ **已在 rev5 披露**（不静默截断）⇒ **待办**：把快照搬进**族槽**（分析 Arena 分配 ⇒ 容量随分析 ⇒ 大场也可参与）—— 该文件（`SolverInternal.h`）写入权在我 ⇒ 另批；④ **未跑** ubsan/tsan/release 构型与 G6 性能门禁 ⇒ 登记；⑤ 测试用**伪造句柄 + `BindData`**（`XfField_Create` 仍是桩）⇒ **测试工件，非生产用法**；⑥ 未改 `include/`、队列、CMake，未 git add/commit/push ✓。
+- **⚠ 登记（队列侧）**：`L8-FAM-FATIGUE-VERDICT` 的原 blocker `L8-FAM-FATIGUE-CURVE-PUBLIC` **已 done** ⇒ 但**它不是真前提** ⇒ **裁定 113**（曲线名属**宿主语义** ⇒ 内核无权自造 ⇒ 编排路径**保持未接线**）⇒ 真实前提 = 「**宿主怎么把曲线交给内核**」这条**公共面通道** ⇒ 新立 `L8-FAM-FATIGUE-CURVE-CHANNEL`（owner = **负责人** ⇒ 公共面契约设计**不派组员**）⇒ `L8-FAM-FATIGUE-VERDICT` **维持 blocked**（避免「阻塞源已完成 ⇒ 误判为可开工」）。
+
+**关联章节**：`src/Solver/Coupled/CoupledFault.cpp`（轮循环 + 残差 + 松弛）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=208）· `tools/deadopts.py`（删 3 条登记）· `include/XF/Solver/CoupledFault.h`（**rev5**）· `docs/BACKLOG/queue.json`（3 项状态变更 + 1 项新立）。
+裁定 79、裁定 113、裁定 129、裁定 130、裁定 131。

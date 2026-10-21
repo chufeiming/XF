@@ -27,16 +27,30 @@
  *      **为什么不用文件作用域可变状态**：内核纪律禁之（`lint` L013）⇒ 本套件
  *      的回调行为改由**输入场句柄编码**（模式槽 = 场数组的第 3 槽，回调从不
  *      写它 ⇒ 父层的回写不会冲掉它）⇒ 无需任何全局状态。
+ *
+ *      ★ **迭代语义（本批新增）**：父层的场间耦合残差与欠松弛作用在**场的
+ *      数据段**上（L0 通道 `XF/Core/Field.h`）⇒ 迭代语义**必须用带数据段的场**
+ *      才测得出来 ⇒ 本文件用 `BoundField`（伪造句柄 + 绑定本地数据段；L4 的
+ *      `XfField_Create` 至今是桩 ⇒ 测试只能代拥有层登记一次）⇒ 回调的行为
+ *      写在**数据段**里（计数 / 固定点迭代 / 常数场）⇒ 轮次、松弛与判据
+ *      **全部可观测**（读回数据段的值即可）。
  *------------------------------------------------------------------------------
  *  依赖:   xf/solver/coupledfault.h、xf/solver/fault.h、xf/solver/layerctx.h、
- *          tests/framework/assert
+ *          xf/core/field.h、tests/framework/assert
  *  导出:   （无；测试目标只提供 main）
  *  不变量: 本文件全部断言通过
  *  线程:   non-thread-safe
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 79 承载实现的契约测试）
+ *      2026-10-21  rev2  **迭代语义用例**（D-10 裁定 130 的 `COUPLED-ALGO-ITERATION`
+ *                        批次）：新增 5 个用例钉住「`subIter` 生效（轮次可观测）」
+ *                        ·「`relaxFactor` 生效（ω = 0.5 与 ω = 1 的结果不同）」
+ *                        ·「`convResid` 达成 ⇒ 成功 / 未达成 ⇒ 返 `XF_OK` + 判定
+ *                        「本增量作废」+ 故障带出」·「算法参数非法 ⇒
+ *                        `XF_BAD_PARAM` 且场未被触碰」·「强耦合忽略 `subIter`」。
  *============================================================================*/
+#include "XF/Core/Field.h"
 #include "XF/Core/Handle.h"
 #include "XF/Solver/Analysis.h"
 #include "XF/Solver/CoupledFault.h"
@@ -201,6 +215,116 @@ void MakeFields(XfField* fields, uint64_t mode)
     fields[kModeSlot] = static_cast<XfField>(mode);
 }
 
+/// 一个**带数据段的场**（测试用）：伪造句柄 + 绑定本地缓冲
+///
+/// ⚠ **为什么必须带数据段**：父层的场间耦合残差与欠松弛作用在**场的数据段**上
+///   （L0 通道 `XF/Core/Field.h`）⇒ 只给不透明句柄时父层**测不到**残差（诚实
+///   边界：不可测 ⇒ 不据此判不收敛）⇒ **迭代语义测不出来**。
+/// ⚠ **为什么能伪造句柄**：`XF_MAKE_HANDLE` 是公开的位运算宏，而 L4 的
+///   `XfField_Create` 至今是桩 ⇒ 测试没有别的办法拿到带数据的场 ⇒ 测试**代
+///   拥有层**登记一次数据段（L0 的唯一写入点 `XfField_BindData`）。
+/// ⚠ **槽位号必须互不相同**（同一用例内）⇒ 登记互不覆盖；析构时注销 ⇒ 不留
+///   悬挂登记（否则后续用例的同槽位场会读到上一场的缓冲）。
+class BoundField {
+public:
+    /// @param[in] slot  槽位号（**同一用例内互不相同**）。
+    /// @param[in] nums  元素个数（≤ `kBoundMax`）。
+    /// @param[in] init  初始值（整个数据段填同一值 ⇒ 便于算期望）。
+    BoundField(uint64_t slot, int64_t nums, double init)
+        : handle_(XF_MAKE_HANDLE(1, slot, 1)), nums_(nums)
+    {
+        for (int64_t k = 0; k < kBoundMax; ++k) {
+            data_[k] = init;
+        }
+        XF_ASSERT_OK(XfField_BindData(handle_, data_, nums_, XF_VALUE_F64));
+    }
+    ~BoundField()
+    {
+        XfField_UnbindData(handle_);
+    }
+    BoundField(const BoundField&) = delete;
+    BoundField& operator=(const BoundField&) = delete;
+
+    XfField handle() const { return handle_; }
+    int64_t nums() const { return nums_; }
+    double value(int64_t k) const { return data_[k]; }
+
+private:
+    static constexpr int64_t kBoundMax = 8;   ///< 数据段的定长（**零分配**：栈上数组）
+
+    XfField handle_;
+    double  data_[kBoundMax];
+    int64_t nums_;
+};
+
+/// 取场的**可写数据视图**（测试侧 · L0 计算通道 ADR-0026）
+bool ViewMut(XfField field, double** data, int64_t* nums)
+{
+    void* raw = nullptr;
+    int64_t cnt = 0;
+    XfValueKind kind = XF_VALUE_F64;
+    if (XfField_ViewMut(field, &raw, &cnt, &kind) != XF_OK) {
+        return false;
+    }
+    if (raw == nullptr || cnt <= 0 || kind != XF_VALUE_F64) {
+        return false;
+    }
+    *data = static_cast<double*>(raw);
+    *nums = cnt;
+    return true;
+}
+
+/// 子问题回调：**计数**（每次调用把本场 +1 ⇒ 场值即「本场被解了几次」）
+///
+/// ⚠ 值一直变 ⇒ 场间相对变化**永不**降到判据以下 ⇒ 正好用来钉「内迭代用尽
+///   ⇒ 判定不收敛」这条路径。
+XfStatus CountBlock(void* ctx, const XfField* fields, XfField* out, int32_t subProblemId,
+                    XfCoupledFaultReport* report)
+{
+    (void)ctx; (void)fields; (void)report;
+    double* data = nullptr;
+    int64_t nums = 0;
+    if (!ViewMut(out[subProblemId], &data, &nums)) {
+        return XF_BAD_PARAM;
+    }
+    for (int64_t k = 0; k < nums; ++k) {
+        data[k] += 1.0;
+    }
+    return XF_OK;
+}
+
+/// 子问题回调：**固定点迭代** `x ← (x + 1)/2`（收敛到 1 ⇒ 相对变化逐轮下降）
+XfStatus FixedPointBlock(void* ctx, const XfField* fields, XfField* out,
+                          int32_t subProblemId, XfCoupledFaultReport* report)
+{
+    (void)ctx; (void)fields; (void)report;
+    double* data = nullptr;
+    int64_t nums = 0;
+    if (!ViewMut(out[subProblemId], &data, &nums)) {
+        return XF_BAD_PARAM;
+    }
+    for (int64_t k = 0; k < nums; ++k) {
+        data[k] = (data[k] + 1.0) * 0.5;
+    }
+    return XF_OK;
+}
+
+/// 子问题回调：**常数场**（每次把本场写成 1.0 ⇒ 场的变化只来自父层的欠松弛）
+XfStatus ConstantBlock(void* ctx, const XfField* fields, XfField* out,
+                       int32_t subProblemId, XfCoupledFaultReport* report)
+{
+    (void)ctx; (void)fields; (void)report;
+    double* data = nullptr;
+    int64_t nums = 0;
+    if (!ViewMut(out[subProblemId], &data, &nums)) {
+        return XF_BAD_PARAM;
+    }
+    for (int64_t k = 0; k < nums; ++k) {
+        data[k] = 1.0;
+    }
+    return XF_OK;
+}
+
 /// 断言「槽里还没有任何判定与故障」
 void AssertNoVerdict(XfSolverCtx* ctx)
 {
@@ -219,6 +343,23 @@ void AssertNoReport(XfSolverCtx* ctx)
     std::memset(&rep, 0, sizeof(rep));
     XF_ASSERT_ST(XfCoupled_AskFaultReport(ctx, &rep), XF_NOT_IMPLEMENTED);
     XF_ASSERT_EQ(rep.structSize, 0);
+}
+
+/// 取故障的**值拷贝**（**故障视图可能为空** ⇒ 归零 ⇒ 不解引用空指针）
+///
+/// ⚠ **为什么不用 `v.fault->code` 直接解引用**：断言框架**失败不中断**（单条断言
+///   失败后仍会走到下一行）⇒ 若实现回退到「判定非收敛但没带故障」，直接解引用
+///   会**段错误** ⇒ 把「一条断言失败」放大成「整个套件崩掉」（且崩掉就看不到
+///   其余断言的结果）⇒ 本批新增的迭代用例一律走本助手（空 ⇒ 归零的故障 ⇒
+///   断言照样**报红**而不是崩）。
+XfConvergeFault FaultOf(const XfFaultVerdict* v)
+{
+    XfConvergeFault f{};
+    std::memset(&f, 0, sizeof(f));
+    if (v != nullptr && v->fault != nullptr) {
+        f = *v->fault;
+    }
+    return f;
 }
 
 /// ★ 回调返 `XF_OK` ⇒ 父层 `XF_OK` + 场被更新 + 判定为「成功」
@@ -504,6 +645,212 @@ void CaseHalfUpdatedField()
     XF_ASSERT_EQ(v.hasFault, 1);
 }
 
+/// ★ **内迭代生效**：`subIter` = 5 ⇒ 父层跑 5 轮 ⇒ 每个场被解 5 次（**轮次可观测**）
+///
+/// ⚠ 判据取 1e-12（**永不达成**）⇒ 必然跑满内迭代上限 ⇒ 场值即轮数。
+void CaseSubIterRounds()
+{
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
+    BoundField f0(101, 1, 0.0);
+    BoundField f1(102, 1, 0.0);
+    XfField fields[2];
+    fields[0] = f0.handle();
+    fields[1] = f1.handle();
+
+    XfCoupledConfig cfg = MakeCfg(2);
+    cfg.subIter = 5;
+    cfg.relaxFactor = 1.0;
+    cfg.convResid = 1.0e-12;
+
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, CountBlock, fields));
+
+    // 每轮每个场各解一次 ⇒ 5 轮后每个场的值 = 5
+    XF_ASSERT_NEAR(f0.value(0), 5.0, 1e-15);
+    XF_ASSERT_NEAR(f1.value(0), 5.0, 1e-15);
+
+    // 判据未达成 ⇒ **数值失败**：仍返 XF_OK + 判定「本增量作废」+ 结构化故障
+    XfFaultVerdict v{};
+    std::memset(&v, 0, sizeof(v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
+    XF_ASSERT_EQ(v.hasVerdict, 1);
+    XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CUTBACK));
+    XF_ASSERT_EQ(v.hasFault, 1);
+    XF_ASSERT_TRUE(v.fault != nullptr);
+    const XfConvergeFault f = FaultOf(&v);
+    XF_ASSERT_EQ(f.code, XF_CONV_F_ITER_LIMIT);
+    XF_ASSERT_EQ(f.action, XF_ACT_REDUCE_STEP);
+    XF_ASSERT_EQ(f.iterNums, 5);        // 实跑轮数
+    XF_ASSERT_EQ(f.maxIterNums, 5);      // 轮数上限（= subIter）
+    XF_ASSERT_NEAR(f.residRatio, 1.0 / 5.0, 1e-15);   // 末轮：|5−4| / max(5,4)
+    XF_ASSERT_NEAR(f.residTolerance, 1.0e-12, 1e-15);  // 容差 = convResid
+
+    // 本次**没有回调报告** ⇒ 报告通道里没有报告（父层不编造报告）
+    AssertNoReport(ctx);
+}
+
+/// ★ **收敛判据达成 ⇒ 成功**：固定点迭代第 4 轮的相对变化 ≤ 判据 ⇒ **提前收敛**
+///
+/// ⚠ 固定点迭代 `x ← (x+1)/2` ⇒ `x_k = 1 − 2^{−k}`（二进制可精确表示 ⇒ 期望值
+///   逐位可核对）；相对变化 `|x_{k+1} − x_k| / max(x_{k+1}, x_k)` = 1 / 0.333 / 0.143 /
+///   0.067 ⇒ 第 4 轮首次 ≤ 0.1 ⇒ 判定「已收敛」。
+void CaseConvResidMet()
+{
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
+    BoundField f0(103, 1, 0.0);
+    BoundField f1(104, 1, 0.0);
+    XfField fields[2];
+    fields[0] = f0.handle();
+    fields[1] = f1.handle();
+
+    XfCoupledConfig cfg = MakeCfg(2);
+    cfg.subIter = 10;               // 上限 10 轮（实际第 4 轮就收敛 ⇒ 提前退出）
+    cfg.relaxFactor = 1.0;
+    cfg.convResid = 0.1;
+
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, FixedPointBlock, fields));
+
+    // 恰好跑了 4 轮（0.5 → 0.75 → 0.875 → 0.9375）
+    XF_ASSERT_NEAR(f0.value(0), 0.9375, 1e-15);
+    XF_ASSERT_NEAR(f1.value(0), 0.9375, 1e-15);
+
+    // 判定为「已收敛」+ 无故障
+    XfFaultVerdict v{};
+    std::memset(&v, 0, sizeof(v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
+    XF_ASSERT_EQ(v.hasVerdict, 1);
+    XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CONVERGED));
+    XF_ASSERT_EQ(v.hasFault, 0);
+    XF_ASSERT_TRUE(v.fault == nullptr);
+
+    // 成功 ⇒ 报告通道里没有报告
+    AssertNoReport(ctx);
+}
+
+/// ★ **松弛因子生效**：ω = 0.5 ⇒ 三轮后 0.875；ω = 1 ⇒ 三轮后 1.0（**差异可观测**）
+///
+/// ⚠ 回调把场写成常数 1.0 ⇒ 场的值只由**父层的欠松弛**决定 ⇒ `x ← (1−ω)·x_old
+///   + ω·1.0` ⇒ 0.5 → 0.75 → 0.875。
+void CaseRelaxFactorEffective()
+{
+    // ① ω = 0.5（欠松弛）
+    {
+        AnalysisCtx _ah;
+        XfSolverCtx* const ctx = _ah.ctx;
+        BoundField f0(105, 1, 0.0);
+        BoundField f1(106, 1, 0.0);
+        XfField fields[2];
+        fields[0] = f0.handle();
+        fields[1] = f1.handle();
+
+        XfCoupledConfig cfg = MakeCfg(2);
+        cfg.subIter = 3;
+        cfg.relaxFactor = 0.5;
+        cfg.convResid = 1.0e-12;        // 判据永不达成 ⇒ 跑满 3 轮
+
+        XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, ConstantBlock, fields));
+
+        XF_ASSERT_NEAR(f0.value(0), 0.875, 1e-15);
+        XF_ASSERT_NEAR(f1.value(0), 0.875, 1e-15);
+
+        // 判据未达成 ⇒ 判定「本增量作废」+ 故障带出（不收敛不是状态码）
+        XfFaultVerdict v{};
+        std::memset(&v, 0, sizeof(v));
+        XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
+        XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CUTBACK));
+        XF_ASSERT_EQ(v.hasFault, 1);
+        XF_ASSERT_EQ(FaultOf(&v).code, XF_CONV_F_ITER_LIMIT);
+    }
+
+    // ② ω = 1.0（不松弛）⇒ 同样的三轮 ⇒ 1.0 ⇒ **与 ① 的差异证明 ω 真被消费**
+    {
+        AnalysisCtx _ah;
+        XfSolverCtx* const ctx = _ah.ctx;
+        BoundField f0(107, 1, 0.0);
+        BoundField f1(108, 1, 0.0);
+        XfField fields[2];
+        fields[0] = f0.handle();
+        fields[1] = f1.handle();
+
+        XfCoupledConfig cfg = MakeCfg(2);
+        cfg.subIter = 3;
+        cfg.relaxFactor = 1.0;
+        cfg.convResid = 1.0e-12;
+
+        XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, ConstantBlock, fields));
+
+        XF_ASSERT_NEAR(f0.value(0), 1.0, 1e-15);
+        XF_ASSERT_NEAR(f1.value(0), 1.0, 1e-15);
+    }
+}
+
+/// ★ **算法参数非法 ⇒ `XF_BAD_PARAM`**（**先于任何回调调用** ⇒ 场数组未被触碰）
+void CaseBadAlgoParams()
+{
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
+    BoundField f0(109, 1, 0.0);
+    XfField fields[1];
+    fields[0] = f0.handle();
+
+    const XfCoupledConfig cfg = MakeCfg(1);
+
+    XfCoupledConfig zeroIter = cfg;
+    zeroIter.subIter = 0;
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &zeroIter, CountBlock, fields), XF_BAD_PARAM);
+
+    XfCoupledConfig negIter = cfg;
+    negIter.subIter = -3;
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &negIter, CountBlock, fields), XF_BAD_PARAM);
+
+    XfCoupledConfig bigRelax = cfg;
+    bigRelax.relaxFactor = 1.5;
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &bigRelax, CountBlock, fields), XF_BAD_PARAM);
+
+    XfCoupledConfig negRelax = cfg;
+    negRelax.relaxFactor = -0.5;
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &negRelax, CountBlock, fields), XF_BAD_PARAM);
+
+    XfCoupledConfig negResid = cfg;
+    negResid.convResid = -1.0e-3;
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &negResid, CountBlock, fields), XF_BAD_PARAM);
+
+    XfCoupledConfig badKind = cfg;
+    badKind.kind = XfTest::BadEnum<XfCouplingKind>(99);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &badKind, CountBlock, fields), XF_BAD_PARAM);
+
+    // ★ 场数组**未被触碰**（回调从未被调用 ⇒ 值原样）
+    XF_ASSERT_NEAR(f0.value(0), 0.0, 1e-15);
+    // 参数非法 ⇒ 不写判定、不写报告
+    AssertNoVerdict(ctx);
+    AssertNoReport(ctx);
+}
+
+/// ★ **强耦合忽略 `subIter`**（`Solver/Coupled.h` 的字段承诺）⇒ 只跑一轮
+void CaseKindIgnoresSubIter()
+{
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
+    BoundField f0(110, 1, 0.0);
+    BoundField f1(111, 1, 0.0);
+    XfField fields[2];
+    fields[0] = f0.handle();
+    fields[1] = f1.handle();
+
+    XfCoupledConfig cfg = MakeCfg(2);
+    cfg.subIter = 5;
+    cfg.relaxFactor = 1.0;
+    cfg.convResid = 1.0e-12;
+    cfg.kind = XF_CPL_STRONG;          // 强耦合 ⇒ `subIter` 被忽略
+
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, CountBlock, fields));
+
+    // 只跑一轮 ⇒ 每个场只被解一次（弱耦合同样配置会跑 5 轮 ⇒ 值 = 5）
+    XF_ASSERT_NEAR(f0.value(0), 1.0, 1e-15);
+    XF_ASSERT_NEAR(f1.value(0), 1.0, 1e-15);
+}
+
 }  // namespace
 
 /// 契约用例（裁定 131）：**独立创建的 ctx**（非分析层内嵌）⇒ 族私有状态槽无处可取
@@ -538,6 +885,11 @@ int main()
     CaseAskFaultReport();
     CaseDeterminism();
     CaseHalfUpdatedField();
+    CaseSubIterRounds();
+    CaseConvResidMet();
+    CaseRelaxFactorEffective();
+    CaseBadAlgoParams();
+    CaseKindIgnoresSubIter();
     XfTest::Report("Unit/Solver/CoupledFault");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }
