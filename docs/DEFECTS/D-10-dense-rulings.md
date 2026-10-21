@@ -3251,3 +3251,24 @@
 
 **关联章节**：`src/Solver/FatigueCurve/FatigueCurve.cpp` · `tests/Unit/Solver/TestFatigueCurve.cpp`（asserts=78）· `include/XF/Solver/FatigueCurve.h`（**rev2**）· `src/Core/Service/Mem.cpp`（**rev2** · Arena 增长定尺修复）· `src/Solver/SolverInternal.h`（rev5 · `XF_FAMILY_FATIGUE` 槽 + `XfSolver_AskFamilyState`）· `src/Solver/Analysis/Analysis.cpp`（rev9 · 接缝实现）· `tools/deadopts.py`（**10 条新登记**）· `include/XF/Solver/CoupledFault.h`（**rev3**）· `build/arena_probe.cpp` + `build/arena_mutate.sh`（负责人反向验证）。
 裁定 78、裁定 115、裁定 129。
+
+---
+
+## 裁定 131：耦合族的**族槽迁移**完成（裁定 129 裁定② 的执行 · **负责人亲自做**）—— **L1 争用**与 **L2 泄漏**同时消除 · 新增**层内核内接缝** `XfSolver_AskCtxFamilyState` ⇒ **公共面零变化** · 冻结头 `CoupledFault.h` **rev4**（写明 `ctx` 必须是**分析层内上下文**）· **ctest 59 → 60 全绿**
+
+- **来源**：裁定 129 判定的集成项 `SOLVER-FAMILY-SLOT-MIGRATION`（owner = 负责人；因 `SolverInternal.h` 的写入权归我 ⇒ **不派工，亲自执行**）。
+- **⚠⚠ 自订正（我裁定 129 裁定② 的处方本身不可实施）**：裁定 129 裁定② 写的是「报告存储**必须**迁入 `SolverInternal.h` 的族私有状态表并新增 `XF_FAMILY_COUPLED` 槽」⇒ ⇒ 但**耦合族入口只有 `ctx`、没有分析句柄** ⇒ **族侧触不到分析层持有的族表** ⇒ ⇒ ⇒ **原处方缺一个环节** ⇒ 我复核后的落法（**公共面零变化**）：
+  1. `src/Solver/SolverInternal.h`：`XfFamilyId` **追加** `XF_FAMILY_COUPLED = 5`（**不改既有成员的值与顺序** ⇒ 四个族的槽号不变 ⇒ 表布局只**增长**）· `XF_FAMILY_COUNT` 随之 +1 · 新增 `XfCoupledFaultState`（报告存储）· `XfFamilyStateSize` 增一条 case；
+  2. **新增层内核内接缝 `XfSolver_AskCtxFamilyState(ctx, fam, create, out)`**（声明在层内私有头 · 定义在 `Analysis.cpp`）：**按 ctx 反查归属分析**（`&impl->ctx == ctx` ⇒ **只认分析层内嵌 ctx**）⇒ 由分析层代为「分配点唯一」地建表/建槽 ⇒ ⇒ **族侧只填槽、不分配、不释放** ⇒ ⇒ **公共面零变化**（层内私有头 ⇒ 不入 ABI 快照）。
+- **✅ 顺带查明的事实（此前我的推断有误，现已坐实）**：`XfSolverCtx::familyState` 是**族状态表的挂载点**（`SolverInternal.h` 与 `LayerCtx.h` 均如此登记），**由分析层挂上去**（`Analysis.cpp` 的 `EnsureFamilyState`：`impl->ctx.familyState = table`）⇒ ⇒ **L1 坐实**：耦合族自挂块 ⇒ **与分析层的族表争用同一挂载点** ⇒ 先到者把另一方的指针冲掉 ⇒ **整族不可用**；⇒ ⇒ **L2 坐实**：自挂块走 `XfMem_Alloc` ⇒ **永不释放** ⇒ **泄漏** ⇒ ⇒ ⇒ 迁移后**两条同时消除**（块由分析层从**分析自己的 Arena** 分配 ⇒ 随分析销毁整体释放）。
+- **⚠ 契约变化（诚实登记）**：本入口现在要求 `ctx` 是**分析层内上下文**（由**公共**入口 `XfSolver_AskCtx` 取得）⇒ ⇒ **独立创建的 ctx ⇒ 报告通道不可用 ⇒ 数值失败路径返 `XF_BAD_PARAM`**（**不是**覆盖任何既有状态）⇒ ⇒ 冻结头 `CoupledFault.h` **rev4** 把这条写明（**纯散文** ⇒ 接口/字段/枚举/宏**一字未动** ⇒ **ABI 条目逐字不动** ⇒ `abi --check` 仍 **2582 条**）⇒ ⇒ **失败矩阵块的码集合不变**（`XF_BAD_PARAM` 已在该行里）⇒ ⇒ **不构成契约变更面扩大**。
+- **✅ 接线（负责人）**：**摘桩** `src/Solver/CoupledFault/Stub.cpp`（桩与实现**同批切换** ⇒ 不留链接期重复符号）· `src/CMakeLists.txt` 接 `Solver/Coupled/CoupledFault.cpp` · `tests/CMakeLists.txt` 注册 `xf_tests_solver_coupledfault` / `unit_solver_coupledfault` ⇒ ⇒ **测试清单 59 → 60**。
+- **✅ 验收实测**：耦合族单测 **asserts=133 failed=0**（组员原 119 + 我补的契约用例 12 + 同步后的期望码 2）· **ctest 60/60 全绿**（178.18 s）· **15 道门禁全绿**（`abi` **2582 条 / 一致** · `lint` 0(214) · `plancheck` **0 处** · `matrix_geom` 0 · `failmatrix` 0 · `prose` PM001 0 · `deadopts` 违规 0（登记 21）· `dispatch` 179 项通过 · `gen_stub` 桩同步 0）⇒ ⇒ **公共面零变化**（ABI 条目数与内容均未动）。
+- **⚠ 登记（三条过程教训 · 都是我自己踩的）**：
+  1. **改了实现口径却没同步测试**：裁定 130 裁定④ 把「报告类别缺失」由 `XF_BAD_PARAM` 改判 `XF_INVALID_DATA`，我改了实现却**当时漏改组员的测试** ⇒ **由 ctest 抓到**（`CaseNoCategory` 判红）⇒ ⇒ **纪律**：**改实现口径 ⇒ 必须同步找出该口径的断言**（门禁能抓到，但代价是一次失败的回归）。
+  2. **全局字符串替换会误伤**：我把测试里的 `&ctx` 全量替换成 `ctx`（指针化）⇒ **误伤** `MakeCtx()` 内部的 `std::memset(&ctx, …)` 与 `XfSolverCtx_Init(&ctx)` ⇒ 由**编译器**抓到（类型错）⇒ ⇒ **纪律**：**全局替换必须逐处核对**（与「禁脚本化行范围改源码」同族 ⇒ 脚本改源码 ⇒ 必须逐处验收）。
+  3. **P004 的 46 行窗口是硬约束**：我把头部的「导出」清单写成两行 ⇒ 「线程」字段被顶到第 47 行 ⇒ **P004 判红**（与疲劳组员当初撞的是同一个坑）⇒ ⇒ 修法 = 压缩「依赖」字段省一行 ⇒ ⇒ **纪律**：**层内私有头加符号时，行数预算是硬约束**（要么压缩、要么把新增内容放到变更记录里）。
+- **⚠ 遗留（如实登记）**：① 「独立 ctx ⇒ 报告通道不可用」这条**新契约**目前只由**测试**钉住，公共面散文已写（rev4）⇒ **宿主迁移说明**仍待 0.1.0→0.2.0 的破坏性变更公告统一发布；② 本族**尚无算法**（`XfCoupled_Solve` 仍是桩 ⇒ 新入口是唯一耦合求解器）⇒ 「`cfg` 的算法参数不被消费」这条**契约缺口**仍在 ⇒ 由 `COUPLED-ALGO-ITERATION` 批次消解（已解锁 ⇒ **可开工**）。
+
+**关联章节**：`src/Solver/SolverInternal.h`（`XF_FAMILY_COUPLED` 槽 · `XfCoupledFaultState` · `XfSolver_AskCtxFamilyState` 声明）· `src/Solver/Analysis/Analysis.cpp`（接缝实现：**按 ctx 反查归属分析**）· `src/Solver/Coupled/CoupledFault.cpp`（改走族槽）· `tests/Unit/Solver/TestCoupledFault.cpp`（asserts=133）· `include/XF/Solver/CoupledFault.h`（**rev4**）· `src/CMakeLists.txt` + `tests/CMakeLists.txt`（接线与摘桩）。
+裁定 78、裁定 79、裁定 129、裁定 130。

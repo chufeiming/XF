@@ -218,10 +218,11 @@ xf_add_library(xf_solver SOURCES
     Solver/Analysis/Analysis.cpp
     Solver/Convergence/Convergence.cpp
     Solver/Coupled/Stub.cpp
-    # ✅ `Solver/CoupledFault/Stub.cpp` **已接线**（2026-10-21，负责人冻结 `CoupledFault.h`）：
-    #   耦合子问题的故障带出契约（裁定 79 走乙）**尚无实现** ⇒ 2 个入口由生成桩承接
-    #   （恒返 `XF_NOT_IMPLEMENTED`）⇒ 实现批次 = `COUPLED-CALLBACK-NEWCTX`。
-    Solver/CoupledFault/Stub.cpp
+    # ✅ `Solver/Coupled/CoupledFault.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 131）：
+    #   耦合子问题的**故障带出**落地（裁定 79 走乙）⇒ **`Solver/CoupledFault/Stub.cpp`
+    #   已同批摘除**（桩与实现同批切换）。报告住在**族私有状态表的 `XF_FAMILY_COUPLED`
+    #   槽**（分配点唯一在分析层 ⇒ 随分析 Arena 释放 ⇒ 无泄漏、且不与族表争用挂载点）。
+    Solver/Coupled/CoupledFault.cpp
     Solver/Explicit/Stub.cpp
     Solver/Fault/Fault.cpp
     Solver/FaultText/FaultText.cpp

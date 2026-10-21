@@ -1106,6 +1106,51 @@ XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx)
     return XF_OK;
 }
 
+// ── 按 ctx 取族私有状态槽（**层内核内接缝**：声明在 src/Solver/SolverInternal.h）──
+//
+//   **为什么要有它**：族私有块的**分配点唯一**在分析层（裁定 78 的 D2/D6 ⇒ 从**分析
+//   自己的 Arena** 分配 ⇒ 随分析销毁整体释放）⇒ 族侧只填槽、不分配不释放。而**族
+//   入口拿到的只有 ctx**（不是分析句柄）⇒ 族侧无法自己触达分析层 ⇒ 由本层**反查
+//   归属分析**（ctx 是某个存活分析的 `&impl->ctx`）⇒ 代为打开通道。
+//   ⚠ **反查是受控的**：只认**分析层内嵌的 ctx** ⇒ 独立创建的 ctx 一律不认（⇒
+//     `XF_BAD_PARAM`）⇒ **不会**把别处的内存当成族私有块。
+//   ⚠ **不与族状态表争用**：表由本层挂在 `impl->ctx.familyState` 上 ⇒ 族**不得**自
+//     行占用该挂载点（否则先到者冲掉另一方 ⇒ 整族不可用）。
+XfStatus XfSolver_AskCtxFamilyState(XfSolverCtx* ctx, XfFamilyId fam, int32_t create,
+                                    void** out)
+{
+    if (ctx == nullptr || out == nullptr) {
+        return XF_BAD_PARAM;               // 参数非法 ⇒ **不写出参**
+    }
+    const int32_t f = static_cast<int32_t>(fam);
+    if (f < 0 || f >= static_cast<int32_t>(XF_FAMILY_COUNT)) {
+        return XF_BAD_PARAM;               // 族标识越界（内部误用）
+    }
+    // 反查归属：ctx 必须是**某个存活分析**的内嵌 ctx
+    AnalysisImpl* owner = nullptr;
+    AnalysisTableT& t = AnalysisTable();
+    for (uint64_t i = 0; i < static_cast<uint64_t>(kAnalysisSlotCap); ++i) {
+        AnalysisImpl* a = t.slot[i];
+        if (a != nullptr && a->live != 0u && &a->ctx == ctx) {
+            owner = a;
+            break;
+        }
+    }
+    if (owner == nullptr) {
+        return XF_BAD_PARAM;               // **不是分析层内上下文** ⇒ 通道不可用
+    }
+    if (create != 0) {
+        const XfStatus st = EnsureFamilyState(owner, fam);   // ★ 分配点唯一在本层
+        if (st != XF_OK) {
+            return st;                     // XF_OOM（**失败不写出参**）
+        }
+    }
+    XfFamilyTable* table = owner->familyTable;
+    *out = (table == nullptr) ? nullptr
+                               : table->slots[static_cast<size_t>(f)].state;
+    return XF_OK;
+}
+
 // ── 族私有状态槽的借用入口（**层内核内接缝**：声明在 src/Solver/SolverInternal.h）──
 //   **为什么在分析层**：族私有状态块的**分配点唯一**在分析层（裁定 78 的 D2/D6：
 //   从**分析自己的 Arena** 分配 ⇒ 随分析销毁整体释放；**族只填槽、不分配、不

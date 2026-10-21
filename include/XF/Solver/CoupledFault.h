@@ -72,6 +72,13 @@
  *                        缺失 ⇒ **一律 `XF_INVALID_DATA`**（原实现对后者返
  *                        `XF_BAD_PARAM` ⇒ 那是「**参数本身非法**」，指调用方自己
  *                        的参数 ⇒ 而这里是**回调交来的报告**无效 ⇒ 父层无过错）。
+ *      2026-10-21  rev4  **冻结后缺陷订正**（D-10 裁定 131；**纯散文** ⇒ 接口/字段/枚
+ *                        举/宏**一字未动** ⇒ ABI 条目逐字不动）：**写明 `ctx` 的要求**
+ *                        ——本入口要求 `ctx` 是**分析层内上下文**（由公共入口
+ *                        `XfSolver_AskCtx` 取得）⇒ 故障报告住在**族私有状态槽**
+ *                        （`XF_FAMILY_COUPLED`）⇒ 随分析存活与释放 ⇒ 独立创建的 ctx
+ *                        ⇒ 报告通道不可用 ⇒ 数值失败路径返 `XF_BAD_PARAM`
+ *                        （**失败矩阵块的码集合不变**：`XF_BAD_PARAM` 已在该行里）
  *============================================================================*/
 #ifndef XF_SOLVER_COUPLEDFAULT_H
 #define XF_SOLVER_COUPLEDFAULT_H
@@ -150,6 +157,11 @@ typedef XfStatus (*XfCoupledBlockFn)(void* ctx, const XfField* fields,
 /**
  * @brief 求解一个耦合增量（**带故障带出**）。**[STABLE]**
  * @param[in]     ctx   层内上下文（**首字段是 XfFaultCtx**；父层据此写故障槽）。
+ *         ⚠ **裁定 131 订正**：本入口要求 `ctx` 是**分析层内上下文**（由公共入口
+ *         `XfSolver_AskCtx` 取得）⇒ 故障报告存放在**族私有状态槽**
+ *         （`XF_FAMILY_COUPLED`）⇒ **随分析存活与释放** ⇒ 若 `ctx` 是独立创建的
+ *         （非分析层内嵌）⇒ **报告通道不可用** ⇒ 数值失败路径返回 `XF_BAD_PARAM`
+ *         （**不是**覆盖任何既有状态）。
  * @param[in]     cfg   耦合配置（structSize 须等于 sizeof(XfCoupledConfig)；⚠
  *         **裁定 130 订正**：本入口**只消费** `structSize` 与 `fieldNums`；
  *         **算法参数**（`subIter` / `relaxFactor` / `convResid`）与**其它子域**

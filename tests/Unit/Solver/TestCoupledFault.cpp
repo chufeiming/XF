@@ -37,6 +37,8 @@
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 79 承载实现的契约测试）
  *============================================================================*/
+#include "XF/Core/Handle.h"
+#include "XF/Solver/Analysis.h"
 #include "XF/Solver/CoupledFault.h"
 
 #include "XF/Solver/Fault.h"
@@ -78,6 +80,45 @@ XfSolverCtx MakeCtx()
     XF_ASSERT_OK(XfSolverCtx_Init(&ctx));
     return ctx;
 }
+
+/// 造一份**合法的分析规格**（版本化字段逐项填对；网格可空 ⇒ 本项不校验网格活性）
+XfAnalysisSpec MakeSpec()
+{
+    XfAnalysisSpec spec{};
+    std::memset(&spec, 0, sizeof(spec));
+    spec.structSize = static_cast<int32_t>(sizeof(XfAnalysisSpec));
+    spec.mesh = XF_HANDLE_NULL;
+    spec.domainNums = 1;
+    spec.stepReserve = 0;
+    spec.parallel.structSize = static_cast<int32_t>(sizeof(XfParallelConfig));
+    spec.parallel.threadNums = 1;
+    spec.parallel.pinCore = 1;
+    spec.parallel.balancedChunks = 1;
+    spec.parallel.numaAware = 0;
+    return spec;
+}
+
+/// 造一个**分析层内上下文**（⚠ 耦合族的报告通道要求这种 ctx：族私有状态槽挂在
+/// **分析层**的 ctx 上 ⇒ 由公共入口 `XfSolver_AskCtx` 取得 ⇒ 独立创建的 ctx 没有
+/// 族状态槽 ⇒ 报告无处可放 ⇒ 见冻结头 rev4 的说明）。
+struct AnalysisCtx {
+    XfAnalysis   ana;     ///< 分析句柄（**整数句柄族** ⇒ 传地址）
+    XfSolverCtx* ctx;
+    AnalysisCtx() : ana(XF_HANDLE_NULL), ctx(nullptr)
+    {
+        const XfAnalysisSpec spec = MakeSpec();
+        XF_ASSERT_OK(XfAnalysis_Create(&spec, &ana));
+        XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
+    }
+    ~AnalysisCtx()
+    {
+        if (XF_HANDLE_VALID(ana) == XF_OK) {
+            XfAnalysis_Destroy(&ana);
+        }
+    }
+    AnalysisCtx(const AnalysisCtx&) = delete;
+    AnalysisCtx& operator=(const AnalysisCtx&) = delete;
+};
 
 /// 造一份合规的耦合配置
 XfCoupledConfig MakeCfg(int32_t fieldNums)
@@ -183,12 +224,13 @@ void AssertNoReport(XfSolverCtx* ctx)
 /// ★ 回调返 `XF_OK` ⇒ 父层 `XF_OK` + 场被更新 + 判定为「成功」
 void CaseSolveSuccess()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeOk);
 
-    XF_ASSERT_OK(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields));
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields));
 
     // 场被更新：out[0] = 基址 + **最后一次**子问题号 ⇒ 每个子问题调用一次
     XF_ASSERT_EQ(static_cast<uint64_t>(fields[0]), kOutTraceBase + 2u);
@@ -201,7 +243,7 @@ void CaseSolveSuccess()
     // 判定为「成功」：已收敛、无故障
     XfFaultVerdict v{};
     std::memset(&v, 0, sizeof(v));
-    XF_ASSERT_OK(XfSolver_AskVerdict(&ctx, &v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
     XF_ASSERT_EQ(v.structSize, static_cast<int32_t>(sizeof(XfFaultVerdict)));
     XF_ASSERT_EQ(v.hasVerdict, 1);
     XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CONVERGED));
@@ -209,23 +251,24 @@ void CaseSolveSuccess()
     XF_ASSERT_TRUE(v.fault == nullptr);
 
     // 成功 ⇒ 报告通道里没有报告
-    AssertNoReport(&ctx);
+    AssertNoReport(ctx);
 }
 
 /// ★ 数学段「算不动」⇒ 父层**仍返 XF_OK** + 判定 CUTBACK + 故障槽 = 回调报告
 void CaseMathNoConverge()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeMath);
 
-    XF_ASSERT_OK(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields));
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields));
 
     // 判定：固定 `XF_STEP_CUTBACK`（本增量作废、等待重试）
     XfFaultVerdict v{};
     std::memset(&v, 0, sizeof(v));
-    XF_ASSERT_OK(XfSolver_AskVerdict(&ctx, &v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
     XF_ASSERT_EQ(v.hasVerdict, 1);
     XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CUTBACK));
     XF_ASSERT_EQ(v.hasFault, 1);
@@ -243,7 +286,7 @@ void CaseMathNoConverge()
     // 报告：码**原样保留**在 status 里（不翻译）+ subProblemId = 本次子问题号
     XfCoupledFaultReport rep{};
     std::memset(&rep, 0, sizeof(rep));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&ctx, &rep));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(ctx, &rep));
     XF_ASSERT_EQ(rep.structSize, static_cast<int32_t>(sizeof(XfCoupledFaultReport)));
     XF_ASSERT_ST(rep.status, XF_MATH_NO_CONVERGE);
     XF_ASSERT_EQ(rep.subProblemId, 0);
@@ -259,23 +302,24 @@ void CaseMathNoConverge()
 /// ★ 线代段「迭代未达容差」⇒ 同上，且**码原样保留**
 void CaseLinalgNoConverge()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeLinalg);
 
-    XF_ASSERT_OK(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields));
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields));
 
     XfFaultVerdict v{};
     std::memset(&v, 0, sizeof(v));
-    XF_ASSERT_OK(XfSolver_AskVerdict(&ctx, &v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
     XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CUTBACK));
     XF_ASSERT_EQ(v.hasFault, 1);
     XF_ASSERT_EQ(v.fault->code, XF_CONV_F_ITER_LIMIT);
 
     XfCoupledFaultReport rep{};
     std::memset(&rep, 0, sizeof(rep));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&ctx, &rep));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(ctx, &rep));
     XF_ASSERT_ST(rep.status, XF_LINALG_NO_CONVERGE);
     XF_ASSERT_EQ(rep.code, XF_CONV_F_ITER_LIMIT);
 }
@@ -283,68 +327,74 @@ void CaseLinalgNoConverge()
 /// ★ 白名单外的码 ⇒ 父层**原样返回该码**（**不是** XF_INVALID_DATA）+ **不写槽**
 void CaseForeignCodePassthrough()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeForeign);
 
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields), XF_LINALG_SINGULAR);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields), XF_LINALG_SINGULAR);
 
     // 不写槽：判定与故障都还是「尚无」
-    AssertNoVerdict(&ctx);
-    AssertNoReport(&ctx);
+    AssertNoVerdict(ctx);
+    AssertNoReport(ctx);
 }
 
 /// ★ 回调返白名单码但**报告不可用**（structSize 不符）⇒ XF_INVALID_DATA + 不写槽
 void CaseInvalidReport()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeBadSize);
 
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields), XF_INVALID_DATA);
-    AssertNoVerdict(&ctx);
-    AssertNoReport(&ctx);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields), XF_INVALID_DATA);
+    AssertNoVerdict(ctx);
+    AssertNoReport(ctx);
 }
 
 /// ★ 报告无判别类别 ⇒ 写不出故障 ⇒ XF_BAD_PARAM（**绝不降级 XF_OK**）
 void CaseNoCategory()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeNoCategory);
 
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields), XF_BAD_PARAM);
-    AssertNoVerdict(&ctx);
-    AssertNoReport(&ctx);
+    // ⚠ 裁定 130 裁定④：**类别缺失**与「尺寸不符」**同码** ⇒ `XF_INVALID_DATA`
+    //   （那是**回调交来的报告**无效 ⇒ 父层无过错 ⇒ 不是「参数本身非法」）。
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields), XF_INVALID_DATA);
+    AssertNoVerdict(ctx);
+    AssertNoReport(ctx);
 }
 
 /// ★ 父层参数非法 ⇒ XF_BAD_PARAM + **场数组未被触碰**
 void CaseBadParams()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeOk);
 
     XF_ASSERT_ST(XfCoupled_SolveFault(nullptr, &cfg, TestBlock, fields), XF_BAD_PARAM);
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, nullptr, TestBlock, fields), XF_BAD_PARAM);
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &cfg, nullptr, fields), XF_BAD_PARAM);
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, nullptr), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, nullptr, TestBlock, fields), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &cfg, nullptr, fields), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &cfg, TestBlock, nullptr), XF_BAD_PARAM);
 
     XfCoupledConfig badSize = cfg;
     badSize.structSize = static_cast<int32_t>(sizeof(XfCoupledConfig)) + 1;
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &badSize, TestBlock, fields), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &badSize, TestBlock, fields), XF_BAD_PARAM);
 
     XfCoupledConfig zeroFields = cfg;
     zeroFields.fieldNums = 0;
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &zeroFields, TestBlock, fields), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &zeroFields, TestBlock, fields), XF_BAD_PARAM);
 
     XfCoupledConfig tooManyFields = cfg;
     tooManyFields.fieldNums = 100000;
-    XF_ASSERT_ST(XfCoupled_SolveFault(&ctx, &tooManyFields, TestBlock, fields), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_SolveFault(ctx, &tooManyFields, TestBlock, fields), XF_BAD_PARAM);
 
     // ctx 形状不符（不是层内上下文）⇒ 通道不可用 ⇒ XF_BAD_PARAM
     XfFaultCtx raw{};
@@ -360,27 +410,28 @@ void CaseBadParams()
 /// ★ 报告查询入口：尚无报告 ⇒ NOT_IMPLEMENTED（MILD）+ 不写 out；有报告 ⇒ 只读视图
 void CaseAskFaultReport()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
 
     XfCoupledFaultReport rep{};
     std::memset(&rep, 0, sizeof(rep));
     rep.structSize = 12345;                       // 哨兵：失败时出参保持原值
-    XF_ASSERT_ST(XfCoupled_AskFaultReport(&ctx, &rep), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_ST(XfCoupled_AskFaultReport(ctx, &rep), XF_NOT_IMPLEMENTED);
     XF_ASSERT_EQ(rep.structSize, 12345);
 
     XF_ASSERT_ST(XfCoupled_AskFaultReport(nullptr, &rep), XF_BAD_PARAM);
-    XF_ASSERT_ST(XfCoupled_AskFaultReport(&ctx, nullptr), XF_BAD_PARAM);
+    XF_ASSERT_ST(XfCoupled_AskFaultReport(ctx, nullptr), XF_BAD_PARAM);
     XF_ASSERT_EQ(rep.structSize, 12345);
 
     // 有报告 ⇒ 只读视图（内容与回调写的一致）
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModeMath);
-    XF_ASSERT_OK(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields));
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields));
 
     XfCoupledFaultReport got{};
     std::memset(&got, 0, sizeof(got));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&ctx, &got));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(ctx, &got));
     XF_ASSERT_EQ(got.structSize, static_cast<int32_t>(sizeof(XfCoupledFaultReport)));
     XF_ASSERT_ST(got.status, XF_MATH_NO_CONVERGE);
     XF_ASSERT_EQ(got.subProblemId, 0);
@@ -391,7 +442,7 @@ void CaseAskFaultReport()
     // 再取一次 ⇒ 逐位相同（视图稳定 ⇒ 无隐藏时间戳/指针抖动）
     XfCoupledFaultReport again{};
     std::memset(&again, 0, sizeof(again));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&ctx, &again));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(ctx, &again));
     XF_ASSERT_TRUE(std::memcmp(&got, &again, sizeof(got)) == 0);
 }
 
@@ -400,42 +451,45 @@ void CaseDeterminism()
 {
     const XfCoupledConfig cfg = MakeCfg(3);
 
-    XfSolverCtx a = MakeCtx();
+    AnalysisCtx _aha;
+    XfSolverCtx* const a = _aha.ctx;
     XfField fa[3];
     MakeFields(fa, kModeMath);
-    XF_ASSERT_OK(XfCoupled_SolveFault(&a, &cfg, TestBlock, fa));
+    XF_ASSERT_OK(XfCoupled_SolveFault(a, &cfg, TestBlock, fa));
 
-    XfSolverCtx b = MakeCtx();
+    AnalysisCtx _ahb;
+    XfSolverCtx* const b = _ahb.ctx;
     XfField fb[3];
     MakeFields(fb, kModeMath);
-    XF_ASSERT_OK(XfCoupled_SolveFault(&b, &cfg, TestBlock, fb));
+    XF_ASSERT_OK(XfCoupled_SolveFault(b, &cfg, TestBlock, fb));
 
     XfCoupledFaultReport ra{};
     XfCoupledFaultReport rb{};
     std::memset(&ra, 0, sizeof(ra));
     std::memset(&rb, 0, sizeof(rb));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&a, &ra));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&b, &rb));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(a, &ra));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(b, &rb));
     XF_ASSERT_TRUE(std::memcmp(&ra, &rb, sizeof(ra)) == 0);
-    XF_ASSERT_TRUE(std::memcmp(&a.fault, &b.fault, sizeof(a.fault)) == 0);
+    XF_ASSERT_TRUE(std::memcmp(&a->fault, &b->fault, sizeof(a->fault)) == 0);
 
     // 同一上下文上再跑一次同样输入 ⇒ 报告与故障槽仍逐位相同
     XfCoupledFaultReport ra2{};
     std::memset(&ra2, 0, sizeof(ra2));
-    XF_ASSERT_OK(XfCoupled_SolveFault(&a, &cfg, TestBlock, fa));
-    XF_ASSERT_OK(XfCoupled_AskFaultReport(&a, &ra2));
+    XF_ASSERT_OK(XfCoupled_SolveFault(a, &cfg, TestBlock, fa));
+    XF_ASSERT_OK(XfCoupled_AskFaultReport(a, &ra2));
     XF_ASSERT_TRUE(std::memcmp(&ra, &ra2, sizeof(ra)) == 0);
 }
 
 /// ★ 失败后场半更新 ⇒ 父层**不尝试回滚**（场内容 = 回调留下的半更新状态）
 void CaseHalfUpdatedField()
 {
-    XfSolverCtx ctx = MakeCtx();
+    AnalysisCtx _ah;
+    XfSolverCtx* const ctx = _ah.ctx;
     const XfCoupledConfig cfg = MakeCfg(3);
     XfField fields[3];
     MakeFields(fields, kModePartial);
 
-    XF_ASSERT_OK(XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields));
+    XF_ASSERT_OK(XfCoupled_SolveFault(ctx, &cfg, TestBlock, fields));
 
     // 回调只写了 out[0] ⇒ 场数组里：槽 0 是新值、槽 1 保持旧值（**半更新**）
     XF_ASSERT_EQ(static_cast<uint64_t>(fields[0]), kOutTraceBase);
@@ -445,15 +499,34 @@ void CaseHalfUpdatedField()
     // 父层**不回滚** ⇒ 判定仍是 CUTBACK（本次增量作废、须整族重解）
     XfFaultVerdict v{};
     std::memset(&v, 0, sizeof(v));
-    XF_ASSERT_OK(XfSolver_AskVerdict(&ctx, &v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
     XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CUTBACK));
     XF_ASSERT_EQ(v.hasFault, 1);
 }
 
 }  // namespace
 
+/// 契约用例（裁定 131）：**独立创建的 ctx**（非分析层内嵌）⇒ 族私有状态槽无处可取
+/// ⇒ **报告通道不可用** ⇒ 数值失败路径返 `XF_BAD_PARAM`（**不是**覆盖任何既有状态）。
+void CaseStandaloneCtx()
+{
+    XfSolverCtx ctx = MakeCtx();
+    XfCoupledConfig cfg = MakeCfg(3);
+    XfField fields[3];
+    MakeFields(fields, kModeMath);   // 回调返**白名单码**（数值失败）⇒ 父层要写报告
+    // 父层**本应**写报告 ⇒ 但通道不可用 ⇒ 明确失败
+    const XfStatus st = XfCoupled_SolveFault(&ctx, &cfg, TestBlock, fields);
+    XF_ASSERT_ST(st, XF_BAD_PARAM);
+    // 独立 ctx ⇒ 报告通道不可用 ⇒ 问报告返「尚无报告」而非崩
+    XfCoupledFaultReport rep{};
+    std::memset(&rep, 0, sizeof(rep));
+    rep.structSize = static_cast<int32_t>(sizeof(XfCoupledFaultReport));
+    XF_ASSERT_ST(XfCoupled_AskFaultReport(&ctx, &rep), XF_NOT_IMPLEMENTED);
+}
+
 int main()
 {
+    CaseStandaloneCtx();
     std::printf("=== XF 单元测试 · L8 耦合子问题故障带出（D-10 裁定 79）===\n");
     CaseSolveSuccess();
     CaseMathNoConverge();

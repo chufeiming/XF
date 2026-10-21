@@ -41,7 +41,7 @@
  *============================================================================*/
 #include "XF/Solver/CoupledFault.h"
 
-#include "XF/Core/Mem.h"       // XfMem_Alloc（报告槽的存储；禁裸分配）
+#include "SolverInternal.h"     // 层内私有头：族私有状态表（XF_FAMILY_COUPLED 槽）
 #include "XF/Solver/Fault.h"   // XfSolver_ReportVerdict（写层内上下文的故障槽）
 #include "XF/Solver/LayerCtx.h"// XfSolverCtx（层内上下文：首字段是故障槽）
 
@@ -50,24 +50,8 @@
 
 namespace {
 
-/// 本族私有状态块的**魔数**（挂载点上的识别用 ⇒ 与族状态表区分）
-constexpr int32_t kCoupledStateMagic = 0x434F5550;
-
 /// 父层另备的出参场缓冲的容量上限（**定长 ⇒ 求解路径零分配、零分配失败模式**）
 constexpr int32_t kCoupledMaxFields = 64;
-
-/// 本族私有状态（**内核私有**：挂在层内上下文的族状态挂载点上）
-///
-/// ⚠ **为什么需要它**：`XfConvergeFault` 里**没有** `subProblemId` 槽、也没有
-///   「回调返回的确切码」槽 ⇒ 故障槽装不下报告 ⇒ 报告只能另存一份，由
-///   `XfCoupled_AskFaultReport` 读回（冻结头明确「宿主只能经它读到」）。
-struct CoupledFaultState {
-    int32_t             structSize;  ///< == sizeof(CoupledFaultState)
-    int32_t             magic;       ///< kCoupledStateMagic（识别用）
-    int32_t             hasReport;   ///< 1 = 有最近一次回调报告
-    int32_t             _pad0;       ///< 显式填充至 8 字节对齐
-    XfCoupledFaultReport report;     ///< 最近一次**数值失败**时转发的回调报告
-};
 
 /// 取层内上下文（**首字段约定**：故障槽在偏移 0；形状不符即空）
 ///
@@ -88,49 +72,42 @@ XfSolverCtx* LayerCtxOf(void* ctx)
     return c;
 }
 
-/// 取挂载点上的本族私有状态（**无则空**；别族的块一律不当本族的用）
-CoupledFaultState* StateOf(XfSolverCtx* c)
+/// 取本族私有状态（**族私有状态表的 `XF_FAMILY_COUPLED` 槽**；未建 ⇒ 空）
+///
+/// ⚠ **为什么不再自挂块**（裁定 129 裁定② 的两条真缺陷）：自挂 `XfMem_Alloc` 块到
+///   `ctx->familyState` ⇒ ① **与族状态表争用挂载点**（表由分析层挂 ⇒ 先到者冲掉
+///   另一方 ⇒ **整族不可用**）② 块**永不释放**（**泄漏**）⇒ ⇒ 改走族槽：分配点
+///   唯一在分析层（从**分析自己的 Arena** 分配 ⇒ 随分析销毁释放）⇒ **两条同时消除**。
+XfCoupledFaultState* StateOf(XfSolverCtx* c)
 {
-    if (c == nullptr || c->familyState == nullptr) {
+    if (c == nullptr) {
         return nullptr;
     }
-    CoupledFaultState* st = static_cast<CoupledFaultState*>(c->familyState);
-    if (st->structSize != static_cast<int32_t>(sizeof(CoupledFaultState)) ||
-        st->magic != kCoupledStateMagic) {
-        return nullptr;      // 挂载点被别的东西占着（族状态表）⇒ 本族无状态
+    void* raw = nullptr;
+    const XfStatus st = XfSolver_AskCtxFamilyState(c, XF_FAMILY_COUPLED, 0, &raw);
+    if (st != XF_OK || raw == nullptr) {
+        return nullptr;      // 槽未建 / ctx 不是分析层内上下文
     }
-    return st;
+    return static_cast<XfCoupledFaultState*>(raw);
 }
 
-/// 取（或新建）本族私有状态并挂到层内上下文上
+/// 取（或新建）本族私有状态（**族私有状态表的 `XF_FAMILY_COUPLED` 槽**）
 ///
-/// ⚠ **不覆盖别人的挂载点**：挂载点已被族状态表占用时**不抢占**（否则会把
-///   别的族的私有状态冲掉）⇒ 报 `XF_BAD_PARAM`（本族的报告通道不可用）。
-XfStatus EnsureState(XfSolverCtx* c, CoupledFaultState** out)
+/// ⚠ **分配点唯一在分析层**（裁定 78 的 D2/D6）⇒ 本族**不分配、不释放** ⇒ 块随
+///   分析 Arena 释放 ⇒ **无泄漏**；且**不占用** `ctx->familyState`（那是族状态表的
+///   挂载点）⇒ **无争用**。
+/// ⚠ **ctx 不是分析层内上下文** ⇒ 通道不可用 ⇒ `XF_BAD_PARAM`（**不**覆盖任何槽）。
+XfStatus EnsureState(XfSolverCtx* c, XfCoupledFaultState** out)
 {
     if (c == nullptr || out == nullptr) {
         return XF_BAD_PARAM;
     }
-    CoupledFaultState* st = StateOf(c);
-    if (st != nullptr) {
-        *out = st;           // 已有 ⇒ 复用（同一上下文只存一份）
-        return XF_OK;
-    }
-    if (c->familyState != nullptr) {
-        return XF_BAD_PARAM; // 挂载点已被族状态表占用 ⇒ 本族无状态位
-    }
     void* raw = nullptr;
-    const XfStatus ms = XfMem_Alloc(sizeof(CoupledFaultState), &raw);
-    if (ms != XF_OK || raw == nullptr) {
-        return (ms != XF_OK) ? ms : XF_OOM;
+    const XfStatus st = XfSolver_AskCtxFamilyState(c, XF_FAMILY_COUPLED, 1, &raw);
+    if (st != XF_OK) {
+        return st;          // XF_BAD_PARAM（ctx 形状不对）或 XF_OOM（分配失败）
     }
-    st = static_cast<CoupledFaultState*>(raw);
-    std::memset(st, 0, sizeof(*st));
-    st->structSize = static_cast<int32_t>(sizeof(CoupledFaultState));
-    st->magic = kCoupledStateMagic;
-    st->hasReport = 0;
-    c->familyState = st;    // 挂载（内核私有族状态的挂载点）
-    *out = st;
+    *out = static_cast<XfCoupledFaultState*>(raw);
     return XF_OK;
 }
 
@@ -223,7 +200,7 @@ XfStatus XfCoupled_SolveFault(void* ctx, const XfCoupledConfig* cfg,
             return XF_INVALID_DATA;
         }
         // 存报告（**故障带出的唯一读出口**：`XfCoupled_AskFaultReport`）
-        CoupledFaultState* state = nullptr;
+        XfCoupledFaultState* state = nullptr;
         const XfStatus es = EnsureState(c, &state);
         if (es != XF_OK) {
             return es;          // 存不下 ⇒ 不转发（不写槽）
@@ -249,7 +226,7 @@ XfStatus XfCoupled_SolveFault(void* ctx, const XfCoupledConfig* cfg,
     if (rv != XF_OK) {
         return rv;
     }
-    CoupledFaultState* state = StateOf(c);
+    XfCoupledFaultState* state = StateOf(c);
     if (state != nullptr) {
         // 成功 ⇒ 报告与故障槽**同源同刻** ⇒ 一并清掉（不出现第二份诊断事实源）
         state->hasReport = 0;
@@ -267,7 +244,7 @@ XfStatus XfCoupled_AskFaultReport(void* ctx, XfCoupledFaultReport* out)
     if (c == nullptr) {
         return XF_BAD_PARAM;
     }
-    const CoupledFaultState* state = StateOf(c);
+    const XfCoupledFaultState* state = StateOf(c);
     if (state == nullptr || state->hasReport == 0) {
         return XF_NOT_IMPLEMENTED;   // MILD（**不是**失败）；**不写 out**
     }

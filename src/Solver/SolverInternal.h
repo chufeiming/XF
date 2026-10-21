@@ -37,10 +37,10 @@
  *      形态（判据：引用者在 `src/` 下，且该 basename 在 `src/` 下确实存在）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status（XfStatus）、solver/layerctx（XfSolverCtx · 挂载点）、
- *          solver/{transient,spectral,heat,fatigue}（XfEnergyBalance ·
- *          XfSpectralReport · XfHeatScheme · XfPhaseKind · XfFatigueCurve）
+ *          solver/{transient,spectral,heat,fatigue,coupledfault}（各族公共类型）
  *  导出:   XfFamilyId、XfFamilySlot、XfFamilyTable、XfTransientState、XfSpectralState、
- *          XfHeatState、XfFluidState、XfFatigueCurveEntry、XfFatigueState、XfFamilyStateSize、XfSolver_AskFamilyState
+ *          XfHeatState、XfFluidState、XfFatigueCurveEntry、XfFatigueState、XfCoupledFaultState、
+ *          XfFamilyStateSize、XfSolver_AskFamilyState、XfSolver_AskCtxFamilyState
  *  不变量: 表的 structSize == sizeof(XfFamilyTable)；未创建的族槽 state 为空；
  *          族只写自己的槽；诊断不入本表；表随分析存活
  *  线程:   ctx-confined（表随分析存活；同一分析内不并发写）
@@ -98,6 +98,7 @@
 #include "XF/Core/Status.h"
 #include "XF/Solver/Fatigue.h"
 #include "XF/Solver/Heat.h"
+#include "XF/Solver/CoupledFault.h"  // XfCoupledFaultReport（耦合族的报告结构）
 #include "XF/Solver/LayerCtx.h"
 #include "XF/Solver/Spectral.h"
 #include "XF/Solver/Transient.h"
@@ -111,7 +112,8 @@ typedef enum XfFamilyId {
     XF_FAMILY_HEAT      = 2,  ///< 瞬态热族（`Solver/Heat.h`）
     XF_FAMILY_FLUID     = 3,  ///< 流体族（`Solver/Fluid.h`）
     XF_FAMILY_FATIGUE   = 4,  ///< 疲劳族（`Solver/Fatigue.h` · **分析级曲线表的宿主**）
-    XF_FAMILY_COUNT      = 5  ///< 族总数（= 表内槽数）
+    XF_FAMILY_COUPLED   = 5,  ///< 耦合族（`Solver/CoupledFault.h` · **故障带出报告的宿主**）
+    XF_FAMILY_COUNT      = 6  ///< 族总数（= 表内槽数）
 } XfFamilyId;
 
 /// 族私有状态槽（**未创建的族：`state` 为空** ⇒ 未启用）
@@ -225,6 +227,20 @@ typedef struct XfFatigueState {
     XfFatigueCurveEntry  entries[XF_FATIGUE_CURVE_CAP];   ///< 曲线表（按下标升序扫描）
 } XfFatigueState;
 
+/// 耦合族的私有状态（**分析级**：随分析存活、随分析销毁释放 —— 裁定 129 裁定②）
+///
+/// ⚠ **为什么必须住在族私有状态表里**（裁定 129 裁定② 的两条真缺陷）：
+///   ① **不与族状态表争用挂载点**：`XfSolverCtx::familyState` 是**族状态表的挂载点**
+///      （分析层挂表，四个族都从它读表）⇒ 本族**不得**自行占用 ⇒ 否则先到者把另
+///      一方的槽冲掉（**整族不可用**）；
+///   ② **不泄漏**：本块由**分析层从分析自己的 Arena 分配** ⇒ 随分析销毁整体释放
+///      （自挂 `XfMem_Alloc` 块则永不释放 ⇒ 泄漏）。
+typedef struct XfCoupledFaultState {
+    int32_t             hasReport;   ///< 1 = 有最近一次回调报告（数值失败时带出）
+    int32_t             _pad0;       ///< 显式填充至 8 字节对齐
+    XfCoupledFaultReport report;     ///< 最近一次**数值失败**时转发的回调报告
+} XfCoupledFaultState;
+
 /// 族私有状态表（**单表**；表内按族分槽 —— 裁定 78 的 D1）
 ///
 /// ⚠ **挂载点是 `void*`**（裁定 78 的 D7：改成具体类型 = 改已冻结头 ⇒
@@ -252,6 +268,8 @@ inline size_t XfFamilyStateSize(XfFamilyId fam)
         return sizeof(XfFluidState);
     case XF_FAMILY_FATIGUE:
         return sizeof(XfFatigueState);
+    case XF_FAMILY_COUPLED:
+        return sizeof(XfCoupledFaultState);
     default:
         return 0u;
     }
@@ -278,6 +296,18 @@ extern "C" {
 ///         XF_OOM。
 /// @note **失败不写出参**（`00 篇 §1.3`）。
 /// @see XfSolver_AskCtx()
+/// **按 ctx 取族私有状态槽**（层内核内接缝）：`ctx` 必须是**某个存活分析**的内嵌
+/// ctx（`&impl->ctx`）⇒ 由本层反查归属分析 ⇒ **分配点唯一仍在分析层**（族只填槽、
+/// 不分配不释放）⇒ 族私有块随分析 Arena 释放（**无泄漏**）⇒ 且**不与族状态表争用**
+/// 挂载点（表由本层挂在 `impl->ctx.familyState` 上 ⇒ 族不得自行占用该槽）。
+/// @param[in]  ctx    层内上下文（必须是分析层内嵌 ctx）。
+/// @param[in]  fam    族标识。
+/// @param[in]  create 1 = 槽不存在则**创建**（分配点在本层）；0 = 只取不建。
+/// @param[out] out    该族的私有状态块（未创建时为空）；**失败不写出参**。
+/// @return XF_OK；参数非法 / 族标识越界 / **ctx 不是分析层内上下文**返回
+///         XF_BAD_PARAM（**不是**覆盖别人的槽）；分配失败返回 XF_OOM。
+XfStatus XfSolver_AskCtxFamilyState(XfSolverCtx* ctx, XfFamilyId fam, int32_t create,
+                                    void** out);
 XfStatus XfSolver_AskFamilyState(XfAnalysis* ana, XfFamilyId fam, int32_t create,
                                   void** out);
 

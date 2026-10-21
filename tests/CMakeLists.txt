@@ -269,6 +269,22 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_fatiguecurve CACHE INTERNAL "" FORC
 add_test(NAME unit_solver_fatiguecurve COMMAND xf_tests_solver_fatiguecurve)
 set_tests_properties(unit_solver_fatiguecurve PROPERTIES TIMEOUT 900)
 
+# ── L8 耦合子问题**故障带出**单测（裁定 79 走乙 · 裁定 131 验收）──────────────────
+# ✅ 2026-10-21 接线（负责人集成验证）：`Solver/Coupled/CoupledFault.cpp` 真实实现 ⇒
+#   **`Solver/CoupledFault/Stub.cpp` 已同批摘除**（桩与实现同批切换）。
+#   判据核心：数值失败**也返 XF_OK**（判定 + 结构化故障写 ctx）· 白名单外码**原样透传**
+#   · 报告不可用 ⇒ XF_INVALID_DATA · 父层参数非法 ⇒ 场数组未被触碰 · **别名禁令结构上成立**
+#   （父层栈上另备 scratch）· 失败后场**半更新不回滚** · 无报告 ⇒ XF_NOT_IMPLEMENTED。
+add_executable(xf_tests_solver_coupledfault Unit/Solver/TestCoupledFault.cpp)
+target_link_libraries(xf_tests_solver_coupledfault PRIVATE xf_solver xf_core xf_linalg)
+target_include_directories(xf_tests_solver_coupledfault PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_solver_coupledfault CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_solver_coupledfault COMMAND xf_tests_solver_coupledfault)
+set_tests_properties(unit_solver_coupledfault PROPERTIES TIMEOUT 900)
+
 # ── L2 稠密族单测·批次 1（BLAS-1 + 对称向量乘 + 对称性检查）──────────────────
 # ✅ 2026-10-20 接线（负责人集成验证，DENSE-IMPL-BLAS）：`include/XF/Linalg/Dense.h`
 #   rev2 的 6 个公共入口（`XfDense_Axpy`/`Scal`/`Dot`/`Nrm2`/`Symv`/
