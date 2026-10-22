@@ -80,8 +80,21 @@ option(XF_WITH_GTEST     "引入 GoogleTest（仅生态兼容测试层）"      
 #   libtsan；在 Windows 本机强行启用会得到"旗串在、链接失败"的假象。
 #   XK 的教训是旗串写在文件头导致 `if(TARGET)` 恒假、预设长期静默失效——
 #   XF 用 `xf_verify_toolchain()` 在配置期**显式校验**是否真的落到编译命令。
+#
+# ⚠ **选项即契约**：`XF_SANITIZE` 的**唯一声明点就是本文件**。
+#   （`CMakeLists.txt` 曾在目标注册表旁**重复声明**一次 —— 那是**空操作**
+#   （`set(... CACHE ...)` 无 `FORCE` 时不覆盖已存在的缓存项），但它会让
+#   **两处帮助文本可能不同步** ⇒ 「选项即契约」这层就变成了假的。已删。）
+#
+# ⚠ **多值支持**（裁定 193）：取值可用**逗号组合**，如 `address,undefined`。
+#   组合规则由 `cmake/XFSanitize.cmake` 的解析器在**配置期**判死：
+#     · `address` + `thread` **互斥**（ASan 与 TSan 不能同进程，gcc 直接报错）；
+#     · `fuzz` 须**单独使用**（libFuzzer 的 `-fsanitize=fuzzer-no-link` 与
+#       其它消毒器运行时语义不同 ⇒ 组合无定义）；
+#     · 重复取值、空项、非法取值 ⇒ 一律 FATAL_ERROR（不静默降级）。
+#   判据在**配置期**，不在编译期 —— 放行只会把错误推到离成因很远的地方。
 set(XF_SANITIZE "" CACHE STRING
-    "消毒器：address | undefined | thread | fuzz（空=关闭）。仅 Linux 工具链可用。")
+    "消毒器：address | undefined | thread | fuzz（空=关闭）；可用逗号组合，如 address,undefined（address+thread 互斥 · fuzz 须单独）。仅 Linux 工具链可用。")
 
 if(NOT XF_SANITIZE STREQUAL "")
     if(XF_FAST_MATH)

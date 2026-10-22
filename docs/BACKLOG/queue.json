@@ -5814,9 +5814,9 @@
     {
       "id": "SANITIZE-MULTIVALUE",
       "title": "修（构建门禁）：`cmake/XFSanitize.cmake` 只接受**单值** ⇒ 项目**没有** ASan+UBSan 联合通道 ⇒ ⇒ 且 `xf_verify_toolchain()` 在 `XF_SANITIZE` 为空时直接 `return` ⇒ ⇒ **联合构型绕过项目自带的防假绿自检** ⇒ ⇒ 改支持**多值**（`address,undefined`）⇒ ⇒ **且多值下 `xf_verify_toolchain()` 也要跑**",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "负责人",
       "source": "D-10 裁定 183 裁定 ④ C-3",
       "owns": [
         "cmake/XFSanitize.cmake"
@@ -5829,7 +5829,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 支持**多值**（如 `address,undefined`）⇒ ⇒ 编译与链接旗串**两个消毒器都有**（给出编译命令原文与计数）② ⚠ **多值下 `xf_verify_toolchain()` 必须真跑**（现在 `XF_SANITIZE` 为空就 `return` ⇒ 联合构型等于**跳过了防假绿自检**）⇒ ⇒ 改后**必须能观察到自检被调用** ③ **单值路径不得回归**（`asan` / `ubsan` / `tsan` 三个既有预设行为不变）④ 联合构型的**全量 ctest** 结果给出（预期：现为 **54/67**，因 A-1/B-1 已修 ⇒ **应升到 67/67** ⇒ ⇒ 若仍红 ⇒ 说明**还有第三个根因** ⇒ ⇒ **必须报出来而不是解释掉**）⑤ `dispatch --check` rc=0",
-      "notes": "**裁定 183 C-3 派工**（2026-10-22）。⚠ **第 ④ 条是真正的验收**：A-1（arena 泄漏）与 B-1（`BadEnum`）已由我修 ⇒ ⇒ 联合构型**应当**全绿 ⇒ ⇒ 若仍红 ⇒ ⇒ **说明枚举错误掩盖了第二个根因** ⇒ ⇒ 那正是取证报告 §7「豁免 B-1 后需复跑一次才能确定」那一条 ⇒ ⇒ ⇒ **不许把红灯解释掉**。",
+      "notes": "**裁定 183 C-3 派工**（2026-10-22）。⚠ **第 ④ 条是真正的验收**：A-1（arena 泄漏）与 B-1（`BadEnum`）已由我修 ⇒ ⇒ 联合构型**应当**全绿 ⇒ ⇒ 若仍红 ⇒ ⇒ **说明枚举错误掩盖了第二个根因** ⇒ ⇒ 那正是取证报告 §7「豁免 B-1 后需复跑一次才能确定」那一条 ⇒ ⇒ ⇒ **不许把红灯解释掉**。 2026-10-22 由负责人验收并落裁定 193。交付：cmake/XFSanitize.cmake 多值支持 + 自检加严。负责人独立复核：单值旗串**序列**（非集合）逐条一致（123/123 编译单元）；复核中发现 CMake 会自动去重 target 编译选项 ⇒ 改前 `-fsanitize=undefined` 的重复项本就被去重，故改前改后旗串序列真正逐条相同。",
       "blockedBy": []
     },
     {
@@ -6064,9 +6064,9 @@
     {
       "id": "SOLVER-FANOUT-COMPAT-HEADER",
       "title": "待裁：**搬迁后是否保留 17 个兼容转发头**（方案甲「保留旧路径可解析」在 C++ 层的落地形态）⇒ 决定公共面是否多出 17 个头 ⇒ **须先出代价对比**再由负责人裁",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "负责人",
       "source": "D-10 裁定 190 / 191 登记",
       "owns": [
         "docs/DEFECTS/evidence/solver_fanout_compat_header.md"
@@ -6079,7 +6079,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
-      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。 2026-10-22 由负责人验收并落裁定 196（拍板）。三方案的门禁数字是组员在 /tmp 副本上**真实搬移 + 真实跑九个门禁**的输出，非推算。**裁定：执行层取「乙」（不保留 17 个兼容转发头）· 文档层取裁定 191 已裁的「甲」（保留旧路径 + B-7 对照表）**。拒绝甲的真实理由 = **D003 告警不解除 + 文档侧净负**（不是 ABI —— 实测转发头零声明，2213 条 ABI 条目逐字不变）。⚠ 裁定 191 的「方案甲」经裁定 196 澄清为**文档层**（不含 C++ 层转发头）—— 就地改写旧裁定 = 改写决策链 ⇒ 只新增裁定澄清。⚠ 组员自己的 /tmp 模拟**推翻了**其「fault/Fault.h 守卫同名冲突」的假设 ⇒ 已如实标「已实测排除」。",
       "blockedBy": []
     },
     {
@@ -6127,9 +6127,9 @@
     {
       "id": "DISPATCH-OWNS-INDIRECT",
       "title": "工具缺口（**两个实证**）：派工器的 `owns` **表达不了「间接写面」**⇒ ① 裁定 189：改登记册却须改 11 份引用方（`owns` 补不进去 ⇒ 静态冲突检查判红）⇒ ② 裁定 191：搬迁实际写入面超出 `owns`（`tests/**` · 4 份 ABI 基线 · `family_name_list.md`）⇒ ⇒ 派工器须能表达「改 A 而 A 被 B 引用 ⇒ 派工单须显式列出 B 集合」",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "负责人",
       "source": "D-10 裁定 190 / 191 登记",
       "owns": [
         "tools/dispatch.py"
@@ -6142,7 +6142,117 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
-      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。 2026-10-22 由负责人验收并落裁定 194。交付：tools/dispatch.py 新增 `indirectOwns`（连带写面）与 write_surface()/write_conflicts()；tests/Unit/Gate/TestDispatch.py 断言 10 -> 30（**0 删除**）。负责人独立复核：dispatch --check rc=0（队列 234 项）；TestDispatch.py asserts=30 failed=0；diff 删除行数 = 0 ⇒ 既有 10 条断言一字未改；全量 26796 对旧新判定命中数相同（862 = 862）⇒ 只加严。",
+      "blockedBy": []
+    },
+    {
+      "id": "FATIGUE-ADR-DEFAULT-CONFLICT",
+      "title": "订正（**只加旁注 · 不改 ADR 原文**）：`14 篇` ADR-3「Goodman 默认，但三种平均应力修正同时输出」与同表 ADR-4「否决 Goodman 默认」**互斥** ⇒ 且 ADR-3 已被裁定 181 ④ 取代 ⇒ ⇒ 给 ADR-3 加「已被裁定 181 ④ 取代」的旁注 ⇒ ⚠ **旁注也只能就地改写那一行**（增行会令 14 篇的 23 处行号引用漂移 ⇒ 裁定 192 裁定 ⑤）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 192 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/fatigue_adr_default_conflict.md"
+      ],
+      "readScope": [
+        "txt/XF/14_疲劳与寿命设计.md（只读 · §17 ADR 表）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 181 / 192 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐处给出证据（文件:行 + 该名字在公共面**不存在**的证据）② 数字自测并附复现命令 ③ 订正**不得**改动任何判据",
+      "notes": "2026-10-22 由裁定 192 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "DOC-FAKE-FIELD-NAME",
+      "title": "普查：正本里的**伪码字段名**（内核/公共面**不存在**的名字）⇒ 已知：`14 篇:138` 的 `meanStressCorrection`（真名 `meanStress`）—— 已由裁定 192 顺带订正 ⇒ ⇒ **其余正本是否还有同类 ⇒ 未普查** ⇒ ⇒ 正本写内核不存在的名字 ⇒ 它**不可执行**",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 192 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/doc_fake_field_name.md"
+      ],
+      "readScope": [
+        "txt/XF/**（只读 · 正本）",
+        "include/**（只读 · 公共面真名）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐处给出证据（文件:行 + 该名字在公共面**不存在**的证据）② 数字自测并附复现命令 ③ 订正**不得**改动任何判据",
+      "notes": "2026-10-22 由裁定 192 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "ENUM-FIXED-UNDERLYING-TYPE",
+      "title": "修根因（**公共面契约**）：公共枚举**一律固定底层类型**（`typedef enum X : int { … } X;`）⇒ ⇒ 根因：**UBSan 的 10 个 `enum` 红灯是同一个根因**（公共面 **92** 个枚举全是 C 风格`typedef enum`、**零** `enum class`、**零**固定底层类型）⇒ ⇒ 而产品**有意**读取越界枚举值以判负路径并返回 `XF_BAD_PARAM` ⇒ ⇒ **\"越界值是 UB\"与\"API 接受越界值\"自相矛盾**。⇒ 已实测：加固定底层类型后 `-fsanitize=enum` **不再报**、`sizeof` 不变（4 字节）、`decltype(枚举成员)` 不变（**无重载解析风险**）、`-Wconversion` 对 `static_cast<E>(99)` **不报错**⇒ ⇒ ⇒ 可一并**删掉** `tests/Framework/Assert.h` 的 `no_sanitize(\"enum\")` 豁免（**判据变严**）⇒ ⇒ ⚠ 连带：`tools/abi.py:164` 的 `ENUM_RE` **必须**先修（它不匹配 `: int` ⇒ 92 个枚举会**整族从 EN 快照消失**）⇒ ⇒ **头面变更 + 工具变更 + 重基线必须单批原子**（不可分批）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "D-10 裁定 195 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/enum_fixed_underlying_type.md"
+      ],
+      "readScope": [
+        "include/**（只读 · 公共面枚举声明）",
+        "tools/abi.py（只读 · ENUM_RE 采集规则）",
+        "tests/Framework/Assert.h（只读 · BadEnum 与 no_sanitize 豁免）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 183 / 193 / 195 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① **隔离树原型**（`git archive HEAD`）⇒ 全部 92 个枚举加固定底层类型 + `ENUM_RE` 修好 + `BadEnum` 改 `static_cast` + **删掉** `no_sanitize` 豁免 ⇒ ubsan 构型 ctest 达到 **68/68**（真实读数，不是目标值）② dev 构型 ctest **不回归** ③ EN 条目**零丢失**（改前改后逐条对照）④ 每个数字附**可复跑命令** ⑤ ⚠ **不得**改判据、不得放宽任何阈值",
+      "notes": "2026-10-22 由裁定 195 登记。负责人已完成**决定性实验**（build/_r207_enumtest2.sh）：忠实复刻\"结构体字段读\"形态后，**只有** C 风格无固定底层类型会触发 `-fsanitize=enum`；第一版实验用局部变量读**口径不对**、未复现真实形态 ⇒ 已订正（量具口径纪律）。本项是**取证 + 隔离树原型**任务，最终的头面变更由负责人单批原子执行。",
+      "blockedBy": []
+    },
+    {
+      "id": "SOLVER-FANOUT-GUARD-RENAME",
+      "title": "补施工步骤（**上游计划缺一步**）：`solver_header_fanout_plan.md` §3.5 E 类称「include 守卫 `XF_SOLVER_<NAME>_H` **与路径无关 ⇒ 无需改**」⇒ ⇒ **不成立** ⇒ `tools/plancheck.py:128` 要求守卫**按路径派生**（`rel[:-2].replace(\"/\",\"_\").upper()+\"_H\"`）⇒ ⇒ 搬迁后 **17 个真实头的守卫必须改名**，不改则 **P003 判红 17 处**（组员实测）⇒ ⇒ 上游 §5 批 M1 的步骤表**没有这一步** ⇒ ⇒ **补进 M1 施工清单**⇒ ⇒ ⚠ 补进计划文件会改其行数 ⇒ ⇒ 故须与 `D-10` 里那处「508 行」的引用**同批就地改写**（**不增行** ⇒ 零漂移）",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "D-10 裁定 196 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md"
+      ],
+      "readScope": [
+        "tools/plancheck.py（只读 · :128 守卫派生规则）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 180 / 191 / 196 段（只读）",
+        "docs/DEFECTS/evidence/solver_fanout_compat_header.md（只读 · R19）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐条给出证据（文件:行 + 门禁实测输出）② 数字自测并附复现命令 ③ ⚠ **改计划文件会改其行数** ⇒ 必须**同批**就地改写 `D-10` 里那处「508 行」的引用（**不增行**）⇒ ⇒ 零漂移 ⇒ ⇒ **不得**让 `D-10` 的既有行号移动",
+      "notes": "2026-10-22 由裁定 196 登记。⚠ **本项与 `SOLVER-HEADER-FANOUT`（搬迁本体）必须同批执行或严格串行** —— 计划文件与 D-10 的那处引用是**一对**。",
+      "blockedBy": []
+    },
+    {
+      "id": "JOINT-SANITIZER-GATE",
+      "title": "把 `asan-ubsan` 联合构型**升为门禁**（当前**不是**门禁）：`cmake/XFSanitize.cmake` 多值通道已交付（裁定 193）· `CMakePresets.json` 已有 `asan-ubsan` 预设 ⇒ ⇒ **但联合 ctest 58/68**（10 个 UBSan `enum` 越界读取红灯）⇒ ⇒ **根因已定位并已定处方**（公共枚举缺固定底层类型 · 裁定 195）⇒ ⇒ ⇒ **本项阻塞在 `ENUM-FIXED-UNDERLYING-TYPE` 落地之后** ⇒ ⇒ **在根因修完前不许把已知红灯记成基线**（那等于把债冻结成契约）⇒ ⇒ 落地后需：① 联合 ctest 实测 68/68 ② 删掉 `tests/Framework/Assert.h` 的 `no_sanitize(\"enum\")` 豁免（**判据变严**）③ 重新采集联合构型读数",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 193 / 195 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/joint_sanitizer_gate.md"
+      ],
+      "readScope": [
+        "cmake/XFSanitize.cmake（只读）",
+        "CMakePresets.json（只读）",
+        "tests/Framework/Assert.h（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 193 / 195 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 数字必须是**实测**并附可复跑命令 ② **不得**放宽任何判据、不得把已知红灯写成\"预期失败\"来求绿 ③ 豁免删除须与根因修复**同批**",
+      "notes": "2026-10-22 由裁定 193 / 195 登记。",
       "blockedBy": []
     }
   ]

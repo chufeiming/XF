@@ -103,7 +103,10 @@ add_compile_definitions(
 
 # ── 目标注册表：末尾统一施加纪律，杜绝"忘了给新模块加旗串" ─────────────────
 set(XF_TARGETS "" CACHE INTERNAL "XF 已注册的全部目标")
-set(XF_SANITIZE "" CACHE STRING "消毒器：address|undefined|thread|fuzz（空=关闭）")
+# ⚠ `XF_SANITIZE` 的**唯一声明点是 `cmake/XFOptions.cmake`**（含多值语义、
+#   互斥规则与帮助文本）⇒ 此处**不再重复声明**：无 `FORCE` 的
+#   `set(... CACHE ...)` 对已存在的缓存项是**空操作**，但两处帮助文本
+#   一旦不同步，「选项即契约」这层就是假的（裁定 193）。
 
 function(xf_add_library target)
     cmake_parse_arguments(ARG "" "" "SOURCES;DEPS;DEFINES" ${ARGN})

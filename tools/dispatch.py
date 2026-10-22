@@ -41,6 +41,32 @@
 #          · **公共面变更一次到位** —— 同一族的多批公共面变更**全部先做完**，
 #            再做**目录搬迁** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组**）
 #            **只重基线一次**（搬两次 = 白搬一次）。
+#
+#      **【rev3】「间接写面」（连带写面 `indirectOwns`）—— 裁定 189 ④ / 191 ⑥**：
+#          `owns` 表达不了「改 A 而 A 被 B 引用 ⇒ 实际写面含 B 集合」——两实证：
+#            ① **裁定 189 ④**：订正登记册里的失效行号 ⇒ 登记册在 `owns` 里，
+#               **真正要改的是 11 份被引文档** ⇒ ⇒ 那 11 份**各自已被另外 11 个
+#               队列项 owns** ⇒ ⇒ 补进 `owns` ⇒ 静态冲突检查**判红** ⇒ ⇒
+#               组员只能「不订正」（读者仍扑空 ⇒ 活白干）或「越权」（无授权面）；
+#            ② **裁定 191 ⑥**：目录搬迁项的**实际**写入面远超 `owns`
+#               （`tests/**` · 4 份 ABI 基线 · `family_name_list.md` ·
+#               `include/XF/{Runtime,IO,Post}/**`）⇒ ⇒ 派工器**判不出真实撞文件**
+#               ⇒ ⇒ 两个组员可能**真的同时写同一个文件**。
+#          ⇒ 现给队列项加**第二个写面字段 `indirectOwns`**（连带写面）：
+#               **路径字符串数组**，与 `owns` 同形，紧随 `owns` 之后；
+#               语义 = 「**本项的改动引发**的必然连带修改路径」。
+#          ⇒ **冲突判定：两面同权占位**（写面 = `owns` ∪ `indirectOwns`，
+#               判定仍按 `paths_conflict()` 的**目录包含**语义）：
+#               · 理由：派工器守的不变式是「同一时刻没有两个组员写同一批字节」
+#                 ⇒ ⇒ 连带写面里的路径**就是要被改的字节** ⇒ 若只让 `owns` 占位
+#                 ⇒ ⇒ 工具对 ②（真实撞文件）**完全失明** ⇒ ⇒ 缺陷被原样保留；
+#               · 与 `owns` 的差别**不在「是否占位」**，而在**授权含义**：
+#                 `owns` = 主写面（可自由写）· `indirectOwns` = 连带写面
+#                 （**必须显式声明**，不声明就是越权）；
+#               · **只加严、零放松**：旧判定（只比 `owns`）是新判定的**特化**
+#                 （`indirectOwns` 全空 ⇒ 写面 == `owns` ⇒ 判定**逐字相同**）。
+#          ⇒ **派工单必须列出连带写面**（裁定 189 ④ 的纪律**机制化**）：
+#               与 `readScope` 同理 —— 不靠写派工单的人记得。
 #===============================================================================
 from __future__ import annotations
 
@@ -82,6 +108,76 @@ def paths_conflict(a: str, b: str) -> bool:
     return a.startswith(b + "/") or b.startswith(a + "/")
 
 
+# ── 写面：直接写面 + 连带写面（rev3 · 裁定 189 ④ / 191 ⑥） ─────────────────
+DIRECT_OWN_KEY = "owns"
+INDIRECT_OWN_KEY = "indirectOwns"
+
+
+def _paths(value) -> list[str]:
+    """取出一个路径数组（容错：非数组 / 非字符串 / 空串元素一律忽略）。"""
+    if not isinstance(value, list):
+        return []
+    return [p for p in value if isinstance(p, str) and p.strip()]
+
+
+def write_surface(item: dict) -> list[str]:
+    """队列项的**完整写面** = 直接写面（`owns`）∪ 连带写面（`indirectOwns`）。
+
+    ⚠ **两面同权占位**（rev3 的核心取舍）：
+      派工器守的不变式是「**同一时刻没有两个组员写同一批字节**」
+      ⇒ ⇒ 连带写面里的路径**就是要被改的字节** ⇒ ⇒ 必须与直接写面一起参与
+      冲突判定 ⇒ ⇒ 否则对「两个组员真的同时写同一个文件」（裁定 191 ⑥）
+      **完全失明** ⇒ ⇒ 那个缺陷被原样保留。
+
+    ⚠ **与 `owns` 的差别不在「是否占位」，而在「授权含义」**：
+      `owns` = **主写面**（可自由写）· `indirectOwns` = **连带写面**
+      （本项改动**引发**的必然连带修改 ⇒ ⇒ **必须显式声明**，不声明就是越权）。
+
+    ⚠ **只加严、零放松**：`indirectOwns` 全空 ⇒ 本函数 == `owns`（逐项同序）
+      ⇒ ⇒ 旧判定（只比 `owns`）是本判定的**特化**。
+    """
+    out: list[str] = []
+    for p in (_paths(item.get(DIRECT_OWN_KEY)) + _paths(item.get(INDIRECT_OWN_KEY))):
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def _side_of(item: dict, path: str) -> str:
+    """路径在该项里属于哪一面（**直接面优先**：同一路径两边都写时按直接面记）。"""
+    if path in _paths(item.get(DIRECT_OWN_KEY)):
+        return DIRECT_OWN_KEY
+    return INDIRECT_OWN_KEY
+
+
+def write_conflicts(a: dict, b: dict) -> list[dict]:
+    """两项之间的**写面重叠** —— 直接面 × 直接面 / 直接 × 连带 /
+    连带 × 直接 / 连带 × 连带 **四种组合一律参与**。
+
+    返回 `[{"path": …, "sides": "owns×indirectOwns"}, …]`（按 a 侧路径顺序）。
+
+    ⚠ **报告哪一条路径**：沿用旧实现口径 —— 报 **a 侧**的路径
+      （旧实现报 `a.owns` 里命中重叠的那条）⇒ ⇒ 旧消息文本逐字不变。
+
+    ⚠ **判定只依赖 `write_surface()`**（标注只影响消息文本）⇒ ⇒
+      「把写面退回只比 `owns`」这一变异**必定**让连带写面类冲突消失
+      ⇒ ⇒ 门禁自测可用它做**牙齿自证**。
+    """
+    a_surface = write_surface(a)
+    b_surface = write_surface(b)
+    out: list[dict] = []
+    for pa in a_surface:
+        sides: list[str] = []
+        for pb in b_surface:
+            if paths_conflict(pa, pb):
+                lab = f"{_side_of(a, pa)}×{_side_of(b, pb)}"
+                if lab not in sides:
+                    sides.append(lab)
+        if sides:
+            out.append({"path": pa, "sides": "+".join(sides)})
+    return out
+
+
 # ── 硬约束校验（这些是"常驻"能保持有用的前提） ────────────────────────────
 def check_queue(data: dict) -> list[str]:
     problems: list[str] = []
@@ -101,6 +197,20 @@ def check_queue(data: dict) -> list[str]:
             problems.append(f"{iid}: 缺 acceptance（没有可执行验收命令的活不许进队列）")
         if not it.get("owns"):
             problems.append(f"{iid}: 缺 owns（没有文件所有权的活会导致并行踩踏）")
+        # 连带写面字段的**类型校验**（rev3）：必须是**非空路径字符串的数组**
+        # ⚠ 不校验 ⇒ 字符串会被当成**字符列表** ⇒ 生成一堆垃圾路径 ⇒ 误判冲突。
+        ind = it.get(INDIRECT_OWN_KEY)
+        if ind is not None:
+            if not isinstance(ind, list):
+                problems.append(
+                    f"{iid}: {INDIRECT_OWN_KEY} 非法（必须是路径字符串数组；"
+                    f"实测得到 {type(ind).__name__}）")
+            else:
+                bad = [p for p in ind if not (isinstance(p, str) and p.strip())]
+                if bad:
+                    problems.append(
+                        f"{iid}: {INDIRECT_OWN_KEY} 含非法元素 {bad!r}"
+                        f"（必须是非空路径字符串）")
         if st == "ready":
             if not it.get("readScope"):
                 problems.append(
@@ -109,18 +219,23 @@ def check_queue(data: dict) -> list[str]:
             if not it.get("acceptCriteria"):
                 problems.append(f"{iid}: 缺 acceptCriteria（可读的通过判据）")
 
-    # ready 项之间**文件所有权不得重叠**（可并行 ⇒ 必须不撞文件）
+    # ready 项之间**写面不得重叠**（可并行 ⇒ 必须不撞文件）
     # ⚠ **按目录包含关系判**（不只逐字符相同）—— 见 `paths_conflict` 的说明。
+    # ⚠ **写面 = 直接写面 `owns` ∪ 连带写面 `indirectOwns`**（rev3）：
+    #    连带写面**同样占位**（那里的路径也是要被改的字节 ⇒ 不占位 = 对
+    #    「两个组员真的同时写同一个文件」失明）；**只加严、零放松**
+    #    （`indirectOwns` 全空 ⇒ 判定与旧实现逐字相同）。
     ready_items = [it for it in items if it.get("status") == "ready"]
     for i in range(len(ready_items)):
         for j in range(i + 1, len(ready_items)):
             a, b = ready_items[i], ready_items[j]
-            hits = [pa for pa in (a.get("owns") or [])
-                    if any(paths_conflict(pa, pb) for pb in (b.get("owns") or []))]
-            if hits:
+            conflicts = write_conflicts(a, b)
+            if conflicts:
+                hits = [c["path"] for c in conflicts]
+                detail = " · ".join(f"{c['path']}（{c['sides']}）" for c in conflicts)
                 problems.append(
                     f"ready 项在 {hits} 上文件所有权重叠：{a.get('id')} × {b.get('id')} —— "
-                    f"并行会互相覆盖；请串行化（把其中一项标 blocked 并加 blockedBy）")
+                    f"{detail}；并行会互相覆盖；请串行化（把其中一项标 blocked 并加 blockedBy）")
 
     # blocked 项必须说明被谁阻塞
     for it in items:
@@ -134,15 +249,15 @@ def pick_next(data: dict) -> dict | None:
     """选下一项可派工的活：
     ① status == ready
     ② 未被 blockedBy 里的项阻塞（即那些项都 done）
-    ③ 与当前 in-flight 项**文件所有权不重叠**
+    ③ 与当前 in-flight 项**写面不重叠**（直接写面 + **连带写面** · rev3）
     ④ 按 priority 升序
     """
     items = data.get("items", [])
     done = {it["id"] for it in items if it.get("status") == "done"}
-    inflight_owns: list = []
+    inflight_surface: list = []
     for it in items:
         if it.get("status") == "in-flight":
-            inflight_owns.extend(it.get("owns", []))
+            inflight_surface.extend(write_surface(it))
 
     candidates = []
     for it in items:
@@ -151,9 +266,9 @@ def pick_next(data: dict) -> dict | None:
         blocked_by = set(it.get("blockedBy", []))
         if blocked_by and not blocked_by.issubset(done):
             continue
-        # ⚠ 与在飞项撞文件（含**目录包含**）⇒ 顺延
+        # ⚠ 与在飞项撞文件（含**目录包含**与**连带写面**）⇒ 顺延
         if any(paths_conflict(p, q)
-               for p in (it.get("owns") or []) for q in inflight_owns):
+               for p in write_surface(it) for q in inflight_surface):
             continue        # 与在飞项撞文件 ⇒ 顺延
         candidates.append(it)
     if not candidates:
@@ -187,9 +302,31 @@ def render_brief(item: dict) -> str:
     lines.append("")
     lines.append("## 文件所有权（只碰这些）")
     lines.append("")
-    for p in item.get("owns", []):
-        lines.append(f"- `{p}`")
-    lines.append("")
+    # ⚠ **连带写面必须进派工单**（裁定 189 ④ 的纪律**机制化**）：
+    #   组员若不知道哪些路径是「被本项改动引发的连带修改」⇒ ⇒ 要么不订正
+    #   （读者仍扑空 ⇒ 活白干）⇒ 要么越权（无授权面 ⇒ 验收无据）。
+    _ind = item.get("indirectOwns")
+    indirect = _ind if isinstance(_ind, list) else []
+    if indirect:
+        lines.append("**主写面（`owns`）**：")
+        lines.append("")
+        for p in item.get("owns", []):
+            lines.append(f"- `{p}`")
+        lines.append("")
+        lines.append("**连带写面（`indirectOwns`）—— 本项改动**引发**的必然连带修改**：")
+        lines.append("")
+        for p in indirect:
+            lines.append(f"- `{p}`")
+        lines.append("")
+        lines.append("⚠ **连带写面同样参与冲突判定** ⇒ ⇒ 别与别的项同时改这些文件。")
+        lines.append("⚠ **连带写面必须列全**（裁定 189 ④）：没列 = 越权 ⇒ ⇒ "
+                     "组员要么不订正（读者仍扑空 ⇒ 活白干），"
+                     "要么越权（无授权面 ⇒ 验收无据）。")
+        lines.append("")
+    else:
+        for p in item.get("owns", []):
+            lines.append(f"- `{p}`")
+        lines.append("")
     lines.append("## 验收（必须实际执行并贴出输出）")
     lines.append("")
     for c in item.get("acceptance", []):
@@ -207,6 +344,8 @@ def render_brief(item: dict) -> str:
     lines.append("- 禁异常、禁 RTTI、禁裸 new/delete（一律 `XfMem`/`XfArena`）、禁静态可变全局状态")
     lines.append("- **禁浮点原子累加**；归约按域号升序串行（`23 篇` 关卡 3）")
     lines.append("- 确定性：同一输入逐位相同；排序单线程、无哈希序依赖")
+    lines.append("- **只碰派工单「文件所有权」节列出的路径**（主写面 + 连带写面）；"
+                 "实际要改的不在其中 ⇒ **先写进交付报告**，不要自行扩大（越权）")
     lines.append("- 编译零告警（`-Wall -Wextra -Werror -Wconversion -Wold-style-cast "
                  "-Wcast-qual -Wdouble-promotion`）")
     lines.append("")
@@ -229,6 +368,9 @@ def cmd_check(data: dict) -> int:
         by_status[it.get("status", "?")] = by_status.get(it.get("status", "?"), 0) + 1
     print(f"dispatch: 队列 {len(items)} 项  " +
           "  ".join(f"{k}={v}" for k, v in sorted(by_status.items())))
+    ind_n = sum(1 for it in items if it.get(INDIRECT_OWN_KEY))
+    if ind_n:
+        print(f"dispatch: 其中 {ind_n} 项声明了连带写面（{INDIRECT_OWN_KEY}）")
     if problems:
         for p in problems:
             print(f"  [P1] {p}")

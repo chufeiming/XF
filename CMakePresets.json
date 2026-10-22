@@ -66,6 +66,15 @@
       }
     },
     {
+      "name": "asan-ubsan",
+      "inherits": "base",
+      "displayName": "asan-ubsan（**联合**消毒：地址 + 未定义行为；G7 内存安全门禁的加强构型）",
+      "description": "落 build/asan-ubsan/。XF_SANITIZE 走**逗号多值**（裁定 193 实施项 SANITIZE-MULTIVALUE）⇒ 联合构型**继承** XFSanitize 的配置期自检（存在 + 形状 + 逐目标 59 个 + 编译/链接双侧）⇒ 不再像从前那样绕道 CMAKE_CXX_FLAGS 绕过自检（那正是「消毒器跑过了」没有证据支撑的形态）。⚠ address 与 thread 互斥、fuzz 须单独。⚠ 已知基线：联合构型下有 10 个 UBSan 'enum' 越界读取红灯，根因已定位为公共枚举缺固定底层类型（裁定 195），在根因修掉前本预设**不是**门禁。",
+      "cacheVariables": {
+        "XF_SANITIZE": "address,undefined"
+      }
+    },
+    {
       "name": "tsan",
       "inherits": "base",
       "displayName": "tsan（线程消毒；G9 确定性门禁的支撑门禁）",
@@ -91,6 +100,7 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "ubsan", "configurePreset": "ubsan" },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "fuzz", "configurePreset": "fuzz" }
   ],
@@ -124,6 +134,15 @@
       "configurePreset": "ubsan",
       "output": { "outputOnFailure": true },
       "environment": {
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "asan-ubsan",
+      "configurePreset": "asan-ubsan",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:check_initialization_order=1:halt_on_error=1:abort_on_error=1",
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
       }
     },

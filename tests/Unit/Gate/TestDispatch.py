@@ -29,6 +29,26 @@
 #        N5 **同文件** ⇒ 必须判冲突（既有行为不得回归）
 #        N6 **真实仓库**：`--check` 必须 rc=0
 #
+#      **【rev3】连带写面 `indirectOwns`（裁定 189 ④ / 191 ⑥）**：
+#          队列项除 `owns`（**主写面**）外，可再声明 **`indirectOwns`（连带写面）**
+#          ——「**本项的改动引发**的必然连带修改路径」。冲突判定按
+#          **写面 = `owns` ∪ `indirectOwns`** 判（两面**同权占位**）⇒ ⇒
+#          实证①（订正登记册 ⇒ 实际要改 11 份被引文档）与
+#          实证②（搬迁写入面远超登记）才**判得出来**。
+#          ⚠ **只加严、零放松**：`indirectOwns` 全空 ⇒ 新判定是旧判定的**特化**
+#          （真实队列上**逐条相同** ⇒ 见 M9）。
+#
+#      **变异组 M（8 组，每组先证明变红、再撤销证明变绿）**：
+#        M1 **正控**：经由引用关系**实际重叠** ⇒ 必须判冲突
+#           （**退回「只比 `owns`」必须漏检** ⇒ 牙齿自证）
+#        M2 **阴性对照**：写面**不**重叠（即使一方有连带写面声明）⇒ 必须**不**判冲突
+#        M3 实证①（登记册 ⇒ 11 份被引文档）· M4 实证②（搬迁写入面远超登记）
+#        M5 连带 × 连带 ⇒ 必须判冲突
+#        M6 **in-flight 顺延**：连带写面**两个方向**都要顺延
+#        M7 **派工单必须列出连带写面**（裁定 189 ④ 的纪律**机制化**）
+#        M8 连带写面字段的**类型校验**
+#        M9 **只加严**：新判定 ⊇ 旧判定（真实队列上**逐条相同** ⇒ 特化保真）
+#
 #      **退出码**：`0` = 全部通过；`1` = 有断言失败（`asserts=N failed=M`）。
 #===============================================================================
 #------------------------------------------------------------------------------
@@ -42,6 +62,8 @@
 #------------------------------------------------------------------------------
 #  变更:
 #      2026-10-22  rev1  初版（目录包含冲突检测的反例集：N1~N6）
+#      2026-10-22  rev2  追加 M 组（连带写面 `indirectOwns` 的反例集：M1~M9）
+#                    —— **既有 N1~N6 的 10 条断言一字未改**，只增不减
 #------------------------------------------------------------------------------
 from __future__ import annotations
 
@@ -179,6 +201,177 @@ import json
 real = json.loads((ROOT / "docs" / "BACKLOG" / "queue.json").read_text(encoding="utf-8"))
 probs = D.check_queue(real)
 check(not probs, f"N6 真实队列不应有 P1 违规，实得 {probs}")
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  M 组：连带写面 `indirectOwns`（rev3 · 裁定 189 ④ / 191 ⑥）
+#  语义：写面 = 主写面 `owns` ∪ 连带写面 `indirectOwns`（两面**同权占位**）
+# ═══════════════════════════════════════════════════════════════════════════
+INDIRECT_HEAD = "连带写面（`indirectOwns`）"
+
+# ── M1 正控：经由引用关系**实际重叠** ⇒ 必须判冲突（牙齿自证） ────────────
+print("M1 正控：引用关系 ⇒ 写面实际重叠 ⇒ 判冲突")
+q = queue(
+    item("X", "ready", ["docs/ledger.md"], indirectOwns=["docs/ref-y.md"]),
+    item("Y", "ready", ["docs/ref-y.md"]),
+)
+probs = D.check_queue(q)
+check(has_overlap(probs), f"M1 应报写面重叠，实得 {probs}")
+check(any("docs/ref-y.md" in p for p in probs),
+      f"M1 报出的重叠路径应含 docs/ref-y.md，实得 {probs}")
+print(f"     正控 · 实得问题：{probs}")
+
+# ⚠ 牙齿自证：**把写面退回「只比直接写面 `owns`」** ⇒ 必须**漏检**（变绿）
+#    ⇒ 证明「连带写面参与判定」这条规则确实在咬（不是本来就有别的机制在拦）。
+old_ws = D.write_surface
+try:
+    D.write_surface = lambda it: list(it.get("owns") or [])
+    probs_old = D.check_queue(q)
+    check(not has_overlap(probs_old),
+          "M1 牙齿自证失败：退回只比 owns 后仍判冲突 ⇒ 连带写面规则没有牙齿")
+finally:
+    D.write_surface = old_ws
+probs = D.check_queue(q)
+check(has_overlap(probs), "M1 撤销后必须恢复判红")
+
+# ── M2 阴性对照：写面**不**重叠 ⇒ 必须**不**判冲突（防「一律判冲突」） ─────
+print("M2 阴性对照：写面不重叠 ⇒ 不判冲突")
+q = queue(
+    item("X", "ready", ["docs/ledger.md"], indirectOwns=["docs/ref-y.md"]),
+    item("Y", "ready", ["docs/unrelated.md"]),
+)
+probs = D.check_queue(q)
+check(not has_overlap(probs), f"M2 不应报重叠，实得 {probs}")
+print(f"     阴性对照 · 实得问题：{probs}")
+
+# 同前缀不同名的兄弟文件（**在连带写面这一侧**）⇒ 仍不得误伤
+q = queue(
+    item("X", "ready", ["docs/ledger.md"], indirectOwns=["docs/ref-y.md"]),
+    item("Y", "ready", ["docs/ref-y-other.md"]),
+)
+probs = D.check_queue(q)
+check(not has_overlap(probs), f"M2b 不应报重叠，实得 {probs}")
+
+# ── M3 实证①（裁定 189 ④）：登记册项的连带写面 × 另一项的 owns ───────────
+print("M3 实证①：订正登记册 ⇒ 连带改被引文档 ⇒ 与该文档的 owner 判冲突")
+q = queue(
+    item("DOC-LINE-REF-OOB", "ready",
+         ["docs/DEFECTS/evidence/hdr_line_ref_audit.md"],
+         indirectOwns=["docs/DEFECTS/evidence/callback_fault_outlet.md"]),
+    item("SOLVER-FAULT-OUTLET", "ready",
+         ["docs/DEFECTS/evidence/callback_fault_outlet.md"]),
+)
+probs = D.check_queue(q)
+check(has_overlap(probs), f"M3 应报写面重叠，实得 {probs}")
+print(f"     实证① · 实得问题：{probs}")
+
+# ── M4 实证②（裁定 191 ⑥）：搬迁项的连带写面远超登记 ⇒ 撞上就得判红 ───────
+print("M4 实证②：搬迁写入面远超登记 ⇒ 与连带写面的目录 owner 判冲突")
+q = queue(
+    item("SOLVER-HEADER-FANOUT", "ready", ["include/XF/Solver/", "src/Solver/"],
+         indirectOwns=["tests/Unit/Solver/TestFatigue.cpp",
+                       "docs/ABI/XF_0.2.0-abi.txt",
+                       "include/XF/Runtime/"]),
+    item("OTHER-RUNTIME", "ready", ["include/XF/Runtime/"]),
+)
+probs = D.check_queue(q)
+check(has_overlap(probs), f"M4 应报写面重叠，实得 {probs}")
+print(f"     实证② · 实得问题：{probs}")
+
+# 阴性：别人的写面与连带写面只是**同前缀不同名** ⇒ 不得误伤
+q = queue(
+    item("SOLVER-HEADER-FANOUT", "ready", ["include/XF/Solver/"],
+         indirectOwns=["tests/Unit/Solver/TestFatigue.cpp"]),
+    item("OTHER-TEST", "ready", ["tests/Unit/Solver/TestFatigueOther.cpp"]),
+)
+probs = D.check_queue(q)
+check(not has_overlap(probs), f"M4b 不应报重叠，实得 {probs}")
+
+# ── M5 连带 × 连带 ⇒ 必须判冲突（两面同权占位的直接后果） ─────────────────
+print("M5 连带 × 连带 ⇒ 判冲突")
+q = queue(
+    item("X", "ready", ["docs/a.md"], indirectOwns=["docs/shared.md"]),
+    item("Y", "ready", ["docs/b.md"], indirectOwns=["docs/shared.md"]),
+)
+probs = D.check_queue(q)
+check(has_overlap(probs), f"M5 应报写面重叠，实得 {probs}")
+
+# ── M6 in-flight 顺延：连带写面**两个方向**都要顺延 ───────────────────────
+print("M6 in-flight × 连带写面 ⇒ 顺延")
+q = queue(
+    item("F", "in-flight", ["docs/ledger.md"]),
+    item("G", "ready", ["docs/other.md"], indirectOwns=["docs/ledger.md"]),
+    item("H", "ready", ["docs/free.md"]),
+)
+picked = D.pick_next(q)
+check(picked is not None and picked["id"] == "H",
+      f"M6 应跳过 G、选中 H，实得 {picked and picked['id']}")
+
+q = queue(
+    item("F", "in-flight", ["docs/a.md"], indirectOwns=["docs/b.md"]),
+    item("G", "ready", ["docs/b.md"]),
+    item("H", "ready", ["docs/free.md"]),
+)
+picked = D.pick_next(q)
+check(picked is not None and picked["id"] == "H",
+      f"M6b 应跳过 G、选中 H，实得 {picked and picked['id']}")
+
+# ── M7 派工单必须列出连带写面（裁定 189 ④ 的纪律**机制化**） ─────────────
+print("M7 派工单必须列出连带写面")
+brief = D.render_brief(item("X", "ready", ["docs/ledger.md"],
+                             indirectOwns=["docs/ref-y.md"]))
+check("docs/ref-y.md" in brief, "M7 派工单必须列出连带写面的路径")
+check(INDIRECT_HEAD in brief, "M7 派工单必须有连带写面小节")
+brief_plain = D.render_brief(item("Z", "ready", ["docs/only.md"]))
+check(INDIRECT_HEAD not in brief_plain,
+      "M7b 无连带写面的项不得出现连带写面小节（阴性对照）")
+
+# ── M8 连带写面字段的**类型校验**（字符串会被当成字符列表 ⇒ 垃圾路径） ─────
+print("M8 连带写面字段的类型校验")
+q = queue(item("X", "ready", ["docs/ledger.md"], indirectOwns="docs/ref-y.md"))
+probs = D.check_queue(q)
+check(any("indirectOwns" in p for p in probs),
+      f"M8 字符串形态必须判红，实得 {probs}")
+q = queue(item("X", "ready", ["docs/ledger.md"], indirectOwns=[]))
+probs = D.check_queue(q)
+check(not any("indirectOwns" in p for p in probs),
+      f"M8b 空数组合法（阴性对照），实得 {probs}")
+
+# ── M9 只加严：新判定 ⊇ 旧判定（真实队列上**逐条相同** ⇒ 特化保真） ───────
+print("M9 只加严：新判定 ⊇ 旧判定")
+
+
+def old_write_hits(a: dict, b: dict) -> list[str]:
+    """旧判定（rev2）：**只比 `owns`**，目录包含语义（rev3 之前的实现）。"""
+    return [pa for pa in (a.get("owns") or [])
+            if any(D.paths_conflict(pa, pb) for pb in (b.get("owns") or []))]
+
+
+# ⚠ 用**全量 232 项两两**（不限 ready）比「旧命中集合 ⊆ 新命中集合」：
+#   这是**永远成立**的不变式（新判定只加严）⇒ ⇒ 负责人日后给任何项加
+#   `indirectOwns` 都不会把本断言打红 ⇒ ⇒ 本条不制造假红。
+all_old, all_new = set(), set()
+for _i in range(len(real["items"])):
+    for _j in range(_i + 1, len(real["items"])):
+        _a, _b = real["items"][_i], real["items"][_j]
+        for _p in old_write_hits(_a, _b):
+            all_old.add((_a["id"], _b["id"], _p))
+        for _c in D.write_conflicts(_a, _b):
+            all_new.add((_a["id"], _b["id"], _c["path"]))
+check(all_old <= all_new,
+      f"M9 真实队列全量两两：新判定必须覆盖旧判定的全部命中（只加严），"
+      f"实得 旧={len(all_old)} 新={len(all_new)} 差集={sorted(all_old - all_new)[:5]}")
+
+# 特化保真：**无 `indirectOwns` 声明时**，新判定与旧判定**逐条相同**
+_qa = item("A", "ready", ["include/XF/Solver/"])
+_qb = item("B", "ready", ["include/XF/Solver/Fatigue.h"])
+check(old_write_hits(_qa, _qb) == [c["path"] for c in D.write_conflicts(_qa, _qb)],
+      "M9b 无声明 ⇒ 新旧判定必须逐条相同（特化保真）")
+
+# 合成用例：旧判定漏检的 ⇒ 新判定必须补上（这正是本单要补的能力）
+_qa = item("X", "ready", ["docs/ledger.md"], indirectOwns=["docs/ref-y.md"])
+_qb = item("Y", "ready", ["docs/ref-y.md"])
+check(old_write_hits(_qa, _qb) == [] and D.write_conflicts(_qa, _qb) != [],
+      "M9c 旧判定漏检 ⇒ 新判定必须补上")
 
 # ── 汇总 ──────────────────────────────────────────────────────────────
 print(f"TestDispatch: asserts={asserts} failed={failed}")
