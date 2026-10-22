@@ -415,7 +415,7 @@ grep -rniE 'fatigue|rainflow|basquin|miner|fatemi|dirlik|morrow|criticalplane|cy
 |---|---|---|
 | `src/Solver/Fatigue/Fatigue.cpp` | ❌ **不存在** | `glob src/Solver` ⇒ `Solver\Fatigue\Stub.cpp` **唯一文件** |
 | 疲劳数值内核（S-N 反解 / Miner / 雨流 / 历程装载） | ❌ **不存在** | §3.1 实测 grep |
-| `XfCycleSpectrum`（循环历程载体） | ✅ **存在，但未冻结** | `include/XF/Post/Result.h:302-331`（rev3 草稿，`:42-47` 自陈「⚠ **纯草稿**：无入口、无实现、未接线 ⇒ 公共面冻结与 ABI 重基线由负责人同批做」）；配套枚举 `XfCycleSpectrumKind`(:237-242)、`XfCycleCountMethod`(:251-257) |
+| `XfCycleSpectrum`（循环历程载体） | ✅ **存在，但未冻结** | `include/XF/Solver/CycleSpectrum.h:144-173`（⚠ **2026-10-22 rev1 起自 L9 `Post/Result.h` 下沉到 L8** · D-10 裁定 138 方案 (a) · 头注 `:21` 自陈「**本头是纯数据类型**：无入口、无状态、**不返码**」）；配套枚举 `XfCycleSpectrumKind`(`include/XF/Solver/CycleSpectrum.h:69-74`)、`XfCycleCountMethod`(`:83-89`) |
 | 族槽 `XF_FAMILY_FATIGUE` | ✅ **已定义** | `src/Solver/SolverInternal.h:114`（`XF_FAMILY_FATIGUE = 4`）；`:116` `XF_FAMILY_COUNT = 6` |
 | 族私有状态结构体 `XfFatigueState` | ✅ **已存在，但被曲线表占用** | `src/Solver/SolverInternal.h:224-228`；成员只有 `count` + `entries[32]`（`:227`）⇒ **族自己的工作面无处安放** ⇒ 须扩这个结构体（**私有头 ⇒ ABI 零影响**） |
 | `XfSolver_AskCtxFamilyState` / `XfSolver_AskFamilyState` | ✅ 声明 + 实现 | 声明 `SolverInternal.h:309-312`；实现 `Analysis.cpp:1119-1152` / 分析句柄版同文件 |
@@ -443,7 +443,7 @@ grep -rniE 'fatigue|rainflow|basquin|miner|fatemi|dirlik|morrow|criticalplane|cy
 
 **实测事实链**：
 
-1. `XfCycleSpectrum` 落在 **L9 Post**（`include/XF/Post/Result.h:302`），而疲劳族在 **L8 Solver**（`src/Solver/Fatigue/`）。
+1. `XfCycleSpectrum` 现落在 **L8 Solver**（`include/XF/Solver/CycleSpectrum.h:144`）—— ⚠ **2026-10-22 rev1 起自 L9 `Post/Result.h` 下沉到 L8**（D-10 裁定 138 方案 (a)）⇒ ⇒ **本条的「L8 include L9 头 = D001 违规」依赖冲突已消解**（**结论**订正留待 `DOC-LINE-REF-STALE`）；疲劳族在 **L8 Solver**（`src/Solver/Fatigue/`）。
 2. `tools/depscan.py` 的 **D001 规则判红**：`if dlayer > own: ... "依赖向上（{dep} 属 L{dlayer} > 本文件 L{own}）"`（`depscan.py:101-104`）。L8=8、L9=9（`depscan.py:43-44`；`txt/XF/02_分层架构与数据流.md:33-34` 同源）⇒ **L8 include L9 头 = D001 违规 = 门禁红**。
 3. `src/CMakeLists.txt:250`：`target_link_libraries(xf_solver PUBLIC xf_linalg xf_mesh xf_field xf_core)` ⇒ **`xf_solver` 的链接闭包里没有 `xf_post`** ⇒ 就算头能 include，链接也缺符号来源。
 4. **实测**：`grep -rn '#include "XF/Post/' src/Solver/ include/XF/Solver/` ⇒ **命中 0 条**（今天 L8 一处都没碰过 L9）。

@@ -20,7 +20,7 @@
 7. **决策点 7 条**（D1–D7）见 §5，其中 **D6（场的所有权）与 D7（「就地更新」是句柄替换还是数据改写）必须先裁** —— 它们决定**回滚是否可能完整**（仓内先例 `XfMatlRollbackFn` 的 `@note` 明写「回滚不完整是『步重启后结果漂移』的头号原因」）。
 8. **散文与矩阵建议已实测**：按**裁定 86 D5** 的块形态（8 行 + `XfCoupled_Solve` 行续行）+ 两段 `@return` 同批改 ⇒ **PM001 0 / PM002 12（不增）/ `matrix_geom` 0 违规 / `failmatrix` 0 违规 / `lint` 0 处**（§6 的 S0→S3 四态实测）。
 9. **⚠ 落地次序被实测钉死**：块**不能**先于两个新码落地（`failmatrix` **F001 2** 判红），散文**不能**后于块（`prose_matrix_check` **PM001 2** 判红）⇒ 三处改动**必须同批**（§6.3）。
-10. **⚠ 回调 typedef 的散文另有一道门**：回调的 `@return` 承诺码集合被 `docs/ABI/XF_0.1.0-typedef-prose.txt:95` 以 **P 行（契约级）**冻结 ⇒ 裁定 79 D0 抽掉 `XF_MATH_NO_CONVERGE` 承诺 ⇒ **TP002 判红** ⇒ 必须同批 `--accept` 重基线（§6.4）。
+10. **⚠ 回调 typedef 的散文另有一道门**：回调的 `@return` 承诺码集合被 `docs/ABI/XF_0.2.0-typedef-prose.txt:89` 以 **P 行（契约级）**冻结 ⇒ 裁定 79 D0 抽掉 `XF_MATH_NO_CONVERGE` 承诺 ⇒ **TP002 判红** ⇒ 必须同批 `--accept` 重基线（§6.4）。
 
 ---
 
@@ -42,7 +42,7 @@
 | 场数据的写通道 | `grep -n -A 6 'XfField_ViewMut' include/XF/Core/Field.h` | `XfField_ViewMut` 给**可写**视图，但「**调用方只写自己负责的行区间**；halo 重叠区只能经 `XfField_HaloExchange` 更新，否则破坏『**重叠区逐位一致**』不变量」（`Core/Field.h:36-40, 93-96`） |
 | 回滚先例 | `grep -n -A 4 'XfMatlRollbackFn' include/XF/Material/MaterialModel.h` | `:232-233`「增量被切割时调用。**回滚不完整是『步重启后结果漂移』的头号原因**：上一次失败尝试的硬化变量残留，会让同一模型重跑得到不同结果」；另 `:177-178`「**禁止『试探态污染已提交态』**…若本族就地修改了入参，回滚后状态已脏，后续增量结果不可信」 |
 | 仓内回调惯例 | `grep -rn "typedef int32_t (\*" include/ \| wc -l` | **41**（与裁定 79 D1 的「41 个 `int32_t` 回调」一致） |
-| 回调 typedef 的散文冻结 | `grep -n 'XfBlockSolveFn' docs/ABI/XF_0.1.0-typedef-prose.txt` | `:95`：**`P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK`** ⇒ **契约级**（有 P 行、无 R 行）⇒ 承诺码集合增/删/改名 ⇒ **TP002 判红** |
+| 回调 typedef 的散文冻结 | `grep -n 'XfBlockSolveFn' docs/ABI/XF_0.2.0-typedef-prose.txt` | `:89`：**`P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK`** ⇒ **契约级**（有 P 行、无 R 行）⇒ 承诺码集合增/删/改名 ⇒ **TP002 判红** |
 | 门禁基线（散文↔矩阵） | `python3 tools/prose_matrix_check.py --root .` | 63 头（**43 含块 / 20 无块**）/ 对账 **288** 入口 ⇒ **PM001 0、PM002 12、PM003 1、PM004 320**（合计 333） |
 | 门禁基线（矩阵几何） | `python3 tools/matrix_geom.py --check --root .` | 345 码行（289 入口数据行 + 56 续行）/ 292 出参单元格 ⇒ **违规 0** |
 | 门禁基线（实现↔矩阵） | `python3 tools/failmatrix.py --root .` | 违规 **0**；告警 **1**（W003）；登记 **11**（含 `XF_SOLVER_COUPLE_NOT_CONV`，裁定 86 D4 **不消零**） |
@@ -250,7 +250,7 @@ F2 说 `fields` 是**只读**输入；F3 说 `out` **可以与输入同一数组
 - **读法 B（三处同批写）**：① 回调 typedef：失败即中止、`out` 不保证原样 + **失败点之后不得再写 `out`**；② `XfCoupled_Solve`：**失败后 `fields` 不可信** + 整族重解 + 不得在当前 `fields` 上继续增量；③ 失败矩阵块 + 共同纪律段（把「数值不收敛不是状态码」限定主语为「XF **自身**迭代」）。
 - **后果**：A ⇒ 少一处维护；B ⇒ **三处必须同批**（否则语义失同步，而门禁**不拦**内容正确性：PM001/PM002 只对账**码**，不判散文语义）⇒ 需要负责人定「成组改」的纪律。
 - **倾向**：**B**（理由：① §2.5 的矛盾**只有**回调那一侧能解；② 裁定 78 D10 已定「族头散文 ⇒ 只提 fault 通道，不提私有状态」⇒ 私有状态**不进散文** ⇒ 散文只承担**对宿主的义务声明**（不可信 ⇒ 整族重解）这一件事；③ §6.1 的草案**已实测**（PM001 0 / PM002 不增）⇒ 可直接抄）。
-- ⚠ **注意（回调 typedef 的散文另有一道门）**：`docs/ABI/XF_0.1.0-typedef-prose.txt:95` 以 **P 行（契约级）**冻结了 `XfBlockSolveFn` 的承诺码集合（`XF_MATH_NO_CONVERGE` + `XF_OK`）⇒ 裁定 79 D0 抽掉 `XF_MATH_NO_CONVERGE` ⇒ **TP002 判红** ⇒ 必须同批 `tools/typedef_prose.py --accept` 重基线（详见 §6.4）。
+- ⚠ **注意（回调 typedef 的散文另有一道门）**：`docs/ABI/XF_0.2.0-typedef-prose.txt:89` 以 **P 行（契约级）**冻结了 `XfBlockSolveFn` 的承诺码集合（`XF_MATH_NO_CONVERGE` + `XF_OK`）⇒ 裁定 79 D0 抽掉 `XF_MATH_NO_CONVERGE` ⇒ **TP002 判红** ⇒ 必须同批 `tools/typedef_prose.py --accept` 重基线（详见 §6.4）。
 
 ### D6（附加 · 必须先裁）**场的所有权**归宿主还是族私有状态？
 
@@ -364,11 +364,11 @@ F2 说 `fields` 是**只读**输入；F3 说 `out` **可以与输入同一数组
 
 ### 6.4 ⚠ 回调 typedef 的散文**另有一道门**（易漏）
 
-`docs/ABI/XF_0.1.0-typedef-prose.txt:95` = **`P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK`**
+`docs/ABI/XF_0.2.0-typedef-prose.txt:89` = **`P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK`**
 ⇒ **契约级**（有 P 行、无 R 行）⇒ 按该基线头的口径：「承诺码集合的**增 / 删 / 改名** ⇒ **TP002 判红**，须走**提升 minor + 接口评审**」。
 
 ⇒ **推论（对裁定 79 D0 的落地提醒）**：回调侧一旦按 D0 抽掉 `XF_MATH_NO_CONVERGE` 承诺（改为「无码」或换成新码）⇒ **TP002 判红** ⇒ 必须**同批**：
-① `docs/ABI/XF_0.1.0-typedef-prose.txt` 用 `tools/typedef_prose.py --accept` 重基线；
+① `docs/ABI/XF_0.2.0-typedef-prose.txt` 用 `tools/typedef_prose.py --accept` 重基线；
 ② 走 **minor 提升 + 接口评审**（ADR-0016）。
 ⇒ 且注意：**`prose_matrix_check` 对回调 typedef 完全失明**（裁定 83 实测：回调 typedef 不算「入口」⇒ 其 `@return` **不进任何对账面**）⇒ ⇒ **回调契约的散文改动在 PM001/PM002 上是「零信号」**，**唯一**的门禁是 `GATE-TYPEDEF-PROSE` ⇒ **别把「PM001 仍 0」当成回调契约没漂移的证据**。
 
@@ -394,7 +394,7 @@ F2 说 `fields` 是**只读**输入；F3 说 `out` **可以与输入同一数组
 8. `XfAnalysis_RunStep` 每步**复位一次**故障槽（`Analysis.cpp:831`）；`committed` 只在收敛时加；切回时 `cutbackTotal` 加、增量数翻倍；步末 `MergeStepFault` 二次合并。
 9. `XfMatlRollbackFn` 的 `@note` 明写「**回滚不完整是『步重启后结果漂移』的头号原因**」；`XfMatlStressFn` 的 `@note` 明写「**禁止『试探态污染已提交态』**」。
 10. 仓内 `typedef int32_t (*…)` 共 **41** 个。
-11. `docs/ABI/XF_0.1.0-typedef-prose.txt:95` 以 **P 行**冻结 `XfBlockSolveFn` 的承诺码集合（`XF_MATH_NO_CONVERGE` + `XF_OK`）。
+11. `docs/ABI/XF_0.2.0-typedef-prose.txt:89` 以 **P 行**冻结 `XfBlockSolveFn` 的承诺码集合（`XF_MATH_NO_CONVERGE` + `XF_OK`）。
 12. 门禁基线：`prose_matrix_check` **PM001 0 / PM002 12 / PM003 1 / PM004 320**；`matrix_geom` **0 违规**；`failmatrix` **0 违规 / W003 1 / 登记 11**；`lint` **0 处**。
 13. 四态实测（S0–S3）数字见 §6.3；**S3 全绿且 PM002 与基线相同**。
 14. `Core/Status.h` 的 MESH 段现到第 10 号、SOLVER 段现到第 5 号 ⇒ 裁定 86 裁定的两个新码**尚未进登记表**。
@@ -443,7 +443,7 @@ F2 说 `fields` 是**只读**输入；F3 说 `out` **可以与输入同一数组
 | 12 | `tools/matrix_geom.py` | grep + 片段 + **只读运行**（未改） | 矩阵几何规则（MG001–MG005）与列位计算口径 |
 | 13 | `tools/failmatrix.py` | grep + **只读运行**（未改） | F001 悬空码 / W002 预留码登记 / `RESERVED` 台账（`XF_SOLVER_COUPLE_NOT_CONV`） |
 | 14 | `tools/lint.py` | grep + **只读运行**（未改） | L003 行宽硬限（注释区 100 / 其余 120）与字符计数口径 |
-| 15 | `docs/ABI/XF_0.1.0-typedef-prose.txt` | grep + 片段 | `XfBlockSolveFn` 的 P 行冻结（§6.4） |
+| 15 | `docs/ABI/XF_0.2.0-typedef-prose.txt` | grep + 片段 | `XfBlockSolveFn` 的 P 行冻结（§6.4） |
 | 16 | `docs/DEFECTS/evidence/coupled_geom_code.md` | 片段读（§0 / §2 / §4 D1–D8 / §5 / §6） | 同族兄弟报告（类丙两处）⇒ 对齐术语与块形态；**裁定 86 已覆盖其中大部分结论** |
 | 17 | `docs/DEFECTS/D-10-dense-rulings.md` 的裁定 **80 / 83 / 85 / 86 / 87** 段 | 片段读 | 矩阵几何门禁、回调 typedef 散文门禁、类丙专属码裁定（**裁定 86 落地后本报告的块形态按它写**） |
 | 18 | `docs/BACKLOG/queue.json` | grep（本项条目 + `GATE-COUPLED-GEOM-CODE` / `COUPLED-CALLBACK-NEWCTX` 条目） | 取 readScope 与验收口径；确认兄弟项状态 |

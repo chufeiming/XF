@@ -71,7 +71,7 @@ FIELD_RE = re.compile(r"^\s{4}(?:int32_t|int64_t|uint32_t|uint64_t|double|float|
 
 ### 1.5 快照的记录粒度（决定「修法能不能治本」的关键事实）
 
-实测快照构成（`docs/ABI/XF_0.1.0-abi.txt`，2541 行）：
+实测快照构成（**0.1.0 快照** · 2541 行；⚠ **该基线文件已不在仓内**，现行为 `docs/ABI/XF_0.2.0-abi.txt`）：
 
 ```
 总行 2541 = 头注释 63 + FN 435 + EN 478 + FL 1178

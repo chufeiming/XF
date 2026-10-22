@@ -39,7 +39,7 @@ for m in ENUM_RE.finditer(text):
 |---|---|---|---|
 | `EN` | **487** | **394** | ⇒ **枚举成员的尾随注释真的在 ABI 基线里** |
 | `FN` | 446 | 0 | ⇒ 现实中原型内无注释（但机制允许，见 §0.2） |
-| `FL` | **1242** | **1242** | ⇒ 基准态 `FL` 只写字段名 ⇒ 字段注释不进 ABI |
+| `FL` | 1232 | 0 | ⇒ 基准态 `FL` 只写字段名 ⇒ 字段注释不进 ABI |
 
 抽样（真实基线逐字）：
 
@@ -272,3 +272,301 @@ EN XfRegKind.///< 单元族（`Elem/ElemKernel.h` 注册）     ← 注释被逗
 | 结论是否有实测支撑 | ✅ 真实基线逐行统计 + 合成夹具逐族变体（rev1 / rev2 各跑一遍） |
 | 临时文件落位 | ✅ `build/_aecsr_*`（共享暂存区，带本批前缀，未覆盖他人文件） |
 | 是否有「全错」式表述 | ✅ 明确分三档（错 5 / 部分 9 / 仍成立 1）并点名 `FL` 族与文档块推论**仍然成立** |
+
+---
+
+## 4. 裁定 184 ⑤ 的 D 轴反向复核 + `docs/ABI/XF_0.1.0-*` 残留引用分类（登记项 `DOC-LINE-REF-DAXIS-RECHECK`）
+
+> **本组员**：取证/复核组员（worker）　**批次**：裁定 184 ⑤ 登记的 `DOC-LINE-REF-DAXIS-RECHECK`
+> **可写文件**：仅本文件（**追加**本节）。**未改任何其他文件**、**未 `git add` / `commit` / `push`**、
+> **未订正任何行号、未订正任何数字**（订正是下一批的活）。
+> **观测基准**：提交 `cc24ef3`（`git rev-parse HEAD`，观测时点 2026-10-22）⇒ §4.3 全部计数取自该提交的
+> blob（**不受工作树在途改动影响**）。
+> **两处裁定的落点**：裁定 179 ⇒ 提交 `a8624bf`；裁定 183 ⇒ 提交 `1b6de16`
+> （`git log --oneline -- docs/DEFECTS/D-10-dense-rulings.md`）。
+> ⚠ **本节只出判定。** 「建议回退文本」是**建议**，**本组员未执行**。
+
+### 4.1 第 1 段 · 判定方法：怎么判「一份文档自述了基准」
+
+**判据（D 轴，承 `hdr_line_ref_audit.md:264` 与裁定 184 ②）**：一份文档**自己写了**
+「本文的行号/数字以某 commit 或某时刻的工作区为准」这句话 ⇒ **D=是** ⇒ 该文档的行号是**当时**的事实
+⇒ **不许改**（改了就是篡改决策链）。
+
+**机械判据（本组员采用，可复现）**：在宿主文档里命中下列**自述基准**句型即判 D=是。
+
+| 句型 | 实测原文（文件:行 + 原句） |
+|---|---|
+| ①「**基准 commit**」 | `docs/DEFECTS/evidence/hdr_line_ref_audit.md:5`「**基准 commit**：`4b90171bc6850cec2ea5e5843846fedccea11ee4`（分支 `master`）」 |
+| ②「…**行号**…**为准**」 | `docs/DEFECTS/evidence/dense_contract_research.md:36`「⇒ 本报告的**全部行号与语义以 rev4 为准**」 |
+| ③「**行号以…时刻为准**（他人改稿后会漂移）」 | `docs/DEFECTS/evidence/solver_fault_outlet.md:4`「⇒ **本报告行号以成稿时刻为准**，他人改稿后会漂移」 |
+| ④「**取证基线**：仓库…提交 `X`」 | `docs/DEFECTS/evidence/callback_fault_outlet.md:3`「取证基线：仓库 `/mnt/e/MiniMax/XF`，提交 `a086d4e`（工作树干净，`git status --porcelain` 为空）。」 |
+| ⑤「**行号与结论基准**」 | `docs/DEFECTS/evidence/abi_remaining_gaps.md:339`「**行号与结论基准**：代码行号与结论均以 commit **`7ecbb41`**（`include/`、`docs/ABI/` 与被审报告基准 `e6c03c4` 逐字节相同）为基准。」 |
+| ⑥「**本报告全部行号均以该 commit 的工作树内容为准**」 | **本文件 `:6-7`**「**基准 commit**：`cd0a2868cdf7fe04a3faee2b337099293c03c18b`（分支 `master`）⇒ 本报告**全部行号均以该 commit 的工作树内容为准**；工作树与基准不一致处单独标注」 |
+
+**复现命令**（全仓扫自述基准句）：
+
+```bash
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  grep -rn -E '基准 commit|行号基准|行号与结论基准|取证基线|为准|钉住的 commit|普查基准提交' \
+    docs/DEFECTS/ docs/BREAKING-CHANGES.md | head -60"
+```
+
+**W 轴（写下时是否正确）**：把被引文件回放到**该文档自述的基准 commit** ⇒ 被引文件是否存在 / 被引行号是否越界。
+⚠ 对**没有自述基准**的文档，采用裁定 184 ② 的兜底：**该文档自身最后一次改动的提交**。
+
+**本次判定的 4 条关键事实（全部实测）**：
+
+| 事实 | 实测 | 复现命令 |
+|---|---|---|
+| `docs/ABI/XF_0.1.0-*.txt` **不是被删除，是被改名**为 `XF_0.2.0-*.txt` | 改名提交 `2f8020a`（历史序第 **73** 位，共 227 个提交） | `git log --oneline --name-status -- docs/ABI/` |
+| 改名点**之前**的文档自述基准处，0.1.0 基线**存在** | `11e3403` / `b88f1da` / `a086d4e` 处 `git cat-file -e` ⇒ EXIST | `git cat-file -e 11e3403:docs/ABI/XF_0.1.0-abi.txt` |
+| `docs/ABI/XF_0.1.0-handle-outdepth.txt` **从未存在过** | `git log --all -- 'docs/ABI/XF_0.1.0-handle-outdepth.txt'` **空**；`60b4975` 新增的是 `XF_0.2.0-handle-outdepth.txt` | `git log --all --oneline -- 'docs/ABI/XF_0.1.0-handle-outdepth.txt'` |
+| `docs/ABI/XF_0.1.0-family-name.txt` 在 `babc3b7` 处**不存在** | MISSING（该文件由 `2450481` 才创建） | `git cat-file -e babc3b7:docs/ABI/XF_0.1.0-family-name.txt` |
+
+### 4.2 第 2 段 · 裁定 179 / 183 的订正**有没有误伤 D 轴保护的历史引用**
+
+**主问题一句话答案：有误伤 —— 裁定 179 就地改写了 2 份 D 轴样板文档共 7 处
+（`abi_enum_comment_stale_refs.md:42` 一处 + `abi_remaining_gaps.md` 六处），
+其中 `abi_remaining_gaps.md:251` 的订正**本身还是错的**（把自洽的算术改成了矛盾句）；
+裁定 183 **未做任何订正**（不适用），但它给一个测试文件**净增 4 行**制造了一处新的漂移，
+而那处因文档自述钉住旧 commit ⇒ 按 D 轴**同样不许改**。**
+⚠ **范围限定**：两个裁定**都没改写过任何 `path:行号` 的数字**（实测，§4.2.1）⇒
+⇒ 误伤发生在**「数字 / 结论 / 逐字引用的工具输出」**这一层，**而 D 轴恰好覆盖那一层**
+（`abi_remaining_gaps.md:339` 自述「代码行号**与结论**均以 commit `7ecbb41` 为基准」）。
+
+#### 4.2.1 误伤 7 处（逐处：位置 / 订正前 / 订正后 / 是否自述基准 / 判定 / 依据）
+
+⚠ **一处重要限定（先说清，免得把「误伤」的范围说大）**：**裁定 179 / 183 从未改写过任何
+`path:行号` 的数字** —— 实测：两个提交在 `docs/` + `txt/` + `README.md` 上的**删除侧**
+`path:行号` token 集合里，**每一枚都被原样回填**（diff 只有 `>` 无 `<`）⇒
+⇒ 两个裁定的「订正」**全部落在「数字 / 结论 / 逐字引用的工具输出」这一层**
+⇒ ⇒ 误伤也全部落在那一层，**而 D 轴恰好覆盖那一层**（`abi_remaining_gaps.md:339` 自述的是
+「代码行号**与结论**均以 commit `7ecbb41` 为基准」）。
+
+```bash
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  git show a8624bf -U0 -- docs txt README.md | grep '^-' | grep -v '^---' \
+    | grep -oE '[A-Za-z0-9_./-]+\.[A-Za-z]+:[0-9]+' | sort | uniq -c > /tmp/neg.txt; \
+  git show a8624bf -U0 -- docs txt README.md | grep '^+' | grep -v '^+++' \
+    | grep -oE '[A-Za-z0-9_./-]+\.[A-Za-z]+:[0-9]+' | sort | uniq -c > /tmp/pos.txt; \
+  diff /tmp/neg.txt /tmp/pos.txt | grep '^<' ; echo 'RC='\$?   # 空 ⇒ 无一枚被改写"
+# ⇒ 1b6de16 同款：删除侧 token 集合为 **空**
+```
+
+
+| # | 位置（当前工作树） | 订正前 | 订正后 | 该文档自述基准 | 判定 | 依据 |
+|---|---|---|---|---|---|---|
+| **1** | `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md:42`（§0.1「真实基线逐行实测」表的 `FL` 行） | `\| \`FL\` \| 1232 \| 0 \| ⇒ 基准态 \`FL\` 只写字段名 ⇒ 字段注释不进 ABI \|` | `\| \`FL\` \| **1242** \| **1242** \| ⇒ 基准态 \`FL\` 只写字段名 ⇒ 字段注释不进 ABI \|` | **是**（本文件 `:6-7` ⇒ commit `cd0a286`） | **误伤** | ① 该表就是**基准态读数**（表头 = 族 / 总行数 / 带注释行数）⇒ 在自述基准 `cd0a286` 处实测 `FL` = **1232**、带 `///<` 的 `FL` 行 = **0** ⇒ **W=True** ⇒ D=是 ⇒ 历史引用 ⇒ 不许改。② 订正后**同文件自相矛盾**：`:155` 仍写「基准 commit 的 \`FL\` **1232 行零注释**」、`:237` 仍写「基准 commit 的 \`FL\` 只写字段名（实测：**1232 行零注释**）」⇒ 三处口径分裂。③ 订正把**基准态**读数悄悄换成了 rev2（`907b1b1`）的读数（`FL` 1242 / 1242），而本文件 `:7` 明写「工作树与基准不一致处**单独标注**」⇒ **既没改自述基准、也没单独标注**。 |
+| **2** | `docs/DEFECTS/evidence/abi_remaining_gaps.md:49`（§复核基准表「基线字节」行） | `\| 基线字节 \| 169 329 B \| **169 329** ✅ \|` | `\| 基线字节 \| 169 371 B \| **169 329** ✅ \|` | **是**（`:339`「代码行号与**结论**均以 commit `7ecbb41` 为基准」；`:11`「**复核基准 commit** \| `7ecbb41`」） | **误伤** | ① 改的是**结论数字**，落在 D 轴「结论」的保护面内。② **未保留原文**（与同批 `abi_layout_fingerprint.md:3` 的「原文一律保留作考古线索，不静默改写」范式相反）。③ 订正后该行**自相矛盾**：「报告值」列被刷成 rev3 读数，而同行「我的值」列与 ✅ 判定**仍停在 rev2 值**。 |
+| **3** | 同上 `:57`（「`FL` 段字节」行） | `\| \`FL\` 段字节 \| 82 503 B \| **82 503** ✅ \|` | `\| \`FL\` 段字节 \| 82 545 B \| **82 503** ✅ \|` | 是 | **误伤** | 同 #2（三处同因） |
+| **4** | 同上 `:61`（「剥尾随注释后的同口径基线」行） | `\| 剥尾随注释后的同口径基线 \| **112 994 B** \| **112 994** ✅ \|` | `\| 剥尾随注释后的同口径基线 \| **113 036 B** \| **112 994** ✅ \|` | 是 | **误伤** | 同 #2（三处同因） |
+| **5** | 同上 `:115`（「`abi.py --check` 读数」行） | `「快照一致（0.2.0，2641 条）」` | `「快照一致（0.2.0，2641 行 / 2179 条条目）」` | 是 | **误伤** | 改的是**逐字引用的工具输出**（属「结论」）；且原文**未保留** |
+| **6** | 同上 `:183`（A8 行的「我的诊断原文摘录」列） | `「abi: 快照一致（版本 0.2.0，2641 条）」` | `「abi: 快照一致（版本 0.2.0，2641 行 / 2179 条条目）」` | 是 | **误伤** | 同 #5（逐字引用被改写） |
+| **7** | 同上 `:251`（§N6「工作树已并发演进到 rev3」段） | `…已被重基线为 **169 371 B**（rev2 为 **169 329 B**，差 +42 B = 若干 \`=值\` 后缀）` | `…已被重基线为 **169 371 B**（rev2 为 **169 371 B**，差 +42 B = 若干 \`=值\` 后缀）` | 是 | **误伤 + 订正本身是错的** | ① 原句算术**自洽**（169 371 − 169 329 = 42）⇒ 订正后写成「rev2 为 169 371 B」却仍留「差 +42 B」⇒ **差值 0 却仍写 +42** ⇒ 把正确句改成错句。② 仍是就地改写、原文未保留。 |
+
+**复现命令（逐处取原文）**：
+
+```bash
+# ① 裁定 179 的全部 7 处订正（一次性列出）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  git show a8624bf -- docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md \
+                     docs/DEFECTS/evidence/abi_remaining_gaps.md"
+
+# ② 订正前 / 订正后逐处对照
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  git show a8624bf^:docs/DEFECTS/evidence/abi_remaining_gaps.md | sed -n '49p;57p;61p;115p;183p;251p'; \
+  echo '--- 订正后 ---'; \
+  sed -n '49p;57p;61p;115p;183p;251p' docs/DEFECTS/evidence/abi_remaining_gaps.md"
+
+# ③ 同文件残留旧值（证明订正不完整 ⇒ 文件内部三处口径分裂）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  sed -n '42p;155p;237p' docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md"
+
+# ④ W 轴实测：自述基准处的基线读数
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  git show cd0a286:docs/ABI/XF_0.2.0-abi.txt | grep -c '^FL '; \
+  git show cd0a286:docs/ABI/XF_0.2.0-abi.txt | grep '^FL ' | grep -c '///<'"
+# ⇒ 输出 1232 / 0（= 订正前的原值 ⇒ 原值在其自述基准上为真 ⇒ W=True ⇒ D=是 ⇒ 不许改）
+```
+
+**建议回退文本（本组员只给文本，**不执行**）**：
+
+| 位置 | 建议回退为 | 另加（不覆盖原文） |
+|---|---|---|
+| `abi_enum_comment_stale_refs.md:42` | `\| \`FL\` \| 1232 \| 0 \| ⇒ 基准态 \`FL\` 只写字段名 ⇒ 字段注释不进 ABI \|` | 在 §0.1 表**下方**加注记：`> ⚠ 现行基线（rev2 起 · 基准 commit \`907b1b1\`）实测 \`FL\` **1242** 条 / **1242** 条带 \`///<\` ⇒ 字段注释**进** ABI（口径见 \`abi_number_consistency_audit.md\`）` |
+| `abi_remaining_gaps.md:49` | 报告值列 → `169 329 B` | 文档**顶部**加一条订正注记（照抄 `abi_layout_fingerprint.md:3` 范式：**原文一律保留作考古线索，不静默改写**）：`> ⚠ 负责人订正（裁定 179）—— 原文一律保留：现行基线（rev3）实测 169 371 B / FL 段 82 545 B / 剥尾随注释后 113 036 B；本报告下表「报告值」列记的是 \`7ecbb41\`（rev2）基准态读数。` |
+| `abi_remaining_gaps.md:57` | 报告值列 → `82 503 B` | 同上（一条注记覆盖三行） |
+| `abi_remaining_gaps.md:61` | 报告值列 → `112 994 B` | 同上 |
+| `abi_remaining_gaps.md:115` | → `「快照一致（0.2.0，2641 条）」` | 同上 |
+| `abi_remaining_gaps.md:183` | → `「abi: 快照一致（版本 0.2.0，2641 条）」` | 同上 |
+| `abi_remaining_gaps.md:251` | → `（rev2 为 **169 329 B**，差 +42 B = 若干 \`=值\` 后缀）` | 同上 |
+
+#### 4.2.2 未误伤 / 不适用（裁定 179 的其余订正）
+
+| 位置 | 内容 | 判定 | 依据 |
+|---|---|---|---|
+| `docs/DEFECTS/evidence/abi_layout_fingerprint.md:3-12` | 裁定 179 ②④ 的订正以**顶部订正注记**（4 条）落地 | **未误伤** | 该文档 `:507` 自述「**行号基准**：本报告所有代码行号均以 **commit `e6c03c4`** 为准」⇒ D=是；订正**叠加在顶部、原句全部保留**（`:3`「⚠ **负责人订正（裁定 179）—— 原文一律保留作考古线索，不静默改写**」）⇒ **正确范式**，应作为 #1–#7 的回退模板 |
+| `docs/BREAKING-CHANGES.md:94` / `:372` | 「2641 条」→「2641 行 / 2179 条条目」 | **不适用** | 改的是 `tools/abi.py` 的**输出文本**，**不是 `path:行号`** ⇒ D 轴不覆盖 |
+| `docs/DEFECTS/evidence/abi_fl_capture_width.md:159` | 「15 条 `EN` 没了」→「8 条 `EN` 条目（15 个物理行） 没了」 | **不适用** | 改的是「**条 / 行**」单位口径，**不是 `path:行号`** |
+| `docs/DEFECTS/evidence/abi_number_consistency_audit.md`（新建 567 行） | 全新文件 | **不适用** | 新建文件，无「被改写的历史」 |
+| `docs/DEFECTS/evidence/abi_remaining_gaps.md:339`（自述基准行本身） | 未被改 | **不适用** | D 轴声明原样保留 |
+
+#### 4.2.3 裁定 183（提交 `1b6de16`）：**无行号订正**，但**制造**了一处新漂移
+
+| 项 | 实测 | 复现命令 |
+|---|---|---|
+| 183 改动的文件（**6 个**） | `D-10-dense-rulings.md`（+18 行新裁定段）· `queue.json`（+69 行新项）· `sanitizer_baseline.md`（**新建** 965 行）· `CMakePresets.json` · `tests/Framework/Assert.h` · `tests/Unit/Linalg/TestLinalgSeam.cpp` | `git show --stat --oneline 1b6de16` |
+| 是否改写过任何 `path:行号` 的**数字** | **否**（删除侧 token 集合：每一枚都被原样回填 ⇒ `diff` 只有 `>` 无 `<`） | `git show a8624bf -U0 -- docs txt README.md \| grep '^-' \| … > /tmp/neg.txt; … > /tmp/pos.txt; diff /tmp/neg.txt /tmp/pos.txt \| grep '^<'` ⇒ **空**（`1b6de16` 同款 ⇒ 删除侧 token 集合为**空**） |
+| 是否动过任何 D 轴样板文档 | **否**（6 个文件里没有一个是 §4.1 的样板） | 同上 |
+| ⇒ 判定 | **不适用**（183 无行号订正） | — |
+
+⚠ **但 183 制造了一处新的活指针漂移（本组员只登记，不订正）**：
+
+- `1b6de16` 给 `tests/Unit/Linalg/TestLinalgSeam.cpp` **净增 4 行**（`git show 1b6de16 --numstat -- tests/Unit/Linalg/TestLinalgSeam.cpp` ⇒ `4 0`，
+  插入点在 `:874` 之后）⇒ 该文件 1093 行 → **1097 行**。
+- ⇒ `docs/DEFECTS/evidence/sanitizer_baseline.md:684` / `:696` 的 `TestLinalgSeam.cpp:1088` 现已漂到 **`:1092`**。
+- ⇒ **按 D 轴仍不许改**：`sanitizer_baseline.md:3-9` 自述「**钉住的 commit：`4b90171b`**」+「引用数字时仍须注明**钉住的是 `4b90171b`**」，
+  而 `4b90171b` **早于** `1b6de16`（历史序：`1b6de16` = 第 **5** 位、`4b90171` = 第 **7** 位）⇒ 在 `4b90171b` 处 `:1088`
+  **确实命中** `CasePositivePivot();` ⇒ **W=True ∧ D=是 ⇒ 历史引用 ⇒ 不许改**。
+- 复现：`git show 4b90171:tests/Unit/Linalg/TestLinalgSeam.cpp | sed -n '1088p'` ⇒ `    CasePositivePivot();`；
+  `git show 1b6de16:tests/Unit/Linalg/TestLinalgSeam.cpp | sed -n '1088p;1092p'` ⇒ 已移位。
+
+⇒ **这一处是 D 轴最好的活教材**：同一个「陈旧行号」，若文档自述了基准 ⇒ **不许改**；若没自述 ⇒ **才该改**。
+
+### 4.3 第 3 段 · `docs/ABI/XF_0.1.0-*` 残留引用分类（**只分类，不订正**）
+
+**总量（提交 `cc24ef3`）**：
+
+| 口径 | 计数 | 复现命令（HEAD = `cc24ef3`） |
+|---|---:|---|
+| 含 `docs/ABI/XF_0.1.0` 的**行** | **113** | `git grep -n 'docs/ABI/XF_0\.1\.0' HEAD -- . \| wc -l` |
+| `docs/ABI/XF_0.1.0*` **path-token 出现次数** | **116** | `git grep -o 'docs/ABI/XF_0\.1\.0[A-Za-z0-9._-]*' HEAD -- . \| wc -l` |
+| 宿主**文档**数 | **26** | `git grep -l 'docs/ABI/XF_0\.1\.0' HEAD -- . \| wc -l` |
+| 其中带**行号**形态（`path:NNN`） | **15 行 / 16 处** | `git grep -n 'docs/ABI/XF_0\.1\.0[A-Za-z0-9._-]*:[0-9]' HEAD -- .` |
+
+⚠ **与线索里的「约 92 处」不一致**：本组员实测为 **113 行 / 116 处** ⇒ **不硬凑 92**，如实给出可复现的三个口径。
+差异成因**待负责人裁定**（本组员不代裁）；可能的口径有：「只数 `docs/ABI/XF_0.1.0-abi.txt` 一个目标」= **80**、
+「只数带行号的」= **16**、或按改名点（`2f8020a`）之前的旧基线统计。
+
+**被引目标文件分布（116 处）**：
+
+| 被引目标 | 处数 |
+|---|---:|
+| `docs/ABI/XF_0.1.0-abi.txt` | **80** |
+| `docs/ABI/XF_0.1.0-typedef-prose.txt` | **20** |
+| `docs/ABI/XF_0.1.0-abi-ptr.txt` | **8** |
+| `docs/ABI/XF_0.1.0-family-name.txt` | **6** |
+| `docs/ABI/XF_0.1.0-handle-outdepth.txt` | **1** |
+| 裸 `docs/ABI/XF_0.1.0-`（前缀截断，`queue.json:5859`） | **1** |
+
+复现：`git grep -o 'docs/ABI/XF_0\.1\.0[A-Za-z0-9._-]*' HEAD -- . | sed 's/^[^:]*://' | sort | uniq -c | sort -rn`
+
+#### 4.3.1 类 A · 历史引用（**D 轴命中 ⇒ 不许改**）= **57 处 / 12 个文档**
+
+| # | 文档 | 处数 | 自述基准原文（文件:行 + 原句） | W 轴实测 |
+|---|---|---:|---|---|
+| A1 | `docs/DEFECTS/evidence/hdr_line_ref_audit.md` | 8 | `:5-6`「**基准 commit**：`4b90171…` ⇒ **全仓行号读数一律取自该 commit 的 blob**」 | 基准 `4b90171`（第 7 位）**晚于**改名点 `2f8020a`（第 73 位）⇒ 0.1.0 基线在该基准处**已不存在** ⇒ W=False（见下方 ⚠ 登记处说明） |
+| A2 | `docs/DEFECTS/evidence/convergence_rule_gaps.md` | 7 | `:9`「⇒ **本报告的行号以 §10.3 自证脚本运行时刻为准**（他人再改稿后会漂移，详见 §10.5）」 | 自述 HEAD `b88f1da`（第 120 位，**早于**改名点）⇒ 0.1.0 基线**存在** ⇒ W=True |
+| A3 | `docs/DEFECTS/evidence/solver_fault_outlet.md` | 6 | `:4`「⇒ **本报告行号以成稿时刻为准**，他人改稿后会漂移」 | 自述 HEAD `11e3403`（第 133 位，**早于**改名点）⇒ **存在** ⇒ W=True |
+| A4 | `docs/DEFECTS/evidence/coupled_partial_field.md` | 7 | `:3`「**取证基线**：仓库 `/mnt/e/MiniMax/XF`，提交 `12ef442`（工作树含他人在飞项；本项**未改动**其中任何文件）。全部命令在 WSL `Ubuntu-26.04` 下执行。」 | `12ef442` 早于改名点 ⇒ **存在** ⇒ W=True |
+| A5 | `docs/DEFECTS/evidence/abi_number_consistency_audit.md` | 6 | `:5`「**普查基准提交**：`HEAD = 3505de8`（`feat(abi): FL 维数记解析值（tools/abi.py rev3）`）」 | 基准 `3505de8`（第 11 位）**晚于**改名点 ⇒ 0.1.0 基线**已不存在** ⇒ W=False（见 ⚠ 登记处说明） |
+| A6 | `docs/DEFECTS/evidence/abi_voidptr_impact.md` | 5 | `:91`「行号 = 2026-10-20 当前工作树行号，**仅供定位；事实以符号名为准**（仓库纪律：引用公共头以符号名为主、行号为辅）。」 | 自述为「2026-10-20 当前工作树」⇒ 早于改名点 ⇒ W=True |
+| A7 | `docs/DEFECTS/evidence/family_name_list.md` | 5 | `:11`「取证基线：`HEAD = babc3b7` + 落地时的工作区（**本清单的数字绑定该状态**）。」 | ⚠ `babc3b7`（第 84 位）处 `XF_0.1.0-family-name.txt` **不存在**（由 `2450481` 才创建）⇒ W=False（见 ⚠ 硬发现） |
+| A8 | `docs/DEFECTS/evidence/ruling_renumber_occurrences.tsv` | 5 | `:1`「# D-10 裁定重编号 · 逐处清单（1440 处）· **基准 commit 80a9d34**（裁定 178，原 151）」 | `80a9d34`（第 14 位）**晚于**改名点 ⇒ W=False（见 ⚠ 登记处说明） |
+| A9 | `docs/DEFECTS/evidence/callback_fault_outlet.md` | 3 | `:3`「**取证基线**：仓库 `/mnt/e/MiniMax/XF`，提交 `a086d4e`（工作树干净，`git status --porcelain` 为空）。」 | `a086d4e`（第 101 位，**早于**改名点）⇒ **存在** ⇒ W=True |
+| A10 | `docs/DEFECTS/evidence/faulttext_status_design.md` | 2 | `:5`「⇒ **本报告引用的基线版本以各次实测当时的树为准**（§1 表内已逐行标注）」 | 自述「各次实测当时的树」⇒ 0.1.0 期读数属当时 ⇒ W=True |
+| A11 | `docs/DEFECTS/evidence/eigen_general_design.md` | 2 | `:85`「⇒ 引用本文件时**以裁定 132/133 为准**；本文件其余内容仍是**当时的实测快照**。」 | 「当时的实测快照」⇒ W=True |
+| A12 | `docs/DEFECTS/evidence/dense_contract_research.md` | 1 | `:36`「⇒ 本报告的**全部行号与语义以 rev4 为准**」 | rev4 早于改名点 ⇒ W=True |
+| | **合计** | **57** | 12 个文档 | |
+
+**判定依据**：这些文档**自述了行号/数字的时点** ⇒ 其引用按设计就是**当时**的 ⇒ **不许改**（裁定 184 ② / `hdr_line_ref_audit.md:264`）。
+⚠ **但「D=是 ∧ W=False」的 4 份（A1 / A5 / A7 / A8，共 24 处）另有两点**：
+① A1 / A5 / A8 的引用**出现在「登记 / 建议订正」表里**（不是在让读者去查）⇒ **既不属历史引用也不属待订正**，
+本组员在此**单列**、**不列入任何一类**，避免下一批把登记表改坏；
+② A7（`family_name_list.md`）是**真硬发现**：其自述基准 `babc3b7` 处该文件**根本不存在**（`2450481` 才创建）⇒
+那 5 处是**自始误引**（W=False）⇒ 按裁定 184 ②「W=False ⇒ 必订正」，**与 D 轴无关**。
+
+#### 4.3.2 类 B · 扑空引用（**D 轴未命中 ⇒ 读者按它去查必然查不到 ⇒ 该改**）= **56 处 / 14 个文档**
+
+| # | 文档 | 处数 | 性质（为什么读者会扑空） | 判定依据 |
+|---|---|---:|---|---|
+| B1 | `docs/DEFECTS/D-10-dense-rulings.md` | 19 | 全在**裁定原文**内（如 `:1351`「`docs/ABI/XF_0.1.0-abi.txt`（0.1.0 **尚未发布** ⇒ 同 minor 内重新基线是…」、`:1392`、`:1443`、`:1830`、`:2134`） | ⚠ **子争议**：D-10 全文 40+ 行命中「基准」，但**前 31 行无任何文档级「本文行号/数字以某 commit 为准」声明** ⇒ 按 D 轴**字面口径**落 B；可台账原文**就是决策链本身**，改它 = 改写决策链 ⇒ **建议负责人先裁「台账裁定原文是否整体纳入 D 轴」**（与裁定 184 ⑥ 的 `L####` 族同源） |
+| B2 | `docs/BACKLOG/queue.json` | 12 | **9 处**是 `readScope` / `owns` 数组里的**待读文件路径**（`:259` `:286` `:596` `:1192` `:3040` `:3261` `:3525` `:3712` `:3768`）⇒ 执行者按它去读**必然读不到**；**2 处**是 notes 里的历史事实陈述（`:3275` `:3634`）；**1 处**是登记条目本身（`:5859`「旧 ABI 基线路径 `docs/ABI/XF_0.1.0-*.txt`（**27** 处 · 已被 0.2.0 取代）」） | D 轴未命中（队列无文档级基准声明）⇒ 按字面口径落 B；但 **9 处待读路径是真扑空（须改）· 3 处不该改** |
+| B3 | `docs/DEFECTS/evidence/analysis_handle_contract.md` | 4 | 「关联章节」里的基线路径 ⇒ 读者照着去看**看不到** | D 轴未命中 |
+| B4 | `docs/DEFECTS/evidence/l8_ctx_source_design.md` | 4 | 「须重基线 `docs/ABI/XF_0.1.0-abi.txt`（2536 → **2554**）」等 ⇒ 按它去重基线**找不到文件** | D 轴未命中 |
+| B5 | `docs/DEFECTS/evidence/l8_fam_write_scope.md` | 3 | 关联章节路径 | D 轴未命中（`:126` 只说「行号不可作主键，须以符号名为准」，**未给基准 commit**） |
+| B6 | `txt/XF/21_架构决策记录.md` | 3 | ADR「关联章节」路径 | D 轴未命中 |
+| B7 | `docs/DEFECTS/evidence/l8_fault_writeback_scope.md` | 2 | 关联章节路径（`:402` 只说「行号会漂移，判据应以符号名为准」，**未给基准**） | D 轴未命中 |
+| B8 | `docs/DEFECTS/evidence/l2_directsolve_spec.md` | 2 | 关联章节路径 | D 轴未命中 |
+| B9 | `docs/DEFECTS/adr_draft_d04_d06.md` | 2 | 关联章节路径 | D 轴未命中 |
+| B10 | `docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md` | 1 | 关联章节路径 | D 轴未命中 |
+| B11 | `docs/DEFECTS/D-05-l2-directsolve-contract-rulings.md` | 1 | 关联章节路径 | D 轴未命中 |
+| B12 | `docs/DEFECTS/evidence/doc_crosscheck_report.md` | 1 | 关联章节路径 | D 轴未命中 |
+| B13 | `docs/DEFECTS/evidence/amg_ratio_sweep.md` | 1 | 关联章节路径 | D 轴未命中 |
+| B14 | `txt/XF/22_接口先行与头文件冻结计划.md` | 1 | 关联章节路径 | D 轴未命中 |
+| | **合计** | **56** | 14 个文档 | |
+
+**类 B 里「读者直接扑空」的硬核 7 处**（带行号形态、且不在任何登记表里）：
+
+| 位置 | 被引（已扑空） | 读者动作 ⇒ 结果 |
+|---|---|---|
+| `docs/DEFECTS/evidence/coupled_partial_field.md:23` | `docs/ABI/XF_0.1.0-typedef-prose.txt:95` | 跳到该行 ⇒ **文件不存在** |
+| `docs/DEFECTS/evidence/coupled_partial_field.md:253` | 同上 | 同上 |
+| `docs/DEFECTS/evidence/coupled_partial_field.md:367` | 同上（逐字断言 `P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK`） | 同上 ⇒ **断言无法核对** |
+| `docs/DEFECTS/evidence/coupled_partial_field.md:397` | 同上 | 同上 |
+| `docs/DEFECTS/evidence/callback_fault_outlet.md:50` | `docs/ABI/XF_0.1.0-abi.txt:2040` | 同上 |
+| `docs/DEFECTS/evidence/callback_fault_outlet.md:138` | 同上 | 同上 |
+| `docs/DEFECTS/evidence/solver_fault_outlet.md:64` | `docs/ABI/XF_0.1.0-abi.txt:1927` | 同上 |
+
+复现：`git grep -n 'docs/ABI/XF_0\.1\.0[A-Za-z0-9._-]*:[0-9]' HEAD -- . | sed 's/^HEAD://' | grep -v hdr_line_ref_audit`
+
+⚠ **3 处自始误引（与 D 轴无关，W=False ⇒ 必订正）**：
+
+| 位置 | 事实 | 复现命令 |
+|---|---|---|
+| `docs/BACKLOG/queue.json:3768` | `docs/ABI/XF_0.1.0-handle-outdepth.txt` **从未存在过**（`60b4975` 新增的是 `XF_0.2.0-handle-outdepth.txt`）⇒ 写下时就错 | `git log --all --oneline -- 'docs/ABI/XF_0.1.0-handle-outdepth.txt'` ⇒ 空 |
+| `docs/DEFECTS/evidence/family_name_list.md`（5 处） | 自述基准 `babc3b7` 处 `XF_0.1.0-family-name.txt` **不存在**（`2450481` 才创建） | `git cat-file -e babc3b7:docs/ABI/XF_0.1.0-family-name.txt` ⇒ MISSING |
+| `docs/DEFECTS/evidence/callback_fault_outlet.md:50` / `:138` | 被引行号 `2040` 需在改名前的 `XF_0.1.0-abi.txt` 里核对（**本组员未核** ⇒ 登记为待核） | `git show 2f8020a^:docs/ABI/XF_0.1.0-abi.txt \| sed -n '2040p'` |
+
+⚠ **不在本节分类范围内（登记，勿误改）**：`tools/abi.py:951` 与 `tests/Unit/Gate/{TestAbiFieldType.py:338, TestAbiPtr.py:347/351/370, TestFamilyName.py:347/357/403, TestTypedefProse.py:188/330/347/421}`
+里的 `XF_0.1.0-*` 是**闸门自测在临时树里构出来的合成文件路径**（**代码**，不是行号引用）⇒ **不是残留引用**。
+
+#### 4.3.3 本组员登记的 4 条最要紧发现
+
+1. **裁定 179 误伤 7 处**（§4.2.1）⇒ 建议按 §4.2.1 的「建议回退文本」**恢复原文 + 顶部叠加注记**（照抄 `abi_layout_fingerprint.md:3` 的正确范式）。
+2. **`abi_remaining_gaps.md:251` 的订正本身是错的**（169 371 − 169 329 = 42 写成 169 371 − 169 371 却仍说 +42）⇒ **不恢复就等于把一条正确结论改成错结论**。
+3. **`abi_enum_comment_stale_refs.md` 现在自相矛盾**：`:42` 说 `FL` 1242/1242，`:155` 与 `:237` 仍说「基准 commit 的 `FL` **1232 行零注释**」⇒ **不恢复 `:42`，该文件三处口径分裂**。
+4. **D 轴的真正难点不是「行号」，是「结论数字」**：`abi_remaining_gaps.md:339` 自述的是「代码行号**与结论**均以 `7ecbb41` 为基准」⇒
+   ⇒ **凡是「结论/数字」的订正都落在 D 轴保护面内** ⇒ 裁定 179 那种「就地刷数字」的做法，**与裁定 184 ② 直接冲突**。
+   ⇒ 建议负责人把这条写进纪律：**D 轴覆盖「数字」与「逐字引用的输出」，不只覆盖「行号」。**
+
+---
+
+## 附二：本节（§4）的取证纪律自检
+
+| 检查项 | 结果 |
+|---|---|
+| 是否改动了任何其他文件 | ❌ 未改（**只追加**本文件 §4） |
+| 是否订正了任何行号 / 数字 | ❌ 未订（只出判定 + 建议回退文本） |
+| 是否 `git add` / `commit` / `push` | ❌ 未做 |
+| 数字是否独立复核 | ✅ 全部附复现命令；§4.3 三个口径（113 / 116 / 26）与线索「约 92」**不一致 ⇒ 如实报告、不硬凑** |
+| 结论是否有实测支撑 | ✅ 基准存在性用 `git cat-file -e` / `git log --all` 逐个实测；订正前后用 `git show a8624bf` 逐处对照 |
+| 观测基准是否固定 | ✅ 全部钉在提交 `cc24ef3`（`git rev-parse HEAD`）⇒ 不受工作树在途改动影响 |
+| 是否有「全错」式表述 | ✅ 179 判 7 处误伤 + 4 处不适用 + 1 处未误伤；183 判不适用但**登记**其制造的漂移 |
+
+---
+
+## 4.4 现行值说明（**追加于文末** · **2026-10-22** · 裁定 190）
+
+> ⚠ **为什么追加在文末而不是文件顶部**：顶部注记会**移动其后所有行的行号**
+> ⇒ ⇒ 它**自己制造**新的行号漂移 ⇒ ⇒ 与「不篡改定位器」的目标**自相矛盾** ⇒ ⇒
+> ⇒ 故本节一律**追加在末尾**（**既有行号零移动**）。
+
+- **§0.1 表的 `FL` 行是**基准态**读数**（基准 commit `cd0a286`）⇒ 实测 `FL` = **1232** 条 ·
+  带 `///<` 的 `FL` 行 = **0** ⇒ ⇒ **该表在自述基准上为真 ⇒ W=True ∧ D=是 ⇒ 不许改**
+  ⇒ ⇒ 裁定 179 曾把它就地改写为 rev2 读数（1242 / 1242）⇒ **误伤** ⇒ ⇒ **已回退**
+  （裁定 190）。
+- **现行基线（rev2 起 · 基准 commit `907b1b1`）实测**：`FL` **1242** 条 / **1242** 条带 `///<`
+  ⇒ ⇒ 字段注释**进** ABI（口径见 `docs/DEFECTS/evidence/abi_number_consistency_audit.md`）。
+- ⚠ **本文件 `:155` / `:237` 仍写「基准 commit 的 `FL` 1232 行零注释」** ⇒ ⇒ 与本节**一致**
+  （那两处说的是基准态）⇒ ⇒ **三处口径已重新自洽**。

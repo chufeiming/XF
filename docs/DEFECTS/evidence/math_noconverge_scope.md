@@ -16,7 +16,7 @@
 
 1. **承诺面**：**6 处** `@return` 明文承诺 `XF_MATH_NO_CONVERGE`，全部在 **L8 Solver 层**（`Fatigue.h:165` 1 处、`Fluid.h:187` 1 处、`Coupled.h:124/168/198/213` 4 处）；L1 Math 层的承诺（`Math/Tensor.h:164`、`Math/Quadrature.h:127`）与总纲不冲突。
 2. **实现面**：**真会返的只有 2 个 L1 入口**（`XfEigen_Symmetric3`、`XfQuad_SimpsonAdaptive`）；**6 处 L8 承诺全部「承诺了但实现不返」**（`src/Solver/**` 全域 `XF_MATH_NO_CONVERGE` **0 命中**，实现是恒返 `XF_NOT_IMPLEMENTED` 的桩）⇒ **散文超前于实现**。
-3. **是否重叠**：**当前不重叠**（两条通道都还没上线：`XfSolver_AskFault` 本身还是桩，`Convergence/Stub.cpp:41`），**但散文已排好队**——L8 一旦按散文实现，「本层迭代不收敛」会既走 outcome+fault 又以状态码返回 ⇒ 同一处不收敛**两条通道都报**；且 `Fluid.h` / `Optimization.h` **同一文件内**已存在显式矛盾。
+3. **是否重叠**：**当前不重叠**（两条通道都还没上线：`XfSolver_AskFault` 本身还是桩，`src/Solver/Convergence/Convergence.cpp:595`），**但散文已排好队**——L8 一旦按散文实现，「本层迭代不收敛」会既走 outcome+fault 又以状态码返回 ⇒ 同一处不收敛**两条通道都报**；且 `Fluid.h` / `Optimization.h` **同一文件内**已存在显式矛盾。
 4. **先例口径**：`Solver/Fluid.h:218` 那个先例是**「矩阵行写法」的先例，不是「语义合规」的先例**——同文件 `Fluid.h:226-227` 的通用纪律恰恰写着「不收敛**不是状态码**」；同层的**正面**先例是 `Transient.h:117-118`（「数值失败不走状态码」）与 `Nonlinear.h`（全程不承诺该码）。
 5. **可选口径**：给 **甲（撤 L8 承诺改走 fault）/ 乙（补分层限定，承认 MATH 段为例外）/ 丙（启用 `XF_SOLVER_NO_CONVERGE` 改制度）** 三个，各附代价与波及面；**首选是「乙 + 甲」组合**（理由见 §5.4，**以负责人裁定为准**）。
 
@@ -66,11 +66,11 @@
 
 | 文件:行 | 入口 | 实际返回 |
 |---|---|---|
-| `src/Solver/Fatigue/Stub.cpp:57-61`（`return` 在 `:60`） | `XfFatigue_Life` | 恒 `XF_NOT_IMPLEMENTED`（桩不变量见 `Stub.cpp:25`；生成器 `tools/gen_stub.py`，`Stub.cpp:33` 哨兵行） |
-| `src/Solver/Fluid/Stub.cpp:63-67`（`return` 在 `:66`） | `XfFluid_Solve` | 恒 `XF_NOT_IMPLEMENTED`（`Stub.cpp:25`） |
+| `src/Solver/Fatigue/Fatigue.cpp:743`（`XfFatigue_Life` ⚠ **rev3 起已是真实现** ⇒ 本条「桩」结论**已过期**，见 `DOC-LINE-REF-STALE`） | `XfFatigue_Life` | 恒 `XF_NOT_IMPLEMENTED`（桩不变量见 `src/Solver/Fatigue/Stub.cpp:25`；生成器 `tools/gen_stub.py`，`src/Solver/Fatigue/Stub.cpp:33` 哨兵行） |
+| `src/Solver/Fluid/Fluid.cpp:486`（`XfFluid_Solve` ⚠ **rev3 起已是真实现** ⇒ 本条「桩」结论**已过期**，见 `DOC-LINE-REF-STALE`；`return XF_NOT_IMPLEMENTED` 在 `:507`） | `XfFluid_Solve` | 恒 `XF_NOT_IMPLEMENTED`（`src/Solver/Fluid/Fluid.cpp:507` 族态未注册分支） |
 | `src/Solver/Coupled/Stub.cpp:58-61` / `:70-73` / `:76-79` | `XfOverset_Create` / `XfCosi_Exchange` / `XfCoupled_Solve` | 恒 `XF_NOT_IMPLEMENTED`（全文件 8 个入口皆桩） |
 
-⇒ **全局搜在 `src/Solver/**` 下 0 命中** ⇒ Solver 层至今**没有任何实现**返过 `XF_MATH_NO_CONVERGE`；且收敛报告通道本身也还是桩 —— `src/Solver/Convergence/Stub.cpp:38-42` 的 `XfSolver_AskFault` 恒返 `XF_NOT_IMPLEMENTED`、`fault` 出参**从不写** ⇒ **fault 通道尚未落地**。
+⇒ **全局搜在 `src/Solver/**` 下 0 命中** ⇒ Solver 层至今**没有任何实现**返过 `XF_MATH_NO_CONVERGE`；且收敛报告通道本身也还是桩 —— `src/Solver/Convergence/Convergence.cpp:595` 的 `XfSolver_AskFault` 恒返 `XF_NOT_IMPLEMENTED`、`fault` 出参**从不写** ⇒ **fault 通道尚未落地**。
 
 ## 3. 与 `XfConvergeFault` 收敛报告通道是否冲突
 

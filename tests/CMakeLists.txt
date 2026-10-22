@@ -550,6 +550,23 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_arena CACHE INTERNAL "" FORCE)
 add_test(NAME unit_arena COMMAND xf_tests_arena)
 set_tests_properties(unit_arena PROPERTIES TIMEOUT 120)
 
+# ── 真并发判据（D-10 裁定 183 ④ C-4：TSan 门禁的「零发现」曾**覆盖为空**）──────
+# ⚠ 本套件是仓内**第一个**真起多线程、并对**跨线程共享状态**下判据的用例 ⇒
+#   没有它，TSan 门禁跑的是**纯串行**代码 ⇒「TSan 零发现」是**空结论**
+#   （一条没有内容的门禁比没有门禁更坏）。本套件顺带覆盖 `src/Core/Service/Thread.cpp`
+#   这个产品侧唯一的 `std::thread` 封装。
+# ⚠ **判据不得用 sleep**（睡多久是猜的 ⇒ 慢机上必 flaky ⇒ flaky 的门禁会被
+#   习惯性忽略）⇒ 改用纯原子自旋屏障（release/acquire 建立 happens-before）。
+add_executable(xf_tests_concurrency Unit/Core/TestConcurrency.cpp)
+target_link_libraries(xf_tests_concurrency PRIVATE xf_core)
+target_include_directories(xf_tests_concurrency PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_concurrency CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_concurrency COMMAND xf_tests_concurrency)
+set_tests_properties(unit_concurrency PROPERTIES TIMEOUT 300)
+
 # ── L8 收敛故障通道单元测试（D-10 裁定 164：ctx 级 fault 通道 + 强制 verdict）────
 add_executable(xf_tests_solver_fault Unit/Solver/TestSolverFault.cpp)
 target_link_libraries(xf_tests_solver_fault PRIVATE xf_solver xf_core)

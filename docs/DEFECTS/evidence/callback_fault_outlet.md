@@ -47,7 +47,7 @@
 
 | # | 符号 | 定义位置 | 签名 | 稳定性 | 头注承诺 |
 |---|---|---|---|---|---|
-| 1 | **`XfBlockSolveFn`** | `include/XF/Solver/Coupled.h:128` | `typedef int32_t (*XfBlockSolveFn)(void* ctx, XfField* fields, XfField* out);` | 公共头 `Coupled.h` 的**已发布**契约（ABI 快照以名字形式出现在 `docs/ABI/XF_0.1.0-abi.txt:2040`） | `@param[in] ctx 子问题上下文（由 `XfCoupled_Solve` 传入，**回调期有效**）」；`@return XF_OK；子问题不收敛返回 XF_MATH_NO_CONVERGE（**原样透传**）`；`@note 回调**必须无分配、无异常**，且不得跨调用保存 out 的指针` |
+| 1 | **`XfBlockSolveFn`** | `include/XF/Solver/Coupled.h:128` | `typedef int32_t (*XfBlockSolveFn)(void* ctx, XfField* fields, XfField* out);` | 公共头 `Coupled.h` 的**已发布**契约（ABI 快照以名字形式出现在 `docs/ABI/XF_0.2.0-abi.txt:2077` —— 该 `FN` 行含 `XfBlockSolveFn solve` 形参 ⇒ **名字形式**） | `@param[in] ctx 子问题上下文（由 `XfCoupled_Solve` 传入，**回调期有效**）」；`@return XF_OK；子问题不收敛返回 XF_MATH_NO_CONVERGE（**原样透传**）`；`@note 回调**必须无分配、无异常**，且不得跨调用保存 out 的指针` |
 
 **（`Coupled.h` 内无第二个回调类型）** —— 该头其余 9 个入口全是普通函数声明（`XfOverset_Defaults` / `XfCosi_Defaults` / `XfCoupled_Defaults` / `XfOverset_Create` / `XfCosi_Create` / `XfCosi_Exchange` / `XfCoupled_Solve` / `XfCoupled_AskBlock` / `XfOverset_Destroy` / `XfCosi_Destroy`），另有 6 个结构体/枚举（`XfCouplingKind` / `XfCosiMasterKind` / `XfBlockDesc` / `XfOversetCfg` / `XfCosiCfg` / `XfCoupledConfig`）。
 
@@ -135,7 +135,7 @@
 ### 丙：「改返回类型为 `XfStatus` + verdict 出参」—— 回调自己写槽，父层只转发
 
 - **机制**：把回调 typedef 改成 `typedef XfStatus (*XfBlockSolveFn2)(void* ctx, XfField* fields, XfField* out, XfFaultVerdict* verdict);`（**新 typedef**，旧名保留为过渡）；回调在失败时**自己**填 `XfFaultVerdict`（判定 + 故障成对）并返回 `XF_OK`；`XfCoupled_Solve` 读回调交出的 verdict 并 `XfSolver_ReportVerdict` 转发。
-- **公共面影响**：**新增 1 个 typedef（+ 可能的新入口）** ⇒ 仍需 ADR-0016 批次；⚠ 若**直接改**已发布的 `XfBlockSolveFn` 签名 ⇒ **破坏性变更**（ABI 基线 `docs/ABI/XF_0.1.0-abi.txt:2040` 以名字形式引用该 typedef）。
+- **公共面影响**：**新增 1 个 typedef（+ 可能的新入口）** ⇒ 仍需 ADR-0016 批次；⚠ 若**直接改**已发布的 `XfBlockSolveFn` 签名 ⇒ **破坏性变更**（ABI 基线 `docs/ABI/XF_0.2.0-abi.txt:2077` 以名字形式引用该 typedef —— 旧 `0.1.0` 基线已被 `0.2.0` 取代）。
 - **调用方改动量**：宿主回调实现**必须重写**（返回值语义从「int32_t 码」变「`XfStatus` + 出参」）。
 - **风险**：
   - ① **已编译宿主二进制不兼容**（函数指针类型变了 ⇒ 调用约定不匹配）⇒ 必须 minor 提升 + ABI 重基线；

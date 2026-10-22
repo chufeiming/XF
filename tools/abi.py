@@ -50,10 +50,10 @@
 #          **绝对宽度**（`sizeof`）⇒ 不引 owner（方案 B 体积 +28%）、不做
 #          结构体级布局指纹（那要把本门禁变成**需编译**的门禁 ⇒ 平台口径
 #          锁定 + 32/64 位假红风险）。
-#          ⚠ **不记 owner 的残留后果（已知未修的诊断缺陷）**：全仓 **48.8%**
-#            的字段名被别的结构体共用（实测 **606 / 1242** · **141** 个名字被
-#            ≥2 个结构体共用 ⇒ 对应的 **636 / 1242 = 51.2%** 是名字唯一、
-#            可直接定位的）⇒ 改动这些字段时**判红**但**归属不可
+#          ⚠ **不记 owner 的残留后果（已知未修的诊断缺陷）**：全仓 **48.3%**
+#            的字段名被别的结构体共用（**2026-10-22** 实测 **610 / 1262** ·
+#            **141** 个名字被 ≥2 个结构体共用 ⇒ 对应的 **652 / 1262 = 51.7%**
+#            是名字唯一、可直接定位的）⇒ 改动这些字段时**判红**但**归属不可
 #            定位**。rev2 用**按序对齐**（而非集合差）报出「类型 / 维数 /
 #            注释 / 改名 / 增删 / 顺序」，保证**诊断不为空**（不再是「打印
 #            0 行」）；但**跨结构体的归属**仍然不可知（owner 化**不在**本项）。
@@ -93,6 +93,25 @@
 #          ⇒ **不新增诊断类别**（少改代码、少加面）。
 #          ⚠ **口径变更 ⇒ 基线须重基线**（`docs/ABI/XF_0.2.0-abi.txt`）
 #          ⇒ 历史可比性口径变更（rev2 那次同理）。
+#
+#      **【rev4】字段级诊断加「**归属不可知**」标记（**只加诊断、不加判红**）**：
+#          **为什么改**：`FL` 行**不记 owner（所属结构体）** ⇒ 全仓过半的字段名
+#          **被多个结构体共用**（**2026-10-22** 实测 **610 / 1262** 条 `FL` 条目
+#          的名字被 ≥2 处占用 · 共 **141** 个名字被共用）⇒ ⇒ 改动这些字段时门禁
+#          **判红**，但诊断里**看不出改的是哪一个结构体** ⇒ ⇒ 读诊断的人只能
+#          **猜**归属。rev4 在诊断里**显式标出**「该名字被 N 处结构体共用
+#          ⇒ 归属不可知」⇒ ⇒ **把「不知道」写成「不知道」**，而不是留白。
+#          **怎么做到零快照改动**：**`FL` 条目一字未动** ⇒ ⇒ **不引 owner**
+#          （裁定 179 裁定 ⑤：owner 化 +28 % 体积 ⇒ 暂不实施）⇒ ⇒ 占用数
+#          **从快照文本现算**（名字在 `FL` 条目里的出现次数）⇒ ⇒ **基线逐字节
+#          不变、不需重基线**（`--check` 仍 rc=0）。
+#          **判据零放松**：本项**只往诊断输出里加行** ⇒ 退出码判定
+#          （`0` 一致 / `1` 漂移）与快照采集口径**一字未动** ⇒ 变严 0 项、
+#          放松 0 项 ⇒ ⇒ **不进经验 6**（那是全仓**唯一**的放宽索引）。
+#          **只加诊断 ⇒ 绝不误伤**：名字**唯一**的字段**不得**出现该标记
+#          （`--selftest` 用**正控 + 阴性对照**两条断言锁死）。
+#          ⚠ **口径不变**：rev4 只动**诊断层** ⇒ 快照采集口径**仍是 rev3**
+#          ⇒ ⇒ `docs/ABI/XF_0.2.0-abi.txt` **不需重基线**。
 #------------------------------------------------------------------------------
 #  依赖:   Python 3.9+ 标准库（argparse/contextlib/difflib/io/pathlib/re/
 #          shutil/sys/tempfile）
@@ -100,6 +119,8 @@
 #  不变量: ① 零第三方依赖
 #          ② 幂等：同一棵树重复运行输出逐字节相同（不写时间戳/绝对路径）
 #          ③ 退出码语义不变：`0` = 一致（或未执行）/ `1` = 有漂移
+#          ④ **判据只许变严**（rev4）：只往诊断输出里**加行** ⇒ 退出码判定与
+#            快照采集口径**一字未动**（变严 0 项、放松 0 项）
 #  线程:   immutable（纯读，无共享可变状态）
 #------------------------------------------------------------------------------
 #  变更:
@@ -114,6 +135,15 @@
 #                      （不引编译器、不做 sizeof、不做表达式求值）；解析不到
 #                      ⇒ **退化记 token**（0 项放松）。`--selftest` 扩到
 #                      **正控 13 / 负控 7**（新增 2 正控 + 5 负控）。
+#      2026-10-22  rev4  字段级诊断加「**归属不可知**」标记（**只加诊断、不加
+#                      判红**）：`FL` 行不记 owner ⇒ 名字被多个结构体共用时
+#                      判红但看不出改的是哪一个结构体 ⇒ 诊断里**显式标出**
+#                      「该名字被 N 处结构体共用 ⇒ 归属不可知」⇒ 占用数**从快照
+#                      文本现算**（**不引 owner** ⇒ 快照与基线**逐字节不变**、
+#                      **不需重基线**）⇒ 退出码判定一字未动（**变严 0 项、
+#                      放松 0 项** ⇒ **不进经验 6**）⇒ 名字**唯一**的字段
+#                      **绝不误伤**（阴性对照锁死）。`--selftest` 扩到
+#                      **正控 14 / 负控 8**（新增 1 正控 + 1 负控）。
 #===============================================================================
 from __future__ import annotations
 
@@ -127,7 +157,7 @@ import shutil
 import sys
 import tempfile
 
-TOOL_VERSION = "rev3"
+TOOL_VERSION = "rev4"
 
 VER_RE = re.compile(r"#define\s+XF_VERSION_(MAJOR|MINOR|PATCH)\s+(\d+)")
 SIG_RE = re.compile(r"^[A-Za-z_][\w \t\*]*\bXf[A-Za-z0-9_]+\s*\([^;{]*\)\s*;", re.M)
@@ -485,32 +515,110 @@ def fl_entries(text: str) -> list:
     return out
 
 
-def _attr_findings(header: str, old_line: str, new_line: str) -> list:
-    """同名字段的两条条目 → 属性级差异（类型 / 维数 / 尾随注释）。"""
+# =============================================================================
+# rev4：**归属不可知**标记（字段名被多个结构体共用 ⇒ 归属不可知）
+# =============================================================================
+def name_occupancy(text: str) -> dict:
+    """快照文本 → {字段名: 该名字占用的 `FL` 条目数}。
+
+    ⚠ **口径**：`FL` 行**不记 owner（所属结构体）** ⇒ 这里数的是**名字**在整
+      个快照里的**出现次数** ⇒ ≥2 ⇒ 该名字被**多个结构体共用** ⇒ 诊断里
+      **归属不可知**（裁定 179 裁定 ⑤：owner 化 +28 % 体积 ⇒ 暂不实施）。
+    ⚠ **纯读**：**不改采集器** ⇒ 快照内容与基线**逐字节不变**。
+    ⚠ **同一个结构体内不可能有两个同名字段**（C/C++ 禁止）⇒ 「占用数」就是
+      「共用它的结构体数」（同一结构体在两个头里重复定义除外）。
+    """
+    counts: dict = {}
+    for _header, line in fl_entries(text):
+        name = parse_fl_line(line)[0]
+        if name:
+            counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _touch(touched: dict, name: str, header: str) -> None:
+    """登记「本次变更涉及的字段名」及其所在头文件（供提示块用）。"""
+    if not name:
+        return
+    touched.setdefault(name, set()).add(header)
+
+
+def owner_notes(touched: dict, counts_old: dict, counts_new: dict) -> list:
+    """**归属不可知**提示块（**只加诊断、不加判红**）。
+
+    ⚠ **只在「本次变更涉及的名字」且该名字被 ≥2 处占用时产出** ⇒ 名字
+      **唯一**的字段**绝不误伤**（阴性对照锁死）。
+    ⚠ **占用数**取「基线 / 当前」的**较大者** ⇒ 改名 / 增删两种情形都不漏。
+    ⚠ **不引 owner** ⇒ 「N 处」= 该名字在 `FL` 条目里的**出现次数**。
+    ⚠ **确定性**：名字按**首次出现顺序**列出（`dict` 保序）⇒ 输出逐次相同。
+    """
+    bullets: list = []
+    for name in touched:
+        n = max(counts_old.get(name, 0), counts_new.get(name, 0))
+        if n < 2:
+            continue
+        where = "、".join(sorted(touched[name]))
+        bullets.append(f"    · 字段名 {name}：被 {n} 处结构体共用 ⇒ 归属不可知"
+                       f"（变更位于 {where}）")
+    if not bullets:
+        return []
+    if len(bullets) > 40:
+        bullets = bullets[:40] + [f"    …（其余 {len(bullets) - 40} 条略）"]
+    return ["  [归属不可知] 本次变更涉及的以下字段名在快照中被多个"
+            "结构体共用 ⇒ 归属不可知（`FL` 行不记 owner ⇒ 定位不到具体结构体）："
+            ] + bullets
+
+
+def _attr_findings(header: str, old_line: str, new_line: str,
+                   touched: dict) -> list:
+    """同名字段的两条条目 → 属性级差异（类型 / 维数 / 尾随注释）。
+
+    ⚠ `touched` 收集「本次变更涉及的名字」⇒ 供 rev4 的「归属不可知」提示用
+      （**只登记名字，不改任何判红条件**）。
+    """
     on, ot, od, onc = parse_fl_line(old_line)
-    _, nt, nd, nnc = parse_fl_line(new_line)
+    nn, nt, nd, nnc = parse_fl_line(new_line)
     out: list = []
     if ot != nt:
         out.append(f"  [字段·类型变化] {header}：{on}"
                    f"（{ot or '（未记）'} → {nt or '（未记）'}）")
+        _touch(touched, on, header)
+        _touch(touched, nn, header)
     if od != nd:
         out.append(f"  [字段·维数变化] {header}：{on}"
                    f"（{od or '（无）'} → {nd or '（无）'}）")
+        _touch(touched, on, header)
+        _touch(touched, nn, header)
     if onc != nnc:
         out.append(f"  [字段·尾随注释变化] {header}：{on}"
                    f"（{onc or '（无）'} → {nnc or '（无）'}）")
+        _touch(touched, on, header)
+        _touch(touched, nn, header)
     return out
 
 
 def field_findings(old_text: str, new_text: str) -> list:
-    """基线 vs 当前 → **字段级**诊断（顺序固定：按快照位置）。
+    """基线 vs 当前 → **字段级**诊断主条（顺序固定：按快照位置）。
+
+    ⚠ **兼容入口**：只取**主条**（不含 rev4 的「归属不可知」提示块）
+      ⇒ ⇒ 诊断主条的**内容与顺序一字未变**（rev4 只**另加**一块提示）。
+    """
+    return field_report(old_text, new_text)[0]
+
+
+def field_report(old_text: str, new_text: str) -> tuple:
+    """基线 vs 当前 → (字段级诊断主条, 「归属不可知」提示块)。
 
     ⚠ **为什么不用集合差**：rev1 的集合差在「字段名被别的结构体共用」时
-      （全仓 **48.8%**）会把改动**顶替**掉 ⇒ 判红却**打印 0 行**。本函数改用
+      （全仓 **48.3%**）会把改动**顶替**掉 ⇒ 判红却**打印 0 行**。本函数改用
       **按序对齐**（`difflib`）⇒ 每一处改动都能定位到**头文件 + 字段 + 属性**
       ⇒ **诊断不为空**。
     ⚠ **改名配对是位置启发式**：`FL` 行**不带 owner** ⇒ 改名后的新名字若
-      与别处同名，归属仍不可知（本项**不引 owner** ⇒ 已知未修的诊断缺陷）。
+      与别处同名，归属仍不可知（**不引 owner** ⇒ rev4 改为**显式标出**
+      「归属不可知」，而不是留白）。
+    ⚠ **第二返回值是 rev4 的纯诊断**（**只加诊断、不加判红**）：把「本次变更
+      涉及的名字里，哪些被 ≥2 处占用」**显式标出来** ⇒ 退出码判定一字未动
+      ⇒ 变严 0 项、放松 0 项。
     """
     old_entries = fl_entries(old_text)
     new_entries = fl_entries(new_text)
@@ -518,6 +626,7 @@ def field_findings(old_text: str, new_text: str) -> list:
     new_lines = [l for _, l in new_entries]
     old_names = [parse_fl_line(l)[0] for _, l in old_entries]
     new_names = [parse_fl_line(l)[0] for _, l in new_entries]
+    touched: dict = {}
     findings: list = []
     # ── ① 纯重排（**名字多重集相同、次序不同**）⇒ 单独识别 ──────────────
     #   ⚠ 为什么不交给 `difflib`：它的 LCS 贪心会把「a b ⇒ b a」拆成
@@ -527,23 +636,35 @@ def field_findings(old_text: str, new_text: str) -> list:
         findings.append(f"  [字段·顺序变化] 字段次序变了："
                         f"{' → '.join(old_names[:12])}… ⇒ "
                         f"{' → '.join(new_names[:12])}…")
+        # ⚠ **只登记「诊断里显示出来」的名字**（前 12 个）⇒ 提示块与诊断**对齐**
+        #   ⇒ 且不会把整棵快照的名字全塞进提示块（噪声）。
+        for (h, _l), nm in list(zip(old_entries, old_names))[:12]:
+            _touch(touched, nm, h)
+        for (h, _l), nm in list(zip(new_entries, new_names))[:12]:
+            _touch(touched, nm, h)
         # ⚠ **纯重排时不再逐名配对**：条目文本集合相同 ⇒ 属性没变 ⇒ 配对只会
-        #   把**不同结构体的同名字段**错配（`FL` 行无 owner ⇒ 全仓 **48.8%** 的
+        #   把**不同结构体的同名字段**错配（`FL` 行无 owner ⇒ 全仓 **48.3%** 的
         #   名字被共用）⇒ 报出**伪**属性变化。⇒ 文本集合不同（重排之外还有
         #   属性改动）时，才交给下面的窗口逻辑逐条比对。
         if sorted(old_lines) != sorted(new_lines):
             findings.extend(_window_findings(old_entries, new_entries,
-                                             old_lines, new_lines))
-        return findings
+                                             old_lines, new_lines, touched))
+        return findings, owner_notes(touched, name_occupancy(old_text),
+                                     name_occupancy(new_text))
     # ── ② 其余情形：按序对齐（属性变化 / 改名 / 增删）──────────────────
     findings.extend(_window_findings(old_entries, new_entries,
-                                     old_lines, new_lines))
-    return findings
+                                     old_lines, new_lines, touched))
+    return findings, owner_notes(touched, name_occupancy(old_text),
+                                 name_occupancy(new_text))
 
 
 def _window_findings(old_entries: list, new_entries: list,
-                     old_lines: list, new_lines: list) -> list:
-    """按序对齐（`difflib` 窗口）→ 字段级诊断（属性变化 / 改名 / 增删）。"""
+                     old_lines: list, new_lines: list, touched: dict) -> list:
+    """按序对齐（`difflib` 窗口）→ 字段级诊断（属性变化 / 改名 / 增删）。
+
+    ⚠ `touched` 收集「本次变更涉及的名字」⇒ 供 rev4 的「归属不可知」提示用
+      （**只登记名字，不改任何判红条件**）。
+    """
     findings: list = []
     # ⚠ **同头同名的「补配对」通道**：`FL` 行**不带 owner** ⇒ 全局按名字配对
     #   会把**不同结构体的同名字段**错配 ⇒ 属性变化会报在**别的**字段上。
@@ -596,7 +717,7 @@ def _window_findings(old_entries: list, new_entries: list,
                 continue
             for (oh, ol), (nh, nl) in zip(olist, nlist):
                 used.add((oh, name))
-                findings.extend(_attr_findings(oh, ol, nl))
+                findings.extend(_attr_findings(oh, ol, nl, touched))
             leftover_new.extend(nlist[len(olist):])
         for name, nlist in new_by_name.items():
             if name not in old_by_name:
@@ -607,26 +728,32 @@ def _window_findings(old_entries: list, new_entries: list,
             on = parse_fl_line(ol)[0]
             nn = parse_fl_line(nl)[0]
             findings.append(f"  [字段·改名] {oh}：{on} → {nn}")
-            findings.extend(_attr_findings(oh, ol, nl))
+            _touch(touched, on, oh)
+            _touch(touched, nn, nh)
+            findings.extend(_attr_findings(oh, ol, nl, touched))
         for h, l in leftover_old[pairs:]:
             if (h, parse_fl_line(l)[0]) in supplement:
                 continue          # 由「补配对」通道报属性差异（更准）
             findings.append(f"  [字段·消失] {h}：{l}")
+            _touch(touched, parse_fl_line(l)[0], h)
         for h, l in leftover_new[pairs:]:
             if (h, parse_fl_line(l)[0]) in supplement:
                 continue
             findings.append(f"  [字段·新增] {h}：{l}")
+            _touch(touched, parse_fl_line(l)[0], h)
         on_names = [parse_fl_line(l)[0] for _, l in ob]
         nn_names = [parse_fl_line(l)[0] for _, l in nb]
         if on_names and nn_names and sorted(on_names) == sorted(nn_names) \
                 and on_names != nn_names:
             findings.append(f"  [字段·顺序变化] {ob[0][0]}："
                             f"{' → '.join(on_names)} ⇒ {' → '.join(nn_names)}")
+            for (h, _l), nm in zip(ob, on_names):
+                _touch(touched, nm, h)
     # ── 补配对：窗口里没配上的「同头同名」字段 ⇒ 报属性差异 ──────────────
     for key, ((oh, ol), (nh, nl)) in sorted(supplement.items()):
         if key in used:
             continue
-        findings.extend(_attr_findings(oh, ol, nl))
+        findings.extend(_attr_findings(oh, ol, nl, touched))
     return findings
 
 
@@ -692,11 +819,14 @@ def main() -> int:
             print(f"  - 删除：{line}")
         for line in sorted(new_set - old_set)[:40]:
             print(f"  + 新增：{line}")
-        findings = field_findings(old, cur)
+        findings, notes = field_report(old, cur)
         for line in findings[:80]:
             print(line)
         if len(findings) > 80:
             print(f"  …（字段级诊断其余 {len(findings) - 80} 条略）")
+        # ⚠ **rev4：纯诊断块**（**只加诊断、不加判红**）⇒ 退出码判定一字未动。
+        for line in notes:
+            print(line)
         print("abi: 公共头契约漂移。变更须走「提升 minor + 接口评审」。",
               file=sys.stderr)
         return 1
@@ -706,7 +836,7 @@ def main() -> int:
 
 
 # =============================================================================
-# 自测（`--selftest`）：正控 13 条 / 负控 7 条 + 迁移自检
+# 自测（`--selftest`）：正控 14 条 / 负控 8 条 + 迁移自检
 # =============================================================================
 SELFTEST_HEADER = """/*==============================================================================
  *  XF — 最小公共头（`tools/abi.py --selftest` 用）
@@ -766,6 +896,37 @@ typedef struct XfSample {
 MEM_VALUE = "    double      value;       ///< 数值\n"
 MEM_TEXT = "    char        text[64];    ///< 文本缓冲\n"
 
+# ── rev4 的沙箱公共头：**两个结构体共用同一个字段名**（`count`）──────────
+#   ⚠ **为什么要单独一棵沙箱树**：`SELFTEST_HEADER` 里每个字段名都**唯一**
+#     ⇒ ⇒ 若把重名字段塞进去，会把「既有 13 正控 / 7 负控」的**归属前提**
+#     改掉 ⇒ ⇒ 另立一棵树，既有断言**一条不动**、新增两条（正控 + 阴性对照）
+#     落在**重名字段**上。
+SELFTEST_HEADER_DUP = """/*==============================================================================
+ *  XF — 最小公共头（**重名字段**用例 · `tools/abi.py --selftest` 用）
+ *============================================================================*/
+#ifndef XF_SAMPLE_DUP_H
+#define XF_SAMPLE_DUP_H
+
+#define XF_VERSION_MAJOR 0
+#define XF_VERSION_MINOR 1
+#define XF_VERSION_PATCH 0
+
+typedef struct XfDupA {
+    int32_t     count;      ///< 甲的计数
+    double      uniqueA;    ///< 甲独有
+} XfDupA;
+
+typedef struct XfDupB {
+    int32_t     count;      ///< 乙的计数
+    double      uniqueB;    ///< 乙独有
+} XfDupB;
+
+#endif /* XF_SAMPLE_DUP_H */
+"""
+
+MEM_DUP_COUNT_A = "    int32_t     count;      ///< 甲的计数\n"
+MEM_DUP_UNIQUE_A = "    double      uniqueA;    ///< 甲独有\n"
+
 
 def _run(root: pathlib.Path, extra: list) -> tuple:
     """在沙箱树里跑本工具的**真实 CLI 路径** ⇒ 退出码可测。"""
@@ -793,8 +954,9 @@ def _make_tree(base: pathlib.Path, header: str) -> pathlib.Path:
 
 
 def selftest() -> int:
-    """门禁自测：正控（新增检出 4 + 不放松 4 + 不回归 3 + **rev3 新增检出 2**）
-    / 负控（2 + **rev3 退化安全 5**）/ 迁移自检。
+    """门禁自测：正控（新增检出 4 + 不放松 4 + 不回归 3 + **rev3 新增检出 2**
+    + **rev4 归属标记 1**）/ 负控（2 + **rev3 退化安全 5** + **rev4 不误伤 1**）
+    / 迁移自检。
 
     ⚠ 沙箱落**系统临时目录**（`tempfile.mkdtemp`）⇒ 绝不写进仓库。
     """
@@ -1087,6 +1249,38 @@ def selftest() -> int:
         code, out = _run(tree, [])
         check(code == 0, f"无显式赋值的枚举成员应可采集（不崩），实为 {code}")
         contains(out, "[XfSampleCountN]", "无显式赋值的枚举成员应只记 token")
+
+        # ── 23 正控（rev4）：**重名字段**的类型变 ⇒ 诊断**必须**标出归属不可知
+        positives += 1
+        dup_base = _make_tree(tmp / "dup_base", SELFTEST_HEADER_DUP)
+        tree = tmp / "m_dup_shared"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(
+                MEM_DUP_COUNT_A,
+                "    double      count;      ///< 甲的计数\n"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"重名字段的类型变应 exit=1，实为 {code}")
+        contains(out, "[归属不可知]",
+                 "重名字段的诊断应标出「归属不可知」")
+        contains(out, "共用", "重名字段的诊断应说明该名字被多个结构体共用")
+
+        # ── 24 负控（rev4）：**名字唯一**的字段变 ⇒ 诊断**不得**出现该标记
+        negatives += 1
+        tree = tmp / "m_dup_unique"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(
+                MEM_DUP_UNIQUE_A,
+                "    float       uniqueA;    ///< 甲独有\n"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"名字唯一的字段类型变应 exit=1，实为 {code}")
+        check("[归属不可知]" not in out,
+              "名字唯一的字段变更不应出现「归属不可知」标记（不许误伤）")
+        check("共用" not in out,
+              "名字唯一的字段变更不应出现「共用」字样（不许误伤）")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

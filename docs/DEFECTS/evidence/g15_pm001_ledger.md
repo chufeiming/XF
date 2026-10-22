@@ -111,7 +111,7 @@
 
 **PM-13 · `XfAnalysis_Create`** — 散文 `Solver/Analysis.h:125` → 矩阵行 `Solver/Analysis.h:225`
 - 散文承诺（`:125`）：`XF_BAD_PARAM` / `XF_OOM`；矩阵行现列（`:225`）：`XF_BAD_PARAM` / `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` ⇒ **缺 `XF_OOM`**
-- 实现：`src/Solver/Analysis/Stub.cpp:39-43`，`return XF_NOT_IMPLEMENTED`（`:42`）⇒ 当前不可达
+- 实现：`src/Solver/Analysis/Analysis.cpp:662`（`XfAnalysis_Create`；⚠ **原生成桩 `src/Solver/Analysis/Stub.cpp` 已删除、rev3 起为真实现** ⇒ 本条「桩 / 当前不可达」的结论**已过期**，见 `DOC-LINE-REF-STALE`）
 - **判定：契约应补** — 理由：同 PM-02（`XF_OOM` = 内存不足，`Core/Status.h:104`）
 - 波及面：纯注释（矩阵行 +1）；不动散文 / 实现 / 测试断言
 
@@ -123,13 +123,13 @@
 
 **PM-15 · `XfSpectral_Solve`（`XF_LINALG_NO_CONVERGE`）** — 散文 `Solver/Spectral.h:124` → 矩阵行 `Solver/Spectral.h:178` ⚠ **受裁定 163（`:1163`）管辖 · 承载形态已由裁定 164（`:1198`）落定**
 - 散文承诺（`:123-124`）：`XF_BAD_PARAM` / `XF_LINALG_SINGULAR` / **`XF_LINALG_NO_CONVERGE`**（迭代未达容差）；矩阵行现列（`:178`）：`XF_BAD_PARAM` / `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` ⇒ **缺 `XF_LINALG_NO_CONVERGE`**（与 `XF_LINALG_SINGULAR` 同入口、两种判 ⇒ 须**分开判**）
-- 实现：`src/Solver/Spectral/Stub.cpp:45-49`，`return XF_NOT_IMPLEMENTED`（`:48`）⇒ 当前不可达
+- 实现：`src/Solver/Spectral/Spectral.cpp:275`（`XfSpectral_Solve`；⚠ **原生成桩 `src/Solver/Spectral/Stub.cpp` 已删除、rev3 起为真实现**；`return XF_NOT_IMPLEMENTED` 在 `:290` ⇒ 本条「桩 / 当前不可达」的结论**已过期**，见 `DOC-LINE-REF-STALE`）
 - **判定：契约应撤（归甲）** — 理由：`XfSpectral_Solve` 是 **L8 求解步**（`Solver/Spectral.h`，`XF_SEG_SOLVER` = L8，`Core/Status.h:84`）；按 K5 与裁定 163①乙（`:1169-1171`）「**L8 求解步的不收敛 = outcome + fault，不入状态码**」+ `Core/Status.h:215-216`（`XF_SOLVER_NO_CONVERGE` 注释明写「细节走 `XfConvergeFault`，**不入状态码**」）⇒ **L8 求解步的不收敛不该以状态码承诺** ⇒ 该散文承诺应撤到 fault 通道（同层正面先例：`Solver/Transient.h:117-118`「数值失败不走状态码」、`Solver/Nonlinear.h:172` 指向 `XfConvergeFaultCode`）
 - 波及面：**改散文 = 改契约** ⇒ **须先落裁定**；**本批不动、矩阵不补**（裁定 163③「撤承诺时矩阵与散文同批改」⇒ 先补会造成「矩阵领先散文」）⇒ **本条 PM001 保持红**；⚠ **前置状态（已更新）**：裁定 163② 的承载形态**已由裁定 164 落定**（ctx 级 fault 通道 + 强制 verdict 出参，公共面新增走新头，K7）⇒ **剩余前置 = 承载实现落地（桩真实化）**；按裁定 164⑥「撤承诺**严禁早于承载落地**」⇒ 本条**现在仍不可执行**。且 `XfSpectral_Solve` 当前签名（`Solver/Spectral.h:131-132`）**只有 `XfStatus` + `XfSpectralReport`，无 outcome / fault 出口** ⇒ 承载落地须为它新配 ctx 级 fault 查询 + verdict 出参（裁定 164②/④）⇒ 撤承诺后不收敛走「`XF_OK` + verdict 非空」（裁定 164⑤ 禁伪成功硬判据）⇒ **不是伪成功**
 
 **PM-16 · `XfSpectral_Solve`（`XF_LINALG_SINGULAR`）** — 散文 `Solver/Spectral.h:124` → 矩阵行 `Solver/Spectral.h:178` ⚠ **同入口、与 PM-15 分开判**
 - 散文承诺（`:123-124`）：`XF_BAD_PARAM` / **`XF_LINALG_SINGULAR`**（质量矩阵缺秩，约束不足）；矩阵行现列（`:178`）：`XF_BAD_PARAM` / `XF_NOT_IMPLEMENTED` / `XF_OVERFLOW` ⇒ **缺 `XF_LINALG_SINGULAR`**
-- 实现：`src/Solver/Spectral/Stub.cpp:45-49`，`return XF_NOT_IMPLEMENTED`（`:48`）⇒ 当前不可达
+- 实现：`src/Solver/Spectral/Spectral.cpp:275`（`XfSpectral_Solve`；⚠ **原生成桩 `src/Solver/Spectral/Stub.cpp` 已删除、rev3 起为真实现**；`return XF_NOT_IMPLEMENTED` 在 `:290` ⇒ 本条「桩 / 当前不可达」的结论**已过期**，见 `DOC-LINE-REF-STALE`）
 - **判定：契约应补（归乙 · 分层限定后保留）** — 理由：「质量矩阵缺秩（约束不足）」= **算不动 / 模型非法**类，不是「不收敛」⇒ 按 `Core/Status.h:24-30`（状态码只表达「内核没把活干完」）与裁定 163①乙（`:1169-1171`）的「算不动类数值失败**可作状态码**」分层口径，**该码应保留在状态码里**；该码在项目内已被承认为正当状态码（`Core/Status.h:126`、`Linalg/Sparse.h:366`、裁定 160② 采纳 `XfPrecond_Apply` 行）⇒ 与 PM-15 同一入口但**不同类、相反判**
 - 波及面：纯注释（矩阵行 +1）⇒ ABI 中性；不动散文 / 实现 / 测试断言。⚠ 执行顺序：PM-15 的承载落地**不影响**本条；但同属 Spectral 行的两次编辑须**同批同文件**、不与他人并行改同一头
 

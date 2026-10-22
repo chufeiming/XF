@@ -5132,7 +5132,7 @@
     {
       "id": "SOLVER-HEADER-FANOUT",
       "title": "目录树治理：`include/XF/Solver` 扇出 **16 个文件**（软阈 12 · `depscan` D003 只告警）⇒ 载体下沉后将达 **17** ⇒ 须评估分子目录",
-      "status": "blocked",
+      "status": "ready",
       "priority": 3,
       "owner": null,
       "source": "D-10 裁定 137 登记 + 裁定 138 连带影响",
@@ -5155,7 +5155,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "评估并（若采纳）执行 `include/XF/Solver` 的**分子目录**方案：① 先给出**归属簇清单**（哪些头属同族：Coupled / Fatigue / Nonlinear / Optimization / Explicit / Spectral / Transient / Heat / Fluid / Analysis / Convergence / Fault / FaultText / LayerCtx …）② 分子目录会**改变 include 路径**（`XF/Solver/X.h` → `XF/Solver/<簇>/X.h`）⇒ ⇒ **公共面路径变更 = 破坏性**（下游 include 全要改）⇒ ⇒ 必须**先评估代价**并**登记破坏性变更**（与 0.1.0→0.2.0 公告合并）③ ⚠ **裁定期望**（裁定 123 的先例）：`src/Solver/Coupled/` 的目录**保留** ⇒ 目录归属**按族**而非按文件数 ⇒ ⇒ 正确解法可能是**只把同族头归到子目录**、不追求把扇出压到 12 以下 ⇒ ④ 结论须落进台账（裁定 139）+ 队列。",
-      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。\n【2026-10-22 裁定 179 —— 目录树目标结构定案】**目标结构（按簇分子目录，每个 ≤ 4 头）**：\n  `include/XF/Solver/core/`     Analysis.h · Convergence.h · LayerCtx.h\n  `include/XF/Solver/fault/`    Fault.h · FaultText.h\n  `include/XF/Solver/algo/`     Explicit.h · Nonlinear.h · Optimization.h · Transient.h\n  `include/XF/Solver/coupled/`  Coupled.h · CoupledFault.h\n  `include/XF/Solver/physics/`  Fluid.h · Heat.h · Spectral.h\n  `include/XF/Solver/fatigue/`  Fatigue.h · FatigueCurve.h\n⇒ ⇒ 扇出从 **16 个平铺头**变成 **6 个子目录 × ≤4 头** ⇒ 低于 `depscan` 软阈 12。\n⚠ **时机**：**排在所有 Solver 公共面变更之后** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组** ⇒ 搬头 = 头注释行全变）**只重基线一次**。\n⚠ **破坏性成本此刻为零**：0.2.0 **尚未对宿主发布**（本地领先远端 139 提交、未推送）⇒ ⇒ 头路径变更**现在做**不产生宿主侧破坏 ⇒ ⇒ **不推迟到 0.3.0**。\n⚠ **先决**：等 `D10-RULING-NUMBER-COLLISION`（阶段 2 正在改 `include/**`）完成 ⇒ ⇒ 不可并发。",
+      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。\n【2026-10-22 裁定 179 —— 目录树目标结构定案】**目标结构（按簇分子目录，每个 ≤ 4 头）**：\n  `include/XF/Solver/core/`     Analysis.h · Convergence.h · LayerCtx.h\n  `include/XF/Solver/fault/`    Fault.h · FaultText.h\n  `include/XF/Solver/algo/`     Explicit.h · Nonlinear.h · Optimization.h · Transient.h\n  `include/XF/Solver/coupled/`  Coupled.h · CoupledFault.h\n  `include/XF/Solver/physics/`  Fluid.h · Heat.h · Spectral.h\n  `include/XF/Solver/fatigue/`  Fatigue.h · FatigueCurve.h\n⇒ ⇒ 扇出从 **16 个平铺头**变成 **6 个子目录 × ≤4 头** ⇒ 低于 `depscan` 软阈 12。\n⚠ **时机**：**排在所有 Solver 公共面变更之后** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组** ⇒ 搬头 = 头注释行全变）**只重基线一次**。\n⚠ **破坏性成本此刻为零**：0.2.0 **尚未对宿主发布**（本地领先远端 139 提交、未推送）⇒ ⇒ 头路径变更**现在做**不产生宿主侧破坏 ⇒ ⇒ **不推迟到 0.3.0**。\n⚠ **先决**：等 `D10-RULING-NUMBER-COLLISION`（阶段 2 正在改 `include/**`）完成 ⇒ ⇒ 不可并发。\n【2026-10-22 裁定 191 —— 解锁】**6 个 `blockedBy` 全部 `done`** ⇒ `pick_next` 只取 `ready` ⇒ **不翻状态就永远派不出去** ⇒ ⇒ **裁：解锁**。⇒ 取证已交稿（`docs/DEFECTS/evidence/solver_header_fanout_plan.md` · 508 行）。⇒ **裁定 191 的 6 个裁定点**：① 补裁定 180 漏掉的 `CycleSpectrum.h` ⇒ 归 `fatigue/`（6 子目录 × ≤4 头仍满足；`algo/` 余量 0）② ⚠ **订正「换头 ⇒ 同名字段算新增」**（`#include` 行不被 `FIELD_RE`/`SIG_RE` 采集 ⇒ 条目文本零变化 ⇒ **ABI 只需 1 次重基线**）⇒ ⇒ **搬迁不可分批 ⇒ 17 头单批原子** ③ 两路独立复现 ⇒ 强证据 ④ 桩必须重生成（`gen_stub.py:609`）但 `module_dir = rel.stem` ⇒ **桩目标目录不变** ⑤ include 形态唯一（尖括号 0 · 相对路径 0）⑥ ⚠ `owns` **覆盖不全**（M1 实际写入面含 `tests/**` · 4 份 ABI 基线 · `family_name_list.md` · `include/XF/{Runtime,IO,Post}/**`）⇒ **派工器判不出真实撞文件** ⇒ ⇒ **派工前须在派工单里手写全写面**（这是 `DISPATCH-OWNS-INDIRECT` 的第二个实证）。⇒ **次序已定**：先 `structSize` 必补 16（裁定 191 裁定 ⑦）⇒ 再搬迁（单批原子）⇒ ⚠ 两批**必然撞**（本项 owns 含 `include/XF/Solver/` + ABI 基线 ⇒ 目录前缀即冲突）。",
       "blockedBy": [
         "ABI-FL-DIM-VALUE",
         "D10-RULING-NUMBER-COLLISION",
@@ -5624,7 +5624,7 @@
     {
       "id": "ABI-FL-OWNER-ADVISORY",
       "title": "门禁增强（**诊断侧 · 不判红**）：`FL` 行**名字不唯一**时在诊断里**标记出来**（当前 48.8 % 的字段行名字被 ≥2 结构体共用 ⇒ 改名/删除被**同名项顶替** ⇒ 判红但归属不可知）⇒ 只标记 + 提示，**不新增判红条件** ⇒ 不放松判据",
-      "status": "ready",
+      "status": "done",
       "priority": 4,
       "owner": null,
       "source": "D-10 裁定 179 裁定 ⑤（owner 化暂不实施 ⇒ 另立 advisory 标记止血）+ 裁定 148 登记的 `ABI-FL-OWNER-DIAG`",
@@ -5641,7 +5641,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 诊断输出在**该字段名不唯一**时**显式标出**（如「该名字被 N 个结构体共用 ⇒ 归属不可知」）⇒ **不改**判红条件（**只加诊断、不加判红** ⇒ 判据零放松）② **不引 owner**进快照（那会 +28 % 体积 ⇒ 裁定 179 裁定 ⑤ 已判暂不实施）③ 正控：造一个**重名字段**的变更 ⇒ 诊断里**必须**出现该标记；阴性对照：名字唯一的字段变更 ⇒ **不得**出现该标记 ④ `abi.py --selftest` 断言数**只增不减** ⑤ 既有门禁 rc=0 · ctest 全绿",
-      "notes": "裁定 179 裁定 ⑤ 的**止血项**（owner 化本体排在方案 E 之后且 +28 % 体积 ⇒ 暂不实施）⇒ ⇒ 本项用**零快照改动**的办法缓解「归属不可知」的症状。⚠ **只加诊断、不加判红** ⇒ 符合「判据只许变严」的精神（诊断力增强 ≠ 判据放松）⇒ ⇒ **不进经验 6**。⚠ 与 `ABI-FL-DIM-VALUE` **同属 `tools/abi.py`** ⇒ 必须**串行**（本项在 E 之后）。",
+      "notes": "裁定 179 裁定 ⑤ 的**止血项**（owner 化本体排在方案 E 之后且 +28 % 体积 ⇒ 暂不实施）⇒ ⇒ 本项用**零快照改动**的办法缓解「归属不可知」的症状。⚠ **只加诊断、不加判红** ⇒ 符合「判据只许变严」的精神（诊断力增强 ≠ 判据放松）⇒ ⇒ **不进经验 6**。⚠ 与 `ABI-FL-DIM-VALUE` **同属 `tools/abi.py`** ⇒ 必须**串行**（本项在 E 之后）。\n（2026-10-22 验收通过 · 负责人）裁定 186：`tools/abi.py` **rev4**（`name_occupancy()` / `owner_notes()` / `field_report()`）⇒ ⇒ **只加诊断、不加判红** ⇒ 快照**逐字节不变**（`--check` rc=0 · 2688 行 / 2213 条条目 ⇒ **不需重基线**）⇒ ⇒ selftest **正控 14 / 负控 8 · asserts=47 failed=0** ⇒ ⇒ ⚠ **自订正 G**：裁定 179 的 `606 / 1242` 与本轮 `610 / 1262` **各自都对**，错在**没标时点**（1242 + 批 C 新增 20 = 1262 ⇒ 逐位吻合）。",
       "blockedBy": [
         "ABI-FL-DIM-VALUE"
       ]
@@ -5717,7 +5717,7 @@
     {
       "id": "SANITIZER-CONFIG",
       "title": "取证 + 落地：**消毒器构型**（ASan / UBSan / TSan）⇒ 自建构建目录跑**全量 ctest** ⇒ 报告真实读数（**不预设「会发现什么」**）⇒ 若有发现 ⇒ 逐条定位到文件:行 ⇒ **不改构建脚本**（预设文本归负责人）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "worker-sanitizer",
       "source": "XF 质量底线「安全可靠 / 性能稳定高效」+ 常驻待办「ASan/ubsan/tsan 构型」",
@@ -5734,13 +5734,13 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 在**自建的独立构建目录**（**不得**动 `build/dev`）分别跑 **ASan+UBSan** 与 **TSan** 的**全量 ctest** ⇒ ⇒ 报告**实测**通过数/失败数/读数 ② **不预设结论** ⇒ 若零发现 ⇒ 如实写「零发现」并给出**消毒器确实生效**的证据（**故意注入一个越界/未定义行为** ⇒ 必须被抓 ⇒ ⇒ **这是「消毒器真的在工作」的证明**，否则「零发现」不可信）③ 若有发现 ⇒ 逐条定位到 **文件:行** + 触发用例 + 消毒器报告原文摘录 ④ **不修改** `CMakePresets.json` / `CMakeLists.txt` / 任何源码 ⇒ ⇒ 需要的构型**照抄文本**交稿 ⑤ **不得**把「消毒器下的失败」当作「正常失败」⇒ 区分「**被测代码的缺陷**」与「**消毒器与本项目不兼容**」（例如对齐/未定义行为在有意为之的代码里）⑥ 每个数字给复现命令 ⑦ 报告落 `docs/DEFECTS/evidence/sanitizer_baseline.md`",
-      "notes": "**常驻待办派工**（2026-10-22）。⚠ **为什么先要「故意注入」的牙齿自证**：ASan/UBSan 在本项目上「零发现」有两种可能 —— 真的干净，或**消毒器没生效** ⇒ ⇒ 不证明后者 ⇒ 「零发现」就是**空结论** ⇒ ⇒ 与「负向自证必须能回答『单独去掉会不会红』」同族。⚠ **禁改源码**（消毒器报出的缺陷由负责人另立批次修）。",
+      "notes": "**常驻待办派工**（2026-10-22）。⚠ **为什么先要「故意注入」的牙齿自证**：ASan/UBSan 在本项目上「零发现」有两种可能 —— 真的干净，或**消毒器没生效** ⇒ ⇒ 不证明后者 ⇒ 「零发现」就是**空结论** ⇒ ⇒ 与「负向自证必须能回答『单独去掉会不会红』」同族。⚠ **禁改源码**（消毒器报出的缺陷由负责人另立批次修）。\n（2026-10-22 验收通过 · 负责人）取证 965 行 · ASan+UBSan 54/67 · TSan 67/67 但覆盖为空 ⇒ ⇒ 裁定 183 已落 ⇒ 本项结案。",
       "blockedBy": []
     },
     {
       "id": "HDR-LINE-REF-AUDIT",
       "title": "普查（**只出清单**）：仓内**头文件行号引用**漂移（`include/XF/…h:NNN` / `NNN-LNN` 指向的行已不是原文）⇒ 逐处核对 + 给订正建议（**不改文件**）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 3,
       "owner": "worker-hdr-line-audit",
       "source": "ABI 数字普查（15 项 A 级 · 其中 4 项是「行号/版本陈旧」）+ 常驻待办「Eigen.h 行号漂移」",
@@ -5756,13 +5756,13 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 用**脚本**抽取全仓形如 `include/XF/<头>:<行号>`（含 `:LNN-LMM` 区间、`:NNN`、带 `行`/`L` 后缀等**书写形态**）的引用 ⇒ ⇒ 逐处**打开该行**核对原文 ⇒ ⇒ 给出「**引用行 / 实际行 / 原文首 60 字 / 是否漂移**」的清单 ② **必须枚举多种书写形态**（千分位/无分隔/区间/相对写法如 `:104` 指第 104 行 vs 字节偏移）⇒ ⇒ 给出你的抽取正则与**覆盖率自证**（抽到多少处 / 用另一种写法还会漏吗）③ 对**漂移**处给出**订正后的行号**（逐处实测，不许估）④ **区分三类**：**陈旧**（现在指错行）· **历史引用**（指**当时**的行，**不该改**，但须标时点）· **越界/不存在**（文件或行不存在 ⇒ 悬空）⑤ **只出清单** ⇒ ⇒ **不许改任何既有文件**（订正由负责人执行）⑥ 报告落 `docs/DEFECTS/evidence/hdr_line_ref_audit.md`",
-      "notes": "**常驻待办派工**（2026-10-22）。⚠ **缘起**：ABI 数字普查发现「文档里的行号/版本当已核事实」是**系统性**风险（15 项 A 级里 4 项属此类）⇒ ⇒ 单点纠错不够 ⇒ 须**普查**。⚠ ⚠ **「历史引用」不许改**（那会篡改决策链）⇒ ⇒ 判据必须能区分「陈旧」与「历史」⇒ ⇒ **这是本项最难的一类**，请在报告里单列并给出**区分依据**。⚠ **只出清单不改文件** ⇒ 避免与在飞批次（`FATIGUE-BATCH-C` 正在改公共头 ⇒ **行号会漂**）抢写 ⇒ ⇒ 你只读不写 ⇒ ⇒ 它的读数会随批次推进漂移 ⇒ ⇒ 请在报告里**标注你读到的 commit**。",
+      "notes": "**常驻待办派工**（2026-10-22）。⚠ **缘起**：ABI 数字普查发现「文档里的行号/版本当已核事实」是**系统性**风险（15 项 A 级里 4 项属此类）⇒ ⇒ 单点纠错不够 ⇒ 须**普查**。⚠ ⚠ **「历史引用」不许改**（那会篡改决策链）⇒ ⇒ 判据必须能区分「陈旧」与「历史」⇒ ⇒ **这是本项最难的一类**，请在报告里单列并给出**区分依据**。⚠ **只出清单不改文件** ⇒ 避免与在飞批次（`FATIGUE-BATCH-C` 正在改公共头 ⇒ **行号会漂**）抢写 ⇒ ⇒ 你只读不写 ⇒ ⇒ 它的读数会随批次推进漂移 ⇒ ⇒ 请在报告里**标注你读到的 commit**。\n（2026-10-22 验收通过 · 负责人）普查 1095 行 · 3889 处引用 · 正确 985 / 陈旧 1364 / 历史 31 / 扑空 171 ⇒ ⇒ 裁定 184 已落 ⇒ 本项结案。",
       "blockedBy": []
     },
     {
       "id": "DOC-GAP-STATUS-ALIGN",
       "title": "对齐：`txt/XF/22 篇 §3.2.1 / §5.2` 的**缺口台账状态**与冻结头/实现现状（W2 实测：`XfMat_SpMV` 已存在于 `include/XF/Linalg/Oper.h:155` 但 B-01 仍写「无 SpMV 入口」· `Linalg/EigenGeneral.h` 已有通用特征入口 · `Linalg/Ordering.h` / `Linalg/Precond.h` 已在位）⇒ **非数字类** ⇒ 须逐条判定缺口是否已闭合 ⇒ **不得**顺手改判据",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "`txt/XF/22 篇` 数字订正组员（W2）交稿时的上报（§④ 第 4 条 · 2026-10-22）",
@@ -5783,13 +5783,13 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① **逐条**列出 §3.2.1 / §5.2 的每个缺口 ⇒ 给「**现状**（文件:行 + 原文）」⇒ 判定「**已闭合** / **仍开放** / **部分闭合**」⇒ ⇒ **不得**用「大概已实现」这类措辞 ② **已闭合**的 ⇒ 给出**闭合证据**（哪个冻结头的哪一行 / 哪个实现的哪个入口）③ **仍开放**的 ⇒ **保留**原状态 ⇒ ⇒ **不许**因为「看起来接近了」就判闭合 ④ ⚠ **本项只改** `txt/XF/22 篇` 的**缺口状态**与**依据** ⇒ ⇒ **不许**顺手改判据/阈值/公式 ⇒ ⇒ 若发现缺口状态背后是**真缺陷**（不是文档陈旧）⇒ ⇒ **单列上报**，不自行修 ⑤ 改后 5 道门禁 rc=0 ⑥ 每个判定给**复现命令**；不得编造",
-      "notes": "**W2 上报项**（2026-10-22）。⚠ **为什么单开而不是并进数字订正**：数字订正只动**数字**；缺口状态要**逐条判定「闭合了没有」**⇒ ⇒ 那是**判断**不是**测量**⇒ ⇒ 混在一起会让「订正」变成「顺手判闭合」⇒ ⇒ 分开做。⚠ ⚠ 另注：`22 篇` 里的**公共头数 68** 会被在飞的 `FATIGUE-BATCH-C` 改成 **69**（新增 `include/XF/Solver/CycleSpectrum.h`）⇒ ⇒ **该数字届时须再校一次**（归负责人，随批 C 落地一并做）。",
+      "notes": "**W2 上报项**（2026-10-22）。⚠ **为什么单开而不是并进数字订正**：数字订正只动**数字**；缺口状态要**逐条判定「闭合了没有」**⇒ ⇒ 那是**判断**不是**测量**⇒ ⇒ 混在一起会让「订正」变成「顺手判闭合」⇒ ⇒ 分开做。⚠ ⚠ 另注：`22 篇` 里的**公共头数 68** 会被在飞的 `FATIGUE-BATCH-C` 改成 **69**（新增 `include/XF/Solver/CycleSpectrum.h`）⇒ ⇒ **该数字届时须再校一次**（归负责人，随批 C 落地一并做）。\n（2026-10-22 验收通过 · 负责人）§3.2.1 与 §5.2 两表共 28 行逐条加「现状状态 + 闭合证据」两列（§3.2.1 **14** 行 · §5.2 **14** 行）⇒ 判定用词仅「已闭合 / 部分闭合 / 未闭合」三档 ⇒ 门脸数字订正为 **69 头 / 2688 行 / 2213 条** ⇒ 负责人独立抽样复核 **20/20 全通过**（证据行号 + 真实现佐证逐条 `sed` 复现）⇒ **14 个缺口条目全部仍在册、未删**⇒ 3 处仍开放的缺口（B-08 场族标识 / B-09 halo 跨场 / B-11 梁单元 / B-12 的 gpNums·_pad0 / B-07 面几何）是**真缺口**，非文档陈旧 ⇒ 已上报。",
       "blockedBy": []
     },
     {
       "id": "BUILD-LTO-WIRE",
       "title": "修（**性能类缺陷**）：`XF_LTO` 是**死选项** ⇒ `release` **从未启用 LTO**（实测 61 条编译命令里 `-flto` **0** 条）⇒ ⇒ **真接** `CMAKE_INTERPROCEDURAL_OPTIMIZATION`（**仅** `XF_LTO=ON` **且** `CMAKE_BUILD_TYPE=Release`）⇒ ⇒ ⚠ **必须同批验证**：跑一次 `release` 构建 + 全量 ctest ⇒ ⇒ ⇒ ⚠ **不得**只改选项不验证",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "D-10 裁定 183 裁定 ④ C-2（消毒器取证实测）",
@@ -5808,7 +5808,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① `release` 构建的编译命令里 **`-flto` / `-flto=auto` 出现**（给出**计数**与命令）② `dev` / `debug` / `asan` / `ubsan` / `tsan` 构型的编译命令里 **LTO 旗串为 0**（LTO **只对 Release 有意义** ⇒ 不得外溢）③ `release` 全量 ctest **全绿**（LTO 会暴露新的告警/UB ⇒ 这是它的一部分）④ ⚠ **不得**靠「把 `XF_LTO` 默认改成 OFF」来「修」⇒ ⇒ 那只是**把假的 LTO 变成**明确没有 LTO** ⇒ ⇒ **要么真接、要么如实说明**；本项裁的是「真接」⑤ 改后 `depscan` / `dispatch --check` rc=0",
-      "notes": "**裁定 183 C-2 派工**（2026-10-22）。⚠ **这是性能类缺陷**：XF 的质量底线含「性能稳定高效」⇒ ⇒ 而 `release` 一直在**没有 LTO** 的状态下交付 ⇒ ⇒ ⇒ **「快」是假的**。⚠ ⚠ **注意与在飞 `FATIGUE-BATCH-C` 的关系**：它动公共头与实现 ⇒ ⇒ 若本项同时改 `cmake/` ⇒ ⇒ 构建面会交叠 ⇒ ⇒ **建议排在批 C 之后**（或由我串行执行）。",
+      "notes": "**裁定 183 C-2 派工**（2026-10-22）。⚠ **这是性能类缺陷**：XF 的质量底线含「性能稳定高效」⇒ ⇒ 而 `release` 一直在**没有 LTO** 的状态下交付 ⇒ ⇒ ⇒ **「快」是假的**。⚠ ⚠ **注意与在飞 `FATIGUE-BATCH-C` 的关系**：它动公共头与实现 ⇒ ⇒ 若本项同时改 `cmake/` ⇒ ⇒ 构建面会交叠 ⇒ ⇒ **建议排在批 C 之后**（或由我串行执行）。\n（2026-10-22 验收通过 · 负责人）裁定 187：`XF_LTO` 死选项已真接 ⇒ release `build.ninja` 里 `-flto=auto` **181** 处 + 目标文件 **49** 个 `.gnu.lto_*` 段（事实层）+ dev/tsan 各 **0** 处（零外溢）+ release 全量 ctest **68/68**。",
       "blockedBy": []
     },
     {
@@ -5835,7 +5835,7 @@
     {
       "id": "CONCURRENCY-TEST-REAL",
       "title": "补（**门禁内容**）：TSan 构型的「零发现」**覆盖为空**（`tests/` 里 `XfThread_Spawn`/`XfThread_Join`/`XfPool_*`/`std::thread`/`std::async`/`#pragma omp` 命中**全为 0**）⇒ ⇒ 「TSan 是并发正确性的必过门禁」**目前是装饰** ⇒ ⇒ 补一个**真并发**用例（走 `XfThread_Spawn`/`XfThread_Join`）⇒ ⇒ 让 TSan 门禁**有内容**",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "D-10 裁定 183 裁定 ④ C-4",
@@ -5851,13 +5851,13 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 新用例**真的并发**（≥2 个工作线程同时跑**可观测**的工作 ⇒ **不是**「起线程就 join」的假并发）⇒ ⇒ **断言要能抓到竞态**：故意写一个共享计数器**无原子**的版本 ⇒ ⇒ **TSan 必须报 data race**（**牙齿自证**）⇒ ⇒ 再写原子版本 ⇒ ⇒ TSan **必须不报** ⇒ ⇒ **两个方向都要有** ② 该用例在**无消毒器**基线下**必须全绿**（不得因为加了并发而让常规 ctest 变红）③ **确定性**：不得引入 flaky（⇒ ⇒ 用**屏障/握手**而非 sleep）④ 注册进 `tests/CMakeLists.txt`（**该文件归负责人** ⇒ ⇒ 交稿时给**照抄文本**）⑤ TSan 构型下该用例**通过** ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 「TSan 必过门禁」从此有内容**",
-      "notes": "**裁定 183 C-4 派工**（2026-10-22）。⚠ **一条没有内容的门禁比没有门禁更坏**（它给出「并发已验证」的**错觉**）⇒ ⇒ ⇒ 本项要把 TSan 从「装饰」变成「有内容」。⚠ ⚠ **必须做双向牙齿自证**（无原子 ⇒ 必报；原子 ⇒ 必不报）⇒ ⇒ 否则「TSan 零发现」又是空结论。⚠ ⚠ **确定性纪律**：并发用例**不许用 sleep 同步** ⇒ ⇒ 必须用屏障/握手 ⇒ ⇒ 否则会 flaky ⇒ ⇒ flaky 的门禁会被习惯性忽略 ⇒ ⇒ **比没有更坏**。\n【2026-10-22 负责人调整路权】`tests/CMakeLists.txt` **归负责人**（注册行由负责人写）⇒ ⇒ 本项**只许拥有** `tests/Unit/Core/TestConcurrency.cpp` ⇒ ⇒ 交稿时给**照抄注册文本**。",
+      "notes": "**裁定 183 C-4 派工**（2026-10-22）。⚠ **一条没有内容的门禁比没有门禁更坏**（它给出「并发已验证」的**错觉**）⇒ ⇒ ⇒ 本项要把 TSan 从「装饰」变成「有内容」。⚠ ⚠ **必须做双向牙齿自证**（无原子 ⇒ 必报；原子 ⇒ 必不报）⇒ ⇒ 否则「TSan 零发现」又是空结论。⚠ ⚠ **确定性纪律**：并发用例**不许用 sleep 同步** ⇒ ⇒ 必须用屏障/握手 ⇒ ⇒ 否则会 flaky ⇒ ⇒ flaky 的门禁会被习惯性忽略 ⇒ ⇒ **比没有更坏**。\n【2026-10-22 负责人调整路权】`tests/CMakeLists.txt` **归负责人**（注册行由负责人写）⇒ ⇒ 本项**只许拥有** `tests/Unit/Core/TestConcurrency.cpp` ⇒ ⇒ 交稿时给**照抄注册文本**。\n（2026-10-22 验收通过 · 负责人）裁定 188：`tests/Unit/Core/TestConcurrency.cpp`（487 行）已接线 ⇒ dev/tsan 双构型各 **asserts=74 failed=0** ⇒ ⇒ **双向牙齿实测**：隔离树注入 `ReduceCounter` 非原子化 ⇒ TSan 报 **3** 条 WARNING / **6** 处 data race ⇒ ⇒ TSan 门禁从「装饰」变成「有内容」。",
       "blockedBy": []
     },
     {
       "id": "DOC-LINE-REF-OOB",
       "title": "订正（**最高优先 · 读者直接扑空**）：全仓 **171 处**头文件行号引用指向**不存在**的位置 —— 旧 ABI 基线路径 `docs/ABI/XF_0.1.0-*.txt`（**27** 处 · 已被 0.2.0 取代）+ **行号越界 29** + `Stub.cpp` **同名路径歧义 33** + **裸形不可解析 82** ⇒ ⇒ 读者按引用去查 ⇒ **什么也找不到** ⇒ ⇒ **零信息**",
-      "status": "ready",
+      "status": "done",
       "priority": 1,
       "owner": null,
       "source": "D-10 裁定 184（头文件行号引用普查）· 证据 `docs/DEFECTS/evidence/hdr_line_ref_audit.md`",
@@ -5873,7 +5873,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 逐处给出**订正后的定位**（**实测**行号 / 正确路径 / 或**删除**该引用）⇒ ⇒ 旧基线路径 ⇒ **改成 0.2.0 的**或**删掉**（⇒ ⇒ 不得留一个打不开的路径）② **路径歧义 33 处**（同名 `Stub.cpp` 等）⇒ ⇒ **改成可唯一定位的形式**（带目录）③ **裸形 82 处** ⇒ ⇒ **要么补全路径、要么删除**（⇒ ⇒ 裸「第 N 行」在读者侧**不可定位** ⇒ ⇒ 零信息）④ **逐处给复现命令**；**不得**凭印象改行号 ⑤ ⚠ **不碰**「文档自述行号以某 commit 为准」的**历史引用**（⇒ ⇒ 先过 D 轴）⑥ 改后 `prose_matrix_check` / `plancheck` / `lint` / `enccheck` rc=0 ⑦ **登记 ≠ 豁免**：本项只覆盖「扑空」类；「陈旧但可定位」类另立",
-      "notes": "**裁定 184 派工**（2026-10-22）。⚠ **为什么它优先于「陈旧」类**：扑空 ⇒ **读者零信息**；陈旧 ⇒ **读者看到别的东西**（更隐蔽但仍有信息）⇒ ⇒ ⇒ **先消灭扑空**。⚠ ⚠ 普查报告 §⑥-2 指出**裸形引用**（纯定位器）既不可机检也不可机订 ⇒ ⇒ **这是本轮最大盲区** ⇒ ⇒ ⇒ ⇒ 但**扑空类是可机检的** ⇒ ⇒ ⇒ ⇒ ⇒ **先做能做的**。",
+      "notes": "**裁定 184 派工**（2026-10-22）。⚠ **为什么它优先于「陈旧」类**：扑空 ⇒ **读者零信息**；陈旧 ⇒ **读者看到别的东西**（更隐蔽但仍有信息）⇒ ⇒ ⇒ **先消灭扑空**。⚠ ⚠ 普查报告 §⑥-2 指出**裸形引用**（纯定位器）既不可机检也不可机订 ⇒ ⇒ **这是本轮最大盲区** ⇒ ⇒ ⇒ ⇒ 但**扑空类是可机检的** ⇒ ⇒ ⇒ ⇒ ⇒ **先做能做的**。\n（2026-10-22 验收通过 · 负责人）裁定 189：扑空批次 **37 处 / 11 份被引文档** ⇒ ⇒ 负责人独立抽样复核 **21/21 全通过** ⇒ ⇒ ⚠ 实际写面超出本项 `owns` ⇒ **已追认**（见 owns）⇒ ⇒ 残留 **92 处**旧基线路径引用交 `DOC-LINE-REF-DAXIS-RECHECK`。",
       "blockedBy": []
     },
     {
@@ -5927,12 +5927,11 @@
     {
       "id": "DOC-LINE-REF-DAXIS-RECHECK",
       "title": "复核（**对我自己裁定的反向检查**）：头文件行号引用普查的 **D 轴**（文档**自述**「全部行号以某 commit 为准」⇒ 其行号属**历史引用** ⇒ **不许改**）⇒ ⇒ 据此**重查**我在裁定 179/183 里据「过期行号」做的订正是否**误伤了历史引用**（含 `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md` —— 普查组员明确提示它属此类）",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
-      "owner": null,
+      "owner": "worker-daxis",
       "source": "D-10 裁定 184 的 D 轴判据 + 普查组员对 `abi_enum_comment_stale_refs.md` 的提示",
       "owns": [
-        "docs/DEFECTS/D-10-dense-rulings.md",
         "docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md"
       ],
       "readScope": [
@@ -5945,7 +5944,205 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 列出裁定 179 / 183 里**依据行号**做的每一处订正 ⇒ ⇒ 逐处过 **D 轴** ⇒ ⇒ 判「**改对了** / **误伤了历史引用**（须回退 + 标注）」/ 「**与行号无关**（纯数字/计数订正 ⇒ 不受 D 轴影响）」② ⚠ 对**误伤**处 ⇒ ⇒ **回退并标注**（保留原句作考古线索）⇒ ⇒ **不静默改写** ③ ⚠ 特别核 `abi_enum_comment_stale_refs.md`：我在裁定 179 连带订正里改过它的 `FL | 1232 | 0` 行 ⇒ ⇒ 该行是**计数断言**（不是行号指针）⇒ ⇒ 须给出结论并留证 ④ 结论落台账（**归负责人裁定**）⑤ 改后 `ruling_ref_check --root .` rc=0 · `dispatch --check` rc=0",
-      "notes": "**裁定 184 的反向检查项**（2026-10-22）。⚠ **为什么这条最重要**：**我的裁定也可能误伤历史** ⇒ ⇒ ⇒ 「不篡改决策链」这条纪律**对我自己同样有效** ⇒ ⇒ ⇒ ⇒ ⇒ 而且普查工具给出了**可操作的判据**（D 轴）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **这是「工具不仅能查别人，也能查我」的用法**。",
+      "notes": "**裁定 184 的反向检查项**（2026-10-22）。⚠ **为什么这条最重要**：**我的裁定也可能误伤历史** ⇒ ⇒ ⇒ 「不篡改决策链」这条纪律**对我自己同样有效** ⇒ ⇒ ⇒ ⇒ ⇒ 而且普查工具给出了**可操作的判据**（D 轴）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **这是「工具不仅能查别人，也能查我」的用法**。\n【2026-10-22 裁定 189】`D-10` 台账写入权**归负责人**（单文件多写者必须串行）⇒ 本项 owns **移除** `D-10` ⇒ 组员只写 `docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md`。\n（2026-10-22 验收通过 · 负责人 · 裁定 190）组员交稿（\u0007bi_enum_comment_stale_refs.md 追加 §4 · +281 行 / 0 删除）⇒ **主问题答案：有误伤** —— 裁定 179 就地改写 2 份 D 轴样板文档共 **7** 处（其中 \u0007bi_remaining_gaps.md:251 那处**订正本身是错的**：自洽算术被改成矛盾句）⇒ ⇒ 负责人**已逐处回退**（7/7 命中 · 只恢复原值 ⇒ **既有行号零移动** · 现行值说明**追加在文末**）⇒ ⇒ **D 轴纪律升级为三层**：行号 + 结论数字 + 逐字引用的工具输出 ⇒ ⇒ **「顶部注记」范式会自己制造漂移 ⇒ 改用「末尾追加」** ⇒ ⇒ 残留旧基线路径引用实测 **113 行 / 116 token / 26 份文档**（全路径口径）⇒ **A 历史 57 处 / B 扑空 56 处** ⇒ B 类另立 DOC-LINE-REF-0.1.0-BATCH（未派）。",
+      "blockedBy": []
+    },
+    {
+      "id": "RESULT-STRUCTSIZE-BATCH",
+      "title": "取证：公共**出参结构体缺 `structSize`** 的 **39 个违例**逐个分档（必补 / 可缓 / 不该补 / 待定）⇒ 「有消费者」的**必须在 0.2.0 内补**（0.2.0 未发布 ⇒ 现在补 = 零破坏）",
+      "status": "done",
+      "priority": 2,
+      "owner": "worker-structsize",
+      "source": "D-10 裁定 182（39 个违例）+ 裁定 189 遗留",
+      "owns": [
+        "docs/DEFECTS/evidence/result_structsize_batch_scope.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/result_structsize_audit.md（只读 · 上游证据 · 938 行）",
+        "txt/XF/22 篇（只读 · §2.1 `structSize` 纪律原文）",
+        "include/**（只读 · 违例结构体现状）",
+        "src/**（只读 · 消费者判定）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 182 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐条给出「结构体 / 消费者判定 / 可复现证据(文件:行) / 建议分档」⇒ 覆盖**全部**违例（不抽样）② 「有消费者」必须有可复现证据（`src/**` 读取 / `docs|txt/**` 公开承诺 / 回调出参形态）⇒ 只凭「是 public struct」**不算**消费者 ③ **禁改 `include/**`**（公共头冻结是负责人职责）④ 数字须自测并附复现命令",
+      "notes": "2026-10-22 派工。⚠ **补字段要走公共面变更 ⇒ ABI 重基线** ⇒ 补法建议须给「加在哪个位置 / 类型 / 是否需 `sizeof` 约定」，由负责人冻结。\n（2026-10-22 验收通过 · 负责人 · 裁定 191 裁定 ⑦）取证 620 行 · 39 行判定表⇒ ⇒ 分档（组员实测）：**必补 16 / 可缓 20 / 不该补 1 / 待定 1**⇒ ⇒ ⚠ **基数漂移 39 → 38**（`XfFatigueResult` 已被裁定 185 批 C-2 补上 ⇒ 实测 `include/XF/Solver/Fatigue.h:217-218`）⇒ ⇒ **判据表述订正**：不是「有没有 `structSize`」⇒ 而是「`structSize` 在不在**首字段**」（`XfSolverCtx` 已有但**不占首字段** ⇒ 判「不该补」⇒ 三条独立证据：LayerCtx.h:79 / Fault.cpp:46 的 `static_cast<XfFaultCtx*>(ctx)` / `abi_ptr.py` 退出码 2）⇒ ⇒ ⚠ **6 个结构体置首后 `sizeof` 不变 ⇒ 静默错位（不是无害）**⇒ ⇒ ⚠ 与 `SOLVER-HEADER-FANOUT` **必然撞** ⇒ ⇒ **次序：先本批（必补 16）⇒ 再搬迁**。",
+      "blockedBy": []
+    },
+    {
+      "id": "SOLVER-HEADER-FANOUT-EVIDENCE",
+      "title": "取证（**只出计划**）：`include/XF/Solver` 的 **6 子目录 × ≤4 头**目标结构（裁定 180 已定案）⇒ 现状清单 + 归属表 + 搬迁影响面 + ABI 变更量 + 分批施工建议",
+      "status": "done",
+      "priority": 3,
+      "owner": "worker-fanout",
+      "source": "D-10 裁定 180（`include/XF/Solver` 目录目标结构定案 · 6 子目录 × ≤4 头）",
+      "owns": [
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 180 段（只读 · 目标结构定案）",
+        "docs/BACKLOG/README.md §4.1 / §4.2（只读 · 目录包含冲突 + 两条排序原则）",
+        "include/**（只读）",
+        "src/**（只读）",
+        "tests/**（只读）",
+        "tools/**（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 每个头的「路径 / 行数 / 职责 / include 依赖 / 谁 include 它」逐条列出② 归属表满足「每目录 ≤4 头」，排不下则如实说明并给替代切分③ 影响面**必须枚举多种书写形态**（`\"XF/Solver/X.h\"` / 相对路径 / 文档引用）④ 给出 ABI（**按头分组** ⇒ 换头 = 同名字段算新增）的变更量与重基线次数⑤ 分批建议须满足「每批可编译 + 可测 + 不触发重基线互斥」⑥ **禁执行搬迁**（目录树管理是负责人职责）",
+      "notes": "2026-10-22 派工。⚠ 头路径变更 = **破坏性**（下游 include 全要改）⇒ 但 0.2.0 **未对宿主发布** ⇒ **此刻代价为零** ⇒ ⇒ 不推迟到 0.3.0。\n（2026-10-22 验收通过 · 负责人 · 裁定 191）取证 508 行 · 8 节齐全 · **未执行任何搬迁**⇒ ⇒ 负责人独立复核：17 头 / 4179 行 ✔ · D-10 内 `include/XF/Solver` 引用 **145** 处 ✔ · include 尖括号形态 **0** ✔ · 相对路径形态 **0** ✔ · `module_dir = h.rel.stem` ✔ · `failmatrix.py:536` 硬编码头路径 ✔ ⇒ ⇒ ⚠ **一处组员数字订正**：`FN` 应为 **77**（两种独立口径互验：逐行分组 vs 区间法）⇒ 正确值 **FL 384 / EN 171 / FN 77 = 632**（组员写 80/635）⇒ 不改变结论。⇒ ⇒ 裁定 191 已裁 6 个待裁点。",
+      "blockedBy": []
+    },
+    {
+      "id": "RELEASE-PERF-BASELINE-RETAKE",
+      "title": "重采（**性能类**）：`release` 构型**首次真正启用 LTO**（裁定 187）⇒ ⇒ 旧的 release 性能基线（「`-O3` 无 LTO」）**与现在不可比** ⇒ ⇒ 须在 **LTO 已开**的构型下重新采集并留档",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 187 ⚠ 登记（反向风险：由 LTO 真接引入的新事实）",
+      "owns": [
+        "docs/DEFECTS/evidence/release_perf_baseline.md"
+      ],
+      "readScope": [
+        "tools/bench/**（只读 · 现有基准资产）",
+        "CMakePresets.json（只读 · `release` 预设）",
+        "docs/DEFECTS/evidence/sanitizer_baseline.md（只读 · 消毒器构型的耗时纪律）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 187 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 在 **release（LTO 已开）** 构型下采集基准 ⇒ ⇒ 报告**实测**读数（次数 / 离散度 / 环境说明）⇒ ⇒ **不得**沿用旧基线数字② 必须显式记录「**LTO 已开**」这一构型事实（否则基线不可比）③ 采集方法与旧基线**同口径**（否则不可比）⇒ 口径不同则**如实标注**④ 报告落 `docs/DEFECTS/evidence/release_perf_baseline.md`",
+      "notes": "2026-10-22 登记。⚠ **纪律延伸**：消毒器构型的耗时不可当性能数据 ⇒ **非 LTO 构型的耗时也不可直接与 release 比** ⇒ 任何性能读数须带**完整构型标识**。",
+      "blockedBy": []
+    },
+    {
+      "id": "DOC-LINE-REF-0.1.0-BATCH",
+      "title": "订正：`docs/ABI/XF_0.1.0-*` 的 **B 类扑空引用 56 处**（D 轴未命中 ⇒ 读者按它去查必然扑空 ⇒ 该改）⇒ 逐处改指现行基线；⚠ **A 类 57 处不许改**（D 轴命中 = 对过去的忠实记录）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 190 / 191 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/line_ref_0_1_0_batch.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/hdr_line_ref_audit.md（只读 · 上游普查）",
+        "docs/DEFECTS/evidence/abi_enum_comment_stale_refs.md（只读 · §4.3 分类清单）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "DOC-XREF-ANCHOR",
+      "title": "纪律升级：**跨文档引用一律用「章节 / 条目号锚」**，行号只作辅助且**必须标时点** ⇒ 依据：裁定 189 裁定 ⑥（`22 篇` §4 第 4 问在同批改动后漂移 ⇒ 刚订正好的行号当场失效）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 190 / 191 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/xref_anchor_policy.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 189 / 190 段（只读）",
+        "docs/DEFECTS/evidence/hdr_line_ref_audit.md（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "SOLVER-FANOUT-COMPAT-HEADER",
+      "title": "待裁：**搬迁后是否保留 17 个兼容转发头**（方案甲「保留旧路径可解析」在 C++ 层的落地形态）⇒ 决定公共面是否多出 17 个头 ⇒ **须先出代价对比**再由负责人裁",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 190 / 191 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/solver_fanout_compat_header.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md（只读 · 508 行）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 180 / 191 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "GATE-TOOL-PATH-DEPENDENCY",
+      "title": "普查 + 修：**门禁工具里硬编码头路径**的判据（如 `tools/failmatrix.py:536` 的 `到期判据=头rev:include/XF/Solver/Analysis.h>4`）⇒ 路径变更后 ⇒ **不判红但判据静默失能** ⇒ 它伪装成「还没到期」⇒ 须有清单 + 失效即报",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 190 / 191 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/gate_tool_path_dependency.md"
+      ],
+      "readScope": [
+        "tools/**（只读 · 硬编码路径扫描）",
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "SOLVER-DIR-ASYMMETRY",
+      "title": "记录 + 门禁候选：include 侧 **6 簇** vs `src/Solver/` **15 族目录**⇒ `02 篇 §3` 只约束层不约束族 ⇒ **无任何门禁会发现它** ⇒ 目录树的语义对称性目前无强制手段",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "D-10 裁定 190 / 191 登记",
+      "owns": [
+        "docs/DEFECTS/evidence/solver_dir_asymmetry.md"
+      ],
+      "readScope": [
+        "txt/XF/02_分层架构与数据流.md §3（只读）",
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "DISPATCH-OWNS-INDIRECT",
+      "title": "工具缺口（**两个实证**）：派工器的 `owns` **表达不了「间接写面」**⇒ ① 裁定 189：改登记册却须改 11 份引用方（`owns` 补不进去 ⇒ 静态冲突检查判红）⇒ ② 裁定 191：搬迁实际写入面超出 `owns`（`tests/**` · 4 份 ABI 基线 · `family_name_list.md`）⇒ ⇒ 派工器须能表达「改 A 而 A 被 B 引用 ⇒ 派工单须显式列出 B 集合」",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 190 / 191 登记",
+      "owns": [
+        "tools/dispatch.py"
+      ],
+      "readScope": [
+        "docs/BACKLOG/README.md §4.1 / §4.2（只读）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 189 / 191 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① 逐项给出可复现证据（文件:行）② 数字自测并附复现命令 ③ 不得放宽任何判据 ④ 结论落盘到 `owns` 指定的新证据文件",
+      "notes": "2026-10-22 由裁定 190 / 191 登记。",
       "blockedBy": []
     }
   ]

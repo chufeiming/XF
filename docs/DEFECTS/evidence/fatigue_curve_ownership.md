@@ -133,7 +133,7 @@ offsetof(XfStepSpec.rampTable)=48 offsetof(XfStepSpec.tablePairs)=56
 | F14 | 分析销毁 = **Arena 整体释放**（分析对象本体、步记录、步槽位数组、ramp 表副本一并失效） | `Analysis.cpp:1057-1082`（`:1081` `XfArena_Destroy(impl->arena)`）· `Mem.h:135` |
 | F15 | 「后端未接入」在步驱动里**立即早退**，不写出参、不写故障槽 ⇒ **MILD**（`XF_NOT_IMPLEMENTED` 严重级 = MILD） | `Analysis.cpp:928-935` · `Status.h:107` · `Status.h:246-258`（「**MILD 不等于成功**」） |
 | F16 | 族侧**必须**每次返 `XF_OK` 都写一次判定，否则整步失败 | `Analysis.cpp:954-957`（`AskVerdict` 失败 ⇒ `return XF_BAD_PARAM`）· 裁定 78 D9（`D-10:2012`） |
-| F17 | Fatigue 族的实现**仍是生成桩**（`src/Solver/Fatigue/Stub.cpp`）⇒ 族侧**无任何数值行为**可观察 | grep `src/`：`.\Solver\Fatigue\Stub.cpp:45 / :51 / :57` 三个入口定义；`l8_fam_write_scope.md` §2.1 记「实现是 `src/Solver/Fatigue/Stub.cpp` 生成桩，6 入口」 |
+| F17 | Fatigue 族的实现**仍是生成桩**（`src/Solver/Fatigue/Stub.cpp`）⇒ 族侧**无任何数值行为**可观察 | grep `src/`：`src/Solver/Fatigue/Stub.cpp:39` / `:45` 两个**待桩**入口定义（⚠ rev3 起 `XfFatigue_Life` / `XfFatigue_CriticalPlane` / `XfFatigue_Damage` 已真实化于 `src/Solver/Fatigue/Fatigue.cpp:743` / `:991` / `:653`）；`l8_fam_write_scope.md` §2.1 记「实现是 `src/Solver/Fatigue/Stub.cpp` 生成桩，6 入口」 |
 | F18 | `XfFatigueResult` **没有 `structSize` 字段**，也**没有网格尺寸字段** | `Fatigue.h:116-127`（`status` / `kind` / `criticalFound` / `_pad0` / `lifeMin` / `lifeAtMax` / `damage` / `safetyUsed` / `planeAngle` / `hotElemId`） |
 | F19 | Fatigue 头**承诺**「寿命结果必须带网格尺寸」 | `Fatigue.h:22-25`（文件头「网格相关性的诚实登记」）· `Fatigue.h:174-175`（`XfFatigue_Life` 的 `@warning`）⇒ **与 F18 对撞**（见 §5.3 F4） |
 | F20 | `XfAnalysis` 的类型声明在 `XF/Core/Entity.h`（L0 唯一登记点）⇒ 任何在 Fatigue.h 里用 `XfAnalysis*` 的声明都**必须补 include** | `Analysis.h:72`（头注） |

@@ -1093,3 +1093,181 @@ wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
 | `tools/deadopts.py` | 1 |
 | `txt/XF/09_非线性与线性求解设计.md` | 1 |
 
+---
+
+## 10. 订正执行记录 —— `DOC-LINE-REF-OOB`（2026-10-22 · 组员：worker）
+
+> **性质**：本节是**订正执行记录**（不是第二张登记表）⇒ 依裁定 184 约定「订正后重跑并附于原文件下、**不另起新文件**」。
+> **基准 commit**：`da881e8`（分支 `master`；观测时点 2026-10-22 07:5x，WSL / Ubuntu-26.04）。
+> **写面**：只改「**引用它的地方**」⇒ **11 个被引文档**（§10.2）**+ 本登记册（追加）** ⇒ ⇒ **未改**任何被引用的 `include/**` `src/**` `tests/**` `tools/**`；
+> **未改** `docs/BACKLOG/queue.json` · `docs/BREAKING-CHANGES.md` · `docs/DEFECTS/D-*.md`（裁定台账）· `txt/**`。
+> **可写文件**：仅本文件（**追加**，不覆盖）⇒ 已 `git diff --numstat` 自证：**行数净变化 = 0**（全部 1 换 1 / N 换 N）⇒ 引用行的行号本身不受本次订正影响。
+> **本轮暂存脚本**（`build/` 已 gitignore ⇒ 不进仓）：`build/_hlref_oob/{audit.py,an1.py,classify.py,waxis.py,dump1.py,verify.sh,gates.sh}`。
+> **一键复现**：见 §10.5。
+
+### 10.0 一句话结论
+
+| 桶 | 处数 | 依据 |
+|---|---:|---|
+| 普查命中（**本项可写面**） | **115** | 全仓 335 处扑空中落在本项可写面的部分（排除：本登记册 126 · `D-10` 台账 19 · `sanitizer_baseline` 9 · `docs/ABI/*` 10 · `include\|src\|tests\|tools/**` · `txt/**`） |
+| ✅ **已订正** | **30** | 读者现在按引用去查**查得到**（逐处实测命中，见 §10.2） |
+| ⛔ **判为历史引用 · 故意不改** | **21** | **D 轴**（自述行号以某 commit 为准）**且 W=True**（写下时正确）⇒ **不许改**（逐处附证据，见 §10.3） |
+| ⚠ **量具误判 · 非扑空 · 不改** | **64** | 这 64 处**根本不是「文件行号」引用**（计数 / 矩阵行 / 程序输出 / 表格序号 / 文档自指）⇒ 改了**破坏语义**（见 §10.4） |
+| 另：**同句邻接死路径** | **7** | 不在 115 口径内（路径**无行号** ⇒ 普查抓不到），但读者同样打不开 ⇒ 一并订正（§10.2 表 B） |
+| ⇒ **文本改动合计** | **37 处 / 11 个被引文档**（+ 本登记册追加 §10） | |
+
+**全仓扑空实测（`HEAD = da881e8` 工作树）**：**335 → 305**（−30）· 引用总数 5052 → 5054（+2 = 本次订正文本自带的新引用）。
+
+⚠ **与本报告 §0 的数字为何不同**：§0 的「3889 / 171」取自 base pin `4b90171`；此后 **裁定 185（疲劳族批 C）已落盘**（`da881e8`）
+⇒ ⇒ 全仓引用增至 5054、扑空增至 335 ⇒ **本轮以 HEAD 实测为准**（§10.5 有前后两次数）。
+
+### 10.1 本轮实际执行的三轴判据（裁定 184 §5.2）+ 一条新增判据
+
+| 轴 | 本轮怎么判 | 实测依据 |
+|---|---|---|
+| **W** | 目标文件在**文档自述基准 commit**（无自述 ⇒ 取该文档**最后一次改动的 commit**）处**是否存在 / 行号是否越界** | `git show <base>:<path>`（`build/_hlref_oob/waxis.py`） |
+| **D** | 文档**自述**「全部行号以某 commit / 工作区快照 / 提交态 X 为准」 | 逐份扫文首 40 行（`build/_hlref_oob/dl.py`） |
+| **M** | 行号是**断言对象**（claim）还是**定位指针**（locator） | 逐处人读 |
+| **＋ 非引用**（本轮新增） | 该 `行 N` **根本不是文件行号** ⇒ 改它就是**改错东西** | 逐处人读 + 实测（§10.4） |
+
+⚠ **W=False ⇒ 必订正（D 轴不保护）**：写下时就指错 ⇒ 它从来不是对过去的忠实记录。
+⚠ **W=True ∧ D=是 ⇒ 不许改**：历史引用 ⇒ 只登记（§10.3）。
+⚠ **W=True ∧ D=否 ⇒ 订正定位器**：结论不动，只把指针指对。
+
+### 10.2 表 A · 已订正（**30 处**）—— 逐处：原文 · 判定 · 订正后 · 复现命令
+
+> **复现命令的统一形式**：
+> ① **改前原文** = `git show HEAD:<文档> | sed -n '<行号>p'`（`HEAD` 仍是改前态）；
+> ② **改后实测** = `sed -n '<行号>p' <目标文件>`（**必须命中**下表所列内容）。
+
+| # | 文件:行 | 引用原文（改前） | 现状判定 | 订正后 | 复现命令（②） |
+|---:|---|---|---|---|---|
+| 1 | `callback_fault_outlet.md:50` | `docs/ABI/XF_0.1.0-abi.txt:2040` | **A1 文件不存在**（0.1.0 基线已被 0.2.0 取代） | `docs/ABI/XF_0.2.0-abi.txt:2077`（`FN` 行含 `XfBlockSolveFn solve` 形参 ⇒ **名字形式**） | `sed -n '2077p' docs/ABI/XF_0.2.0-abi.txt` |
+| 2 | `callback_fault_outlet.md:138` | `docs/ABI/XF_0.1.0-abi.txt:2040` | 同上 | 同上（并注明旧基线已被取代） | 同上 |
+| 3 | `coupled_partial_field.md:23` | `docs/ABI/XF_0.1.0-typedef-prose.txt:95` | **A1 文件不存在** | `docs/ABI/XF_0.2.0-typedef-prose.txt:89` | `sed -n '89p' docs/ABI/XF_0.2.0-typedef-prose.txt` |
+| 4 | `coupled_partial_field.md:253` | 同上 | **A1** | 同上 | 同上 |
+| 5 | `coupled_partial_field.md:367` | 同上 | **A1** | 同上（逐字为 `P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK`） | 同上 |
+| 6 | `coupled_partial_field.md:397` | 同上 | **A1** | 同上 | 同上 |
+| 7 | `solver_fault_outlet.md:19` | `src/Solver/Convergence/Stub.cpp:38-42` | **A3 歧义**（该桩文件已删除 ⇒ 只剩同名 `Stub.cpp` 候选 37 个） | `src/Solver/Convergence/Convergence.cpp:595`（`XfSolver_AskFault`）+ ⚠「rev3 起已是真实现」 | `sed -n '595p' src/Solver/Convergence/Convergence.cpp` |
+| 8 | `solver_fault_outlet.md:45` | 同上（+ 姊妹入口 `:44-48` / `:50-54`） | **A3** | `:595` / `:618`（`NextAction`）/ `:649`（`FaultText`） | `sed -n '618p;649p' src/Solver/Convergence/Convergence.cpp` |
+| 9 | `solver_fault_outlet.md:64` | `docs/ABI/XF_0.1.0-abi.txt:1927`（+ 裸 `:2015`/`:2032`） | **A1 文件不存在** | `docs/ABI/XF_0.2.0-abi.txt:1964`（`FN XfStatus XfSolver_AskFault(...)`）+ `:2052` 起（`FL structSize` / `code` / …） | `sed -n '1964p;2052p' docs/ABI/XF_0.2.0-abi.txt` |
+| 10 | `solver_fault_outlet.md:109` | `Stub.cpp:50-54` | **A3 歧义** | `src/Solver/Convergence/Convergence.cpp:649`（`XfSolver_FaultText`） | `sed -n '649p' src/Solver/Convergence/Convergence.cpp` |
+| 11 | `solver_fault_outlet.md:118` | `Stub.cpp:38-54` | **A3 歧义** | `:595`/`:618`/`:649` 三入口 | 同上 |
+| 12 | `solver_fault_outlet.md:131` | `Stub.cpp:38-54` | **A3 歧义** | 同上 | 同上 |
+| 13 | `abi_voidptr_impact.md:77` | 「行 2541」（上下文路径 = 已删除的 `docs/ABI/XF_0.1.0-abi.txt`） | **A1 文件不存在**（量具把**上下文**路径解析成目标） | 见 **表 B #B3**（句首的旧基线路径已改为「0.1.0 快照 + 现路径」） | `sed -n '1p' docs/ABI/XF_0.2.0-abi.txt` |
+| 14 | `math_noconverge_scope.md:19` | `Convergence/Stub.cpp:41` | **A3 歧义**（文件已删除） | `src/Solver/Convergence/Convergence.cpp:595` | `sed -n '595p' src/Solver/Convergence/Convergence.cpp` |
+| 15 | `math_noconverge_scope.md:69` | `src/Solver/Fatigue/Stub.cpp:57-61` | **A2 越界**（文件现 51 行）+ **A3 歧义** ×2（`Stub.cpp:25` / `Stub.cpp:33`） | `src/Solver/Fatigue/Fatigue.cpp:743`（`XfFatigue_Life` · ⚠ rev3 起真实现）；桩不变量 → `src/Solver/Fatigue/Stub.cpp:25`；哨兵 → `src/Solver/Fatigue/Stub.cpp:33` | `sed -n '743p' src/Solver/Fatigue/Fatigue.cpp` · `sed -n '25p;33p' src/Solver/Fatigue/Stub.cpp` |
+| 16 | `math_noconverge_scope.md:70` | `src/Solver/Fluid/Stub.cpp:63-67`（+ 裸 `Stub.cpp:25`） | **A3 歧义** ×2（文件已删除） | `src/Solver/Fluid/Fluid.cpp:486`（`XfFluid_Solve` · ⚠ rev3 起真实现；`return XF_NOT_IMPLEMENTED` 在 `:507`） | `sed -n '486p;507p' src/Solver/Fluid/Fluid.cpp` |
+| 17 | `math_noconverge_scope.md:73` | `src/Solver/Convergence/Stub.cpp:38-42` | **A3 歧义**（文件已删除） | `src/Solver/Convergence/Convergence.cpp:595` | `sed -n '595p' src/Solver/Convergence/Convergence.cpp` |
+| 18 | `g15_pm001_ledger.md:114` | `src/Solver/Analysis/Stub.cpp:39-43`（+ 裸 `:42`） | **A3 歧义**（文件已删除） | `src/Solver/Analysis/Analysis.cpp:662`（`XfAnalysis_Create` · ⚠ rev3 起真实现） | `sed -n '662p' src/Solver/Analysis/Analysis.cpp` |
+| 19 | `g15_pm001_ledger.md:126` | `src/Solver/Spectral/Stub.cpp:45-49`（+ 裸 `:48`） | **A3 歧义**（文件已删除） | `src/Solver/Spectral/Spectral.cpp:275`（`XfSpectral_Solve`；`return XF_NOT_IMPLEMENTED` 在 `:290`） | `sed -n '275p;290p' src/Solver/Spectral/Spectral.cpp` |
+| 20 | `g15_pm001_ledger.md:132` | 同上 | **A3 歧义** | 同上 | 同上 |
+| 21 | `fatigue_curve_ownership.md:136` | `.\Solver\Fatigue\Stub.cpp:45`（+ 裸 `:51` / `:57`） | **A3 歧义**（**Windows 路径写法** + 缺 `src/` ⇒ 落进 37 个同名候选） | `src/Solver/Fatigue/Stub.cpp:39` / `:45`（现只剩 **2 个待桩**入口；另 3 入口已真实化 `Fatigue.cpp:743`/`:991`/`:653`） | `sed -n '39p;45p' src/Solver/Fatigue/Stub.cpp` |
+| 22 | `result_structsize_audit.md:907` | `Stub.cpp:51` | **A3 歧义**（该行原指已删除的 `XfFatigue_Life` 桩） | `src/Solver/Fatigue/Fatigue.cpp:743`（⚠ rev3 起真实现 ⇒ 本条**结论已过期**） | `sed -n '743p' src/Solver/Fatigue/Fatigue.cpp` |
+| 23 | `result_structsize_audit.md:423` | 「（行 174–182，第 4 问）」 | **A4 裸形不可解析** | 「（行 220–226，第 4 问在 `:225`）」＋ 引文块前缀 ` 181|` → ` 225|`（目标 = `txt/XF/22_接口先行与头文件冻结计划.md` §4） | `sed -n '220p;225p;226p' 'txt/XF/22_接口先行与头文件冻结计划.md'` |
+| 24 | `contract5_l1_review.md:100` | 「（`## 14.` 在第 802 行）」 | **A4 裸形不可解析**（量具把上下文解析到 `Status.h` ⇒ 假「越界」） | 「（`## 14.` 在 `txt/XF/03_数学与数值内核设计.md:802`）」 | `sed -n '802p' 'txt/XF/03_数学与数值内核设计.md'` |
+| 25 | `ilu_negpivot.md:43` | `run_output.txt:111` | **A1 文件不存在**（运行产物 ⇒ 不入仓） | **删除该路径**（保留「该文自己的原始输出印的是 oracle 的 **M**」这一事实断言） | `ls build/ilu_probe/run_output.txt`（仓内无 ⇒ 事实为「不入仓」） |
+| 26 | `fatigue_family_wiring.md:418` | `include/XF/Post/Result.h:302-331`（+ 裸 `:42-47` / `(:237-242)` / `(:251-257)`） | **A2 越界**（**W=False**：该行在自述基准 `d8e15cb` 处就是越界 ⇒ Result.h 当时仅 224 行） | `include/XF/Solver/CycleSpectrum.h:144-173`（⚠ **2026-10-22 rev1 起自 L9 `Post/Result.h` 下沉到 L8** · 裁定 138 方案 (a)）；枚举 `:69-74` / `:83-89`；头注 `:21` | `sed -n '144p;173p;69p;74p;83p;89p;21p' include/XF/Solver/CycleSpectrum.h` |
+| 27 | `fatigue_family_wiring.md:446` | `include/XF/Post/Result.h:302` | **A2 越界**（W=False，同上） | `include/XF/Solver/CycleSpectrum.h:144` + ⚠「依赖冲突已消解（**结论**订正留待 `DOC-LINE-REF-STALE`）」 | `sed -n '144p' include/XF/Solver/CycleSpectrum.h` |
+
+> ⚠ **27 行 ↔ 30 处**：第 **15** 行（`math_noconverge_scope.md:69`）一行含 **3 处**引用（`:57-61` + 裸 `Stub.cpp:25` + 裸 `Stub.cpp:33`）、
+> 第 **16** 行（`math_noconverge_scope.md:70`）一行含 **2 处**（`Fluid/Stub.cpp:63-67` + 裸 `Stub.cpp:25`）⇒ **27 行 = 30 处引用**。
+
+#### 表 B · 同句邻接死路径（**7 处** · 不在 115 口径内：路径**无行号** ⇒ 普查抓不到，但读者同样打不开）
+
+| # | 文件:行 | 引用原文 | 判定 | 订正后 | 复现命令 |
+|---:|---|---|---|---|---|
+| B1 | `solver_fault_outlet.md:63` | 「基线 `docs/ABI/XF_0.1.0-abi.txt`（…版本 `0.1.0` 见 `include/XF/XF.h:39/44/46`）」 | **A1 死路径**（且版本宏行号已漂） | `docs/ABI/XF_0.2.0-abi.txt`（版本 `0.2.0` 见 `include/XF/XF.h:39/51/53`） | `sed -n '39p;51p;53p' include/XF/XF.h` |
+| B2 | `solver_fault_outlet.md:120` | 「在 `src/Solver/Convergence/Stub.cpp` 的桩被真实化」 | **A3 死路径** | 「在 `src/Solver/Convergence/` 的旧桩被真实化（⚠ rev3 起已是真实现 `Convergence.cpp:595`/`:618`/`:649`）」 | 同 #7 |
+| B3 | `abi_voidptr_impact.md:75` | 「实测快照构成（`docs/ABI/XF_0.1.0-abi.txt`，2541 行）」 | **A1 死路径** | 「（**0.1.0 快照** · 2541 行；⚠ **该基线文件已不在仓内**，现行为 `docs/ABI/XF_0.2.0-abi.txt`）」 | `ls docs/ABI/`（只有 5 份 0.2.0 基线） |
+| B4 | `ilu_negpivot.md:44` | 「（`run_output.txt` 详表）」 | **A1 死路径** | 「（同文详表）」 | 同 #25 |
+| B5 | `coupled_partial_field.md:45` | 「`grep -n 'XfBlockSolveFn' docs/ABI/XF_0.1.0-typedef-prose.txt` \| `:95`」 | **A1 死路径** | 路径 → `XF_0.2.0-typedef-prose.txt`，行号 → `:89` | `sed -n '89p' docs/ABI/XF_0.2.0-typedef-prose.txt` |
+| B6 | `coupled_partial_field.md:371` | 「`docs/ABI/XF_0.1.0-typedef-prose.txt` 用 `tools/typedef_prose.py --accept` 重基线」 | **A1 死路径** | `docs/ABI/XF_0.2.0-typedef-prose.txt` | `ls docs/ABI/` |
+| B7 | `coupled_partial_field.md:446` | 「\| 15 \| `docs/ABI/XF_0.1.0-typedef-prose.txt` \|」 | **A1 死路径** | `docs/ABI/XF_0.2.0-typedef-prose.txt` | `ls docs/ABI/` |
+
+### 10.3 表 C · 判为**历史引用**而**故意没改**（**21 处** · D 轴）
+
+⚠ 判据：**D 轴**（文档**自述**行号以某 commit 为准）**且 W=True**（写下时该引用正确）⇒ **不许改**（改了就抹掉「当时核过、后来漂了」这条考古线索）。
+⚠ **本报告 §9 第 9 条**的「登记 ≠ 豁免」在此仍然成立：它们**已过期**（读者按 HEAD 查不到）⇒ 属 `DOC-LINE-REF-STALE` 的料。
+
+| # | 文件:行 | 引用原文 | D 轴自述（实测原文） | W 实测（写入时正确） |
+|---:|---|---|---|---|
+| C1 | `fatigue_family_wiring.md:154` | `src/Solver/Fatigue/Stub.cpp:51-55` | L5「全部行号均以该 commit 的**工作区快照**为准」· base `d8e15cb` | `git show d8e15cb:src/Solver/Fatigue/Stub.cpp` = **77 行** ⇒ `:51-55` 有效 |
+| C2 | `fatigue_family_wiring.md:155` | `:57-61` | 同上 | 同上（`:57-61` 有效） |
+| C3 | `fatigue_family_wiring.md:156` | `:63-68` | 同上 | 同上 |
+| C4 | `fatigue_family_wiring.md:157` | `:70-75` | 同上 | 同上 |
+| C5 | `fatigue_family_wiring.md:531` | `Stub.cpp:6` | 同上 | 同上（`:6` = 盒式头「职责」行，77 行文件内有效） |
+| C6 | `fatigue_curve_channel.md:17` | `src/Solver/Fatigue/Stub.cpp:45-55` | L9「**行号口径**：本报告所有行号取自上述基线」＋ L4「**取证基线** … HEAD = `13b3883`」 | `git show 13b3883:src/Solver/Fatigue/Stub.cpp` 有效 ⇒ **W=True** |
+| C7 | `fatigue_curve_channel.md:244` | 同上 | 同上 | 同上 |
+| C8 | `fatigue_curve_channel.md:364` | `:57-61` | 同上 | 同上（引用的桩文本逐字命中） |
+| C9 | `fatigue_curve_channel.md:400` | `Stub.cpp:45-55` | 同上 | 同上 |
+| C10 | `fatigue_curve_channel.md:597` | `Stub.cpp:45-55` | 同上 | 同上 |
+| C11 | `fatigue_curve_channel.md:599` | `Stub.cpp:57-61` | 同上 | 同上 |
+| C12 | `fatigue_curve_channel.md:635` | `src/Solver/Fatigue/Stub.cpp:45-55` | 同上 | 同上 |
+| C13 | `fatigue_curve_channel.md:571` | `abi.txt:2169` | 同上 | `git show 13b3883:docs/ABI/XF_0.2.0-abi.txt \| sed -n '2169p'` = **`FN XfStatus XfFatigue_Life(...)`** ⇒ **W=True**（路径为简称，基线处可定位） |
+| C14 | `fatigue_family_ruling_candidates.md:268` | `src/Solver/Fatigue/Stub.cpp:70` | L13「行号基准 = commit `e859696`」＋ L5「已按 `e859696` 逐条复核」 | `git show e859696:src/Solver/Fatigue/Stub.cpp` 有效 ⇒ **W=True** |
+| C15 | `abi_number_consistency_audit.md:392` | `include/XF/Post/Result.h:349` | L20「本报告所有「路径:行号」= **提交态 `3505de8`** 的行号」 | `git show 3505de8:include/XF/Post/Result.h` 该行有效 ⇒ **W=True** |
+| C16 | `abi_enum_comment_stale_refs.md:112` | 「第 2050 行」（目标是 **ABI 基线文件**行，非 `Convergence.h`） | L7「本报告全部行号均以该 commit 的工作树内容为准」· base `cd0a2868` | `git show cd0a2868:docs/ABI/XF_0.2.0-abi.txt \| sed -n '2050p'` = `XF_CMODE_NO_TRANSFER = 5 ///< 无接触力传递…` ⇒ **逐字命中该断言** ⇒ **W=True**（量具把它误解析到 `Convergence.h` ⇒ 假「越界」） |
+| C17 | `abi_enum_comment_stale_refs.md:251` | 同上 | 同上 | 同上 |
+| C18–C21 | `ruling_renumber_map.md:9`（×2）· `:10`（×2） | 「行 11 / 629 / 1704 / 1787」（= `D-10` 的台账行号） | L5「基准 commit：`80a9d34`（裁定 178）· 台账行数**不变** ⇒ 91 处 `D-10:<行号>` 引用不漂移」 | **按设计**记录台账行号（审计轨 ⇒ 同 `BREAKING-CHANGES.md` 的口径）⇒ **不许改** |
+
+### 10.4 表 D · **量具误判 · 非扑空** ⇒ **不改**（**64 处**）
+
+⚠ 这 64 处**不是「文件行号」引用** ⇒ 「订正」它们 = **改错东西**（会把计数改成行号、把矩阵行改成文件行）。
+⚠ 普查的 A4 桶（裸形）**误判率 64/115 = 56 %** ⇒ 见 §10.6 第 4 条（工具口径建议）。
+
+| 组 | 处数 | 形态 | 实例（实测） |
+|---|---:|---|---|
+| D1 **计数 / 百分数 / 字符数** | **14** | 「新增行 12 条」「续行 394」「码行 14」「最长行 120 字符」「行 100 %」 | `abi_voidptr_impact.md:334/337`（各 2 处）· `abi_number_consistency_audit.md:196/197/376` · `coupled_partial_field.md:347` · `deadopts_selftest.md:117/120` · `faulttext_status_design.md:26` · `matrix_outcol_policy.md:130/299/343` |
+| D2 **矩阵行 / 图论行号** | **13** | 「A 的**第 0 行** · B 的第 0 列」「对称展开后行 1 = {0,1,2}」 | `dense_contract_cases_v1.md:23/225/517/526` · `dense_impl_design.md:711` · `order_bw_independent.md:99/103/107(×2)/108/111(×2)` · `Ordering.amd-fixed.cpp:433` |
+| D3 **程序输出块 / 代码块内字面量** | **22** | 脚本输出、grep 输出、探针 print 文案 | `determinism_selftest.md:685/691/698/862/863` · `ordering_symgraph_fix.md:298/303/310/316/323/328/344` · `heat_noconverge_class.md:341/342/343/344/429(×2)`（`build/hn_fix.py` 输出）· `l8_fault_writeback_scope.md:456/457`（grep 输出块）· `convergence_rule_gaps.md:412`（§10.3 自证脚本输出块，且该文档 L9 声明行号以脚本运行时刻为准）· `matrix_outcol_policy.md:435`（`空续行 0` = 探针输出） |
+| D4 **自测样例输出（临时目录夹具 · 不入仓）** | **8** | `include/XF/Core/Demo.h:11` · `src/Core/Demo/Demo.cpp:10` 等 | `deadopts_selftest.md:80/81/82`（块首已写明「样本落在**系统临时目录**…跑完即删」）· `ghostapi_selftest.md:95/96/97/98/99`（块首已写明「违规样本树（系统临时目录，跑完即删）」） |
+| D5 **表格序号 / 文档自指 / 上下文可解析且实测正确** | **5** | 「§3 表第 63 行」（= 该表**序号** 63）·「见第 3 行备注」（= 表内第 3 行）·「行 201 / 516–517」（= `tools/deadopts.py`） | `result_structsize_audit.md:881`（该行即 `\| 63 \| XfMatlState \|`）· `solver_seg_table_reconcile.md:73` · `result_structsize_audit.md:504`（实测 `tools/deadopts.py:201` = `ABI_SIZE_FIELD = "structSize"`）· `:505`（`tools/abi_ptr.py:37-40`）· `ilu_sym_gate_impl.md:213`（实测 `tests/Unit/Linalg/TestPrecond.cpp:43` = `依赖:` 行） |
+| D6 **量具无法解析的目标**（人可定位） | **2** | 「`.gitignore` 第 4 行」·「裁定 81 ⇒ 行 2079」 | `amg_iso48_anchor.md:379`（实测 `.gitignore:4` = `build/` ⇒ 正确；量具不解析**无扩展名**文件）· `amg_iso48_anchor.md:404`（实测 `D-10-dense-rulings.md:2079` = `## 裁定 81` ⇒ 正确；量具把上下文误解析到 `Precond.h` ⇒ 假「越界」） |
+| **合计** | **64** | | 与 §10.0 的「量具误判 64」自洽 |
+
+### 10.5 改后重跑（**闭环**：登记 → 订正 → 复核）
+
+```bash
+# ① 普查重跑（与本节同口径；PIN = HEAD ⇒ 读数对工作树漂移免疫）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && \
+  XF_AUDIT_PIN=HEAD XF_AUDIT_OUT=/mnt/e/MiniMax/XF/build/_hlref_oob \
+  python3 build/_hlref_oob/audit.py"
+
+# ② 逐处订正实测复核（30 处订正后的定位是否真的命中）⇒ 期望全 OK
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && bash build/_hlref_oob/verify.sh"
+
+# ③ 分类汇总（115 = 已订正 30 + 历史引用 21 + 量具误判 64）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && python3 build/_hlref_oob/classify.py"
+
+# ④ 四道门禁 + 队列校验（期望全 rc=0）
+wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && bash build/_hlref_oob/gates.sh"
+```
+
+| 指标 | 改前（HEAD `da881e8` 工作树） | 改后 | Δ |
+|---|---:|---:|---:|
+| 全仓引用总数 | 5052 | 5054 | +2（订正文本自带新引用） |
+| **全仓扑空**（NOFILE+OOB+AMBIG+NOPATH） | **335** | **305** | **−30** |
+| ├ NOFILE（目标文件不存在） | 64 | 55 | −9 |
+| ├ OOB（行号越界） | 101 | 97 | −4 |
+| ├ AMBIG（同名路径歧义） | 63 | 47 | −16 |
+| └ NOPATH（裸形不可解析） | 107 | 106 | −1 |
+| **本项可写面扑空** | **115** | **85** | **−30** |
+| 门禁 | — | `prose_matrix_check` / `plancheck` / `lint` / `enccheck` / `dispatch --check` **全 rc=0** | — |
+
+⚠ **未动的两类面**（**不在本项写面** ⇒ 只登记）：
+① `docs/DEFECTS/D-10-dense-rulings.md` **19 处**（裁定台账 ⇒ 归 `DOC-LINE-REF-DAXIS-RECHECK` 的 owns）；
+② `docs/DEFECTS/evidence/sanitizer_baseline.md` **9 处**（归在途项 `SANITIZER-CONFIG` 的 owns）。
+⇒ 二者的订正手法与 §10.2 完全同构（旧基线 → 0.2.0 / 歧义 → 带目录 / 裸形 → 补路径），**建议由各自 owner 同批套用**。
+
+### 10.6 仍存疑 / 交回负责人的点
+
+1. ⚠ **「D 轴」的边界尚未定义死**：本轮把 **6 份有「自述行号以某 commit 为准」的文档**（`fatigue_family_wiring` · `fatigue_curve_channel` · `fatigue_family_ruling_candidates` · `abi_number_consistency_audit` · `abi_enum_comment_stale_refs` · `ruling_renumber_map`）判为 D=是 ⇒ 不改。
+   但另有 **6 份文档只写了「工作区有并行写者…本报告行号以**成稿时刻**为准」**（`heat_noconverge_class` · `math_noconverge_scope` · `solver_fault_outlet` · `l8_fault_writeback_scope` · `convergence_rule_gaps` · `g15_pm001_ledger`）⇒ **口径上它们也像 D 轴**，本轮按「**W=False**（写下时就已失效）」判为**必订正** ⇒ ⇒ **若负责人裁定「成稿时刻型声明也算 D 轴」，本轮 §10.2 的 #7–#22（16 处）应回退** ⇒ **请裁定**。
+2. ⚠ **「桩 → 真实现」类的结论已过期**：`Convergence` / `Analysis` / `Spectral` / `Fluid` / `Fatigue` 五族在裁定 164/185 后**已真实化** ⇒ 相关文档里「实现是恒返 `XF_NOT_IMPLEMENTED` 的桩 ⇒ 通道尚未落地」的**结论**已不成立 ⇒ 本轮**只订正定位器**、并逐处加了 ⚠ 标注（未改结论）⇒ **结论订正属 `DOC-LINE-REF-STALE`**。
+3. ⚠ **裁定台账里的旧基线路径仍在**：`docs/DEFECTS/D-*.md`（`D-04:143` · `D-05:101` · `D-10` 多处）· `docs/DEFECTS/adr_draft_d04_d06.md:44/126` 仍写 `docs/ABI/XF_0.1.0-abi.txt`（**该文件 2026-10-21 起已不存在**）⇒ 这些是**裁定链的历史陈述**（如「2466 条，已入库打 tag」）⇒ **未改** ⇒ 若要改，须由负责人决定「历史陈述保留原值 + 加时点注记」的口径（与 §5.4 一致）。
+4. ⚠ **普查工具的 A4 桶需要收紧**：本轮实测 **裸形误判 64/115 = 56 %** ⇒ 「第 N 行 / 行 N」在中文里**绝大多数不是文件行号**（是计数 / 矩阵行 / 程序输出）⇒ 建议 A4 只认「**同句给出可解析路径**」的形态，其余进 `REVIEW`（人工）⇒ 否则下一轮（`DOC-LINE-REF-STALE`）会重复踩同一批误判。
+5. ⚠ **本登记册自身的 126 处「扑空」是故意留着的**（表 A1–A4 登记的正是扑空处本身）⇒ **不改**（改了就把登记抹掉）；改后它们仍会被量具报为扑空 ⇒ **下一轮工具口径应排除本文件**（`AUDIT_TRACK` 同款处理）。
+6. ⚠ **时点性**：本节全部行号读数取自 **`da881e8` 的 commit blob**（`git show`）⇒ 若 `include/XF/Solver/Fatigue.h` 等在途头再落盘，§10.2 的行号需重锚（重跑命令见 §10.5 ①，只改 `XF_AUDIT_PIN`）。
+
+

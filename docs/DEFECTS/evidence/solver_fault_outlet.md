@@ -16,7 +16,7 @@
 
 ## 0. 五问结论（各一句）
 
-1. **现状**：`XfConvergeFault` 是**全字段定长、零分配、只读视图**的冻结结构体（`include/XF/Solver/Convergence.h:125-144`），唯一出口 `XfSolver_AskFault(void* analysis, ...)`（`Convergence.h:157`）**绑死 Analysis 句柄**，且**实现是恒返 `XF_NOT_IMPLEMENTED` 的桩**（`src/Solver/Convergence/Stub.cpp:38-42`）；`Fatigue`/`Fluid`/`Coupled` 三头的 `ctx` **全是 `void*`**（`Fatigue.h:171`、`Fluid.h:193`、`Coupled.h:219`），**各自是层内上下文**（`Fatigue.h:34`/`Fluid.h:35`/`Coupled.h:37` 均自述 `ctx-confined`）⇒ **拿不到 fault 通道，三头 0 命中 `XfConvergeFault`**。
+1. **现状**：`XfConvergeFault` 是**全字段定长、零分配、只读视图**的冻结结构体（`include/XF/Solver/Convergence.h:125-144`），唯一出口 `XfSolver_AskFault(void* analysis, ...)`（`Convergence.h:157`）**绑死 Analysis 句柄**，且**实现是恒返 `XF_NOT_IMPLEMENTED` 的桩**（⚠ **该桩已删除、rev3（2026-10-20）起换真实现** —— 现 `src/Solver/Convergence/Convergence.cpp:595` ⇒ 本条结论**已过期**，见 `DOC-LINE-REF-STALE`）；`Fatigue`/`Fluid`/`Coupled` 三头的 `ctx` **全是 `void*`**（`Fatigue.h:171`、`Fluid.h:193`、`Coupled.h:219`），**各自是层内上下文**（`Fatigue.h:34`/`Fluid.h:35`/`Coupled.h:37` 均自述 `ctx-confined`）⇒ **拿不到 fault 通道，三头 0 命中 `XfConvergeFault`**。
 2. **三方案**：甲（ctx 无关的通用 sink 通道）、乙（L8 各层各配 Analysis 句柄）、丙（**ctx 级 fault 通道 + 强制 verdict 出参**，推荐）；三者**都不需要改**冻结的 `XfConvergeFault` / `XfSolverOpts`，但**都新增公开符号或改签名 ⇒ 都走「提升 minor + `--accept`」的 ABI 流程**（`tools/abi.py:99-114`）。
 3. **改冻结结构体 ⇒ 破坏性**：`XfConvergeFault` 的 `structSize` 语义是「== `sizeof`」（`Convergence.h:126`）且调用方**被要求拷走**（`Convergence.h:152`）⇒ 加字段会静默破坏拷贝方；`XfSolverOpts` 由**调用方分配**（`Fluid.h:129`、`Coupled.h:116`、`Transient.h:85`、`Nonlinear.h:104`）且 `structSize` 属 ABI（`include/XF/Linalg/Sparse.h:320`）⇒ 加字段使旧二进制传旧 `structSize` ⇒ `XF_BAD_PARAM` ⇒ **故一律不改；非改不可则新建头**（先例：`docs/DEFECTS/D-10-dense-rulings.md:7` 的 `Dense.h` 纯新增 26 条）。
 4. **禁伪成功**：可验证判据 = 「不收敛 ⇒ 返回 `XF_OK` **且** 强制 verdict（`outcome != XF_STEP_CONVERGED` 或 `fault.code != XF_CONV_F_NONE`）**必须**存在」；**无 verdict 通道 ⇒ 返 `XF_BAD_PARAM`，绝不降级成 `XF_OK`**。
@@ -42,7 +42,7 @@
 ### 1.2 `XfSolver_AskFault` 的绑定与实现
 
 - **声明**：`XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);` —— **第一参数就是 Analysis 句柄**（`Convergence.h:157`）；文档：出参**恒非 NULL**（`:149`）、本分析尚未发生不收敛时返 `XF_NOT_IMPLEMENTED`（`:151`）、**视图随分析销毁失效、调用方须拷走**（`:152`）。
-- **实现**：`src/Solver/Convergence/Stub.cpp:38-42` —— **恒返 `XF_NOT_IMPLEMENTED`、`fault` 出参从不写** ⇒ **fault 通道整条尚未落地**；姊妹入口 `XfSolver_NextAction`（`:44-48`）、`XfSolver_FaultText`（`:50-54`，返 0）**同为桩** ⇒ 三个入口都是桩。
+- **实现**：⚠ **该桩已删除、rev3（2026-10-20）起三入口均换真实现**（现 `src/Solver/Convergence/Convergence.cpp:595` / `:618` / `:649` ⇒ 本条结论**已过期**，见 `DOC-LINE-REF-STALE`）—— **恒返 `XF_NOT_IMPLEMENTED`、`fault` 出参从不写** ⇒ **fault 通道整条尚未落地**；姊妹入口 `XfSolver_NextAction`（`:618`）、`XfSolver_FaultText`（`:649`，返 0）**同为桩** ⇒ 三个入口都是桩。
 - **归属佐证**：公共 `XfStepResult`（`include/XF/Solver/Analysis.h:100-109`）**没有 fault 字段**；`Analysis.h` 只在 `:49` include `Convergence.h` ⇒ **fault 存在 Analysis 内部**（与 `Convergence.h:152` 的「随分析销毁而失效」一致）。⚠ 设计资料伪码 `txt/XF/09_非线性与线性求解设计.md:1291-1294` 写的是 `res->fault` ⇒ **设计资料与公共头有 1 处字段缺口**（见 §5 附注）。
 - **既有纪律（正面先例）**：`Analysis.h:150-151`「**数值不收敛不产生错误码**，只体现于 `result.outcome`」；`Solver/Nonlinear.h:139-140` 同句；`Solver/Transient.h:117-118`「返回 `XF_OK` 并在 `stepInfo` 中给出失败计数（**数值失败不走状态码**）」；`Solver/Nonlinear.h:159` `XfNewton_AskReport(void* ctx, ...)` = **「按 ctx 取诊断」的既有同构入口**；`Solver/Transient.h:186-187` `... int32_t* converged` = **「不收敛用 converged 出参」的既有先例**。
 
@@ -60,8 +60,8 @@
 ### 1.4 ABI 事实（`tools/abi.py`，只读）
 
 - 快照**只取签名 / 枚举 / 字段名，不取注释**（`tools/abi.py:20-22`；正则 `:32-35`）⇒ **改散文（`@return`、矩阵块、头注）不触发 ABI 门禁**；**改签名 / 枚举 / 结构体字段**才触发。
-- 判红条件：`--check` 与基线 `docs/ABI/XF_0.1.0-abi.txt`（路径由版本宏推导，`abi.py:91`；版本 `0.1.0` 见 `include/XF/XF.h:39/44/46`）**整文本不等即红**（`abi.py:99-114`），提示「**变更须走「提升 minor + 接口评审」**」（`abi.py:113`）⇒ **追加字段亦红**（`FL` 行新增），不是「只增不红」。
-- 现基线已收录 `FN XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);`（`docs/ABI/XF_0.1.0-abi.txt:1927`）与 fault 的 `FL` 字段行（`:2015`、`:2032` 等）⇒ **改 `XfConvergeFault` 字段 = 新增 FL 行 = 漂移 = 破坏性**。
+- 判红条件：`--check` 与基线 `docs/ABI/XF_0.2.0-abi.txt`（路径由版本宏推导，`abi.py:91`；版本 `0.2.0` 见 `include/XF/XF.h:39/51/53`）**整文本不等即红**（`abi.py:99-114`），提示「**变更须走「提升 minor + 接口评审」**」（`abi.py:113`）⇒ **追加字段亦红**（`FL` 行新增），不是「只增不红」。
+- 现基线已收录 `FN XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);`（`docs/ABI/XF_0.2.0-abi.txt:1964`）与 fault 的 `FL` 字段行（`:2052` 起 · `structSize` / `code` / …）⇒ **改 `XfConvergeFault` 字段 = 新增 FL 行 = 漂移 = 破坏性**。
 
 ---
 
@@ -106,7 +106,7 @@
 
 | 方案 | 保证机制 | 可验证判据 |
 |---|---|---|
-| 甲 | sink **必填**；`NULL` ⇒ `XF_BAD_PARAM`（不静默）；不收敛 ⇒ sink 内 `hasFault=1` ∧ `fault.code != XF_CONV_F_NONE` | 单测：注入不收敛 ⇒ 断言 `hasFault==1` ∧ `code != XF_CONV_F_NONE` ∧ `XfSolver_FaultText()` 输出非空（该入口现为桩 `Stub.cpp:50-54` ⇒ 须一并真实化）；传 `NULL` sink ⇒ 断言返 `XF_BAD_PARAM`（**不是** `XF_OK`） |
+| 甲 | sink **必填**；`NULL` ⇒ `XF_BAD_PARAM`（不静默）；不收敛 ⇒ sink 内 `hasFault=1` ∧ `fault.code != XF_CONV_F_NONE` | 单测：注入不收敛 ⇒ 断言 `hasFault==1` ∧ `code != XF_CONV_F_NONE` ∧ `XfSolver_FaultText()` 输出非空（该入口原为生成桩（**桩文件已删除**）—— ⚠ **rev3 起换真实现** `src/Solver/Convergence/Convergence.cpp:649` ⇒ 须一并真实化）；传 `NULL` sink ⇒ 断言返 `XF_BAD_PARAM`（**不是** `XF_OK`） |
 | 乙 | `analysis == NULL` ⇒ `XF_BAD_PARAM`，**不得**静默丢弃 fault | 单测：断言传 `NULL` 时返 `XF_BAD_PARAM`；**并断言「宿主不持 Analysis 时该入口不可被调用」**（调用契约约束） |
 | 丙（推荐） | verdict 出参**必填**（`NULL` ⇒ `XF_BAD_PARAM`）；不收敛 ⇒ 返 `XF_OK` **且** `outcome ∈ {XF_STEP_TERM_*}`（`Convergence.h:63-66`）**且** ctx fault 槽 `code != XF_CONV_F_NONE` | 单测：注入不收敛 ⇒ 断言 `ret==XF_OK` ∧ `outcome != XF_STEP_CONVERGED` ∧ `fault.code != XF_CONV_F_NONE`；`outcome==NULL` ⇒ 断言 `XF_BAD_PARAM` |
 
@@ -115,9 +115,9 @@
 1. **头级**：`grep -c XF_MATH_NO_CONVERGE include/XF/Solver/{Fatigue,Fluid,Coupled}.h` ⇒ **0**；且**失败矩阵块同步清零**（`Fatigue.h:222`、`Fluid.h:218`；`Coupled.h` 需新建块）⇒ 由 `tools/failmatrix.py --root .` 校验（裁定 163③「矩阵与散文同批改」）。
 2. **语义级**：数值不收敛 ⇒ `XF_OK` **必须**伴随非空 verdict（`outcome != XF_STEP_CONVERGED` 或 `fault.code != XF_CONV_F_NONE`）；**「verdict 缺失 + `XF_OK`」= 伪成功** ⇒ 逐入口单测断言。
 3. **出口级**：任何「写不出 fault」的路径（缺 sink / 缺 ctx / ctx 非本层型 / Analysis 不可得）⇒ **必须** `XF_BAD_PARAM`，**不得**降级成 `XF_OK`。
-4. **可读级**：fault 通道的**三个**入口（`Convergence.h:157/171/185`）**必须全部真实化**（现全为桩 `Stub.cpp:38-54`）⇒ 否则「有 fault 读不出」= 事实上的无出口。⚠ **此条最易漏**：`NextAction` / `FaultText` 仍是桩。
+4. **可读级**：fault 通道的**三个**入口（`Convergence.h:157/171/185`）**必须全部真实化**（⚠ **原生成桩文件已删除、rev3 起三入口均已真实化** `src/Solver/Convergence/Convergence.cpp:595`/`:618`/`:649`）⇒ 否则「有 fault 读不出」= 事实上的无出口。⚠ **此条最易漏**：`NextAction` / `FaultText` 仍是桩。
 
-**本报告的硬结论**：**在 `src/Solver/Convergence/Stub.cpp` 的桩被真实化、且上述任一方案的出口落地之前，撤 L8 的 6 处承诺必然产生伪成功** ⇒ **撤承诺必须排在承载落地之后**（§4 第 4 步）。
+**本报告的硬结论**：**在 `src/Solver/Convergence/` 的旧桩被真实化（⚠ rev3 起已是真实现 `Convergence.cpp:595`/`:618`/`:649`）、且上述任一方案的出口落地之前，撤 L8 的 6 处承诺必然产生伪成功** ⇒ **撤承诺必须排在承载落地之后**（§4 第 4 步）。
 
 ---
 
@@ -128,7 +128,7 @@
 | **0** | **核事实**（不需裁定）：(a) L8 三层 `ctx` 背后的实型与是否同源于步驱动 ctx（`09 篇:1240` 的 `xf::SolverCtx`）；(b) 内部 ctx 是否已预留 fault 槽；(c) 宿主调 L8 三层时是否持有 Analysis 句柄 | 无 | 组员（读 `src/Solver/**` 内部定义） |
 | **1** | **负责人裁定承载形态**（丙 / 甲；若 (c) 为真则乙的简化版可入选项）+ 是否允许 L8 入口签名变更（⇒ ABI minor bump）+ verdict 载体（`outcome` 出参 / sink） | **阻断项**：裁定 163② 的硬前置；**本报告不代裁** | 负责人 |
 | **2** | **乙（口径先行，裁定 163①）**：`00 篇 §1.1` + `Status.h:24-30` 头注补**分层限定**；`09 篇:1376` ADR-2 补「L1 除外」；`03 篇:41` **不改** | 可与 1 并行，不阻断 3/4 | 组员/负责人 |
-| **3** | **承载实现落地**：Convergence 三入口真实化（`Stub.cpp:38-54` → 真实现）+ ctx 级 fault 槽 + L8 层写 fault + verdict 出参 + 单测（§3 四判据） | 依赖 0、1 | 组员 |
+| **3** | **承载实现落地**：Convergence 三入口真实化（原生成桩**已删除**；rev3 起真实现 `src/Solver/Convergence/Convergence.cpp:595`/`:618`/`:649`）+ ctx 级 fault 槽 + L8 层写 fault + verdict 出参 + 单测（§3 四判据） | 依赖 0、1 | 组员 |
 | **4** | **撤 L8 的 6 处承诺**（裁定 163①甲）：`Fatigue.h:165`、`Fluid.h:187`、`Coupled.h:124/168/198/213` 的 `@return` 措辞改写；**同批**改派生矩阵行 `Fatigue.h:222`/`Fluid.h:218`、解释条 `Fatigue.h:237-238`，并消解 `Fluid.h:226-227` 与 `:186-187`/`:218` 的**同文件自相矛盾**（裁定 163③④） | **必须在 3 之后** | 组员 |
 | **5** | **门禁与台账**：`abi.py --accept`（基线 `docs/ABI/XF_0.1.0-abi.txt`）+ `failmatrix.py` + 单测接入 + D-10 追加裁定 + `queue.json` 的 `SOLVER-FAULT-OUTLET`（`:2492`）状态更新 | 依赖 3、4 | 组员/负责人 |
 

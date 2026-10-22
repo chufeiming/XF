@@ -85,6 +85,84 @@ function(xf_apply_common_flags)
     endif()
 endfunction()
 
+# ── LTO 状态自检：把"选项说开、旗串没落"变成一次响亮的配置失败 ──────────
+# ⚠ **为什么必须自检**：`XF_LTO=ON` 是**意图**，`CMAKE_INTERPROCEDURAL_OPTIMIZATION`
+#   被逐目标落到**事实**。本缺陷的形态正是"意图为真、事实为假"（`release`
+#   的编译命令里 `-flto` 0 条，却没有任何一处报错）⇒ 故这里**逐目标核对
+#   属性**，而不是核对意图。
+#
+#   ① 期望开启 ⇒ 任一目标属性不为 TRUE ⇒ **FATAL_ERROR**（不是警告：
+#      静默降级正是本缺陷的形态）。
+#   ② 期望关闭 ⇒ 任一目标属性为 TRUE ⇒ **FATAL_ERROR**（LTO 外溢会让
+#      dev/消毒器构型失去可调试性，并让 ASan 的栈帧信息在 WPA/LTRANS 阶段
+#      失真）。
+#
+# ⚠ **为什么还要验旗串形状**：属性为 TRUE 只说明 CMake"打算"开 IPO；若
+#   编译器模块没给出任何 IPO 旗串（例如某些嵌入式/交叉工具链），旗串仍
+#   是 0 条 ⇒ 依然是同族假绿。XFSanitize 的同款教训：**验形状，不只验存在**。
+function(xf_verify_lto_state)
+    if(NOT DEFINED XF_LTO_ACTIVE)
+        message(FATAL_ERROR
+            "XF: XF_LTO_ACTIVE 未定义——LTO 的真值必须由 XFOptions 单点导出，"
+            "否则'选项为真、旗串 0 条'的假绿会再次发生。")
+    endif()
+
+    list(LENGTH XF_TARGETS _n_targets)
+    set(_bad "")
+    foreach(_tgt IN LISTS XF_TARGETS)
+        get_target_property(_ipo ${_tgt} INTERPROCEDURAL_OPTIMIZATION)
+        if(XF_LTO_ACTIVE)
+            if(NOT _ipo STREQUAL "TRUE")
+                list(APPEND _bad "${_tgt}(=${_ipo})")
+            endif()
+        else()
+            if(_ipo STREQUAL "TRUE")
+                list(APPEND _bad "${_tgt}(=${_ipo})")
+            endif()
+        endif()
+    endforeach()
+
+    if(_bad)
+        string(REPLACE ";" ", " _bad_flat "${_bad}")
+        if(XF_LTO_ACTIVE)
+            message(FATAL_ERROR
+                "XF: XF_LTO=ON ∧ CMAKE_BUILD_TYPE=Release，但下列目标的 "
+                "INTERPROCEDURAL_OPTIMIZATION 属性不为 TRUE：${_bad_flat}。\n"
+                "  ⇒ CMake 只在目标创建的那一刻读 CMAKE_INTERPROCEDURAL_OPTIMIZATION；"
+                "设晚了就会这样：选项为真、旗串 0 条。\n"
+                "  请检查 XFOptions.cmake 的 LTO 块是否早于所有 add_subdirectory。")
+        else()
+            message(FATAL_ERROR
+                "XF: 下列目标开启了 LTO，但当前构型不应有 LTO"
+                "（XF_LTO=${XF_LTO} ∧ CMAKE_BUILD_TYPE='${CMAKE_BUILD_TYPE}'）："
+                "${_bad_flat}。\n"
+                "  ⇒ LTO 只对 Release 有意义：它会让 dev/消毒器构型失去可调试性，"
+                "并让 ASan 的栈帧信息在 WPA/LTRANS 阶段失真。\n"
+                "  请检查 XFOptions.cmake 的 else 分支是否显式置 FALSE。")
+        endif()
+    endif()
+
+    if(XF_LTO_ACTIVE)
+        if(NOT CMAKE_CXX_COMPILE_OPTIONS_IPO)
+            message(FATAL_ERROR
+                "XF: 已请求 LTO，但 CMAKE_CXX_COMPILE_OPTIONS_IPO 为空——"
+                "当前编译器模块没有给出任何 IPO 旗串 ⇒ 不会有 -flto 落到编译命令。"
+                "（这是'选项为真、事实为假'的同族假绿。）")
+        endif()
+        string(REPLACE ";" " " _ipo_flags "${CMAKE_CXX_COMPILE_OPTIONS_IPO}")
+        if(NOT _ipo_flags MATCHES "(^| )-flto|(^| )/GL")
+            message(FATAL_ERROR
+                "XF: CMAKE_CXX_COMPILE_OPTIONS_IPO='${_ipo_flags}' 里找不到 LTO 旗串"
+                "（期望 -flto / -flto=auto / -flto=thin / /GL）。")
+        endif()
+        message(STATUS "XF: LTO 自检通过（${_n_targets} 个目标均开启 IPO；"
+                       "旗串：${_ipo_flags}）")
+    else()
+        message(STATUS "XF: LTO 自检通过（当前构型不应有 LTO，已逐目标核对 "
+                       "${_n_targets} 个目标为 0 处）")
+    endif()
+endfunction()
+
 # ── 第二段：所有目标创建后统一施加 ────────────────────────────────────────
 function(xf_apply_post_target_settings)
     set(_applied 0)
@@ -100,4 +178,8 @@ function(xf_apply_post_target_settings)
     endforeach()
     message(STATUS "XF: 编译纪律已施加于 ${_applied} 个目标")
     set(XF_TARGETS_COUNT "${_applied}" PARENT_SCOPE)
+    # ── LTO 自检：必须在此处（全部目标已存在）才验得动 ──────────────────
+    # 逐目标核对 INTERPROCEDURAL_OPTIMIZATION 属性 ⇒ 把"XF_LTO 说开、旗串
+    # 没落"与"LTO 外溢到非 Release 构型"都变成配置期的响亮失败。
+    xf_verify_lto_state()
 endfunction()

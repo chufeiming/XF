@@ -26,6 +26,44 @@ option(XF_WERROR          "告警即错误（-Werror）"                  ON)
 option(XF_LTO             "链接时优化（仅 Release 有意义）"        ON)
 option(XF_NATIVE_ARCH     "按本机架构优化（发布物须关）"           OFF)
 
+# ── LTO 真接：把 `XF_LTO` 从"死选项"变成真开关 ──────────────────────────
+# ⚠ **本块必须在任何目标创建之前执行**：本文件在 `CMakeLists.txt` 的
+#   `include(XFOptions)` 处被引入，早于第一个 `add_subdirectory` ⇒ 位置正确。
+#   原因：CMake 只在 `add_library`/`add_executable` 的**那一刻**读
+#   `CMAKE_INTERPROCEDURAL_OPTIMIZATION`，用它初始化目标的
+#   `INTERPROCEDURAL_OPTIMIZATION` 属性。设晚了 ⇒ 属性仍是默认 FALSE ⇒
+#   **一条 LTO 旗串都不落**，而选项看起来是"开着的"——这正是本缺陷的形态：
+#   **选项为真、事实为假**（实测：`release` 的编译命令里 `-flto` 0 条）。
+#
+# ⚠ **为什么用 `CMAKE_INTERPROCEDURAL_OPTIMIZATION` 而不是手写 `-flto`**：
+#   ① LTO 旗串必须**同时**出现在编译与链接两侧（漏链接侧 = undefined
+#      reference 到 LTO 符号）；② 静态库要用能处理 LTO 对象的 `ar`；
+#   ③ 各编译器旗串形态不同（GCC `-flto=auto` / Clang `-flto=thin` /
+#      MSVC `/GL`+`/LTCG`）⇒ 交给 CMake 按编译器选对旗串。
+#
+# ⚠ **为什么只对 Release 生效**：LTO 换来的是运行时性能，代价是编译期
+#   （全程序分析）与可调试性。`dev`/`debug`/`asan`/`ubsan`/`tsan` 构型要的
+#   是"最快暴露问题"，不是"最快运行"；消毒器下开 LTO 还会让 ASan 的栈帧
+#   信息在 WPA/LTRANS 阶段失真 ⇒ **必须零外溢**。
+#
+# ⚠ **为什么 else 分支要显式置 FALSE**：本分支的 `set()` 写的是**普通变量**，
+#   它会**遮蔽**命令行/缓存里的同名值（如 `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`）。
+#   若只在 Release 分支置 TRUE，则这类残留值会在非 Release 构型里**生效**
+#   ⇒ LTO 外溢到调试/消毒器构型。显式置 FALSE 让 `XF_LTO` 成为
+#   **XF 构建内 LTO 的唯一开关**（与本文件头的"选项即契约"一致）。
+if(XF_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+    set(XF_LTO_ACTIVE TRUE)
+    message(STATUS "XF: LTO 已启用（XF_LTO=ON ∧ CMAKE_BUILD_TYPE=Release）"
+                   "—— 由 CMAKE_INTERPROCEDURAL_OPTIMIZATION 驱动")
+else()
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION FALSE)
+    set(XF_LTO_ACTIVE FALSE)
+    message(STATUS "XF: LTO 未启用（XF_LTO=${XF_LTO} ∧ "
+                   "CMAKE_BUILD_TYPE='${CMAKE_BUILD_TYPE}'）—— "
+                   "XF_LTO 是 XF 构建内 LTO 的唯一开关；LTO 只对 Release 有意义")
+endif()
+
 # ── 数值能力开关 ──────────────────────────────────────────────────────────
 option(XF_FAST_MATH       "允许 -ffast-math 等非严格浮点（默认关，见下）" OFF)
 option(XF_LONG_DOUBLE     "矩阵分解内部用 long double 提升精度"   OFF)
