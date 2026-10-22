@@ -13,7 +13,7 @@
 |---|---|---|
 | 1 | 现状是 **17 个平铺头 / 4179 行**。裁定 180 写的是「16 个 / 3847 行」⇒ **裁定 180 的 6 子目录名单漏了 `CycleSpectrum.h`**（该头是裁定 138/181「载体下沉」后新增的） | R1 |
 | 2 | 裁定 180 的 6 子目录 + `CycleSpectrum.h` 补位 ⇒ **「每目录 ≤4 头」在数学上可满足**（最大 4，余量 0 的目录是 `algo/`） | R1 |
-| 3 | 全仓指向 Solver 头的 `#include` 指令共 **123 处 / 49 个文件**，且**全部是 `"XF/Solver/X.h"` 这一种形态** —— 无尖括号形态、无相对路径形态、无 `Solver/X.h` 裸形态 ⇒ **改写口径唯一** | R2 |
+| 3 | 全仓指向 Solver 头的 `#include` 指令共 **123 处 / 49 个文件**，且**全部是 `"XF/Solver/X.h"` 这一种形态** —— 无尖括号形态、无相对路径形态、无 `Solver/X.h` 裸形态 ⇒ **改写口径唯一**。⚠ **另有一条同批改写面**：include 守卫宏名**按路径派生**（`tools/plancheck.py:128`）⇒ ⇒ 头下沉后 **17 个头的守卫必须同批改名**（**51 行**）⇒ ⇒ 见 §3.1 的 **A2** 与 §5 批 M1 **步骤 2** | R2 + R1（守卫段） |
 | 4 | 搬迁后 **5 个生成的 `Stub.cpp` 必须重新生成**：`tools/gen_stub.py:682` 把 `#include "XF/<头路径>"` **写进桩正文** ⇒ 不重生成则 G11 判红 | R3 |
 | 5 | **ABI 条目文本零变化**：Solver 族 **635 条**（FL 384 / FN 80 / EN 171）逐字不动；变的是 **17 条 `# <路径>` 标记行** + **快照内条目顺序** ⇒ `abi.py --check` 退出码 1 ⇒ **需 1 次重基线** | R4 / R5 |
 | 6 | ⚠ **搬迁不可按子目录分批**：任何中间态都会让 `abi.py --check` 变红 ⇒ 每批一次重基线 ⇒ 违反裁定 180「头路径只搬一次 ⇒ 基线只重基线一次」⇒ **17 个头必须单批原子搬迁** | R5 |
@@ -153,7 +153,7 @@
 
 **事实**：`src/Solver/` **已经**是「按族一目录」（`Analysis/`、`Coupled/`、`Fatigue/`…）；`include/XF/Solver/` 至今是平铺 ⇒ **两侧当前已经不对称**。裁定 180 的 6 子目录方案会把这个不对称**从「平铺 vs 15 族」变成「6 簇 vs 15 族」**。
 
-- `02 篇 §3` 的目录树（`txt/XF/02_分层架构与数据流.md:157-158`）写的是 **`Solver/ Post/ Comp/ Runtime/ IO/`**（**层级**粒度），并标注「`src/` 实现层（目录与 include 镜像）」⇒ **6 子目录不违反该条**（它约束的是层，不是族）。
+- `02 篇 §6` 的目录树（`txt/XF/02_分层架构与数据流.md:157-158`）写的是 **`Solver/ Post/ Comp/ Runtime/ IO/`**（**层级**粒度），并标注「`src/` 实现层（目录与 include 镜像）」⇒ **6 子目录不违反该条**（它约束的是层，不是族）。
 - `tools/depscan.py` 的 D004 镜像检查按 **stem** 判 ⇒ **没有任何门禁会发现这个不对称**。
 - ⇒ **这是设计取舍，不是违规**：若负责人希望 include 侧与 src 侧**逐族对齐**，唯一解是 17 个单头目录（裁定 180「6 子目录」定案需改）。**我不自行裁决，登记为待裁项。**
 
@@ -163,7 +163,7 @@
 
 ### 3.1 A 类：编译期 `#include` 指令 —— **123 处 / 49 文件**（**必须改，否则编译失败**）
 
-格式：`文件:行` ⇒ 改成 `XF/Solver/<簇>/<Name>.h`。
+格式：`文件:行` ⇒ 改成 `XF/Solver/<簇>/<Name>.h`。**A2（include 守卫改名 · 与 A1 同批）**：每个头**三行**（`#ifndef` · `#define` · 收尾 `#endif /* … */`）⇒ **17 头 × 3 = 51 行** ⇒ 改成**路径派生名** `XF_SOLVER_<簇>_<NAME>_H`（例：`core/Analysis.h` ⇒ `XF_SOLVER_CORE_ANALYSIS_H`；`fault/Fault.h` ⇒ `XF_SOLVER_FAULT_FAULT_H`）⇒ 判据 `tools/plancheck.py:128`（`want = rel[:-2].replace("/", "_").upper() + "_H"`）⇒ ⇒ **不改则 P003 判红 17 处**（本机实测：隔离树把 17 头搬进子目录而守卫未改 ⇒ `扫描 69 文件，发现 17 处` ⇒ 退出码 1；按 A2 改名 51 行后 ⇒ `发现 0 处` ⇒ 退出码 0）⇒ ⇒ **A1 与 A2 必须同批**（§5 批 M1 步骤 2）⇒ ⚠ **编译器不会报错**（宏名对 C++ 语义无影响）⇒ **只有 `plancheck.py` 兜得住** ⇒ 必须留在 M1 第 7 步门禁全量里；✅ **不增加 ABI 漂移**（实测：仅差这 51 行时 ABI 快照逐行相同 ⇒ 重基线仍是 **1 次**）。
 
 **`Analysis.h` ⇒ `XF/Solver/core/Analysis.h`（16 处）**
 ```
@@ -344,7 +344,7 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 | `CMakeLists.txt:159` `install(DIRECTORY include/XF DESTINATION …)` | ✅ **不用改** | 安装规则是**目录级** ⇒ 子目录自动随行 |
 | `src/CMakeLists.txt` / `tests/CMakeLists.txt` | ✅ **不用改** | 命中的 `include/XF/Solver/` 全是**注释**（无头文件清单、无 per-file 路径） |
 | `tools/gen_stub.py` 的**桩目标目录** | ✅ **不用改** | `module_dir(h) = h.rel.stem`（**文件名**不是目录名）⇒ 桩仍落 `src/Solver/Analysis/Stub.cpp` 等原位 |
-| 头文件**内容** | ✅ **不用改** | 搬迁不触碰头正文 ⇒ 行号不变 ⇒ 全部 `X.h:NNN` 行号引用**仍然有效**（只是路径要改）；**include 守卫** `XF_SOLVER_<NAME>_H` 与路径无关 ⇒ 无需改（改名守卫反而制造无谓 diff） |
+| 头文件**内容**（**除 include 守卫宏名外**） | ✅ **不用改** | 搬迁不触碰头正文 ⇒ 行号不变 ⇒ 全部 `X.h:NNN` 行号引用**仍然有效**（只是路径要改）；⚠ **原「include 守卫 `XF_SOLVER_<NAME>_H` 与路径无关 ⇒ 无需改」的论断不成立（本次已就地订正）** —— 守卫名**由路径派生**（`tools/plancheck.py:128`）⇒ ⇒ **必须改名** ⇒ 51 行书写面与改名清单见 §3.1 的 **A2**，施工步骤见 §5 批 M1 **步骤 2** |
 | `tools/depscan.py` 的 `LAYERS` / `INCLUDE_RE` / D004 | ✅ **不用改** | 见 §2.4 |
 
 ---
@@ -369,7 +369,7 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 - `SIG_RE` 要求行首是字母且含 `Xf…(…)` ⇒ **不可能**匹配 `#include` 行（行首是 `#`）；
 - `ENUM_RE` 匹配 `typedef enum X {…} X;` ⇒ 与 include 行无关。
 
-⇒ **搬迁（只改 `#include` 行 + 移文件，不动头正文）⇒ `FL`/`FN`/`EN` 条目文本 100% 不变** ⇒ **「新增字段数 = 0」**。
+⇒ **搬迁（只改 `#include` 行 + 守卫宏名 51 行（§3.1-A2）+ 移文件，不动头正文）⇒ `FL`/`FN`/`EN` 条目文本 100% 不变** ⇒ **「新增字段数 = 0」**（守卫三行不是声明：`SIG_RE` 要求行首字母 · `FIELD_RE` 要求 4 空格缩进 + 类型白名单 · 守卫 `#define` 无值 ⇒ `abi.py` 的 `_scan_defines` 不收 ⇒ 改名**不进基线**；已实测：仅差这 51 行时 ABI 快照逐行相同）。
 **变的只有两样**：① 17 条 `# <路径>` 标记行；② 快照内条目的**排列顺序**（因为按路径排序）。
 
 ### 4.3 量化（实测）
@@ -403,7 +403,7 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 ## 5. 分批施工建议
 
 > 排序原则依据 `docs/BACKLOG/README.md` §4.2：**重基线互斥**（动公共头的批次彼此互斥）+ **公共面变更一次到位**（头路径只搬一次）。
-> **M1 是唯一的公共面变更批次** ⇒ 它与**任何其它动公共头的批次**互斥（当前队列里在飞的是 `SANITIZER-CONFIG` 与 `HDR-LINE-REF-AUDIT`，**均不动公共头** ⇒ 不互斥）。
+> **M1 是唯一的公共面变更批次**（**含 §3.1-A2 的 17 个守卫改名** —— 守卫名**按路径派生** ⇒ 头一动**必须同批改名**；漏做则 `plancheck.py` **P003 判红 17 处**，而**编译器不会报错** ⇒ 只能靠门禁兜住）⇒ 它与**任何其它动公共头的批次**互斥（当前队列里在飞的是 `SANITIZER-CONFIG` 与 `HDR-LINE-REF-AUDIT`，**均不动公共头** ⇒ 不互斥）。
 
 ### 批 M0 —— 解锁与登记（**零公共面变更 ⇒ 不触发任何重基线 ⇒ 可与在飞活并行**）
 
@@ -421,7 +421,7 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 | 步骤 | 内容 | 验收命令（逐条 rc=0） |
 |---|---|---|
 | 1 | **建 6 个子目录** + `git mv` **17 个头**到 §2.2 的目标路径（**一次全搬**，不分组） | `ls include/XF/Solver/*/` |
-| 2 | 改 **123 处** `#include` 指令（§3.1） | `grep -rn 'XF/Solver/[A-Za-z]*\.h' include src tests tools/verify` ⇒ 应只剩新路径 |
+| 2 | 改 **123 处** `#include` 指令（§3.1-**A1**）**＋ 同批改 17 个头的 51 行 include 守卫（§3.1-**A2**）**：守卫名改**路径派生名** `XF_SOLVER_<簇>_<NAME>_H` ⇒ **前置**：本步**必须**在步骤 1（定最终路径）**之后**（派生名依赖最终路径）⇒ **A1 与 A2 同批** ⇒ **不可拆批**（中途态：include 未改 = 编译断；include 已改而守卫未改 = 编译过但 **P003 判红**） | A1：`grep -rn 'XF/Solver/[A-Za-z0-9_]*\.h' include src tests tools/verify` ⇒ **旧平铺形态零命中**（新路径含 `/` 不被此式匹配）· A2：`python3 tools/plancheck.py --root .` ⇒ **P003 零命中** ⇒ **失败判据**：出现任一 P003（如「守卫名未按路径派生：实为 `XF_SOLVER_ANALYSIS_H`，应为 `XF_SOLVER_CORE_ANALYSIS_H`」）⇒ 本步**未完成**，**不得**进入步骤 3 |
 | 3 | **重生成 5 个桩** | `python3 tools/gen_stub.py --root .` ⇒ `python3 tools/gen_stub.py --check --root .` |
 | 4 | 改 `tools/failmatrix.py:536` 的到期判据路径 ⇒ `include/XF/Solver/core/Analysis.h>4` | `python3 tools/failmatrix.py --root .`（该行不再报「不可解析」） |
 | 5 | **重基线 5 份**：`abi.py --accept` · `abi_ptr.py --accept` · `handle_outdepth.py --accept` · `typedef_prose.py --accept` · `family_name.py --emit-family-table` | 各自 `--check` |
@@ -470,7 +470,7 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 
 | # | 目的 | 命令 |
 |---|---|---|
-| **R1** | 17 个头的行数 + 目录实况 | `wsl -d Ubuntu-26.04 -- bash -lc 'cd /mnt/e/MiniMax/XF; wc -l include/XF/Solver/*.h; ls -1 include/XF/Solver; find include/XF/Solver -type d; ls -1 src/Solver'` |
+| **R1** | 17 个头的行数 + 目录实况 + **17 个头的 include 守卫现状与路径派生判据**（A2 的 51 行书写面与 17 个派生名） | `wsl -d Ubuntu-26.04 -- bash -lc 'cd /mnt/e/MiniMax/XF; wc -l include/XF/Solver/*.h; ls -1 include/XF/Solver; find include/XF/Solver -type d; ls -1 src/Solver; grep -c -E "XF_SOLVER_[A-Z0-9_]+_H" include/XF/Solver/*.h; sed -n "128p" tools/plancheck.py'`（守卫行 **3/头 ⇒ 合计 51 行**） |
 | **R2** | 123 处 include 指令（含形态枚举） | 分区：`<grep>` `pattern=^\s*#\s*include\s*[<"][^>"]*Solver[/][^>"]*[>"]` `path=include` / `src` / `tests`（content 模式逐行 + count 模式计总数）；仓级 count 模式 ⇒ 应得 **123 / 49 文件** |
 | **R3** | 5 个生成桩 + 桩内 include 行由路径派生 | `wsl -d Ubuntu-26.04 -- bash -lc 'cd /mnt/e/MiniMax/XF; grep -l XF_STUB_GENERATED src/Solver/*/Stub.cpp; grep -n "inc_path" tools/gen_stub.py'` |
 | **R4** | ABI 基线状态 + 逐头条目数 | `wsl -d Ubuntu-26.04 -- bash -lc 'cd /mnt/e/MiniMax/XF; python3 tools/abi.py --check --root .; grep -c "^FL " docs/ABI/XF_0.2.0-abi.txt; grep -c "^FN " …; grep -c "^EN " …; grep -c "^# " …; find include/XF -name "*.h" \| wc -l'`；逐头计数用 `sed -n <起>,<止>p docs/ABI/XF_0.2.0-abi.txt \| grep -c ^FL`（头标记行号见下） |
@@ -505,4 +505,4 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 - **未**执行任何搬迁：未 `git mv`、未改任何 include 路径、未改 `include/**` · `src/**` · `tests/**` · `tools/**` · `CMakeLists.txt` · `docs/BACKLOG/queue.json` · `docs/DEFECTS/D-10-dense-rulings.md` · `txt/**`。
 - **未** `git add` / `git commit` / `git push`。
 - 本单只跑了**只读**命令（`wc` / `grep` / `sed -n` / `ls` / `find` / `abi.py --check` / `depscan.py` / `dispatch.py --status|--check`）⇒ **未触碰 `build/`**。
-- ⚠ **交付时的 `git status` 里另有 4 个 `M`（`README.md` · `docs/BACKLOG/queue.json` · `tests/CMakeLists.txt` · `txt/XF/22 篇`）与 1 个 `??`（`tests/Unit/Core/TestConcurrency.cpp`）——**均非本单所改**（本单只写过本文件这 1 个文件）⇒ 它们的 mtime 早于本文件落盘时刻（10:00:08）⇒ 是**并行的在飞组员 / 负责人**（裁定 186–189 批量结案、`tests/CMakeLists.txt` 注册并发用例）落的盘。**核对时请以「本单只新增 1 个文件」为准。**
+- ⚠ **交付时的 `git status` 里另有 4 个 `M`（`README.md` · `docs/BACKLOG/queue.json` · `tests/CMakeLists.txt` · `txt/XF/22 篇`）与 1 个 `??`（`tests/Unit/Core/TestConcurrency.cpp`）——**均非本单所改**（本单只写过本文件这 1 个文件）⇒ 它们的 mtime 早于本文件落盘时刻（10:00:08）⇒ 是**并行的在飞组员 / 负责人**（裁定 186–189 批量结案、`tests/CMakeLists.txt` 注册并发用例）落的盘。**核对时请以「本单只新增 1 个文件」为准。** ⚠ **2026-10-22 修订（队列项 `SOLVER-FANOUT-GUARD-RENAME`）**：§0 结论表第 3 行 / §3.1 的 **A2** / §3.5 E 类 / §4.2 / §5 批 M1 **步骤 2** / §6 **R1** 已**就地改写**（**行数仍 508 ⇒ 零漂移**；差异行号见组员报告）⇒ **上一行的 `git status` 快照是证据单交稿时点的历史状态（已过时）** ⇒ 本次修订**只改本文件这 1 个文件**（未 `git add` / `git commit` / `git push`）。
