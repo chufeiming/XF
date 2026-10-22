@@ -55,7 +55,7 @@ extern "C" {
 #endif
 
 /// 平衡路径跟踪方式（**四条轨迹共用一套牛顿骨架**）
-typedef enum XfTrajKind {
+typedef enum XfTrajKind : int {
     XF_TRAJ_TIME_CONTROL      = 0,  ///< 时间控制（默认；只能过单调加载段）
     XF_TRAJ_DISP_CONTROL      = 1,  ///< 位移控制（可过极值点；控制自由度须单一）
     XF_TRAJ_FORCE_CONTROL     = 2,  ///< 力控制（单自由度体系）

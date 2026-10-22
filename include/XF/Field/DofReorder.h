@@ -111,7 +111,7 @@ extern "C" {
 /**
  * @brief 主/副自由度的划分依据（**粒度只取调用方动作不同的四种**）。[STABLE]
  */
-typedef enum XfDofSubsetKind {
+typedef enum XfDofSubsetKind : int {
     XF_DOF_SPLIT_ROW_OWNER  = 0,  ///< 按域归属切：并行直解的行归属（域连续性前提）
     XF_DOF_SPLIT_SCHEMA     = 1,  ///< 按物理块切：结构块为副、流体块为主（Schur 补）
     XF_DOF_SPLIT_CONSTRAINT = 2,  ///< 按约束切：被 SPC/MPC 固定者为副（Schur 补）

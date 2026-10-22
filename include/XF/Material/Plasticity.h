@@ -52,7 +52,7 @@ extern "C" {
 #endif
 
 /// 屈服面族（**注册表键**；枚举只追加，不改值）
-typedef enum XfYieldKind {
+typedef enum XfYieldKind : int {
     XF_YIELD_J2         = 0,  ///< von Mises（各向同性，σ_eq 比屈服应力）
     XF_YIELD_TRESCA     = 1,  ///< 最大剪应力（主应力排序，角点 ⇒ 不光滑）
     XF_YIELD_HILL48     = 2,  ///< Hill48（各向异性二次型）
@@ -65,14 +65,14 @@ typedef enum XfYieldKind {
 } XfYieldKind;
 
 /// 流动法则（关联 / 非关联；岩土与摩擦几乎都用非关联）
-typedef enum XfFlowRule {
+typedef enum XfFlowRule : int {
     XF_FLOW_ASSOCIATED   = 0,  ///< 关联流动（塑性位能一致 ⇒ 数值更稳）
     XF_FLOW_NONASSOC     = 1,  ///< 非关联（带剪胀角；岩土必需）
     XF_FLOW_USER         = 2   ///< 用户流动法则（回调）
 } XfFlowRule;
 
 /// 硬化模型
-typedef enum XfHardeningKind {
+typedef enum XfHardeningKind : int {
     XF_HARD_NONE       = 0,  ///< 理想塑性（屈服面不移动）
     XF_HARD_ISOTROPIC  = 1,  ///< 各向同性硬化（屈服面等向膨胀）
     XF_HARD_KINEMATIC  = 2,  ///< 运动硬化（背应力；Bauschinger 效应）
@@ -80,7 +80,7 @@ typedef enum XfHardeningKind {
 } XfHardeningKind;
 
 /// 返回映射算法（**显式只在软化/损伤段可用**，见文件头第二段）
-typedef enum XfReturnKind {
+typedef enum XfReturnKind : int {
     XF_RETURN_BACKWARD_EULER = 0, ///< 隐式（**默认**；率无关，一致）
     XF_RETURN_FORWARD_EXPLICIT = 1, ///< 显式（软化/损伤段唯一可用；步长相关）
     XF_RETURN_USER              = 2  ///< 用户返回映射（回调）

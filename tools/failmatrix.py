@@ -533,11 +533,11 @@ SELFTEST_RESERVED = "XF_LINALG_SINGULAR"
 # =============================================================================
 PROMISED: dict = {
     "XF_SOLVER_NO_STEP":
-        "到期判据=头rev:include/XF/Solver/Analysis.h>4 | "
+        "到期判据=头rev@符号:XfAnalysis_AddStep>4 | "
         "**前瞻性承诺（SOLVER 6，步序非法）**：裁定 137 登记的**非数值失败**类；"
-        "`include/XF/Solver/Analysis.h` 的 `XfAnalysis_AddStep` 矩阵行已**前瞻性列**"
+        "声明 `XfAnalysis_AddStep` 的公共头的矩阵行已**前瞻性列**"
         "本码（承诺该入口可能返它），但**步序校验判据尚未落地** ⇒ "
-        "`src/Solver/Analysis/Analysis.cpp` 里**从不返回**本码 ⇒ "
+        "实现该入口的实现文件里**从不返回**本码 ⇒ "
         "这是**合法状态**（不是缺陷），但**无门禁能区分**它与「头真承诺了却实现漏了」"
         "⇒ 本表把它**显式登记**（W005 对本码的发现落「登记」栏）。"
         "**消零条件**：步序校验判据落地（`XfAnalysis_AddStep` 能真返本码）。"
@@ -557,8 +557,12 @@ SELFTEST_PROMISED = "XF_MATH_SINGULAR"
 # 逐行到期条件 ⇒ 假阳性的根被拔掉（工具猜 ⇒ 猜错即误报 ⇒ 门禁被整体忽略）。
 # 形态：登记行**值文本的开头**的固定前缀
 #       `到期判据=<类别>:<参数> | <理由正文>`
-# 当前实现的**唯一类别**：`头rev`，参数 = `<公共头相对路径>><阈值整数>`
-#   例：`到期判据=头rev:include/XF/Solver/Analysis.h>5 | **前瞻性承诺…**`
+# 当前实现的**两个类别**：
+#   ① `头rev`      —— 参数 = `<公共头相对路径>><阈值整数>`（**路径依赖**：头搬家即失能）
+#      例：`到期判据=头rev:include/XF/Solver/Analysis.h>5 | **前瞻性承诺…**`
+#   ② `头rev@符号` —— 参数 = `<符号名>><阈值整数>`（**路径无关**：按**符号**定位
+#      「声明它的那个公共头」⇒ 头搬家 / 改名 / 分层 ⇒ 判据**仍然活着**）
+#      例：`到期判据=头rev@符号:XfAnalysis_AddStep>4 | **前瞻性承诺…**`
 # ⇒ **到期 = 该公共头的当前 rev 严格大于阈值**（「已超过」；**恰好等于** ⇒
 #   **未超** ⇒ 不判红）。
 # ⚠ **默认永不到期**：未声明 ⇒ 永不判红（保守 ⇒ 不会假红）。
@@ -571,7 +575,12 @@ SELFTEST_PROMISED = "XF_MATH_SINGULAR"
 # =============================================================================
 EXPIRY_DECL_RE = re.compile(r"^到期判据\s*=\s*([^\s|]+)\s*\|(.*)$", re.S)
 EXPIRY_CLASS_HEAD_REV = "头rev"
-EXPIRY_CLASSES = (EXPIRY_CLASS_HEAD_REV,)
+# ⚠ **路径无关**的同款类别（门禁判据的**路径依赖失能**修法 ①）：判据的「量」=
+#   **声明该符号的那个公共头**的 rev ⇒ **按符号定位、不按路径定位** ⇒ 头搬家 /
+#   改名 / 分层（`Solver/core/`）⇒ 判据**仍然活着** ⇒ 「到期」判据不会因搬迁
+#   而退化成「永远不红」。
+EXPIRY_CLASS_HEAD_REV_SYMBOL = "头rev@符号"
+EXPIRY_CLASSES = (EXPIRY_CLASS_HEAD_REV, EXPIRY_CLASS_HEAD_REV_SYMBOL)
 # 公共头的**当前 rev** = 变更记录**条目行**的 `revN` 最大值。
 # ⚠ **只认条目行**（` *  2026-10-21  rev3  …`）⇒ 散文里对别的 rev 的**提及**
 #   不会被当成当前 rev —— 实测 `include/XF/Mesh/Renumber.h` 与
@@ -585,21 +594,26 @@ class Expiry:
 
     字段：
       · `declared`  —— 该行是否**声明**了到期判据（未声明 ⇒ **永不到期**）；
-      · `cls`       —— 声明的类别（`头rev`；不认识时是原样 token）；
-      · `param`     —— 声明的参数（`头rev` 类别下 = `<头相对路径>><阈值>`）；
+      · `cls`       —— 声明的类别（`头rev` / `头rev@符号`；不认识时是原样 token）；
+      · `param`     —— 声明的参数（`头rev` 下 = `<头相对路径>><阈值>`；
+                       `头rev@符号` 下 = `<符号名>><阈值>`）；
       · `body`      —— 登记理由正文（**剥掉**声明前缀后的部分；未声明时 = 原值）；
       · `current`   —— 读到的**当前量**（头 rev 号；读不到 ⇒ `None`）；
       · `threshold` —— 声明的阈值（整数；解析失败 ⇒ `None`）；
       · `expired`   —— **是否到期**（`current is not None and current > threshold`）；
-      · `problem`   —— 声明**不可解析**的原因（空串 = 无问题 ⇒ 显式点出）。
+      · `problem`   —— 声明**不可解析**的原因（空串 = 无问题 ⇒ 显式点出）；
+      · `broken`    —— **前提缺失**（判据所指之物在当前树里**不存在** ⇒ 判据
+                       **失能** ⇒ 它**永远不会**到期 ⇒ 伪装成「还没到期」）
+                       ⇒ **判红**（与 `expired` **分开**计数 ⇒ 「到期」与
+                       「失能」不混为一谈）。
     """
 
     __slots__ = ("declared", "cls", "param", "body", "current", "threshold",
-                 "expired", "problem")
+                 "expired", "problem", "broken")
 
     def __init__(self, declared: bool, cls: str, param: str, body: str,
                  current: int | None, threshold: int | None,
-                 expired: bool, problem: str) -> None:
+                 expired: bool, problem: str, broken: bool = False) -> None:
         self.declared = declared
         self.cls = cls
         self.param = param
@@ -608,6 +622,7 @@ class Expiry:
         self.threshold = threshold
         self.expired = expired
         self.problem = problem
+        self.broken = broken
 
 
 def _promised_expiry_declaration(value: str) -> tuple:
@@ -655,8 +670,11 @@ def _evaluate_expiry(root: pathlib.Path, value: str) -> Expiry:
 
     ⚠ **静态量**：只读**当前树的公共头文件文本**（rev 号 = 契约自身的版本）
       ⇒ 不依赖时间 / 运行次数 / 时钟 ⇒ 同一棵树重复运行必同解。
-    ⚠ **保守**：任何读不出来的地方 ⇒ **永不到期**（工具不猜 ⇒ 不会假红），
-      并把原因带出来（⇒ 显式点出 ⇒ 拼错不会静默漏检）。
+    ⚠ **两类判据、两种口径**（**只许加严**，不放松）：
+      · `头rev`（**路径依赖**）：读不出来 ⇒ **永不到期** + **显式点出**
+        （工具不猜 ⇒ 不假红；既有自测反例 ⑨-E/⑨-F 钉住此口径）。
+      · `头rev@符号`（**路径无关**）：读不出来 ⇒ **前提缺失 ⇒ 判红**
+        （判据失能 ⇒ 它**永远不会**到期 ⇒ 伪装成「还没到期」⇒ 必须点破）。
     """
     cls, param, body, token = _promised_expiry_declaration(value)
     if cls is None:
@@ -665,7 +683,21 @@ def _evaluate_expiry(root: pathlib.Path, value: str) -> Expiry:
                           f"到期判据的类别 token「{token}」不在合法类别里"
                           f"（合法类别：{'、'.join(EXPIRY_CLASSES)}）")
         return Expiry(False, "", "", body, None, None, False, "")
-    # ── 类别 = `头rev` ⇒ 参数 = `<公共头相对路径>><阈值>` ──────────────────
+    # ── 类别分派 ───────────────────────────────────────────────────────────
+    if cls == EXPIRY_CLASS_HEAD_REV_SYMBOL:
+        return _evaluate_expiry_by_symbol(root, param, body)
+    return _evaluate_expiry_by_path(root, cls, param, body)
+
+
+def _evaluate_expiry_by_path(root: pathlib.Path, cls: str, param: str,
+                             body: str) -> Expiry:
+    """类别 `头rev`：参数 = `<公共头相对路径>><阈值>` ⇒ 量 = **那个路径的头**的 rev。
+
+    ⚠ **本类是路径依赖的**（固有权属）：头一旦搬家 / 改名 ⇒ **读不到量** ⇒ 按
+      「工具不猜 ⇒ 保守不报 ⇒ 永不到期」处理（**显式点出** ⇒ 不静默漏检）。
+      ⇒ **新登记项请用 `头rev@符号`**（路径无关 ⇒ 搬家不失能）。
+    ⚠ 本类语义**逐字不变**（既有自测反例 ⑨-E/⑨-F 钉住「不可解析 ⇒ 不判红」）。
+    """
     if ">" not in param:
         return Expiry(True, cls, param, body, None, None, False,
                       f"到期判据的参数「{param}」不是 `<公共头相对路径>><阈值>` 形态")
@@ -690,6 +722,73 @@ def _evaluate_expiry(root: pathlib.Path, value: str) -> Expiry:
         return Expiry(True, cls, param, body, None, threshold, False,
                       f"到期判据的头「{rel_path}」读不到 rev"
                       f"（变更记录里没有 `revN` 条目行）")
+    # ⚠ **严格大于**（「已超过」）⇒ 恰好等于阈值 ⇒ **未超** ⇒ 不判红。
+    return Expiry(True, cls, param, body, current, threshold,
+                  current > threshold, "")
+
+
+def _resolve_symbol_header(root: pathlib.Path, symbol: str) -> tuple:
+    """按**符号**定位公共头 ⇒ 返回 `(相对路径, 当前 rev, 失败原因)`。
+
+    ⚠ **路径无关**：不按路径找头 ⇒ 头搬家 / 改名 / 分层 ⇒ 仍能定位 ⇒ 判据活着。
+    ⚠ **候选集口径 = 代码区**（剥掉注释后搜）：散文里的「提及」**不算声明**
+      （实测：`include/XF/Solver/FatigueCurve.h` 的注释里提过
+      `XfAnalysis_AddStep` ⇒ 按全文找会**歧义** ⇒ 可能取到错的 rev ⇒ 假红）。
+    ⚠ **多候选**（同一符号被多个公共头声明）⇒ 取 **rev 最大**者（契约以最高
+      为准），同 rev 时取**路径字典序最小**者 ⇒ 静态可判（同树必同解）。
+    """
+    rx = re.compile(r"(?<![0-9A-Za-z_])" + re.escape(symbol) + r"(?![0-9A-Za-z_])")
+    inc = root / "include"
+    if not inc.is_dir():
+        return None, None, "当前树里没有 `include/` 目录（无公共头可定位）"
+    cands: list = []
+    for p in sorted(inc.rglob("*.h")):
+        if not p.is_file():
+            continue
+        code = "\n".join(t for _i, t in _code_only(_read_lines(p)))
+        if not rx.search(code):
+            continue
+        rel = p.relative_to(root).as_posix()
+        rev = _header_rev(p)
+        cands.append((-1 if rev is None else rev, rel))
+    if not cands:
+        return None, None, (f"当前树的公共头（`include/**/*.h`）里**没有声明**"
+                            f"符号「{symbol}」（按**代码区**全文搜）")
+    cands.sort()
+    rev_best, rel_best = cands[0]
+    if rev_best < 0:
+        return rel_best, None, (f"声明符号「{symbol}」的头「{rel_best}」读不到 rev"
+                                f"（变更记录里没有 `revN` 条目行）")
+    return rel_best, rev_best, ""
+
+
+def _evaluate_expiry_by_symbol(root: pathlib.Path, param: str,
+                               body: str) -> Expiry:
+    """类别 `头rev@符号`：参数 = `<符号名>><阈值>` ⇒ 量 = **声明该符号的那个公共头**的 rev。
+
+    ⚠ **路径无关**（修法 ①）：头搬家 / 改名 / 分层 ⇒ 判据**仍然活着** ⇒
+      「到期」判据不会退化成「永远不红」。
+    ⚠ **前提缺失 ⇒ 判红**（修法 ②）：符号找不到 / rev 读不到 ⇒ 判据**失能**
+      （它**永远不会**到期 ⇒ 伪装成「还没到期」）⇒ `broken=True` ⇒ 该发现升
+      **违规栏** ⇒ **判红**（点出登记项、符号与原因）。
+    ⚠ **前提存在但未到期**（rev ≤ 阈值）⇒ **不判红**（合法状态，不是误报）。
+    ⚠ **声明本身坏掉**（参数形态 / 阈值非法）⇒ 与 `头rev` 同口径：显式点出、
+      **不判红**（工具不猜 ⇒ 不假红）。
+    """
+    cls = EXPIRY_CLASS_HEAD_REV_SYMBOL
+    if ">" not in param:
+        return Expiry(True, cls, param, body, None, None, False,
+                      f"到期判据的参数「{param}」不是 `<符号名>><阈值>` 形态")
+    symbol, _sep, thr_txt = param.rpartition(">")
+    if not symbol or not thr_txt.isdigit():
+        return Expiry(True, cls, param, body, None, None, False,
+                      f"到期判据的参数「{param}」的阈值不是非负整数")
+    threshold = int(thr_txt)
+    _rel, current, problem = _resolve_symbol_header(root, symbol)
+    if current is None:
+        # ⚠ **前提缺失** ⇒ 判据失能 ⇒ **判红**（而不是「永不到期」）。
+        return Expiry(True, cls, param, body, None, threshold, False,
+                      problem, True)
     # ⚠ **严格大于**（「已超过」）⇒ 恰好等于阈值 ⇒ **未超** ⇒ 不判红。
     return Expiry(True, cls, param, body, current, threshold,
                   current > threshold, "")
@@ -1370,6 +1469,7 @@ def analyze(root: pathlib.Path) -> dict:
     promised_hits: dict = {}
     promised_expired: dict = {}     # 已到期 ⇒ 该 W005 发现**升级为违规**（判红）
     promised_expiry_bad: dict = {}   # 声明了却读不出来 ⇒ **永不到期** + 显式点出
+    promised_expiry_broken: dict = {}  # **前提缺失**（判据失能）⇒ **判红**（修法②）
     for rel_h, entry, codes in matrix_promises:
         impls = entry_impls.get(entry)
         if not impls:
@@ -1398,12 +1498,18 @@ def analyze(root: pathlib.Path) -> dict:
                             f"**且已到期**（到期判据 `{expiry.param}` ⇒ 当前 rev "
                             f"{expiry.current} > 阈值 {expiry.threshold}）"
                             f"⇒ **到期未落地 ⇒ 判红**）")
+                elif expiry.broken:
+                    msg += (f"（**已登记为前瞻性承诺** ⇒ 落地判据尚未落地；"
+                            f"但**到期判据的前提缺失**（{expiry.problem}）"
+                            f"⇒ **判据已失能 ⇒ 判红**）")
                 else:
                     msg += ("（**已登记为前瞻性承诺** ⇒ 落地判据尚未落地，"
                             "不是缺陷；消零条件见下方登记行）")
                 promised_hits[code] = (line, expiry.body, expiry)
-                if expiry.problem:
+                if expiry.problem and not expiry.broken:
                     promised_expiry_bad[code] = expiry.problem
+                if expiry.broken:
+                    promised_expiry_broken[code] = expiry
             if expiry is not None and expiry.expired:
                 # ⚠ **升级路径**：已到期的登记项 ⇒ 该发现从**告警栏**升到
                 #   **违规栏**（判红 ⇒ 退出码 1）。
@@ -1411,6 +1517,14 @@ def analyze(root: pathlib.Path) -> dict:
                 #   `--strict` 仍判红 ⇒ **「登记 ≠ 豁免」的纪律一字未改**；
                 #   到期只是**追加**一条判红理由，不是豁免。
                 promised_expired[code] = expiry
+                violations.append(Finding(rel_h, line, ADV_PROMISE_UNBACKED,
+                                          msg, "violation"))
+            elif expiry is not None and expiry.broken:
+                # ⚠ **前提缺失的升级路径**（修法②）：判据所指之物在当前树里
+                #   **不存在** ⇒ 判据**失能**（它**永远不会**到期 ⇒ 伪装成
+                #   「还没到期」）⇒ 该发现从**告警栏**升到**违规栏**（判红）。
+                #   ⚠ 与「已到期」**分开计数**（`promised_expiry_broken`）⇒
+                #   「到期」与「失能」两栏不混 ⇒ 既有计数口径**一字未动**。
                 violations.append(Finding(rel_h, line, ADV_PROMISE_UNBACKED,
                                           msg, "violation"))
             else:
@@ -1441,6 +1555,7 @@ def analyze(root: pathlib.Path) -> dict:
         "promised_hits": promised_hits,
         "promised_expired": promised_expired,
         "promised_expiry_bad": promised_expiry_bad,
+        "promised_expiry_broken": promised_expiry_broken,
     }
 
 
@@ -1478,6 +1593,13 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
     print(f"failmatrix: 登记项到期判定（**到期判据由登记行自声明** ⇒ 工具不猜 ⇒ "
           f"**默认永不到期**）：已到期判红 {len(res['promised_expired'])} 项 · "
           f"声明不可解析 {len(res['promised_expiry_bad'])} 项")
+    if res["promised_expiry_broken"]:
+        # ⚠ **前提缺失判红**（修法②）⇒ **单列**（不混进「已到期」那一栏 ⇒
+        #   既有两项计数的口径**一字未动**）⇒ 机器可读（判别量）。
+        print(f"failmatrix: 到期判据**前提缺失判红** "
+              f"{len(res['promised_expiry_broken'])} 项"
+              f"（判据所指之物在当前树里不存在 ⇒ 判据失能 ⇒ **永远不会**到期 ⇒ "
+              f"伪装成「还没到期」⇒ **判红**）")
     print(f"failmatrix: 失效判定（**由登记行自声明**消零条件类型 ⇒ 工具不猜）："
           f"失效 {len(res['reserved_stale'])} 行 · "
           f"已引用未消零 {len(res['reserved_referenced'])} 行 · "
@@ -1496,9 +1618,19 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
                   f"{expiry.threshold}）⇒ **到期未落地 ⇒ 判红**：{reason}")
         else:
             print(f"  ⚠ 登记前瞻承诺 `{code}`：{reason}")
+        if expiry is not None and expiry.cls == EXPIRY_CLASS_HEAD_REV:
+            # ⚠ **路径依赖类别**的**弃用提示**（只提示、不改判红状态）⇒
+            #   新登记项别再踩「头搬家即失能」那个坑。
+            print(f"  ⚠ 登记前瞻承诺 `{code}` 的到期判据用的是**路径依赖**的类别 "
+                  f"`{EXPIRY_CLASS_HEAD_REV}` ⇒ 头一搬家即**失能** ⇒ "
+                  f"请改用 `{EXPIRY_CLASS_HEAD_REV_SYMBOL}`（按符号定位）")
     for code, problem in sorted(res["promised_expiry_bad"].items()):
         print(f"  ⚠ 登记前瞻承诺 `{code}` 的**到期判据不可解析**：{problem}"
               f" ⇒ 该行**永不到期**（工具**不猜** ⇒ 保守不报）")
+    for code, expiry in sorted(res["promised_expiry_broken"].items()):
+        print(f"  ✘ 登记前瞻承诺 `{code}` 的**到期判据前提缺失**：{expiry.problem}"
+              f" ⇒ **判据已失能**（它**永远不会**到期 ⇒ 伪装成「还没到期」）"
+              f" ⇒ **判红**")
     for code in res["reserved_stale"]:
         print(f"  ⚠ 登记预留 `{code}` **已被矩阵引用** ⇒ 该登记行**自声明**的消零"
               "条件**就是**「被矩阵引用」⇒ **消零条件已达成** ⇒ 该登记行**成死行**"

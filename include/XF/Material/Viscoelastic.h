@@ -54,7 +54,7 @@ extern "C" {
 #define XF_VISCO_PRONY_MAX 8
 
 /// 粘弹模型族（**注册表键**）
-typedef enum XfViscoKind {
+typedef enum XfViscoKind : int {
     XF_VISCO_MAXWELL    = 0,  ///< 单臂 Maxwell（最简；可用性差但可解析验证）
     XF_VISCO_GN         = 1,  ///< 广义 Maxwell（Prony 系；**默认**）
     XF_VISCO_PRONY_SERIES = 2, ///< Prony 级数（与 GN 同构，显式写出）

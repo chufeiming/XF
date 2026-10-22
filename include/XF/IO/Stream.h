@@ -52,7 +52,7 @@ extern "C" {
 #endif
 
 /// 流操作模式
-typedef enum XfStreamOp {
+typedef enum XfStreamOp : int {
     XF_STREAM_READ  = 0,  ///< 只读
     XF_STREAM_WRITE = 1   ///< 只写（**截断**）
 } XfStreamOp;

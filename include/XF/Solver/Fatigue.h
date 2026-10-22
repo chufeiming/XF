@@ -110,7 +110,7 @@ extern "C" {
 #endif
 
 /// 疲劳评估类型
-typedef enum XfFatigueKind {
+typedef enum XfFatigueKind : int {
     XF_FAT_SN       = 0,  ///< 名义应力 S-N（光滑件；**默认**）
     XF_FAT_EPSN     = 1,  ///< 局部应变 ε-N（缺口/焊趾）
     XF_FAT_WELD     = 2,  ///< 焊接接头（名义 + 热点应力修正）
@@ -120,7 +120,7 @@ typedef enum XfFatigueKind {
 } XfFatigueKind;
 
 /// 多轴处理方法
-typedef enum XfMultiaxialMethod {
+typedef enum XfMultiaxialMethod : int {
     XF_MPFA_EQUIV_STRESS = 0,  ///< 等效应力（快；焊接区不可靠）
     XF_MPFA_CRITICAL_PLANE = 1, ///< 临界平面（**默认**；方向相关问题必需）
     XF_MPFA_TENSOR      = 2,  ///< 张量准则（Walker/椭圆；成本最高）
@@ -134,7 +134,7 @@ typedef enum XfMultiaxialMethod {
 ///       （ε-N 四参数 + 应变输入通道）**本批未就绪** ⇒ ⇒ 选它们 ⇒
 ///       `XF_NOT_IMPLEMENTED`（**绝不静默降级为「不修正」** —— 那会让寿命
 ///       **偏乐观** ⇒ 安全风险）；`XF_MEAN_USER`（用户回调）同理**未落地**。
-typedef enum XfMeanStressKind {
+typedef enum XfMeanStressKind : int {
     XF_MEAN_NONE       = 0,  ///< 不修正
     XF_MEAN_MORROW     = 1,  ///< Morrow（塑性修正；常用）
     XF_MEAN_SMITH      = 2,  ///< Smith-Watson-Topper（应变寿命适用）
@@ -149,7 +149,7 @@ typedef enum XfMeanStressKind {
 ///       标记、不修正** ⇒ 把保守值"修正"回真实值是危险的，因为不知道保守多少）。
 /// @note **位序不可依赖「枚举末项」**（裁定 179 边界 ④）⇒ 掩码位序**逐条**写在
 ///       `XfFatigueResult` 的 `conservatismMask` 字段注释里。
-typedef enum XfFatigueConservItem {
+typedef enum XfFatigueConservItem : int {
     XF_CONSERV_GOODMAN   = 0,  ///< §12.2 第 1 行：Goodman 平均应力修正（保守）
     XF_CONSERV_SODERBERG = 1,  ///< §12.2 第 2 行：Soderberg（很保守）
     XF_CONSERV_NOMINAL   = 2,  ///< §12.2 第 3 行：不做局部修正（用名义应力）
@@ -165,7 +165,7 @@ typedef enum XfFatigueConservItem {
 /// 损伤累积规则（**0 = 未声明**，不是"默认"）
 /// @note `14 篇 §12.1` 裁定：默认 **Miner 线性**；**必须在结果中注明所用规则**
 ///       （不同规则给出的寿命可差 2–3 倍）⇒ ⇒ 结果面的 `damageRule` 字段。
-typedef enum XfFatigueDamageRule {
+typedef enum XfFatigueDamageRule : int {
     XF_DAMRULE_NONE  = 0,  ///< **未声明**
     XF_DAMRULE_MINER = 1   ///< Miner 线性（默认）
 } XfFatigueDamageRule;

@@ -74,7 +74,7 @@ extern "C" {
 // `XfStep` 的类型声明在 XF/Core/Entity.h（L0 唯一登记点），此处不重复
 
 /// 分析步类型
-typedef enum XfStepKind {
+typedef enum XfStepKind : int {
     XF_STEPKIND_STATIC      = 0,  ///< 静力（λ 驱动，无时间量）
     XF_STEPKIND_TRANSIENT   = 1,  ///< 瞬态（含隐式与显式；见 Transient.h）
     XF_STEPKIND_MODAL       = 2,  ///< 模态/屈曲/频响（见 Spectral.h）
@@ -86,7 +86,7 @@ typedef enum XfStepKind {
 } XfStepKind;
 
 /// 载荷随步内归一化时间 τ ∈ [0,1] 的渐变律（**闭集**）
-typedef enum XfRampKind {
+typedef enum XfRampKind : int {
     XF_RAMP_CONST  = 0,  ///< λ(τ)=1（自重等恒定载荷）
     XF_RAMP_LINEAR = 1,  ///< λ(τ)=τ（**默认**；线性静力最常用）
     XF_RAMP_STEP   = 2,  ///< λ(τ)=1（τ>0）；冲击初值/预紧

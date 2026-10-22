@@ -63,7 +63,7 @@ extern "C" {
 #endif
 
 /// 沙漏/零能模态控制方式
-typedef enum XfHourglassKind {
+typedef enum XfHourglassKind : int {
     XF_HG_NONE_VISCOUS = 0,  ///< 无（**仅当单元族无零能模态时合法**）
     XF_HG_VISCOUS      = 1,  ///< 粘性稳定化（**默认**；便宜、耗散真实能量）
     XF_HG_BBAR         = 2,  ///< B-bar/矩阵均值（几何法；耗散小，实现复杂）
@@ -72,7 +72,7 @@ typedef enum XfHourglassKind {
 } XfHourglassKind;
 
 /// 显式接触算法
-typedef enum XfExplicitContactAlg {
+typedef enum XfExplicitContactAlg : int {
     XF_EXCONTACT_PENALTY = 0,  ///< 罚（**默认**；显式步下唯一实用选项）
     XF_EXCONTACT_TIE     = 1,  ///< 永久绑定（无状态机、无开关）
     XF_EXCONTACT_LAG      = 2   ///< 拉格朗日（时间步敏感，显式下少用）

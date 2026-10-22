@@ -92,13 +92,13 @@ extern "C" {
 #endif
 
 /// 迭代初值策略 [STABLE]
-typedef enum XfIterInit {
+typedef enum XfIterInit : int {
     XF_ITER_INIT_ZERO          = 0,  ///< 零初值（**默认**；**不读** x 的入口内容）
     XF_ITER_INIT_PREV_SOLUTION = 1   ///< 上一增量解（读 x 的入口内容作初值）
 } XfIterInit;
 
 /// 迭代路径的降级原因（**本头自有词汇**；与 `Backend.h` 的降级原因枚举**并存**）[STABLE]
-typedef enum XfIterFallbackReason {
+typedef enum XfIterFallbackReason : int {
     XF_ITER_FALLBACK_NONE    = 0,  ///< 未发生降级（**0.1.0 的唯一取值**：本族不静默降级）
     XF_ITER_FALLBACK_PRECOND = 1   ///< 预条件器在迭代路径上失效 ⇒ 退回无预条件运行
 } XfIterFallbackReason;

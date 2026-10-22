@@ -88,7 +88,7 @@ extern "C" {
 // `XfMesh` / `XfDofMap` 的类型声明在 `XF/Core/Entity.h`（L0 登记），此处不重复
 
 /// 单位制（内部计算恒为 SI；本枚举只描述**输入数据**的声明单位）[STABLE]
-typedef enum XfUnitSet {
+typedef enum XfUnitSet : int {
     XF_UNIT_SI       = 0,  ///< m kg s K（XF 内部原生单位）
     XF_UNIT_MM_MKG_S = 1,  ///< mm kg s K（机械 CAE 事实标准）
     XF_UNIT_M_KG_MS  = 2,  ///< m  kg  ms K（显式动力学常用）
@@ -96,7 +96,7 @@ typedef enum XfUnitSet {
 } XfUnitSet;
 
 /// 单元几何族（**族**而非具体形状：同族共享求值/积分路径）[STABLE]
-typedef enum XfElemType {
+typedef enum XfElemType : int {
     XF_ELEM_POINT     = 0,  ///< 点（质量点/热容节点）
     XF_ELEM_LINE      = 1,  ///< 杆/梁/桁架（二节点，1D）
     XF_ELEM_TRI2      = 2,  ///< 二节点三角形（常用于接触面/流体面）

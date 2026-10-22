@@ -66,7 +66,7 @@ extern "C" {
  *       **必须同时输出**（只给 1D 谱 ⇒ SWT/Morrow 一类需均值信息的模型无法使用）。
  * @see XfCycleSpectrum
  */
-typedef enum XfCycleSpectrumKind {
+typedef enum XfCycleSpectrumKind : int {
     XF_CYCLE_NONE     = 0,  ///< **未声明**（0 不代表"默认"；同 `Post/Derived.h` 纪律）
     XF_CYCLE_TIMEHIST = 1,  ///< 离散时间历程（`14 篇 §2.1`：rainflow 的输入）
     XF_CYCLE_SPECTRUM = 2,  ///< 计数结果：1D 幅值谱 + 2D 幅-均值迟滞直方图（`14 篇 §2.2`）
@@ -80,7 +80,7 @@ typedef enum XfCycleSpectrumKind {
  *       给出并报告差异 ⇒ 本类型按 `foldCount` 承载多条折算结果（不是单值）。
  * @see XfCycleSpectrum
  */
-typedef enum XfCycleCountMethod {
+typedef enum XfCycleCountMethod : int {
     XF_CYCLEM_NONE       = 0,  ///< **未声明**
     XF_CYCLEM_RAINFLOW   = 1,  ///< 时域 rainflow 计数（ASTM E1049；`14 篇 §2.1`）
     XF_CYCLEM_DIRLIK     = 2,  ///< Dirlik 频域修正（`14 篇 §10.3`；默认路径）

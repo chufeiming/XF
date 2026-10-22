@@ -89,14 +89,14 @@ extern "C" {
 #endif
 
 /// 流体可压缩性
-typedef enum XfFluidModel {
+typedef enum XfFluidModel : int {
     XF_FLUID_INCOMPRESSIBLE = 0,  ///< 不可压（**默认**；密度常数）
     XF_FLUID_WEAK_COMPRESS = 1,  ///< 弱可压（低马赫，密度随压力线性）
     XF_FLUID_COMPRESSIBLE   = 2  ///< 可压（理想气体 + 温度耦合）
 } XfFluidModel;
 
 /// 压力-速度耦合算法
-typedef enum XfPressureCoupling {
+typedef enum XfPressureCoupling : int {
     XF_PC_SIMPLE   = 0,  ///< SIMPLE（原始；需较多迭代）
     XF_PC_SIMPLEC  = 1,  ///< SIMPLEC（**默认**；压力-速度耦合改进）
     XF_PC_PISO     = 2,  ///< PISO（涡量修正；瞬态与强曲率首选）
@@ -104,7 +104,7 @@ typedef enum XfPressureCoupling {
 } XfPressureCoupling;
 
 /// 湍流模型族（**注册表键**）
-typedef enum XfTurbulenceKind {
+typedef enum XfTurbulenceKind : int {
     XF_TURB_LAMINAR = 0,  ///< 层流（基准与校核用）
     XF_TURB_STD_KE  = 1,  ///< 标准 k-ε（自由流强，工程默认）
     XF_TURB_RNG_KE  = 2,  ///< 重整化群 k-ε（近壁与旋转流更好）
@@ -115,7 +115,7 @@ typedef enum XfTurbulenceKind {
 } XfTurbulenceKind;
 
 /// 多相流形式
-typedef enum XfMultiphaseKind {
+typedef enum XfMultiphaseKind : int {
     XF_MP_SINGLE       = 0,  ///< 单相（**默认**）
     XF_MP_VOF          = 1,  ///< 流体体积分数（界面捕获式多相）
     XF_MP_MIXED        = 2,  ///< 混合多相（均相模型）

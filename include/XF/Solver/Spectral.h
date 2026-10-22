@@ -76,7 +76,7 @@ extern "C" {
 #endif
 
 /// 谱分析类型
-typedef enum XfSpectralKind {
+typedef enum XfSpectralKind : int {
     XF_SPEC_MODAL       = 0,  ///< 模态（无阻尼/比例阻尼；**默认**）
     XF_SPEC_BUCKLING    = 1,  ///< 线性屈曲（特征屈曲因子）
     XF_SPEC_HARMONIC    = 2,  ///< 谐响应（单频或扫频）
@@ -85,7 +85,7 @@ typedef enum XfSpectralKind {
 } XfSpectralKind;
 
 /// 振型质量归一化口径
-typedef enum XfMassNorm {
+typedef enum XfMassNorm : int {
     XF_MASSNORM_MASS   = 0,  ///< 质量归一（**默认**；参与因子有物理量纲意义）
     XF_MASSNORM_UNIT   = 1,  ///< 单位归一（最大分量 = 1；便于对比形状）
     XF_MASSNORM_STIFF  = 2   ///< 刚度归一（φᵀKφ = 1；模态应力能量归一）

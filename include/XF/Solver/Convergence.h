@@ -102,7 +102,7 @@ extern "C" {
 #define XF_CONV_MAX_DOF 8
 
 /// 步进结果（**这是步的合法结局，不是错误码**）
-typedef enum XfStepOutcome {
+typedef enum XfStepOutcome : int {
     XF_STEP_CONTINUE        = 0,  ///< 继续下一增量（正常路径）
     XF_STEP_CONVERGED       = 1,  ///< 本增量已收敛并提交
     XF_STEP_CUTBACK         = 2,  ///< 本增量被切割等待重试（**不是失败**）
@@ -114,7 +114,7 @@ typedef enum XfStepOutcome {
 } XfStepOutcome;
 
 /// 不收敛的失败准则类别（**枚举只追加，不改值**）
-typedef enum XfConvergeFaultCode {
+typedef enum XfConvergeFaultCode : int {
     XF_CONV_F_NONE              = 0,  ///< 无（调用方不填）
     XF_CONV_F_FORCE_RESIDUAL    = 1,  ///< 力残差类未达标
     XF_CONV_F_DISP_CORRECTION   = 2,  ///< 位移修正类未达标
@@ -133,7 +133,7 @@ typedef enum XfConvergeFaultCode {
 } XfConvergeFaultCode;
 
 /// 接触失败模式（**处置方式与准则类别正交**：同一准则可由不同模式引起）
-typedef enum XfContactFaultMode {
+typedef enum XfContactFaultMode : int {
     XF_CMODE_NONE              = 0,  ///< 与接触无关
     XF_CMODE_OPEN_CLOSE        = 1,  ///< 开闭反复切换（churn）
     XF_CMODE_SLIP              = 2,  ///< 滑移方向反复（摩擦锥边缘）
@@ -143,7 +143,7 @@ typedef enum XfContactFaultMode {
 } XfContactFaultMode;
 
 /// 建议动作（**枚举而非自由文本**：调用方可据此自动化）
-typedef enum XfConvergeAction {
+typedef enum XfConvergeAction : int {
     XF_ACT_NONE               = 0,  ///< 无建议
     XF_ACT_REDUCE_STEP        = 1,  ///< 减小该步的初始增量
     XF_ACT_REDUCE_TOLERANCE   = 2,  ///< 放宽某类容差（建议值见文字补充）

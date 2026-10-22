@@ -984,24 +984,58 @@ def find_compiler(explicit: str | None) -> str:
     return ""
 
 
+# ⚠ **点名的源文件**（**必须存在**）：搬家 / 改名 ⇒ **显式点名报出**（修法⑤）
+#   ⇒ 不再「静默消失」⇒ 门禁不会带着**残缺的**被测集还装作通过。
+XF_NAMED_SOURCES = ("Linalg/Sparse/Csr.cpp",
+                    "Linalg/Oper/Oper.cpp",
+                    "Linalg/Ordering/Ordering.cpp",
+                    "Linalg/Precond/Precond.cpp",
+                    # ⚠ `PrecondRaw.cpp` 必须同列：探针**自建**可执行文件 ⇒ 漏了它 ⇒
+                    #   `Precond.cpp` 里的 `XfPrecondRaw_*` 引用**链接失败** ⇒ 症状是
+                    #   「探针编译/链接报错」而**不是**「逐位差异」⇒ 归因时极易误判（裁定 147）。
+                    "Linalg/Precond/PrecondRaw.cpp",
+                    "Linalg/Solve/Solve.cpp",
+                    "Linalg/Backend/Stub.cpp")
+# ⚠ **点名的目录**（**必须存在**）：整类消失 ⇒ 同样**显式点名报出**。
+XF_NAMED_DIRS = ("Core/Service", "Math")
+
+
 def xf_sources(root: pathlib.Path) -> list:
-    """被测 L2 路径 + 其依赖的 L0/L1 实现（**只编译本门禁要用的那些**）。"""
+    """被测 L2 路径 + 其依赖的 L0/L1 实现（**只编译本门禁要用的那些**）。
+
+    ⚠ **缺项不再静默**（修法⑤）：清单里点名的文件 / 目录不见了 ⇒ 由
+      `xf_missing_sources` **逐项点名报出**并让门禁判红（退出码 2）⇒ 不再
+      「静默从清单里消失 ⇒ 带着残缺的被测集照样跑」。
+      本函数**仍只返回存在的文件**（语义不变），缺项检查在 `xf_missing_sources`。
+    """
     srcs = sorted((root / "src" / "Core" / "Service").glob("*.cpp"))
     math_dir = root / "src" / "Math"
     if math_dir.is_dir():
         srcs += sorted(math_dir.rglob("*.cpp"))
-    for rel in ("Linalg/Sparse/Csr.cpp",
-                "Linalg/Oper/Oper.cpp",
-                "Linalg/Ordering/Ordering.cpp",
-                "Linalg/Precond/Precond.cpp",
-                # ⚠ `PrecondRaw.cpp` 必须同列：探针**自建**可执行文件 ⇒ 漏了它 ⇒
-                #   `Precond.cpp` 里的 `XfPrecondRaw_*` 引用**链接失败** ⇒ 症状是
-                #   「探针编译/链接报错」而**不是**「逐位差异」⇒ 归因时极易误判（裁定 147）。
-                "Linalg/Precond/PrecondRaw.cpp",
-                "Linalg/Solve/Solve.cpp",
-                "Linalg/Backend/Stub.cpp"):
+    for rel in XF_NAMED_SOURCES:
         srcs.append(root / "src" / rel)
     return [s for s in srcs if s.is_file()]
+
+
+def xf_missing_sources(root: pathlib.Path) -> list:
+    """**点名报出**清单里缺失的源文件 / 目录（修法⑤：缺项不再静默吞掉）。
+
+    返回 `[(类别, 仓库相对路径)]`：
+      · `("文件", "src/Linalg/Sparse/Csr.cpp")` —— 点名的源文件不见了；
+      · `("目录", "src/Core/Service")` —— 点名的目录不见了（整类消失）。
+    ⚠ **为什么必须点名**：清单少一个文件 ⇒ 探针**少编一个 TU** ⇒ 症状是
+      「编译 / 链接失败」（退出码 2）**或**「覆盖变窄却照样绿」⇒ 归因时极易
+      误判 ⇒ 修法⑤：**缺项先说清楚是谁缺**。
+    ⚠ **静态量**：只看当前树的文件是否存在 ⇒ 同树必同解（不依赖时间 / 顺序）。
+    """
+    missing: list = []
+    for rel in XF_NAMED_SOURCES:
+        if not (root / "src" / rel).is_file():
+            missing.append(("文件", f"src/{rel}"))
+    for rel in XF_NAMED_DIRS:
+        if not (root / "src" / rel).is_dir():
+            missing.append(("目录", f"src/{rel}"))
+    return missing
 
 
 def _digest(paths: list, cc: str) -> str:
@@ -1347,6 +1381,8 @@ def selftest(root: pathlib.Path, workdir: pathlib.Path, cc: str,
       ③ **真实竞态**：无锁共享累加器 ⇒ 必须被抓到（条数随调度变化，只断言
          「抓到过」）；
       ④ **假绿纪律**：源文件基数为 0 / 用例基数为 0 ⇒ 退出码非 0；
+      ④-B **缺项点名**（修法⑤）：清单里点名的源文件不见 ⇒ **点名报出**它
+           ⇒ 退出码 2（不是「静默从清单里消失」）；
       ⑤ **比较器单测**：差 1 bit 必报、同字节必不报。
     """
     print("determinism --selftest: 反例自测（违规样本 vs 正例样本）")
@@ -1434,6 +1470,35 @@ def selftest(root: pathlib.Path, workdir: pathlib.Path, cc: str,
               file=sys.stderr)
         ok = False
 
+    # ── ④-B **缺项点名**自证（修法⑤）──────────────────────────────────────
+    #   造一棵「**只缺一个点名文件**」的合成树 ⇒ 门禁必须**点名报出**它
+    #   ⇒ **不许**静默从清单里消失（那会让门禁带着**残缺的**被测集照样跑，
+    #   症状只剩「探针编译失败」⇒ 归因极易误判）。
+    miss_root = workdir / "_selftest_missing_src"
+    for rel in XF_NAMED_DIRS:
+        (miss_root / "src" / rel).mkdir(parents=True, exist_ok=True)
+    for rel in XF_NAMED_SOURCES:
+        p = miss_root / "src" / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("", encoding="utf-8")
+    dropped = XF_NAMED_SOURCES[1]
+    (miss_root / "src" / dropped).unlink()
+    buf2 = io.StringIO()
+    with contextlib.redirect_stderr(buf2):
+        code_miss = run_gate(miss_root, workdir / "_selftest_empty", cc,
+                             THREAD_COUNTS, 8, DOMAIN_COUNTS, CASES, False)
+    msg_miss = buf2.getvalue()
+    print(f"determinism --selftest: 清单缺项（`src/{dropped}` 不见）⇒ 退出码 "
+          f"{code_miss}（应 2：门禁不可用）")
+    if code_miss != 2:
+        print("determinism --selftest: ✘ 清单缺项未判红（假绿：残缺被测集照样跑）",
+              file=sys.stderr)
+        ok = False
+    if f"src/{dropped}" not in msg_miss:
+        print("determinism --selftest: ✘ 清单缺项**未被点名报出**（静默吞掉 ⇒ "
+              "只剩误导性的症状）", file=sys.stderr)
+        ok = False
+
     # ── ⑤ 比较器自证：差 1 bit 必报、同字节必不报（**确定性的那一半**）──
     a = bytes(range(256))
     b = bytearray(a)
@@ -1464,6 +1529,20 @@ def run_gate(root: pathlib.Path, workdir: pathlib.Path, cc: str,
              threads: tuple, repeats: int, domains: tuple, cases: tuple,
              verbose: bool) -> int:
     sources = xf_sources(root)
+    missing = xf_missing_sources(root)
+    if missing:
+        # ⚠ **修法⑤：缺项 ⇒ 点名报出 ⇒ 判红**（退出码 2 = 门禁不可用）。
+        #   ⚠ **不是**「探针编译失败」（那个症状会把人引向**编译器**，
+        #   而真实原因是**清单缺项** ⇒ 归因极易误判）。
+        print("determinism: **点名清单有缺项**（源文件被搬家 / 改名 ⇒ 门禁不可用，"
+              "退出码 2）—— 逐项点名：", file=sys.stderr)
+        for kind, rel in missing:
+            print(f"determinism:   ✘ 缺{kind}：`{rel}`（清单里点名的它不见了）",
+                  file=sys.stderr)
+        print("determinism: ⚠ 缺项**不静默**：带着残缺的被测集跑 ⇒ 症状会被误判成"
+              "「逐位差异」或「探针编译失败」⇒ 请同步更新 `tools/determinism.py` "
+              "的源清单（`XF_NAMED_SOURCES` / `XF_NAMED_DIRS`）", file=sys.stderr)
+        return 2
     if len(sources) == 0:
         print("determinism: 源文件基数为 0 —— 未找到任何待测实现（门禁不可用，退出码 2）",
               file=sys.stderr)

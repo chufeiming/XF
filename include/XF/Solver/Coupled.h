@@ -77,7 +77,7 @@ extern "C" {
 #endif
 
 /// 耦合方式
-typedef enum XfCouplingKind {
+typedef enum XfCouplingKind : int {
     XF_CPL_SEQ_WEAK   = 0,  ///< 弱耦合（步序内顺序解、各自内收敛；**默认**）
     XF_CPL_STRONG     = 1,  ///< 强耦合（牛顿步内同时解全部子方程）
     XF_CPL_EXPLICIT   = 2,  ///< 显式耦合（上一步值代入；只用于弱刚性耦合）
@@ -85,7 +85,7 @@ typedef enum XfCouplingKind {
 } XfCouplingKind;
 
 /// 共仿真中的主从方向
-typedef enum XfCosiMasterKind {
+typedef enum XfCosiMasterKind : int {
     XF_COSI_XF_MASTER = 0,  ///< XF 为主（XF 决定推进与步长）
     XF_COSI_XF_SLAVE  = 1   ///< XF 为从（外部主控决定步长）
 } XfCosiMasterKind;

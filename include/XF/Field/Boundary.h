@@ -58,7 +58,7 @@ extern "C" {
 #endif
 
 /// 边界条件类别
-typedef enum XfBoundaryKind {
+typedef enum XfBoundaryKind : int {
     XF_BC_DIRICHLET = 0,  ///< 给定值（位移/温度/压力/浓度）
     XF_BC_NEUMANN  = 1,  ///< 给定通量/牵引（自然边界）
     XF_BC_ROBIN    = 2,  ///< 对流条件（传热系数 + 环境温度/速度）
@@ -69,7 +69,7 @@ typedef enum XfBoundaryKind {
 } XfBoundaryKind;
 
 /// 周期/对称变换类别
-typedef enum XfBoundarySymKind {
+typedef enum XfBoundarySymKind : int {
     XF_SYM_PERIODIC    = 0,  ///< 周期（平移/旋转）
     XF_SYM_MIRROR      = 1,  ///< 镜像（对称面）
     XF_SYM_ANTIMIRROR  = 2,  ///< 反镜像（反对称）

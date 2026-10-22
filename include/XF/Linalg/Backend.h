@@ -94,7 +94,7 @@ extern "C" {
 #define XF_LINALG_BACKEND_CAP XF_MAKE_STATUS(XF_SEG_LINALG, 9)  ///< 指定后端的能力与问题不匹配（对称性/规模区间/ABI）
 
 /// 后端类别 [STABLE]
-typedef enum XfBackendKind {
+typedef enum XfBackendKind : int {
     XF_BACKEND_DIRECT    = 0,  ///< 直解后端（多 frontal 超节点 LU / 对称 LDLᵀ）
     XF_BACKEND_ITERATIVE = 1,  ///< 迭代后端（PCG / GMRES / BiCGSTAB）
     XF_BACKEND_PRECOND   = 2,  ///< 预条件器后端（ILU / AMG，见 `Precond.h`）
@@ -103,7 +103,7 @@ typedef enum XfBackendKind {
 } XfBackendKind;
 
 /// 降级原因（**枚举而非位掩码**：原因要能唯一地指导处置动作）[STABLE]
-typedef enum XfFallbackReason {
+typedef enum XfFallbackReason : int {
     XF_FALLBACK_NONE        = 0,  ///< 未发生降级
     XF_FALLBACK_MEMORY      = 1,  ///< 因子字节超 `memoryLimitBytes`：换迭代法
     XF_FALLBACK_FILL        = 2,  ///< nnz(L) 超 `fillLimit`：换迭代法或换排序

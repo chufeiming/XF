@@ -56,7 +56,7 @@ extern "C" {
 #endif
 
 /// 插值位置口径（**0 = 未声明，不是"默认"**）
-typedef enum XfInterpMode {
+typedef enum XfInterpMode : int {
     XF_INTERP_NONE       = 0,  ///< **未声明**（求值入口据此拒绝）
     XF_INTERP_GP         = 1,  ///< 积分点原值（不外插；峰值最真但不便绘图）
     XF_INTERP_NODAL_EXT  = 2,  ///< 节点外插（**可超调，峰值可能偏高**）
@@ -65,7 +65,7 @@ typedef enum XfInterpMode {
 } XfInterpMode;
 
 /// 平均方式口径
-typedef enum XfAveraging {
+typedef enum XfAveraging : int {
     XF_AVE_NONE          = 0,  ///< **未声明**
     XF_AVE_PLAIN         = 1,  ///< 算术平均（简单但偏向中心）
     XF_AVE_AREA          = 2,  ///< 面积加权
@@ -75,7 +75,7 @@ typedef enum XfAveraging {
 } XfAveraging;
 
 /// 厚度方向口径（**壳单元的关键分歧点**）
-typedef enum XfThicknessDir {
+typedef enum XfThicknessDir : int {
     XF_THICK_NONE      = 0,  ///< **未声明**
     XF_THICK_EXCLUDE   = 1,  ///< 不含厚度方向（只算中面）
     XF_THICK_INCLUDE   = 2,  ///< 含厚度方向（跨层积分）
@@ -83,7 +83,7 @@ typedef enum XfThicknessDir {
 } XfThicknessDir;
 
 /// 时间点选择口径
-typedef enum XfTimeSel {
+typedef enum XfTimeSel : int {
     XF_TIME_NONE        = 0,  ///< **未声明**
     XF_TIME_LAST        = 1,  ///< 末步
     XF_TIME_PEAK        = 2,  ///< 峰值步（按何量取峰值须在名字里说明）

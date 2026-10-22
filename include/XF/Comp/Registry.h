@@ -55,7 +55,7 @@ extern "C" {
 #endif
 
 /// 组件类别（**注册表的分区键**）
-typedef enum XfRegKind {
+typedef enum XfRegKind : int {
     XF_REG_ELEMENT   = 0,  ///< 单元族（`Elem/ElemKernel.h` 注册）
     XF_REG_MATERIAL  = 1,  ///< 本构（`Material/MaterialModel.h` 注册）
     XF_REG_YIELD     = 2,  ///< 屈服面（`Material/Plasticity.h` 注册）
@@ -78,7 +78,7 @@ typedef struct XfRegEntry {
 } XfRegEntry;
 
 /// 事件类别（**通知性质**）
-typedef enum XfEventKind {
+typedef enum XfEventKind : int {
     XF_EVENT_PROGRESS = 0,  ///< 进度（步/增量推进）
     XF_EVENT_STEP_DONE = 1, ///< 步完成（携带 XfStepOutcome）
     XF_EVENT_DIAG     = 2,  ///< 诊断（转发的警告/错误）

@@ -60,7 +60,7 @@ extern "C" {
 typedef int32_t XfStatus;
 
 /// 严重级（对齐 Parasolid PK_ERROR severity 四级） [STABLE]
-typedef enum XfSeverity {
+typedef enum XfSeverity : int {
     XF_SEV_NONE    = 0,   ///< 无错误（仅 XF_OK 使用）
     XF_SEV_MILD    = 1,   ///< 可忽略的降级：如近似求值回退、格式回退到兼容模式
     XF_SEV_SERIOUS = 2,   ///< 操作失败：数据未产生，模型状态完好可重试（默认级别）

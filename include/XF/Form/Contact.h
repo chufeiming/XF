@@ -73,7 +73,7 @@ extern "C" {
 // `XfContact` 的类型声明在 XF/Core/Entity.h（L0 唯一登记点），此处不重复
 
 /// 接触状态（**整数：禁止用浮点比较状态**）
-typedef enum XfContactStatus {
+typedef enum XfContactStatus : int {
     XF_CONTACT_OPEN        = 0,  ///< 无接触
     XF_CONTACT_CLOSED_SLIP = 1,  ///< 闭合且滑移（法向罚 + 库仑切向）
     XF_CONTACT_STICK       = 2,  ///< 闭合且粘着（法向罚 + **切向弹性**）
@@ -82,7 +82,7 @@ typedef enum XfContactStatus {
 } XfContactStatus;
 
 /// 接触离散格式
-typedef enum XfContactAlg {
+typedef enum XfContactAlg : int {
     XF_CONTACT_ALG_SYMMETRIC_PENALTY  = 0,  ///< **默认**：对称罚（保持 SPD）
     XF_CONTACT_ALG_ASYM_PENALTY       = 1,  ///< 非对称罚（面-面）
     XF_CONTACT_ALG_AUGMENTED_LAGRANGE = 2,  ///< 增广拉格朗日（推荐乘子路径）
@@ -91,7 +91,7 @@ typedef enum XfContactAlg {
 } XfContactAlg;
 
 /// 摩擦模型
-typedef enum XfFrictionKind {
+typedef enum XfFrictionKind : int {
     XF_FRICTION_REGULARIZED = 0,  ///< **默认**：正则化 Coulomb（无 chatter）
     XF_FRICTION_COULOMB     = 1,  ///< 硬 Coulomb（可能 chatter）
     XF_FRICTION_TANAKA      = 2,  ///< 粘塑性摩擦

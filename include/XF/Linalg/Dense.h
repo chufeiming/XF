@@ -118,13 +118,13 @@ extern "C" {
 #endif
 
 /// 三角矩阵的存储半区（**不留空洞**；D-09 裁定 31）[STABLE]
-typedef enum XfDenseUplo {
+typedef enum XfDenseUplo : int {
     XF_DENSE_UPLO_LOWER = 0,  ///< 下三角（含对角线）
     XF_DENSE_UPLO_UPPER = 1   ///< 上三角（含对角线）
 } XfDenseUplo;
 
 /// 运算对象的转置标志（**不留空洞**；D-09 裁定 31）[STABLE]
-typedef enum XfDenseTrans {
+typedef enum XfDenseTrans : int {
     XF_DENSE_TRANS_N = 0,  ///< 不转置
     XF_DENSE_TRANS_T = 1   ///< 转置
 } XfDenseTrans;

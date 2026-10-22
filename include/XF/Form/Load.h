@@ -58,7 +58,7 @@ extern "C" {
 // `XfLoad` 的类型声明在 XF/Core/Entity.h（L0 唯一登记点），此处不重复
 
 /// 载荷种类
-typedef enum XfLoadKind {
+typedef enum XfLoadKind : int {
     XF_LOAD_CONCENTRATED  = 0,  ///< 集中力/力矩（节点）
     XF_LOAD_DISTRIBUTED   = 1,  ///< 分布体力（单元；恒定矢量或按边插值）
     XF_LOAD_PRESSURE      = 2,  ///< 面压力（法向为内法线；可带侧向偏置）

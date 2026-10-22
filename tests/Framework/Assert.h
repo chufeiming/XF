@@ -48,29 +48,29 @@ inline int& FailCount() { static int n = 0; return n; }
 
 /// 构造一个**越界枚举值**，用于验证 API 的负路径（越界必须被拒绝）。
 ///
-/// ⚠ **为什么不能直接 `static_cast<E>(99)`**：取值超出枚举取值范围时，
+/// ⚠ **为什么不能直接 `static_cast<E>(99)`（历史缘由）**：取值超出枚举取值范围时，
 ///   C++ 规定该转换的结果**未指定**，GCC 的 `-Wconversion` 会直接报错。
 ///   在 `-Werror` 下这让"测试越界防护"这件事本身无法被编译——
 ///   也就是说，**编译纪律会悄悄地把负路径测试挡在门外**。
-///   `memcpy` 对任意可平凡复制类型都是良定义的，且零告警。
-/// ⚠ **局部豁免 UBSan 的 `enum` 检查**（裁定 183 · B-1）
-///   `BadEnum` **故意**造越界枚举值来验证负路径 ⇒ 它的**读**在 C++ 里是 UB
-///   ⇒ UBSan `-fsanitize=enum` 必然报（实测 12 处）。⇒ ⇒ 只豁免**这一个检查**
-///   ⇒ ⇒ ⚠ **不得**全局关 `enum` 检查（那会放过**真实**的枚举越界）。
-#if defined(__GNUC__) || defined(__clang__)
-#  define XF_NO_SANITIZE_ENUM __attribute__((no_sanitize("enum")))
-#else
-#  define XF_NO_SANITIZE_ENUM
-#endif
+///   ⇒ 当时改用 `memcpy` 写入（对任意可平凡复制类型良定义、且零告警）。
+/// ⚠ **该绕行已随裁定 198 撤销**（2026-10-22）：全部公共枚举已**固定底层类型**
+///   （int）⇒ 越界 `static_cast` **良定义**（值落在底层类型范围内）⇒ 零告警、
+///   零 UB ⇒ ⇒ **原局部豁免（UBSan 的 `enum` 检查）已整条删除**（判据变严）
+///   ⇒ ⇒ ⚠ **不得**再引入绕过（那会放过**真实**的枚举越界）。
+///   （原第 60–64 行的 `XF_NO_SANITIZE_ENUM` 宏块 —— GCC/Clang 分支与其
+///   非 GCC/Clang 分支两处定义 —— **已删除**；引用本行者请改看本节说明。）
+///   ⚠ 历史记录保留在 `docs/DEFECTS/evidence/sanitizer_baseline.md`（B-1）
+///   与 `docs/DEFECTS/D-10-dense-rulings.md`（裁定 183 · B-1 · 保持不动）。
+///   ⇒ 越界值的构造现在统一走 `static_cast`（见下）。
 
 template <typename E>
-XF_NO_SANITIZE_ENUM inline E BadEnum(int32_t raw)
+inline E BadEnum(int32_t raw)
 {
     static_assert(sizeof(E) == sizeof(int32_t),
                   "BadEnum 仅适用于 4 字节枚举（XF 全部枚举皆然）");
-    E e{};
-    std::memcpy(&e, &raw, sizeof(e));
-    return e;
+    // ⚠ 固定底层类型（int）的枚举：越界 `static_cast` **良定义**
+    //   （值落在底层类型范围内）⇒ 不触发 UBSan 的 `enum` 检查 ⇒ 豁免已不需要。
+    return static_cast<E>(raw);
 }
 
 /// 记录一条失败（不中断套件——见文件头）

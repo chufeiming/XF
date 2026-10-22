@@ -58,7 +58,7 @@ extern "C" {
 #endif
 
 /// 修复流水线的步骤（**顺序不可交换**，§9.1）[STABLE]
-typedef enum XfRepairStep {
+typedef enum XfRepairStep : int {
     XF_REPAIR_STEP_NONE      = 0,  ///< 无步骤（占位值；0 不参与流水线）
     XF_REPAIR_STEP_WELD      = 1,  ///< ①重复节点合并（**改变节点集**）
     XF_REPAIR_STEP_SEW       = 2,  ///< ②自由边/重复面检测与缝合（**改变面表**）
@@ -69,7 +69,7 @@ typedef enum XfRepairStep {
 } XfRepairStep;
 
 /// 单个修复动作的处置方式（**报告与执行的分离在此成码**）[STABLE]
-typedef enum XfRepairAction {
+typedef enum XfRepairAction : int {
     XF_REPAIR_ACT_NONE       = 0,  ///< 无动作
     XF_REPAIR_ACT_AUTO       = 1,  ///< **已自动执行**（低风险：翻转、节点合并）
     XF_REPAIR_ACT_REPORT     = 2,  ///< **只报告未执行**（高风险：塌陷/删除/改族）

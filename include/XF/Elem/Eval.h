@@ -105,7 +105,7 @@ extern "C" {
  *       把 A 项读成 B 项——症状是"某些单元算出了别的单元的结果"。
  * @see XfElemPlan
  */
-typedef enum XfEvalItem {
+typedef enum XfEvalItem : int {
     XF_EVAL_ITEM_SHAPE     = 0,  ///< 形函数值 + 梯度（shapeEval/shapeGrad，**必填**）
     XF_EVAL_ITEM_STIFF     = 1,  ///< 刚度矩阵（stiffness，**必填**）
     XF_EVAL_ITEM_INT_FORCE = 2,  ///< 内力向量（internalForce，**必填**）

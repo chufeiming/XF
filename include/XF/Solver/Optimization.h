@@ -57,7 +57,7 @@ extern "C" {
 #endif
 
 /// 优化类型
-typedef enum XfOptKind {
+typedef enum XfOptKind : int {
     XF_OPT_TOPOLOGY = 0,  ///< 拓扑优化（SIMP；密度场为设计变量）
     XF_OPT_SIZE     = 1,  ///< 尺寸优化（杆件截面/板厚为设计变量）
     XF_OPT_SHAPE    = 2,  ///< 形状优化（节点坐标为设计变量）
@@ -66,7 +66,7 @@ typedef enum XfOptKind {
 } XfOptKind;
 
 /// 灵敏度算法
-typedef enum XfSensMethod {
+typedef enum XfSensMethod : int {
     XF_SENS_ADJOINT   = 0,  ///< 伴随法（**默认**；一次求解得全部梯度）
     XF_SENS_FD        = 1,  ///< 前向差分（校核用）
     XF_SENS_COMPLEX   = 2,  ///< 复步法（复数变量、无需伴随实现）
@@ -84,7 +84,7 @@ typedef struct XfOptFilter {
 } XfOptFilter;
 
 /// 代理模型种类
-typedef enum XfSurrogateKind {
+typedef enum XfSurrogateKind : int {
     XF_SURRO_NONE   = 0,  ///< 无（直接用真实模型）
     XF_SURRO_RBF    = 1,  ///< 径向基函数（少样本光滑插值）
     XF_SURRO_POD    = 2,  ///< 本征正交分解（降阶；需要快照集）

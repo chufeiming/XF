@@ -254,7 +254,7 @@ extern "C" {
 
 /// 矩阵对称性（由**调用方**声明；本层**不推断、不抽查**——显式校验归
 ///       `Oper.h` 的 `XfMat_CheckSymmetry`）[STABLE]
-typedef enum XfMatSymmetry {
+typedef enum XfMatSymmetry : int {
     XF_MAT_GENERAL    = 0,  ///< 一般矩阵（耗尽显式动力学、非对称耦合块）
     XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半
     XF_MAT_SKEW       = 2,  ///< 反对称（陀螺项）
@@ -262,7 +262,7 @@ typedef enum XfMatSymmetry {
 } XfMatSymmetry;
 
 /// 求解算法族 [STABLE]
-typedef enum XfSolverKind {
+typedef enum XfSolverKind : int {
     XF_DIRECT_LU      = 0,  ///< 多frontal 直接法（超节点 LU）——大规模稀疏主力
     XF_DIRECT_LDLT    = 1,  ///< 对称 LDL^T（无 pivot，SPD 专用，比 LU 快 ~30%）
     XF_ITER_PCG       = 2,  ///< 预条件共轭梯度（SPD，内存 O(nnz)，可超内存）

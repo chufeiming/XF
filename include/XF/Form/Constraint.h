@@ -68,7 +68,7 @@ extern "C" {
 // `XfConstraint` 的类型声明在 XF/Core/Entity.h（L0 唯一登记点），此处不重复
 
 /// 约束种类
-typedef enum XfConstraintKind {
+typedef enum XfConstraintKind : int {
     XF_CON_SPC        = 0,  ///< 单点约束（自由度固定到给定值）
     XF_CON_DPC        = 1,  ///< 位移约束（按方向约束，可给刚体运动量）
     XF_CON_MPC_LINEAR = 2,  ///< 一般线性多点头约束 `T·u = c`
@@ -78,14 +78,14 @@ typedef enum XfConstraintKind {
 } XfConstraintKind;
 
 /// 刚性梁类型（RBE 族）
-typedef enum XfRbeType {
+typedef enum XfRbeType : int {
     XF_RBE1 = 0,  ///< 刚性：主节点全自由度带动从节点全部自由度
     XF_RBE2 = 1,  ///< 刚性：仅转动耦合（保留从节点平动自由）
     XF_RBE3 = 2   ///< 刚性：加权（分布权重可给）
 } XfRbeType;
 
 /// 约束施加策略（**判据函数的输出**，见文件头第二段）
-typedef enum XfConstraintMethod {
+typedef enum XfConstraintMethod : int {
     XF_CONMETHOD_DIRECT_ROW = 0,  ///< 直接稀疏行：把 MPC 系数行并入系统矩阵
     XF_CONMETHOD_STATIC_COND   = 1,  ///< 静力凝聚：消掉从自由度再回代（**默认**）
     XF_CONMETHOD_PENALTY       = 2   ///< 罚：仅在凝聚不可行时使用（不精确）

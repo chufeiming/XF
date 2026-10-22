@@ -105,7 +105,7 @@ R_FN002 = "FN002"   # 族名简称清单与公共头族表漂移
 R_FN003 = "FN003"   # 消歧登记行缺「规则 + 理由」
 R_FN004 = "FN004"   # 撞名 tail 未登记（须逐条给出消歧规则）→ --strict
 
-ENUM_RE = re.compile(r"typedef\s+enum\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{")
+ENUM_RE = re.compile(r"typedef\s+enum\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z_][A-Za-z0-9_]*)?\s*\{")
 MEMBER_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(=|$)")
 
 # 变更记录区（裁定 173④）

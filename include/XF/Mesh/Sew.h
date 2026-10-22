@@ -134,7 +134,7 @@ extern "C" {
 #endif
 
 /// 破面原因（`XfFaceBreak.reason`；**由轻到重**，前四项均不阻止求解）[STABLE]
-typedef enum XfSewBreakReason {
+typedef enum XfSewBreakReason : int {
     XF_SEW_BREAK_NONE          = 0,  ///< 无破面（清单为空时的占位值）
     XF_SEW_BREAK_NOT_CONFORM   = 1,  ///< 非协调：共面而节点集不一致（悬挂节点）
     XF_SEW_BREAK_CRACK         = 2,  ///< 缝隙：拓扑缝合成功但几何校验失败（§4.3）

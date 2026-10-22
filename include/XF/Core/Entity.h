@@ -60,7 +60,7 @@ extern "C" {
  *   它描述的是"一段数据以何种类型存放"，与"场"无关——
  *   矩阵的数值、结果的场、材料的状态都用它 ⇒ 它是**存储**概念，归 L0。
  */
-typedef enum XfValueKind {
+typedef enum XfValueKind : int {
     XF_VALUE_F64  = 0,  ///< 双精度（结构/热的主力）
     XF_VALUE_F32  = 1,  ///< 单精度（显式大网格主路径：2× 带宽与缓存优势）
     XF_VALUE_I32  = 2,  ///< 32 位整型（连接/编号/状态量）

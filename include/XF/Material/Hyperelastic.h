@@ -54,7 +54,7 @@ extern "C" {
 #endif
 
 /// 应变能族（**注册表键**；枚举只追加）
-typedef enum XfStrainEnergyKind {
+typedef enum XfStrainEnergyKind : int {
     XF_HYPER_STVK       = 0,  ///< St. Venant-Kirchhoff（各向同性线性化超弹）
     XF_HYPER_MOONEY     = 1,  ///< Mooney-Rivlin（不可压橡胶首选）
     XF_HYPER_NEO_HOOKEAN = 2, ///< Neo-Hookean（不可压橡胶基线）

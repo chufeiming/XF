@@ -95,16 +95,16 @@ XfFatigueCurve MakeSnCurve()
     return c;
 }
 
-/// 构造**越界枚举值**（`99`）：`static_cast<XfMeanStressKind>(99)` 会触发
-/// `-Wconversion`（「超出枚举取值范围 ⇒ 转换结果未指定」）⇒ 改用**同宽字节写入**，
-/// 语义等价（枚举底层类型宽度 ≥ 1 字节，低字节写 `99` ⇒ 值 = `99`）。
+/// 构造**越界枚举值**（`99`）：枚举已**固定底层类型（int）**（裁定 198）⇒
+/// `static_cast` 到该枚举**良定义**（值落在底层类型范围内）⇒ 不再触发
+/// `-Wconversion`，也不再触发 UBSan 的 `enum` 检查 ⇒ ⇒ **无需字节写入**。
+/// ⚠ 该枚举的合法成员最大值实测为 22 ⇒ 99 必越界（负路径的前提）。
 XfMeanStressKind InvalidMeanKind()
 {
-    XfMeanStressKind kind = XF_MEAN_NONE;
-    unsigned char raw[sizeof(XfMeanStressKind)] = {0};
-    raw[0] = 99u;
-    std::memcpy(&kind, raw, sizeof(kind));
-    return kind;
+    // ⚠ 刻意造一个越界值：值 99 超出该枚举的**合法成员集合**，
+    //   但仍在其底层类型（int）的范围内 ⇒ 转换良定义、读亦良定义。
+    // ⚠ 负路径用例必须造**真越界**值（不是合法成员的别名）。
+    return static_cast<XfMeanStressKind>(99);
 }
 
 /// 相对误差（用于闭式 oracle 的容差比较）

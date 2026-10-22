@@ -55,7 +55,7 @@ extern "C" {
 #define XF_DAMAGE_D_MAX 0.999999
 
 /// 损伤变量族（**注册表键**）
-typedef enum XfDamageKind {
+typedef enum XfDamageKind : int {
     XF_DAMAGE_SCALAR_ISOTROPIC = 0, ///< 各向同性标量损伤（最常用）
     XF_DAMAGE_TENSOR_KRON       = 1, ///< Kronecker 型张量损伤（主拉应变驱动）
     XF_DAMAGE_MULTIAXIAL         = 2,  ///< 多轴（等效拉应力 + 交互）
@@ -65,7 +65,7 @@ typedef enum XfDamageKind {
 } XfDamageKind;
 
 /// 损伤驱动量（**决定判据形式与历史需求**）
-typedef enum XfDamageDriveKind {
+typedef enum XfDamageDriveKind : int {
     XF_DAMAGE_DRIVE_STRESS = 0,  ///< 名义/有效应力阈值（应力型；瞬态级）
     XF_DAMAGE_DRIVE_ENERGY = 1,  ///< 历史耗散能阈值（能量型；**历史级**）
     XF_DAMAGE_DRIVE_STRAIN = 2,  ///< 等效拉应变阈值（准脆；瞬态级）

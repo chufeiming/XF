@@ -161,7 +161,7 @@ TOOL_VERSION = "rev4"
 
 VER_RE = re.compile(r"#define\s+XF_VERSION_(MAJOR|MINOR|PATCH)\s+(\d+)")
 SIG_RE = re.compile(r"^[A-Za-z_][\w \t\*]*\bXf[A-Za-z0-9_]+\s*\([^;{]*\)\s*;", re.M)
-ENUM_RE = re.compile(r"typedef\s+enum\s+(\w+)\s*\{(.*?)\}\s*\1\s*;", re.S)
+ENUM_RE = re.compile(r"typedef\s+enum\s+(\w+)\s*(?::\s*\w+)?\s*\{(.*?)\}\s*\1\s*;", re.S)
 # ⚠ **rev2 只把 rev1 的捕获组改成具名组**（`FIELD_RE` 的**匹配集合与 rev1
 #   逐条相同**）⇒ 类型白名单**一字未动** ⇒ 失明集合不变 ⇒ 可比性成立。
 FIELD_RE = re.compile(

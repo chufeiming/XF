@@ -176,7 +176,7 @@ extern "C" {
 #define XF_LINALG_EIGEN_BASIS   XF_MAKE_STATUS(XF_SEG_LINALG, 11)  ///< 子空间正交化失效：重正交后基向量仍近似相关
 
 /// 特征求解算法族 [STABLE]
-typedef enum XfEigenKind {
+typedef enum XfEigenKind : int {
     XF_EIGEN_NONE          = 0,  ///< 不求解（占位；`opts.kind` 必填其余值）
     XF_EIGEN_LANCZOS_SYM   = 1,  ///< Lanczos + 三对角化：**对称默认**（结构/模态）
     XF_EIGEN_BLOCK_LANCZOS = 2,  ///< 块 Lanczos 子空间迭代：需要较多阶时

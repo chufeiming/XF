@@ -56,7 +56,7 @@ extern "C" {
 #endif
 
 /// 网格文件格式
-typedef enum XfMeshFormat {
+typedef enum XfMeshFormat : int {
     XF_MESHIO_XCM     = 0,  ///< XF 自有二进制（**工作格式**：无损、可并行写）
     XF_MESHIO_VTK_LEGACY = 1,///< VTK legacy（.vtk）
     XF_MESHIO_VTU     = 2,  ///< VTK XML 非结构化（.vtu）
@@ -64,7 +64,7 @@ typedef enum XfMeshFormat {
 } XfMeshFormat;
 
 /// 网格坐标单位标记（**必填**：缺单位就是 1000 倍错误）
-typedef enum XfMeshUnitTag {
+typedef enum XfMeshUnitTag : int {
     XF_MESHUNIT_M      = 0,  ///< 米（SI）
     XF_MESHUNIT_MM     = 1,  ///< 毫米（机械 CAE 事实标准）
     XF_MESHUNIT_CM     = 2,  ///< 厘米

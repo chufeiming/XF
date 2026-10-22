@@ -117,7 +117,7 @@ typedef struct XfTolSet {
 } XfTolSet;
 
 /// 可换算的物理量纲（本层只做**同一量纲内**的线性/仿射换算）
-typedef enum XfUnitDim {
+typedef enum XfUnitDim : int {
     XF_UNITDIM_LENGTH     = 0,  ///< 长度（SI m）
     XF_UNITDIM_MASS       = 1,  ///< 质量（SI kg）
     XF_UNITDIM_TIME       = 2,  ///< 时间（SI s）

@@ -87,13 +87,13 @@ extern "C" {
 #endif
 
 /// 时间积分格式
-typedef enum XfHeatScheme {
+typedef enum XfHeatScheme : int {
     XF_HEAT_BE = 0,  ///< 后向欧拉（一阶；**有相变时的默认**）
     XF_HEAT_CN = 1   ///< Crank-Nicolson（二阶；**无相变时默认**）
 } XfHeatScheme;
 
 /// 相变类型
-typedef enum XfPhaseKind {
+typedef enum XfPhaseKind : int {
     XF_PHASE_NONE      = 0,  ///< 无相变（纯导热）
     XF_PHASE_MELT      = 1,  ///< 熔化（固→液，**吸热**）
     XF_PHASE_FREEZE    = 2,  ///< 凝固（液→固，放热）

@@ -55,7 +55,7 @@ extern "C" {
 #endif
 
 /// 对称变换类型（**只探测不施加**，ADR-05-8）[STABLE]
-typedef enum XfSymmKind {
+typedef enum XfSymmKind : int {
     XF_SYMM_NONE         = 0,  ///< 无（占位值；不是合法候选）
     XF_SYMM_MIRROR       = 1,  ///< 镜像（平面反射）：群阶 2，保留比例 1/2
     XF_SYMM_ROT          = 2,  ///< 旋转：绕轴转 `2π/order`，群阶 order
@@ -63,7 +63,7 @@ typedef enum XfSymmKind {
 } XfSymmKind;
 
 /// 全链路校验项（§10.3 的五项，**缺一不可**）[STABLE]
-typedef enum XfSymmCheckItem {
+typedef enum XfSymmCheckItem : int {
     XF_SYMCHK_NONE       = 0, ///< 无（占位值）
     XF_SYMCHK_LOAD       = 1, ///< ①载荷对称性（镜像载荷 = 法向反号、切向不变）
     XF_SYMCHK_CONSTRAINT = 2, ///< ②约束对称性（SPC 须成对镜像）
@@ -74,7 +74,7 @@ typedef enum XfSymmCheckItem {
 } XfSymmCheckItem;
 
 /// 谱奇偶分离状态（**只有 L8/L9 能在求解后回填**，§10.4）[STABLE]
-typedef enum XfSymmParity {
+typedef enum XfSymmParity : int {
     XF_SYMM_PARITY_UNVERIFIED = 0, ///< 未验证（L3 唯一可给出的值）
     XF_SYMM_PARITY_EVEN        = 1, ///< 谱按奇偶分离 → 对称性杠杆成立
     XF_SYMM_PARITY_ODD         = 2, ///< 谱按奇偶分离（反对称侧主导）

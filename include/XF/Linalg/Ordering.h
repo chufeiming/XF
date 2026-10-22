@@ -106,7 +106,7 @@ extern "C" {
 #define XF_LINALG_FILL_EXCEED  XF_MAKE_STATUS(XF_SEG_LINALG, 6)  ///< 预估填充 nnz(L) 超上限（单位见 XfOrderingOpts）
 
 /// 排序算法族 [STABLE]
-typedef enum XfOrderingKind {
+typedef enum XfOrderingKind : int {
     XF_ORDER_NATURAL = 0,  ///< 自然序（不排序）：对照基线，用于量化排序收益
     XF_ORDER_AMD     = 1,  ///< 近似最小度：**对称直解默认**（`04 篇 §5.1`）
     XF_ORDER_AMDE    = 2,  ///< 带外部度权重的 AMD：已知分块/分区时的更优选择

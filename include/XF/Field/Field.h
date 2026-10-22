@@ -77,7 +77,7 @@ extern "C" {
 /// 场的数据类型 = L0 的 `XfValueKind`（存储概念，L0 登记，见 `Core/Entity.h`）
 
 /// 场量的挂载位置 [STABLE]
-typedef enum XfFieldLoc {
+typedef enum XfFieldLoc : int {
     XF_LOC_NODE = 0,  ///< 节点插值（位移/温度/速度）：按节点自由度编号
     XF_LOC_CENT = 1,  ///< 单元中心（CFD 混合未知量）：每单元若干分量
     XF_LOC_GP   = 2   ///< 积分点（应力/应变）：**不常驻场向量**，见文件头说明

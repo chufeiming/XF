@@ -59,7 +59,7 @@ extern "C" {
 #endif
 
 /// 模型文件格式
-typedef enum XfModelFormat {
+typedef enum XfModelFormat : int {
     XF_MODELIO_XFM  = 0,  ///< XF 模型（二进制，**工作格式**：无损）
     XF_MODELIO_XFT  = 1,  ///< XF 模型文本（调试、版本对比用）
     XF_MODELIO_JSON = 2   ///< JSON（宿主集成用；双精度按十进制文本保精度）

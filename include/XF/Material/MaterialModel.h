@@ -78,7 +78,7 @@ extern "C" {
 #define XF_MATL_FLAG_COMMIT 0x4  ///< 已提交（步末老化后的状态）
 
 /// 本构族（**注册表键**；同族可有多个 vtable 实例，按卡数据区分）
-typedef enum XfMatlKind {
+typedef enum XfMatlKind : int {
     XF_MATL_ELASTIC       = 0,  ///< 线性/各向同性弹性（无状态）
     XF_MATL_ORTHO_ELASTIC = 1,  ///< 正交各向异性弹性（无状态）
     XF_MATL_PLASTIC       = 2,  ///< 弹塑性（见 `Material/Plasticity.h`）
@@ -91,7 +91,7 @@ typedef enum XfMatlKind {
 } XfMatlKind;
 
 /// 状态持久化级别（**决定状态缓冲的物理布局**，ADR-M3）
-typedef enum XfMatlPersistClass {
+typedef enum XfMatlPersistClass : int {
     XF_MATL_PERSIST_EPHEMERAL = 0, ///< 瞬态：由当前增量纯函数重算，**不存**
     XF_MATL_PERSIST_STEP      = 1, ///< 步级：跨增量存活，步末随 Arena 复位
     XF_MATL_PERSIST_HISTORY   = 2  ///< 历史级：跨分析步存活，独立 Arena 常驻

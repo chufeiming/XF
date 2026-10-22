@@ -62,7 +62,7 @@ extern "C" {
 #define XF_QUALITY_HIST_BINS 32
 
 /// 质量指标族（**六个度量互不可替代**，§8.1）[STABLE]
-typedef enum XfQualityMetric {
+typedef enum XfQualityMetric : int {
     XF_METRIC_ASPECT      = 0,  ///< ①长宽比：理想 1.0，越大越差（族相关定义，见 §8.1①）
     XF_METRIC_SKEW        = 1,  ///< ②扭曲度 [0,1]：0 = 理想形状，1 = 退化
     XF_METRIC_WARP        = 2,  ///< ③翘曲度（四点不共面度；QUAD4 对它极敏感）
@@ -73,7 +73,7 @@ typedef enum XfQualityMetric {
 } XfQualityMetric;
 
 /// 质量分级（**Q3 拒绝求解、Q4 连建网格都不允许**，§8.2）[STABLE]
-typedef enum XfQualityGrade {
+typedef enum XfQualityGrade : int {
     XF_QG_Q0     = 0,  ///< 好：正常求解
     XF_QG_Q1     = 1,  ///< 可接受：正常求解 + XF_DIAG_NOTE
     XF_QG_Q2     = 2,  ///< 差：XF_DIAG_WARNING（结果可信但精度存疑）

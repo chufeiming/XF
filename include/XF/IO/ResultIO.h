@@ -55,7 +55,7 @@ extern "C" {
 #endif
 
 /// 结果文件格式
-typedef enum XfResultFormat {
+typedef enum XfResultFormat : int {
     XF_RESIO_XCR  = 0,  ///< XF 自有（**归档/工作格式**：无损、可随机访问）
     XF_RESIO_VTK  = 1,  ///< VTK（交换格式：ParaView/CFD-Post 直读）
     XF_RESIO_HDF5 = 2,  ///< HDF5（交换格式：大结果生态）
@@ -63,7 +63,7 @@ typedef enum XfResultFormat {
 } XfResultFormat;
 
 /// 场数据存储精度
-typedef enum XfResultStoreKind {
+typedef enum XfResultStoreKind : int {
     XF_STORE_F64 = 0,  ///< 双精度（默认；体积大一倍）
     XF_STORE_F32 = 1   ///< 单精度 + 逐块校验和（**大结果推荐**）
 } XfResultStoreKind;

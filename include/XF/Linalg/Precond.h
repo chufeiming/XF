@@ -237,7 +237,7 @@ extern "C" {
 ///     **声明**（`XfMatDesc.symmetry`），**不推断、不抽查**（对称性的显式校验
 ///     走 `Oper.h` 的 `XfMat_CheckSymmetry`）⇒ 与既有族门同源。
 ///   · 对称问题上合法的族：**NONE / JACOBI / IC / SA_AMG**。
-typedef enum XfPrecondKind {
+typedef enum XfPrecondKind : int {
     XF_PRECOND_NONE    = 0,  ///< 不预条件（仅用于对照与残差核对）
     XF_PRECOND_JACOBI  = 1,  ///< 对角：O(n) 存储，兜底用（**不会让迭代变慢**）
     XF_PRECOND_ILU0    = 2,  ///< ILU(0)：无丢弃的不完全分解，显式动力学主路径

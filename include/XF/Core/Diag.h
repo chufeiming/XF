@@ -46,7 +46,7 @@ extern "C" {
 #endif
 
 /// 诊断级别（对标 ANSYS 的 message class：输出/警告/错误/致命） [STABLE]
-typedef enum XfDiagLevel {
+typedef enum XfDiagLevel : int {
     XF_DIAG_INFO    = 0,   ///< 信息：正常进度与里程碑
     XF_DIAG_NOTE    = 1,   ///< 注意：可忽略的降级或近失稳提示
     XF_DIAG_WARNING = 2,   ///< 警告：结果可信但模型有瑕疵（单元畸变、迭代接近上限）

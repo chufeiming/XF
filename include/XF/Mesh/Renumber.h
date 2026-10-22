@@ -57,7 +57,7 @@ extern "C" {
 #endif
 
 /// 排序方法（**默认用 AUTO**：按维数与域数选，§6.3 步 2）[STABLE]
-typedef enum XfOrderMethod {
+typedef enum XfOrderMethod : int {
     XF_ORDER_NATURAL = 0,  ///< 保持导入序（退化兜底/一次性检查，不优化任何目标）
     XF_ORDER_AMD     = 1,  ///< 近似最小度（**对称模式主路径**，3D 默认）
     XF_ORDER_COLAMD  = 2,  ///< 列近似最小度（非对称模式）
@@ -67,7 +67,7 @@ typedef enum XfOrderMethod {
 } XfOrderMethod;
 
 /// 重排对象（**三种对象、三个图**，不可混用）[STABLE]
-typedef enum XfRenumberTarget {
+typedef enum XfRenumberTarget : int {
     XF_RENUM_NONE = 0,  ///< 不重排（仅统计 profile）
     XF_RENUM_NODE = 1,  ///< 节点重编号（图 = 单元邻接的节点投影）
     XF_RENUM_ELEM = 2,  ///< 单元重编号（图 = 共面/共边的单元邻接）

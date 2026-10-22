@@ -875,6 +875,21 @@ if(Python3_FOUND)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/determinism.py
                      --root ${CMAKE_SOURCE_DIR})
     set_tests_properties(gate_determinism PROPERTIES TIMEOUT 1800)
+    # G14 失败矩阵门禁（`tools/failmatrix.py`）的**到期判据**反例自测（裁定 200）。
+    # ⚠ 它锁住三件事：① **路径无关**（头搬家 ⇒ 到期判据**仍活着** ⇒ 仍按
+    #   「已到期」判红 ⇒ **不是**「因为路径缺失才红」）；② **前提缺失 ⇒ 判红**
+    #   （判据失能 ⇒ 不许伪装成「还没到期」）；③ **既有保守口径一条未放松**
+    #   （`头rev` 读不出来 ⇒ 仍不判红 + 显式点出）。
+    # 自证见 `tests/Unit/Gate/TestFailmatrixExpiry.py`。
+    add_test(NAME gate_failmatrix_expiry_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestFailmatrixExpiry.py)
+    # G8 确定性门禁（`tools/determinism.py`）的**源清单缺项**反例自测（裁定 200）。
+    # ⚠ 清单里点名的源文件被搬家 / 改名 ⇒ 必须**点名报出**并判红（退出码 2）
+    #   ⇒ 不再「静默从清单里消失」（那会让门禁带着**残缺的**被测集照样跑，
+    #   只剩「探针编译失败」这种误导性症状）。
+    # 自证见 `tests/Unit/Gate/TestDeterminismSources.py`。
+    add_test(NAME gate_determinism_sources_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestDeterminismSources.py)
     # G5-ptr 指针字段门禁：公共结构体**指针字段**槽位（存在性 · 序号 · 指针类别）
     # （`tools/abi_ptr.py`）。⚠ 与 G5（`tools/abi.py`）**互补**：G5 的 `FIELD_RE`
     # 类型候选表里没有 `void` ⇒ 非 const `void*` 字段不进 G5 快照 ⇒ 它们的增 / 删 /
@@ -980,6 +995,8 @@ if(Python3_FOUND)
                          gate_handle_outdepth gate_handle_outdepth_selftest
                          gate_dispatch_selftest
                          gate_ruling_ref gate_ruling_ref_selftest
+    gate_failmatrix_expiry_selftest
+    gate_determinism_sources_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING

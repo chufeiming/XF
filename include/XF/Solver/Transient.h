@@ -78,14 +78,14 @@ extern "C" {
 #endif
 
 /// Newmark 积分格式
-typedef enum XfNewmarkKind {
+typedef enum XfNewmarkKind : int {
     XF_NEWMARK_AVERAGE_ACCEL = 0,  ///< 平均加速度（β=1/4, γ=1/2；**默认，无阻尼**）
     XF_NEWMARK_LINEAR_ACCEL = 1,  ///< 线性加速度（β=1/8, γ=1/2；条件稳定）
     XF_NEWMARK_GENERAL      = 2   ///< 通用（由 beta/gamma 给定；须 γ ≥ β/2）
 } XfNewmarkKind;
 
 /// 阻尼模型
-typedef enum XfDampingKind {
+typedef enum XfDampingKind : int {
     XF_DAMP_NONE     = 0,  ///< 无阻尼（模态/自由振动）
     XF_DAMP_RAYLEIGH = 1,  ///< Rayleigh（α·M + β·K；**默认**，两点标定）
     XF_DAMP_MODAL    = 2,  ///< 模态阻尼（各阶独立给 ζ；实物标定首选）
