@@ -882,6 +882,16 @@ if(Python3_FOUND)
     # 自证见 `tests/Unit/Gate/TestGatePremise.py`（21 条断言）。
     add_test(NAME gate_premise
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestGatePremise.py)
+    # 门禁「**显式豁免开关**」`--allow-missing-premise` 的反例自测
+    # （`GATE-PREMISE-SANDBOX-FLAG` · 裁定 202 ⑨）。
+    # ⚠ 它锁住四件事：① **默认判据一字不变**（不带开关 ⇒ 前提缺失照旧判红：
+    #   lint / plancheck / unimplscan ⇒ 1 · deadopts ⇒ 2）；② 带开关 ⇒ 前提缺失
+    #   **仍打印**「前提缺失 N 处」（留痕）但不再判红；③ **豁免只作用于前提缺失**
+    #   ⇒ 真实违规**仍判红**（阴性对照）；④ **豁免必须显式** ⇒ 未接入该开关的
+    #   门禁**拒绝**该开关（depscan ⇒ rc=2）⇒ 不存在「自动识别沙箱」的隐式兜底。
+    # 自证见 `tests/Unit/Gate/TestGatePremiseExempt.py`。
+    add_test(NAME gate_premise_exempt
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestGatePremiseExempt.py)
     # G14 失败矩阵门禁（`tools/failmatrix.py`）的**到期判据**反例自测（裁定 200）。
     # ⚠ 它锁住三件事：① **路径无关**（头搬家 ⇒ 到期判据**仍活着** ⇒ 仍按
     #   「已到期」判红 ⇒ **不是**「因为路径缺失才红」）；② **前提缺失 ⇒ 判红**
@@ -1005,6 +1015,7 @@ if(Python3_FOUND)
     gate_failmatrix_expiry_selftest
     gate_determinism_sources_selftest
     gate_premise
+    gate_premise_exempt
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING

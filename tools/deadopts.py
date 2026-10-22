@@ -1398,14 +1398,14 @@ def analyze(root: pathlib.Path, whole_copy: bool = True) -> dict:
     inc = root / "include" / "XF"
     if not inc.is_dir():
         print(f"deadopts: 公共头目录不存在：{inc}", file=sys.stderr)
-        raise SystemExit(2)
+        _premise_guard("公共头目录不存在")
     structs, header_files = collect_headers(inc, root)
     if header_files == 0:
-        print("deadopts: 公共头基数为 0 —— 门禁假绿，判红", file=sys.stderr)
-        raise SystemExit(2)
+        print("deadopts: 公共头基数为 0 —— 门禁假绿，" + _premise_tail(), file=sys.stderr)
+        _premise_guard("公共头基数为 0")
     if not structs:
-        print("deadopts: 公共结构体基数为 0 —— 门禁假绿，判红", file=sys.stderr)
-        raise SystemExit(2)
+        print("deadopts: 公共结构体基数为 0 —— 门禁假绿，" + _premise_tail(), file=sys.stderr)
+        _premise_guard("公共结构体基数为 0")
 
     struct_names = {s.name for s in structs}
     # 字段名 → 拥有该字段的结构体集合（名字级证据的歧义判定用）
@@ -2000,7 +2000,12 @@ def main() -> int:
                     help="把「实现未落地」（W001）也按判红处理（默认只提示）")
     ap.add_argument("--selftest", action="store_true",
                     help="跑反例自测：造违规样本 ⇒ 必须被抓到（样本只在临时目录）")
+    ap.add_argument("--allow-missing-premise", action="store_true",
+                    help="**显式**豁免「判据前提缺失 ⇒ 判红」：前提缺失仍照常"
+                         "打印（留痕），但不再判红（只给故意构造的沙箱树用）")
     args = ap.parse_args()
+    global _ALLOW_MISSING_PREMISE      # ⚠ 落位在 `args` 之后 ⇒ 不移动上方行号
+    _ALLOW_MISSING_PREMISE = args.allow_missing_premise
     if args.selftest:
         return selftest()
     root = pathlib.Path(args.root).resolve()
@@ -2010,6 +2015,47 @@ def main() -> int:
     registry = build_registry(root, reg_path)
     code, _ = run(root, registry, args.strict, args.report, args.strict_pending)
     return code
+
+
+# ⚠ **显式豁免开关**（`GATE-PREMISE-SANDBOX-FLAG`）：「前提缺失 ⇒ 判红」的
+#   **显式**豁免通道。
+#   · 默认 False ⇒ 前提缺失**照旧判红**（退出码 2 不变；判据只加严、不放松）。
+#   · 只有命令行**显式**带 `--allow-missing-premise` 时才为 True ⇒ 前提缺失
+#     **仍照常打印**（留痕）但**不判红**，门禁继续跑完并给出**真实**结论。
+#   · **没有自动识别**：不存在「看起来像沙箱就放过」的隐式兜底 ⇒ 豁免必须
+#     由调用方逐点声明（XF 铁律：豁免必须显式）。
+#   · ⚠ **落位理由**：本文件的行号被 `docs/DEFECTS/evidence/**` 引用（最晚
+#     一处在本文件 `main()` 内的 `--register` 选项上）⇒ 新增代码必须落在
+#     **最后一行引用之后**（XF 纪律：行号是移动靶）。
+_ALLOW_MISSING_PREMISE = False
+
+# ⚠ 前提缺失的原因清单（**只在显式豁免模式下才非空**）⇒ 豁免时留痕用。
+_PREMISE_REASONS: list[str] = []
+
+
+def _premise_tail() -> str:
+    """前提守卫的结论尾巴。
+
+    ⚠ **默认 ⇒ 「判红」**（与既有输出**逐字一致** ⇒ 默认判据未放松）；
+      显式豁免 ⇒ 「已按 --allow-missing-premise 显式豁免（不判红）」。
+    """
+    if _ALLOW_MISSING_PREMISE:
+        return "已按 --allow-missing-premise 显式豁免（不判红）"
+    return "判红"
+
+
+def _premise_guard(reason: str) -> None:
+    """前提守卫的**统一出口**（`GATE-PREMISE-SANDBOX-FLAG`）。
+
+    ⚠ 默认 ⇒ **判红**（`SystemExit(2)`，与既有语义逐字一致）；
+      显式豁免 ⇒ **只记下原因并放行**（门禁继续跑完，给出真实结论）。
+    ⚠ 豁免**必须显式**：只有命令行带 `--allow-missing-premise` 才放行
+      ⇒ 不存在「看起来像沙箱就放过」的隐式兜底。
+    """
+    if _ALLOW_MISSING_PREMISE:
+        _PREMISE_REASONS.append(reason)
+        return
+    raise SystemExit(2)
 
 
 def _collect_src_checked(src_dir: pathlib.Path, root: pathlib.Path) -> tuple:
@@ -2028,16 +2074,27 @@ def _collect_src_checked(src_dir: pathlib.Path, root: pathlib.Path) -> tuple:
 
     ⚠ **与既有守卫同款**：公共头侧已有 `include/XF` 不存在 / 头基数 0 /
       结构体基数 0 三道守卫（`analyze()` 开头）⇒ 本守卫补上**实现侧**的对称项。
+
+    ⚠ **显式豁免**（`GATE-PREMISE-SANDBOX-FLAG`）：带
+      `--allow-missing-premise` 时，本守卫**只打印不退出**（留痕）⇒ 门禁
+      继续跑完并给出真实结论；默认（不带开关）行为**逐字不变**。
     """
     if not src_dir.is_dir():
-        print(f"deadopts: 实现层目录不存在：{src_dir} —— 门禁假绿，判红",
-              file=sys.stderr)
-        raise SystemExit(2)
+        print(f"deadopts: 实现层目录不存在：{src_dir} —— 门禁假绿，"
+              + _premise_tail(), file=sys.stderr)
+        _premise_guard("实现层目录不存在")
     funcs, idents, real_files = collect_src(src_dir, root)
     if real_files == 0:
-        print("deadopts: src/ 非桩实现文件基数为 0 —— 门禁假绿，判红",
-              file=sys.stderr)
-        raise SystemExit(2)
+        print("deadopts: src/ 非桩实现文件基数为 0 —— 门禁假绿，"
+              + _premise_tail(), file=sys.stderr)
+        _premise_guard("非桩实现文件基数为 0")
+    if _PREMISE_REASONS:
+        # ⚠ 走到这里**只可能**是显式豁免模式（默认路径必已 SystemExit(2)）
+        #   ⇒ 默认路径的输出**逐字不变**；豁免时留痕一行「前提缺失 N 处」。
+        print(f"deadopts: 前提缺失 {len(_PREMISE_REASONS)} 处（"
+              + "；".join(_PREMISE_REASONS)
+              + "）—— 门禁未覆盖完整判据面 ⇒ " + _premise_tail())
+        _PREMISE_REASONS.clear()
     return funcs, idents, real_files
 
 

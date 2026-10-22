@@ -211,6 +211,19 @@ def run(root: pathlib.Path) -> int:
     return _verdict(findings, missing, scanned)
 
 
+# ⚠ **显式豁免开关**（`GATE-PREMISE-SANDBOX-FLAG`）：「前提缺失 ⇒ 判红」的
+#   **显式**豁免通道。
+#   · 默认 False ⇒ 前提缺失**照旧判红**（判据只加严、不放松的铁律不动）。
+#   · 只有命令行**显式**带 `--allow-missing-premise` 时才为 True ⇒ 前提缺失
+#     **仍照常打印**（留痕）但**不判红**。
+#   · **没有自动识别**：不存在「看起来像沙箱就放过」的隐式兜底 ⇒ 豁免必须
+#     由调用方逐点声明（XF 铁律：豁免必须显式）。
+#   · ⚠ **落位理由**：本文件的行号被 `docs/DEFECTS/**` 引用（最晚一处是
+#     本文件 `_verdict()` 上方的 `return _verdict(...)` 一行）⇒ 新增代码必须
+#     落在**最后一行引用之后**（XF 纪律：行号是移动靶）。
+_ALLOW_MISSING_PREMISE = False
+
+
 def _verdict(findings: list[str], missing: list[str], scanned: int) -> int:
     """前提守卫：**扫描面前提缺失 ⇒ 判红**（假绿守卫）；否则按原判据返回。
 
@@ -230,16 +243,27 @@ def _verdict(findings: list[str], missing: list[str], scanned: int) -> int:
     if scanned == 0:
         reasons.append("扫描基数为 0")
     if reasons:
+        # ⚠ **默认路径的输出与既有实现逐字一致**（尾部恒为「判红」）⇒ 判据
+        #   只加严、不放松；带 `--allow-missing-premise` 时**只改尾部措辞**，
+        #   「前提缺失 N 处」这个**计数器**在两种模式下都照常打印（留痕）。
+        tail = ("**已显式豁免**（--allow-missing-premise，不判红）"
+                if _ALLOW_MISSING_PREMISE else "判红")
         print(f"plancheck: 前提缺失 {len(reasons)} 处（" + "；".join(reasons) + "）"
-              "—— 门禁未覆盖完整扫描面 ⇒ 判红")
-        return 1
+              "—— 门禁未覆盖完整扫描面 ⇒ " + tail)
+        if not _ALLOW_MISSING_PREMISE:
+            return 1
     return 1 if findings else 0
 
 
 def main() -> int:
+    global _ALLOW_MISSING_PREMISE
     ap = argparse.ArgumentParser(description="XF G4 结构检查（盒式头/守卫/导出清单/注释配对）")
     ap.add_argument("--root", default=".")
+    ap.add_argument("--allow-missing-premise", action="store_true",
+                    help="**显式**豁免「判据前提缺失 ⇒ 判红」：前提缺失仍照常"
+                         "打印（留痕），但不再判红（只给故意构造的沙箱树用）")
     args = ap.parse_args()
+    _ALLOW_MISSING_PREMISE = args.allow_missing_premise
     return run(pathlib.Path(args.root).resolve())
 
 

@@ -171,15 +171,30 @@ bool MaterialiseRepoFile(const char* repoRel, const char* sandboxRel)
 }
 
 /// 跑一个门禁脚本，返回其 stdout+stderr。
+///
+/// ⚠ **显式豁免开关**（`GATE-PREMISE-SANDBOX-FLAG`）：反例沙箱是**故意构造
+///   的单层小树**（每个沙箱只有一两个片段文件）⇒ 门禁的「判据前提路径缺失
+///   ⇒ 显式判红」守卫会在沙箱上报「前提缺失 N 处」并令退出码由 0 变 1。
+///   ⇒ 沙箱场景**必须显式**带上 `--allow-missing-premise`（豁免必须显式）。
+///   ⚠ 该开关**只**放宽「前提缺失」这一条判据 ⇒ **真实违规仍照常判红**。
+///   ⚠ **逐调用点声明**：`allowMissingPremise` 由每个调用点显式给出 ⇒
+///     只有支持该开关的门禁（lint / plancheck）才带；depscan / failmatrix
+///     **不带**（不给他们塞不认识的参数）。
+///
 /// ⚠ 退出码**不作判据**：本套件验的是"门禁报不报这条规则"，不是"脚本返不返非零"
 ///   （判退出码会把"因为别的原因非零"混进来）。报告里另行打印供人工核对。
-std::string RunGate(const char* tool, const char* caseRoot)
+std::string RunGate(const char* tool, const char* caseRoot,
+                    bool allowMissingPremise)
 {
     const std::string root = Join(XF_GATE_SANDBOX, caseRoot);
     const std::string script = Join(XF_GATE_TOOLS, std::string(tool) + ".py");
     const std::string outFile = Join(root, "__gate_out.txt");
     std::string cmd = std::string("'") + XF_GATE_PY + "' '" + script +
-                      "' --root '" + root + "' > '" + outFile + "' 2>&1";
+                      "' --root '" + root + "'";
+    if (allowMissingPremise) {
+        cmd += " --allow-missing-premise";   // ⚠ 显式豁免（逐调用点声明）
+    }
+    cmd += " > '" + outFile + "' 2>&1";
     const int rc = std::system(cmd.c_str());
     std::printf("       [gate] %-9s %-28s exit=%d\n", tool, caseRoot, rc);
     const std::string text = ReadText(outFile);
@@ -227,6 +242,16 @@ void Report(const char* tool, const char* rule, const char* caseRoot,
     std::printf("       %s", out.c_str());
 }
 
+/// ⚠ **沙箱门禁是否带「前提缺失豁免」开关**（`GATE-PREMISE-SANDBOX-FLAG`）。
+///   ⚠ **逐调用点声明** ⇒ 改法在代码里**可见、可审计**（豁免必须显式）。
+///   · `kPremiseExempt`：给**支持**该开关的门禁（lint / plancheck）⇒ 沙箱是
+///     故意构造的单层小树 ⇒ 前提必然缺失 ⇒ 必须显式豁免，否则退出码被前提
+///     守卫染成 1（外部调用者若拿退出码当判据 ⇒ 被绊住）。
+///   · `kPremiseStrict`：给**不支持**该开关的门禁（depscan / failmatrix）
+///     ⇒ 不带（不给他们塞不认识的参数）。
+constexpr bool kPremiseExempt = true;
+constexpr bool kPremiseStrict = false;
+
 /// 一条规则的完整反例+正例判定。
 ///
 /// `expectClean` 区分两种正例：
@@ -236,7 +261,7 @@ void Report(const char* tool, const char* rule, const char* caseRoot,
 void JudgeRule(const char* tag, const char* tool, const char* rule,
                const char* negRoot, const Placement* neg, int negCount,
                const char* posRoot, const Placement* pos, int posCount,
-               bool expectClean)
+               bool expectClean, bool allowMissingPremise)
 {
     // ── 反例：必须被抓到 ────────────────────────────────────────────────
     bool placed = true;
@@ -244,7 +269,7 @@ void JudgeRule(const char* tag, const char* tool, const char* rule,
         placed = Materialise(neg[i]) && placed;
     }
     XF_ASSERT_TRUE(placed);
-    const std::string negOut = RunGate(tool, negRoot);
+    const std::string negOut = RunGate(tool, negRoot, allowMissingPremise);
     CleanUp(neg, negCount);
     const bool caught = HasFinding(negOut, tool, rule);
     if (!caught) {
@@ -258,7 +283,7 @@ void JudgeRule(const char* tag, const char* tool, const char* rule,
         placed = Materialise(pos[i]) && placed;
     }
     XF_ASSERT_TRUE(placed);
-    const std::string posOut = RunGate(tool, posRoot);
+    const std::string posOut = RunGate(tool, posRoot, allowMissingPremise);
     CleanUp(pos, posCount);
     const bool falseRed = HasFinding(posOut, tool, rule);
     if (falseRed || (expectClean && !IsClean(posOut))) {
@@ -280,7 +305,7 @@ void CaseLint()
     const Placement n1[] = { { "L001_neg.h.in", "lint/L001_neg/src/L001_neg.h" } };
     const Placement p1[] = { { "L001_pos.h.in", "lint/L001_pos/src/L001_pos.h" } };
     JudgeRule("L001", "lint", "L001", "lint/L001_neg", n1, 1,
-              "lint/L001_pos", p1, 1, true);
+              "lint/L001_pos", p1, 1, true, kPremiseExempt);
 
     // L001 的「层内私有头」分支（G9-SEAM）：裸文件名的层内私有头放行，判据是
     // **两条并列的充要条件**——① 引用者在 `src/` 下；② 该 basename 在 `src/`
@@ -295,13 +320,13 @@ void CaseLint()
             { "L001_priv_pos.cpp.in", "lint/L001_priv_pos/src/L001_priv_pos.cpp" },
             { "L001_priv_pos.h.in", "lint/L001_priv_pos/src/LinalgInternal.h" } };
         JudgeRule("L001p", "lint", "L001", "lint/L001_priv_neg", n, 1,
-                  "lint/L001_priv_pos", p, 2, true);
+                  "lint/L001_priv_pos", p, 2, true, kPremiseExempt);
     }
 
     const Placement n2[] = { { "L003_neg.h.in", "lint/L003_neg/src/L003_neg.h" } };
     const Placement p2[] = { { "L003_pos.h.in", "lint/L003_pos/src/L003_pos.h" } };
     JudgeRule("L003", "lint", "L003", "lint/L003_neg", n2, 1,
-              "lint/L003_pos", p2, 1, true);
+              "lint/L003_pos", p2, 1, true, kPremiseExempt);
 
     const Placement n3[] = { { "L004_neg.h.in", "lint/L004_neg/src/L004_neg.h" } };
     const Placement p3[] = { { "L004_pos.h.in", "lint/L004_pos/src/L004_pos.h" },
@@ -309,21 +334,21 @@ void CaseLint()
                              // （L004 与 L005 同款只对 .h/.cpp 生效；2026-10-20 实测踩到）
                              { "L004_py_ok.py.in", "lint/L004_pos/src/L004_py_ok.py" } };
     JudgeRule("L004", "lint", "L004", "lint/L004_neg", n3, 1,
-              "lint/L004_pos", p3, 2, true);
+              "lint/L004_pos", p3, 2, true, kPremiseExempt);
 
     const Placement n4[] = {
         { "L005_neg.cpp.in", "lint/L005_neg/src/L005_neg.cpp" } };
     const Placement p4[] = {
         { "L005_pos.cpp.in", "lint/L005_pos/src/L005_pos.cpp" } };
     JudgeRule("L005", "lint", "L005", "lint/L005_neg", n4, 1,
-              "lint/L005_pos", p4, 1, true);
+              "lint/L005_pos", p4, 1, true, kPremiseExempt);
 
     // L005 的第二个正例：宿主边界的豁免标记必须被认出来（否则边界全被误判红）
     {
         const Placement ex[] = {
             { "L005_exempt.cpp.in", "lint/L005_exempt/src/L005_exempt.cpp" } };
         XF_ASSERT_TRUE(Materialise(ex[0]));
-        const std::string out = RunGate("lint", "lint/L005_exempt");
+        const std::string out = RunGate("lint", "lint/L005_exempt", kPremiseExempt);
         CleanUp(ex, 1);
         if (!IsClean(out)) {
             Report("lint", "L005", "lint/L005_exempt", out);
@@ -335,7 +360,7 @@ void CaseLint()
     const Placement n5[] = { { "L008_neg.cpp.in", "lint/L008_neg/src/L008_neg.cpp" } };
     const Placement p5[] = { { "L008_pos.cpp.in", "lint/L008_pos/src/L008_pos.cpp" } };
     JudgeRule("L008", "lint", "L008", "lint/L008_neg", n5, 1,
-              "lint/L008_pos", p5, 1, true);
+              "lint/L008_pos", p5, 1, true, kPremiseExempt);
 
     // L010 只对 include/XF 下的公共头生效，故片段必须落在沙箱的 include/XF
     const Placement n6[] = {
@@ -343,7 +368,7 @@ void CaseLint()
     const Placement p6[] = {
         { "L010_pos.h.in", "lint/L010_pos/include/XF/L010_pos.h" } };
     JudgeRule("L010", "lint", "L010", "lint/L010_neg", n6, 1,
-              "lint/L010_pos", p6, 1, true);
+              "lint/L010_pos", p6, 1, true, kPremiseExempt);
 
     // L013 对 include/ 豁免，故反例必须落在 src/ 下
     const Placement n7[] = {
@@ -351,7 +376,7 @@ void CaseLint()
     const Placement p7[] = {
         { "L013_pos.h.in", "lint/L013_pos/src/Math/L013_pos.h" } };
     JudgeRule("L013", "lint", "L013", "lint/L013_neg", n7, 1,
-              "lint/L013_pos", p7, 1, true);
+              "lint/L013_pos", p7, 1, true, kPremiseExempt);
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -365,7 +390,7 @@ void CaseDepscan()
         const Placement p[] = {
             { "D001_pos.h.in", "depscan/D001_pos/src/Math/D001_pos.h" } };
         JudgeRule("D001", "depscan", "D001", "depscan/D001_neg", n, 1,
-                  "depscan/D001_pos", p, 1, true);
+                  "depscan/D001_pos", p, 1, true, kPremiseStrict);
     }
 
     // ── D002 / D003：目录扇出。阈值来自 depscan.py 的 FANOUT_SOFT=12 / HARD=20。
@@ -381,7 +406,7 @@ void CaseDepscan()
             ok = WriteText(Join(XF_GATE_SANDBOX, name), "/* filler */\n") && ok;
         }
         XF_ASSERT_TRUE(ok);
-        const std::string outNeg = RunGate("depscan", "depscan/D002_neg");
+        const std::string outNeg = RunGate("depscan", "depscan/D002_neg", kPremiseStrict);
         const bool caught = HasFinding(outNeg, "depscan", "D002");
         if (!caught) {
             Report("depscan", "D002", "depscan/D002_neg", outNeg);
@@ -398,7 +423,7 @@ void CaseDepscan()
             ok = WriteText(Join(XF_GATE_SANDBOX, name), "/* filler */\n") && ok;
         }
         XF_ASSERT_TRUE(ok);
-        const std::string outPos = RunGate("depscan", "depscan/D002_pos");
+        const std::string outPos = RunGate("depscan", "depscan/D002_pos", kPremiseStrict);
         const bool falseRed = HasFinding(outPos, "depscan", "D002");
         if (falseRed) {
             Report("depscan", "D002", "depscan/D002_pos", outPos);
@@ -420,7 +445,7 @@ void CaseDepscan()
             ok = WriteText(Join(XF_GATE_SANDBOX, name), "/* filler */\n") && ok;
         }
         XF_ASSERT_TRUE(ok);
-        const std::string outNeg = RunGate("depscan", "depscan/D003_neg");
+        const std::string outNeg = RunGate("depscan", "depscan/D003_neg", kPremiseStrict);
         const bool caught = HasFinding(outNeg, "depscan", "D003");
         if (!caught) {
             Report("depscan", "D003", "depscan/D003_neg", outNeg);
@@ -437,7 +462,7 @@ void CaseDepscan()
             ok = WriteText(Join(XF_GATE_SANDBOX, name), "/* filler */\n") && ok;
         }
         XF_ASSERT_TRUE(ok);
-        const std::string outPos = RunGate("depscan", "depscan/D003_pos");
+        const std::string outPos = RunGate("depscan", "depscan/D003_pos", kPremiseStrict);
         const bool falseRed = HasFinding(outPos, "depscan", "D003");
         if (falseRed || !IsClean(outPos)) {
             Report("depscan", "D003", "depscan/D003_pos", outPos);
@@ -459,7 +484,7 @@ void CaseDepscan()
             { "D004_pos.h.in", "depscan/D004_pos/include/XF/Math/Real.h" },
             { "D004_pos_impl.cpp.in", "depscan/D004_pos/src/Math/Real.cpp" } };
         JudgeRule("D004", "depscan", "D004", "depscan/D004_neg", n, 2,
-                  "depscan/D004_pos", p, 2, true);
+                  "depscan/D004_pos", p, 2, true, kPremiseStrict);
     }
 }
 
@@ -471,12 +496,12 @@ void CasePlancheck()
     const Placement p1n[] = { { "P001_neg.cpp.in", "plancheck/P001_neg/src/P001_neg.cpp" } };
     const Placement p1p[] = { { "P001_pos.cpp.in", "plancheck/P001_pos/src/P001_pos.cpp" } };
     JudgeRule("P001", "plancheck", "P001", "plancheck/P001_neg", p1n, 1,
-              "plancheck/P001_pos", p1p, 1, true);
+              "plancheck/P001_pos", p1p, 1, true, kPremiseExempt);
 
     const Placement p2n[] = { { "P002_neg.cpp.in", "plancheck/P002_neg/src/P002_neg.cpp" } };
     const Placement p2p[] = { { "P002_pos.cpp.in", "plancheck/P002_pos/src/P002_pos.cpp" } };
     JudgeRule("P002", "plancheck", "P002", "plancheck/P002_neg", p2n, 1,
-              "plancheck/P002_pos", p2p, 1, true);
+              "plancheck/P002_pos", p2p, 1, true, kPremiseExempt);
 
     // P003 守卫：三个分支各有反例——私有头缺守卫 / 公共头未按路径派生 /
     // 公共头形态互斥。私有头的正例也要（否则只证了"会红"）。
@@ -486,7 +511,7 @@ void CasePlancheck()
         const Placement p[] = {
             { "P003_priv_pos.h.in", "plancheck/P003_priv_pos/src/Math/WithGuard.h" } };
         JudgeRule("P003", "plancheck", "P003", "plancheck/P003_priv_neg", n, 1,
-                  "plancheck/P003_priv_pos", p, 1, true);
+                  "plancheck/P003_priv_pos", p, 1, true, kPremiseExempt);
     }
     {
         // ⚠ 公共头的守卫名由**沙箱内文件的相对路径**派生：
@@ -496,23 +521,23 @@ void CasePlancheck()
         const Placement p[] = {
             { "P003_pub_pos.h.in", "plancheck/P003_pub_pos/include/XF/Math/Thing.h" } };
         JudgeRule("P003", "plancheck", "P003", "plancheck/P003_pub_neg", n, 1,
-                  "plancheck/P003_pub_pos", p, 1, true);
+                  "plancheck/P003_pub_pos", p, 1, true, kPremiseExempt);
     }
 
     const Placement p4n[] = { { "P004_neg.cpp.in", "plancheck/P004_neg/src/P004_neg.cpp" } };
     const Placement p4p[] = { { "P004_pos.cpp.in", "plancheck/P004_pos/src/P004_pos.cpp" } };
     JudgeRule("P004", "plancheck", "P004", "plancheck/P004_neg", p4n, 1,
-              "plancheck/P004_pos", p4p, 1, true);
+              "plancheck/P004_pos", p4p, 1, true, kPremiseExempt);
 
     const Placement p5n[] = { { "P005_neg.h.in", "plancheck/P005_neg/src/P005_neg.h" } };
     const Placement p5p[] = { { "P005_pos.h.in", "plancheck/P005_pos/src/P005_pos.h" } };
     JudgeRule("P005", "plancheck", "P005", "plancheck/P005_neg", p5n, 1,
-              "plancheck/P005_pos", p5p, 1, true);
+              "plancheck/P005_pos", p5p, 1, true, kPremiseExempt);
 
     const Placement p6n[] = { { "P006_neg.h.in", "plancheck/P006_neg/src/P006_neg.h" } };
     const Placement p6p[] = { { "P006_pos.h.in", "plancheck/P006_pos/src/P006_pos.h" } };
     JudgeRule("P006", "plancheck", "P006", "plancheck/P006_neg", p6n, 1,
-              "plancheck/P006_pos", p6p, 1, true);
+              "plancheck/P006_pos", p6p, 1, true, kPremiseExempt);
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -540,7 +565,7 @@ void CaseFailmatrix()
     // ── 反例：悬空码必须被抓到（F001）────────────────────────────────────
     XF_ASSERT_TRUE(Materialise(bad[0]));
     XF_ASSERT_TRUE(MaterialiseRepoFile(statusRel, badStatus));
-    const std::string negOut = RunGate("failmatrix", "failmatrix/FAILMATRIX_bad");
+    const std::string negOut = RunGate("failmatrix", "failmatrix/FAILMATRIX_bad", kPremiseStrict);
     CleanUp(bad, 1);
     std::remove(Join(XF_GATE_SANDBOX, badStatus).c_str());
     const bool caught = HasFinding(negOut, "failmatrix", "F001");
@@ -552,7 +577,7 @@ void CaseFailmatrix()
     // ── 正例：不得误报（三条判红规则都不得出现）─────────────────────────
     XF_ASSERT_TRUE(Materialise(ok[0]));
     XF_ASSERT_TRUE(MaterialiseRepoFile(statusRel, okStatus));
-    const std::string posOut = RunGate("failmatrix", "failmatrix/FAILMATRIX_ok");
+    const std::string posOut = RunGate("failmatrix", "failmatrix/FAILMATRIX_ok", kPremiseStrict);
     CleanUp(ok, 1);
     std::remove(Join(XF_GATE_SANDBOX, okStatus).c_str());
     bool falseRed = false;
