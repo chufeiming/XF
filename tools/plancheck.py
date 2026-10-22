@@ -185,11 +185,11 @@ def scan_exports(path: pathlib.Path, lines: list[str], out: list[str]) -> None:
 
 def run(root: pathlib.Path) -> int:
     findings: list[str] = []
-    scanned = 0
+    scanned, missing = 0, []
     for sub in ("include", "src", "tests", "tools"):
         base = root / sub
         if not base.is_dir():
-            continue
+            missing.append(sub)
         for f in sorted(base.rglob("*")):
             if f.suffix not in (".h", ".cpp"):
                 continue
@@ -208,6 +208,31 @@ def run(root: pathlib.Path) -> int:
     for x in findings:
         print(f"  {x}")
     print(f"plancheck: 扫描 {scanned} 文件，发现 {len(findings)} 处")
+    return _verdict(findings, missing, scanned)
+
+
+def _verdict(findings: list[str], missing: list[str], scanned: int) -> int:
+    """前提守卫：**扫描面前提缺失 ⇒ 判红**（假绿守卫）；否则按原判据返回。
+
+    ⚠ **为什么放在 `run()` 之后**：本文件的行号被 `docs/DEFECTS/**` 引用
+      （`plancheck.py:38` / `:53` / `:120` / `:126` / `:128` / `:150` / `:159` /
+      `:171` / `:175` / `:180` / `:189` / `:210-211`）
+      ⇒ 新增代码必须落在**最后一行引用之后**，否则引用面漂移
+      （XF 纪律：行号是移动靶，见 `tools/deadopts.py:437`）。
+
+    ⚠ **判据只加严、不放松**：既有断言一条不动；**只在前提确实缺失**
+      （扫描根不存在 / 扫描基数为 0）时**新增**判红。
+    ⚠ 口径与 `tools/depscan.py` 既有家规一致（「扫描基数为 0 ⇒ 判红」）。
+    """
+    reasons = []
+    if missing:
+        reasons.append("缺失扫描根：" + "、".join(missing))
+    if scanned == 0:
+        reasons.append("扫描基数为 0")
+    if reasons:
+        print(f"plancheck: 前提缺失 {len(reasons)} 处（" + "；".join(reasons) + "）"
+              "—— 门禁未覆盖完整扫描面 ⇒ 判红")
+        return 1
     return 1 if findings else 0
 
 

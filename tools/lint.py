@@ -312,7 +312,7 @@ CHECKS = (
 
 def run(root: pathlib.Path) -> int:
     findings: list[Finding] = []
-    scanned = 0
+    scanned, missing = 0, []
     # ⚠ **只有 L001 需要仓库根**（它的「层内私有头」分支要做 `src/` 下的
     #   存在性校验），其余规则只看单个文件的内容 ⇒ 用 partial 注入 root，
     #   而不是给 9 条规则统一加一个用不上的参数。
@@ -325,7 +325,7 @@ def run(root: pathlib.Path) -> int:
     for sub in ("include", "src", "tests", "tools"):
         base = root / sub
         if not base.is_dir():
-            continue
+            missing.append(sub)
         for f in sorted(base.rglob("*")):
             if f.suffix not in (".h", ".cpp", ".py"):
                 continue
@@ -342,6 +342,30 @@ def run(root: pathlib.Path) -> int:
     for fd in findings:
         print(f"  {fd}")
     print(f"lint: 扫描 {scanned} 文件，发现 {len(findings)} 处")
+    return _verdict(findings, missing, scanned)
+
+
+def _verdict(findings: list[Finding], missing: list[str], scanned: int) -> int:
+    """前提守卫：**扫描面前提缺失 ⇒ 判红**（假绿守卫）；否则按原判据返回。
+
+    ⚠ **为什么放在 `run()` 之后**：本文件的行号被 `docs/DEFECTS/evidence/**`
+      引用（`lint.py:183` / `:206` / `:246` / `:325` / `:330-333` / `:344-345`）
+      ⇒ 新增代码必须落在**最后一行引用之后**，否则引用面漂移
+      （XF 纪律：行号是移动靶，见 `tools/deadopts.py:437`）。
+
+    ⚠ **判据只加严、不放松**：既有断言一条不动；**只在前提确实缺失**
+      （扫描根不存在 / 扫描基数为 0）时**新增**判红。
+    ⚠ 口径与 `tools/depscan.py` 既有家规一致（「扫描基数为 0 ⇒ 判红」）。
+    """
+    reasons = []
+    if missing:
+        reasons.append("缺失扫描根：" + "、".join(missing))
+    if scanned == 0:
+        reasons.append("扫描基数为 0")
+    if reasons:
+        print(f"lint: 前提缺失 {len(reasons)} 处（" + "；".join(reasons) + "）"
+              "—— 门禁未覆盖完整扫描面 ⇒ 判红")
+        return 1
     return 1 if findings else 0
 
 

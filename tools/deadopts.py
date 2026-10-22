@@ -1418,7 +1418,7 @@ def analyze(root: pathlib.Path, whole_copy: bool = True) -> dict:
             if not fd.excluded:
                 struct_fields.setdefault(s.name, set()).add(fd.name)
 
-    funcs, idents, real_files = collect_src(root / "src", root)
+    funcs, idents, real_files = _collect_src_checked(root / "src", root)
     callees = build_callee_index(funcs)
 
     typed_read = {}        # (结构体, 字段) → 次数
@@ -2010,6 +2010,35 @@ def main() -> int:
     registry = build_registry(root, reg_path)
     code, _ = run(root, registry, args.strict, args.report, args.strict_pending)
     return code
+
+
+def _collect_src_checked(src_dir: pathlib.Path, root: pathlib.Path) -> tuple:
+    """实现层前提守卫：`src/` 不存在或无非桩实现 ⇒ 门禁失能 ⇒ 判红。
+
+    ⚠ **为什么放在文件末尾**：本文件的行号被 `docs/DEFECTS/evidence/**` 引用
+      （最晚一处是 `deadopts.py:1995`，在 `main()` 内）
+      ⇒ 新增代码必须落在**最后一行引用之后**，否则引用面漂移
+      （XF 纪律：行号是移动靶，见 `tools/deadopts.py:437`）。
+
+    ⚠ **为什么需要它**：本门禁判的是「公共结构体字段**写了从不读**」，而
+      「读」的一侧**全部来自 `src/`** ⇒ `src/` 不存在 ⇒ 没有任何字段会被判成
+      「写了从不读」⇒ 门禁**判绿**，而它其实**什么都没检查**
+      （实测：搬走 `src/` ⇒ 违规 0 / 已登记 **0**（23 条登记项静默消失）/
+      提示 1076 ⇒ rc=0）⇒ 这正是「前提缺失 ⇒ 假绿」的形态，故必须显式判红。
+
+    ⚠ **与既有守卫同款**：公共头侧已有 `include/XF` 不存在 / 头基数 0 /
+      结构体基数 0 三道守卫（`analyze()` 开头）⇒ 本守卫补上**实现侧**的对称项。
+    """
+    if not src_dir.is_dir():
+        print(f"deadopts: 实现层目录不存在：{src_dir} —— 门禁假绿，判红",
+              file=sys.stderr)
+        raise SystemExit(2)
+    funcs, idents, real_files = collect_src(src_dir, root)
+    if real_files == 0:
+        print("deadopts: src/ 非桩实现文件基数为 0 —— 门禁假绿，判红",
+              file=sys.stderr)
+        raise SystemExit(2)
+    return funcs, idents, real_files
 
 
 if __name__ == "__main__":

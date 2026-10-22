@@ -20,8 +20,8 @@
 #
 #      本脚本只做 ①②（静态可判），③ 交给 ctest 本身。
 #      **本门禁不判红**——它只**报告**，因为"尚未实现"不是错误，
-#      误报成红会让人学会忽略它（`24 篇 §8`：假红比缺失更危险）。
-#      它的价值是**让"哪些还没做"一目了然**，而不是拦住谁。
+#      误报成红会让人学会忽略它（`24 篇 §8`：假红比缺失更危险）；**例外
+#      （只加严）**：前提缺失 ⇒ 判红（见 `run()` 末尾的守卫）。
 #
 #  规则号 `U0xx`（独立编号空间，见 `01 篇 §2`）
 #===============================================================================
@@ -121,6 +121,34 @@ def run(root: pathlib.Path) -> int:
               f"（**这些必须有对应测试**，否则就是 D-01 那类「能编译、门禁全绿、跑不起来」）")
     print("  [U003] 仅桩的入口 "
           f"{len(unimplemented)} 个 —— 这是**进度事实**，不是缺陷")
+    return _verdict(root, declared, real, exes, tests)
+
+
+def _verdict(root: pathlib.Path, declared: set[str], real: set[str],
+             exes: set[str], tests: set[str]) -> int:
+    """前提守卫：**三层判据前提缺失 ⇒ 判红**；否则维持「只报告不判红」。
+
+    ⚠ **本工具的契约**：正常情况下**只报告不判红**（"尚未实现"不是错误）。
+      但**前提缺失时必须判红**——否则「公共头入口 0 / 非桩实现 0」会被读成
+      「一切正常」，而实际上门禁**什么都没检查**（假绿，`24 篇 §8`）。
+      ⇒ 与 `tools/depscan.py` 的「扫描基数为 0 ⇒ 判红」同款纪律。
+
+    ⚠ 三层前提（各对应本工具的一个判据源，缺一即判红）：
+      ① **公共头层** `include/XF` —— U00x 的「公共头入口」集合来源；
+      ② **实现层** `src/` —— U00x 的「非桩实现覆盖」集合来源；
+      ③ **测试层** `tests/CMakeLists.txt` —— U00x 的「测试目标 / ctest 用例」来源。
+    """
+    reasons = []
+    if not (root / "include" / "XF").is_dir() or not declared:
+        reasons.append("公共头层缺失或为空（include/XF）")
+    if not (root / "src").is_dir() or not real:
+        reasons.append("实现层缺失或为空（src/）")
+    if not (root / "tests").is_dir() or not exes or not tests:
+        reasons.append("测试层缺失或为空（tests/CMakeLists.txt）")
+    if reasons:
+        print(f"unimplscan: 前提缺失 {len(reasons)} 处（" + "；".join(reasons) + "）"
+              "—— 门禁未覆盖完整判据面 ⇒ 判红")
+        return 1
     return 0
 
 

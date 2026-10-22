@@ -875,6 +875,13 @@ if(Python3_FOUND)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/determinism.py
                      --root ${CMAKE_SOURCE_DIR})
     set_tests_properties(gate_determinism PROPERTIES TIMEOUT 1800)
+    # 门禁「**前提缺失 ⇒ 判红**」守卫的反例自测（裁定 202）。
+    # ⚠ 它锁住四道门禁（lint / plancheck / unimplscan / deadopts）在
+    #   「判据前提路径缺失」时**必须判红** ⇒ 不再「扫描量缩水却仍判绿」。
+    # ⚠ 附带锁住「**既有断言零放松**」：既有反例套件的断言一条未改。
+    # 自证见 `tests/Unit/Gate/TestGatePremise.py`（21 条断言）。
+    add_test(NAME gate_premise
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestGatePremise.py)
     # G14 失败矩阵门禁（`tools/failmatrix.py`）的**到期判据**反例自测（裁定 200）。
     # ⚠ 它锁住三件事：① **路径无关**（头搬家 ⇒ 到期判据**仍活着** ⇒ 仍按
     #   「已到期」判红 ⇒ **不是**「因为路径缺失才红」）；② **前提缺失 ⇒ 判红**
@@ -997,6 +1004,7 @@ if(Python3_FOUND)
                          gate_ruling_ref gate_ruling_ref_selftest
     gate_failmatrix_expiry_selftest
     gate_determinism_sources_selftest
+    gate_premise
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
