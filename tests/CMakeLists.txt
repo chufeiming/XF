@@ -1003,6 +1003,21 @@ if(Python3_FOUND)
                      --root ${CMAKE_SOURCE_DIR})
     add_test(NAME gate_ruling_ref_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestRulingRefCheck.py)
+    # 跨文档引用锚点门禁（`tools/xref_anchor.py`）· **只登记不判红**档。
+    # ⚠ **默认档恒 rc=0**（判红集合默认为空 ⇒ 本门禁**不引入任何新的内容判红**）；
+    #   判红须**显式**：源码内 `REGISTERED_RED_CATEGORIES` 登记，或 `--red-cat <类别>`。
+    # ⚠ **必须带 `--no-drift`**：内容漂移判定（X003）要跑 `git blame`，本仓实测
+    #   **单文件 ~15 秒**（`/mnt/e` 挂载盘读对象慢）⇒ 含漂移的整档在主树上实测
+    #   **204 秒**（并发 4）⇒ `TIMEOUT 300` 只剩 96 秒余量 ⇒ 并行组员在跑时会**假红**。
+    #   完整档（含 X003）请用 `--git-dir <本地 ext4 上的 .git 镜像>` 跑（实测 12 秒）。
+    # ⚠ `--no-drift` 档的 X004 / X006 计数与全档**不可比**（工具会自报本档口径）。
+    #   ⇒ **不得用该档计数估算待修量**（会高估）。
+    # 自证见 `tests/Unit/Gate/TestXrefAnchor.py`（30 断言 · 含提取器自检）。
+    add_test(NAME gate_xref_anchor
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/xref_anchor.py
+                     --root ${CMAKE_SOURCE_DIR} --no-drift --limit 20)
+    add_test(NAME gate_xref_anchor_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestXrefAnchor.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
@@ -1012,10 +1027,11 @@ if(Python3_FOUND)
                          gate_handle_outdepth gate_handle_outdepth_selftest
                          gate_dispatch_selftest
                          gate_ruling_ref gate_ruling_ref_selftest
-    gate_failmatrix_expiry_selftest
-    gate_determinism_sources_selftest
-    gate_premise
-    gate_premise_exempt
+                         gate_failmatrix_expiry_selftest
+                         gate_determinism_sources_selftest
+                         gate_premise
+                         gate_premise_exempt
+                         gate_xref_anchor gate_xref_anchor_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
