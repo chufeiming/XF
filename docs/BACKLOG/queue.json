@@ -5132,7 +5132,7 @@
     {
       "id": "SOLVER-HEADER-FANOUT",
       "title": "目录树治理：`include/XF/Solver` 扇出 **16 个文件**（软阈 12 · `depscan` D003 只告警）⇒ 载体下沉后将达 **17** ⇒ 须评估分子目录",
-      "status": "ready",
+      "status": "blocked",
       "priority": 3,
       "owner": null,
       "source": "D-10 裁定 137 登记 + 裁定 138 连带影响",
@@ -5155,14 +5155,15 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "评估并（若采纳）执行 `include/XF/Solver` 的**分子目录**方案：① 先给出**归属簇清单**（哪些头属同族：Coupled / Fatigue / Nonlinear / Optimization / Explicit / Spectral / Transient / Heat / Fluid / Analysis / Convergence / Fault / FaultText / LayerCtx …）② 分子目录会**改变 include 路径**（`XF/Solver/X.h` → `XF/Solver/<簇>/X.h`）⇒ ⇒ **公共面路径变更 = 破坏性**（下游 include 全要改）⇒ ⇒ 必须**先评估代价**并**登记破坏性变更**（与 0.1.0→0.2.0 公告合并）③ ⚠ **裁定期望**（裁定 123 的先例）：`src/Solver/Coupled/` 的目录**保留** ⇒ 目录归属**按族**而非按文件数 ⇒ ⇒ 正确解法可能是**只把同族头归到子目录**、不追求把扇出压到 12 以下 ⇒ ④ 结论须落进台账（裁定 139）+ 队列。",
-      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。\n【2026-10-22 裁定 179 —— 目录树目标结构定案】**目标结构（按簇分子目录，每个 ≤ 4 头）**：\n  `include/XF/Solver/core/`     Analysis.h · Convergence.h · LayerCtx.h\n  `include/XF/Solver/fault/`    Fault.h · FaultText.h\n  `include/XF/Solver/algo/`     Explicit.h · Nonlinear.h · Optimization.h · Transient.h\n  `include/XF/Solver/coupled/`  Coupled.h · CoupledFault.h\n  `include/XF/Solver/physics/`  Fluid.h · Heat.h · Spectral.h\n  `include/XF/Solver/fatigue/`  Fatigue.h · FatigueCurve.h\n⇒ ⇒ 扇出从 **16 个平铺头**变成 **6 个子目录 × ≤4 头** ⇒ 低于 `depscan` 软阈 12。\n⚠ **时机**：**排在所有 Solver 公共面变更之后** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组** ⇒ 搬头 = 头注释行全变）**只重基线一次**。\n⚠ **破坏性成本此刻为零**：0.2.0 **尚未对宿主发布**（本地领先远端 139 提交、未推送）⇒ ⇒ 头路径变更**现在做**不产生宿主侧破坏 ⇒ ⇒ **不推迟到 0.3.0**。\n⚠ **先决**：等 `D10-RULING-NUMBER-COLLISION`（阶段 2 正在改 `include/**`）完成 ⇒ ⇒ 不可并发。\n【2026-10-22 裁定 191 —— 解锁】**6 个 `blockedBy` 全部 `done`** ⇒ `pick_next` 只取 `ready` ⇒ **不翻状态就永远派不出去** ⇒ ⇒ **裁：解锁**。⇒ 取证已交稿（`docs/DEFECTS/evidence/solver_header_fanout_plan.md` · 508 行）。⇒ **裁定 191 的 6 个裁定点**：① 补裁定 180 漏掉的 `CycleSpectrum.h` ⇒ 归 `fatigue/`（6 子目录 × ≤4 头仍满足；`algo/` 余量 0）② ⚠ **订正「换头 ⇒ 同名字段算新增」**（`#include` 行不被 `FIELD_RE`/`SIG_RE` 采集 ⇒ 条目文本零变化 ⇒ **ABI 只需 1 次重基线**）⇒ ⇒ **搬迁不可分批 ⇒ 17 头单批原子** ③ 两路独立复现 ⇒ 强证据 ④ 桩必须重生成（`gen_stub.py:609`）但 `module_dir = rel.stem` ⇒ **桩目标目录不变** ⑤ include 形态唯一（尖括号 0 · 相对路径 0）⑥ ⚠ `owns` **覆盖不全**（M1 实际写入面含 `tests/**` · 4 份 ABI 基线 · `family_name_list.md` · `include/XF/{Runtime,IO,Post}/**`）⇒ **派工器判不出真实撞文件** ⇒ ⇒ **派工前须在派工单里手写全写面**（这是 `DISPATCH-OWNS-INDIRECT` 的第二个实证）。⇒ **次序已定**：先 `structSize` 必补 16（裁定 191 裁定 ⑦）⇒ 再搬迁（单批原子）⇒ ⚠ 两批**必然撞**（本项 owns 含 `include/XF/Solver/` + ABI 基线 ⇒ 目录前缀即冲突）。",
+      "notes": "裁定 137 登记（`depscan` D003 软阈 1 处告警）+ 裁定 138 连带（载体下沉 ⇒ 17）。⚠ **不阻塞**其它工作（只告警不判红）⇒ 低优先。⚠ 分子目录 = **include 路径变更 = 破坏性** ⇒ 代价须先算清。\n【2026-10-22 裁定 179 —— 目录树目标结构定案】**目标结构（按簇分子目录，每个 ≤ 4 头）**：\n  `include/XF/Solver/core/`     Analysis.h · Convergence.h · LayerCtx.h\n  `include/XF/Solver/fault/`    Fault.h · FaultText.h\n  `include/XF/Solver/algo/`     Explicit.h · Nonlinear.h · Optimization.h · Transient.h\n  `include/XF/Solver/coupled/`  Coupled.h · CoupledFault.h\n  `include/XF/Solver/physics/`  Fluid.h · Heat.h · Spectral.h\n  `include/XF/Solver/fatigue/`  Fatigue.h · FatigueCurve.h\n⇒ ⇒ 扇出从 **16 个平铺头**变成 **6 个子目录 × ≤4 头** ⇒ 低于 `depscan` 软阈 12。\n⚠ **时机**：**排在所有 Solver 公共面变更之后** ⇒ 头路径**只搬一次** ⇒ ABI 基线（**按头分组** ⇒ 搬头 = 头注释行全变）**只重基线一次**。\n⚠ **破坏性成本此刻为零**：0.2.0 **尚未对宿主发布**（本地领先远端 139 提交、未推送）⇒ ⇒ 头路径变更**现在做**不产生宿主侧破坏 ⇒ ⇒ **不推迟到 0.3.0**。\n⚠ **先决**：等 `D10-RULING-NUMBER-COLLISION`（阶段 2 正在改 `include/**`）完成 ⇒ ⇒ 不可并发。\n【2026-10-22 裁定 191 —— 解锁】**6 个 `blockedBy` 全部 `done`** ⇒ `pick_next` 只取 `ready` ⇒ **不翻状态就永远派不出去** ⇒ ⇒ **裁：解锁**。⇒ 取证已交稿（`docs/DEFECTS/evidence/solver_header_fanout_plan.md` · 508 行）。⇒ **裁定 191 的 6 个裁定点**：① 补裁定 180 漏掉的 `CycleSpectrum.h` ⇒ 归 `fatigue/`（6 子目录 × ≤4 头仍满足；`algo/` 余量 0）② ⚠ **订正「换头 ⇒ 同名字段算新增」**（`#include` 行不被 `FIELD_RE`/`SIG_RE` 采集 ⇒ 条目文本零变化 ⇒ **ABI 只需 1 次重基线**）⇒ ⇒ **搬迁不可分批 ⇒ 17 头单批原子** ③ 两路独立复现 ⇒ 强证据 ④ 桩必须重生成（`gen_stub.py:609`）但 `module_dir = rel.stem` ⇒ **桩目标目录不变** ⑤ include 形态唯一（尖括号 0 · 相对路径 0）⑥ ⚠ `owns` **覆盖不全**（M1 实际写入面含 `tests/**` · 4 份 ABI 基线 · `family_name_list.md` · `include/XF/{Runtime,IO,Post}/**`）⇒ **派工器判不出真实撞文件** ⇒ ⇒ **派工前须在派工单里手写全写面**（这是 `DISPATCH-OWNS-INDIRECT` 的第二个实证）。⇒ **次序已定**：先 `structSize` 必补 16（裁定 191 裁定 ⑦）⇒ 再搬迁（单批原子）⇒ ⚠ 两批**必然撞**（本项 owns 含 `include/XF/Solver/` + ABI 基线 ⇒ 目录前缀即冲突）。 　⇒ ⇒ **2026-10-22 串行化**：本项的 `owns` 含 `include/XF/Solver/` 与 `docs/ABI/XF_0.2.0-abi.txt`⇒ ⇒ 与 `ENUM-IMPLEMENT-BATCH`（`owns` = `include/**` · `indirectOwns` = ABI 基线）**写面重叠**⇒ ⇒ 两者都改 ABI 基线 ⇒ ⇒ **必须串行** ⇒ ⇒ 顺序 = **先枚举固定底层类型（裁定 198）⇒ 再搬迁**⇒ ⇒ 本项 status 由 ready 改 **blocked**（blockedBy += ENUM-IMPLEMENT-BATCH）⇒ ⇒ ⚠ **这是新派工器冲突检测的第一次真实拦截**（它判的是「两个 ready 项写面重叠」）⇒ ⇒ 有效。 　⇒ ⇒ **2026-10-22 串行化**：本项的 `owns` 含 `include/XF/Solver/` 与 `docs/ABI/XF_0.2.0-abi.txt`⇒ ⇒ 与 `ENUM-IMPLEMENT-BATCH`（`owns` = `include/**` · `indirectOwns` = ABI 基线）**写面重叠**⇒ ⇒ 两者都改 ABI 基线 ⇒ ⇒ **必须串行** ⇒ ⇒ 顺序 = **先枚举固定底层类型（裁定 198）⇒ 再搬迁**⇒ ⇒ 本项 status 由 ready 改 **blocked**（blockedBy += ENUM-IMPLEMENT-BATCH）⇒ ⇒ ⚠ **这是新派工器冲突检测的第一次真实拦截**（它判的是「两个 ready 项写面重叠」）⇒ ⇒ 有效。",
       "blockedBy": [
         "ABI-FL-DIM-VALUE",
         "D10-RULING-NUMBER-COLLISION",
         "FATIGUE-CYCLE-CARRIER-SINK",
         "FATIGUE-MEAN-STRESS",
         "FATIGUE-RESULT-STRUCT",
-        "POST-CYCLESPECTRUM-DFACTOR-SEMANTICS"
+        "POST-CYCLESPECTRUM-DFACTOR-SEMANTICS",
+        "ENUM-IMPLEMENT-BATCH"
       ]
     },
     {
@@ -6169,9 +6170,9 @@
     {
       "id": "DOC-FAKE-FIELD-NAME",
       "title": "普查：正本里的**伪码字段名**（内核/公共面**不存在**的名字）⇒ 已知：`14 篇:138` 的 `meanStressCorrection`（真名 `meanStress`）—— 已由裁定 192 顺带订正 ⇒ ⇒ **其余正本是否还有同类 ⇒ 未普查** ⇒ ⇒ 正本写内核不存在的名字 ⇒ 它**不可执行**",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
-      "owner": null,
+      "owner": "负责人",
       "source": "D-10 裁定 192 登记",
       "owns": [
         "docs/DEFECTS/evidence/doc_fake_field_name.md"
@@ -6184,15 +6185,15 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 逐处给出证据（文件:行 + 该名字在公共面**不存在**的证据）② 数字自测并附复现命令 ③ 订正**不得**改动任何判据",
-      "notes": "2026-10-22 由裁定 192 登记。",
+      "notes": "2026-10-22 由裁定 192 登记。 2026-10-22 由负责人验收并落裁定 197。交付：docs/DEFECTS/evidence/doc_fake_field_name.md（1277 行 · 五节结构 · 2 个阴性对照 + 阳性对照 + 自曝 5 次量具错并逐条留痕）。负责人独立复核 5 条承重事实全部成立：include/XF/Solver/Step.h 不存在 · 09 篇 §2.3 内嵌块「伪码」出现 0 次 · 真 XfStepSpec 在 include/XF/Solver/Analysis.h:101-114（字段集完全不同）· 真步类型枚举是 XF_STEPKIND_*（8 个）· XfFieldKind/XF_FIELD_F32 公共面两处都不存在（真名 XfValueKind/XF_VALUE_F32，include/XF/Core/Entity.h:63-68）。⇒ 裁定：处置面从 559 收敛到 42（D 类 191 并入 B 类：正本允许描述未落地名）；「同名不同义」单列（XF_STEP_* 在 Convergence.h 确实存在但语义是步结果码 ⇒ 比「查无此名」更险）；公共头真身只在公共面 ⇒ 正本不承载第二份副本。",
       "blockedBy": []
     },
     {
       "id": "ENUM-FIXED-UNDERLYING-TYPE",
       "title": "修根因（**公共面契约**）：公共枚举**一律固定底层类型**（`typedef enum X : int { … } X;`）⇒ ⇒ 根因：**UBSan 的 10 个 `enum` 红灯是同一个根因**（公共面 **92** 个枚举全是 C 风格`typedef enum`、**零** `enum class`、**零**固定底层类型）⇒ ⇒ 而产品**有意**读取越界枚举值以判负路径并返回 `XF_BAD_PARAM` ⇒ ⇒ **\"越界值是 UB\"与\"API 接受越界值\"自相矛盾**。⇒ 已实测：加固定底层类型后 `-fsanitize=enum` **不再报**、`sizeof` 不变（4 字节）、`decltype(枚举成员)` 不变（**无重载解析风险**）、`-Wconversion` 对 `static_cast<E>(99)` **不报错**⇒ ⇒ ⇒ 可一并**删掉** `tests/Framework/Assert.h` 的 `no_sanitize(\"enum\")` 豁免（**判据变严**）⇒ ⇒ ⚠ 连带：`tools/abi.py:164` 的 `ENUM_RE` **必须**先修（它不匹配 `: int` ⇒ 92 个枚举会**整族从 EN 快照消失**）⇒ ⇒ **头面变更 + 工具变更 + 重基线必须单批原子**（不可分批）",
-      "status": "ready",
+      "status": "done",
       "priority": 1,
-      "owner": null,
+      "owner": "负责人",
       "source": "D-10 裁定 195 登记",
       "owns": [
         "docs/DEFECTS/evidence/enum_fixed_underlying_type.md"
@@ -6207,7 +6208,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① **隔离树原型**（`git archive HEAD`）⇒ 全部 92 个枚举加固定底层类型 + `ENUM_RE` 修好 + `BadEnum` 改 `static_cast` + **删掉** `no_sanitize` 豁免 ⇒ ubsan 构型 ctest 达到 **68/68**（真实读数，不是目标值）② dev 构型 ctest **不回归** ③ EN 条目**零丢失**（改前改后逐条对照）④ 每个数字附**可复跑命令** ⑤ ⚠ **不得**改判据、不得放宽任何阈值",
-      "notes": "2026-10-22 由裁定 195 登记。负责人已完成**决定性实验**（build/_r207_enumtest2.sh）：忠实复刻\"结构体字段读\"形态后，**只有** C 风格无固定底层类型会触发 `-fsanitize=enum`；第一版实验用局部变量读**口径不对**、未复现真实形态 ⇒ 已订正（量具口径纪律）。本项是**取证 + 隔离树原型**任务，最终的头面变更由负责人单批原子执行。",
+      "notes": "2026-10-22 由裁定 195 登记。负责人已完成**决定性实验**（build/_r207_enumtest2.sh）：忠实复刻\"结构体字段读\"形态后，**只有** C 风格无固定底层类型会触发 `-fsanitize=enum`；第一版实验用局部变量读**口径不对**、未复现真实形态 ⇒ 已订正（量具口径纪律）。本项是**取证 + 隔离树原型**任务，最终的头面变更由负责人单批原子执行。 2026-10-22 由负责人验收并落裁定 198。交付：docs/DEFECTS/evidence/enum_fixed_underlying_type.md（750 行）+ 隔离树原型（build/_w17_proto/，基于 2b00e3f）。实测：对照 base ubsan 58/68、UBSan 报告 10（10/10 是 enum 类）⇒ 处理组 ubsan 68/68、报告 0 ⇒ dev 68/68 不回归 ⇒ ABI 快照逐字节不变 ⇒ 不需重基线。⚠ 工具连带是 3 个不是 1 个：abi.py:164 ENUM_RE + family_name.py:108 另一份 ENUM_RE + plancheck.py:171 连注释一起扫（P006 假红）。⚠ 唯一真实语义变化：底层类型 unsigned int → int（92/92）⇒ 须记入 docs/BREAKING-CHANGES.md。⚠ 与 21 篇:894「公共头纯 C 兼容」ADR 正面相撞 ⇒ 裁定：采纳 + 精确化该 ADR（就地加旁注 · 不增行 · 不改决策文字）。",
       "blockedBy": []
     },
     {
@@ -6253,6 +6254,62 @@
       ],
       "acceptCriteria": "① 数字必须是**实测**并附可复跑命令 ② **不得**放宽任何判据、不得把已知红灯写成\"预期失败\"来求绿 ③ 豁免删除须与根因修复**同批**",
       "notes": "2026-10-22 由裁定 193 / 195 登记。",
+      "blockedBy": []
+    },
+    {
+      "id": "ENUM-IMPLEMENT-BATCH",
+      "title": "施工（**单批原子** · 负责人执行）：按裁定 198 把 **92** 个公共枚举加固定底层类型（`typedef enum X : int { … } X;`）⇒ 范围 = **47** 个头文件 + `tests/Framework/Assert.h`（`BadEnum` 改回普通 `static_cast` · **删掉** `XF_NO_SANITIZE_ENUM` 豁免）⇒ ⇒ **工具同批修 3 处**：`tools/abi.py:164` 的 `ENUM_RE` · `tools/family_name.py:108` 的**另一份** `ENUM_RE` · `tools/plancheck.py:171`（连注释一起扫 ⇒ 注释里写 `typedef enum X` 字面量 ⇒ P006 假红）⇒ ⇒ ⚠ **不可分批**（中间态即红）⇒ ⇒ ⚠ **验收读数必须在真实树上重跑**（原型读数基于 `2b00e3f`，在途改动涉 9 个已跟踪文件）⇒ ⇒ ⇒ 验收口径：**ubsan 构型 ctest 68/68 且 UBSan 报告 0** · **dev 构型 68/68** · `abi --check` rc=0 且**快照逐字节不变**· `family_name --strict` rc=0 · `plancheck` rc=0 · `abi --selftest` asserts=47 failed=0 · **18 道门禁全绿** 　⇒ ⇒ **并含 `ADR-C-ABI-PRECISION`（原为独立项，合并进来）**：`txt/XF/21_架构决策记录.md:894` 的 ADR「公共头全部 `extern \"C\"`（**纯 C 兼容**）」与本裁定**正面相撞**（实测：当前 69/69 公共头能以 `gcc -x c -std=c11` 通过；固定底层类型是 C++11 / C23 特性 ⇒ C11 下为 gcc 扩展 ⇒ `-pedantic-errors` 下被拒）⇒ ⇒ **裁：采纳固定底层类型 + 精确化该 ADR** ⇒ ⇒ 该行**末尾就地加旁注**（**不增行** · **原决策文字逐字保留**）：「⚠ 已由裁定 198 精确化：公共头仍全部 `extern \"C\"`、仍可在 C11 下编译（gcc 扩展语义），但**不再承诺严格 ISO-C11 干净**（`-pedantic-errors` 下不保证）⇒ 原决策文字保留不改」⇒ ⇒ ⚠ **必须与枚举改动同批**（旁注描述的是已生效的变更）⇒ ⇒ ⚠ **不增行** ⇒ ⇒ 21 篇的行号引用零漂移 　⇒ ⇒ **并含 `ADR-C-ABI-PRECISION`（原为独立项，合并进来）**：`txt/XF/21_架构决策记录.md:894` 的 ADR「公共头全部 `extern \"C\"`（**纯 C 兼容**）」与本裁定**正面相撞**（实测：当前 69/69 公共头能以 `gcc -x c -std=c11` 通过；固定底层类型是 C++11 / C23 特性 ⇒ C11 下为 gcc 扩展 ⇒ `-pedantic-errors` 下被拒）⇒ ⇒ **裁：采纳固定底层类型 + 精确化该 ADR** ⇒ ⇒ 该行**末尾就地加旁注**（**不增行** · **原决策文字逐字保留**）：「⚠ 已由裁定 198 精确化：公共头仍全部 `extern \"C\"`、仍可在 C11 下编译（gcc 扩展语义），但**不再承诺严格 ISO-C11 干净**（`-pedantic-errors` 下不保证）⇒ 原决策文字保留不改」⇒ ⇒ ⚠ **必须与枚举改动同批**（旁注描述的是已生效的变更）⇒ ⇒ ⚠ **不增行** ⇒ ⇒ 21 篇的行号引用零漂移",
+      "status": "ready",
+      "priority": 1,
+      "owner": null,
+      "source": "D-10 裁定 198 登记",
+      "owns": [
+        "include/**",
+        "tests/Framework/Assert.h",
+        "tools/abi.py",
+        "tools/family_name.py",
+        "tools/plancheck.py",
+        "txt/XF/21_架构决策记录.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/enum_fixed_underlying_type.md（只读 · 92 行清单 + 96 条改动清单）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 195 / 198 段（只读）",
+        "build/_w17_proto/_w17_change_manifest.md（只读 · 逐条改动清单）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① **全部读数必须实测**并附可复跑命令（**不得**引用原型树的读数当作真实树的读数）② **不得**放宽任何判据、不得关任何检查来求绿 ③ **删掉豁免**必须与根因修复**同批**（否则红灯从 10 变更多）④ ABI 基线**必须逐字节不变**（若变了 ⇒ 说明 `ENUM_RE` 改错 ⇒ 停）⑤ 公共头变更后须复跑 **dev / ubsan / release** 三构型 ⑥ `docs/ABI/XF_0.2.0-abi.txt` 与 `docs/BREAKING-CHANGES.md` 属**间接写面** ⇒ 改完必须复跑 `abi --check`（**快照须逐字节不变**）与 `docs/BREAKING-CHANGES.md` 的登记门禁 ⑥ `docs/ABI/XF_0.2.0-abi.txt` 与 `docs/BREAKING-CHANGES.md` 属**间接写面** ⇒ 改完必须复跑 `abi --check`（**快照须逐字节不变**）与 `docs/BREAKING-CHANGES.md` 的登记门禁",
+      "notes": "2026-10-22 由裁定 198 登记。⚠ **公共头冻结是负责人职责** ⇒ 本项由负责人执行。⚠ 组员已备好 96 条逐条改动清单与 17 个复现脚本 ⇒ 可直接复用。 　⇒ ⇒ **2026-10-22 修正**：本项原与 `ADR-C-ABI-PRECISION` 两项并存且 `owns` 相撞 ⇒ **派工器当场判红**（第一次真实使用新冲突检测就抓到了我自己的注册错误）⇒ ⇒ **已合并为一项**（裁定 198 要求「同批原子」⇒ 同一执行者 ⇒ 不该是两个 `owns` 相撞的项）⇒ ABI 基线与 BREAKING-CHANGES 属**间接写面** ⇒ 用 **`indirectOwns`** 表达 ⇒ ⇒ ⇒ **这正是裁定 194 新机制的第一个真实用例**。 　⇒ ⇒ **2026-10-22 修正**：本项原与 `ADR-C-ABI-PRECISION` 两项并存且 `owns` 相撞 ⇒ **派工器当场判红**（第一次真实使用新冲突检测就抓到了我自己的注册错误）⇒ ⇒ **已合并为一项**（裁定 198 要求「同批原子」⇒ 同一执行者 ⇒ 不该是两个 `owns` 相撞的项）⇒ ABI 基线与 BREAKING-CHANGES 属**间接写面** ⇒ 用 **`indirectOwns`** 表达 ⇒ ⇒ ⇒ **这正是裁定 194 新机制的第一个真实用例**。",
+      "blockedBy": [],
+      "indirectOwns": [
+        "docs/ABI/XF_0.2.0-abi.txt",
+        "docs/BREAKING-CHANGES.md"
+      ]
+    },
+    {
+      "id": "DOC-FAKE-FIELD-NAME-FIX",
+      "title": "订正（**只改 A 类 42 个** · 就地改写 · 不增行）：按裁定 197 处置 —— 正本 `txt/XF/**` 里 **42** 个「公共面与实现**两处都查不到**」的内核名⇒ ⇒ **最严重一处**：`txt/XF/09_非线性与线性求解设计.md` §2.3 的**内嵌公共头块**（`118-192`）—— **没有伪码标记** · 自称「文件: `Step.h`」· 而 `include/XF/Solver/Step.h` **不存在** ⇒ ⇒ **裁：不把真内容抄进正本**（正本不得承载公共头的第二份副本 ⇒ 必然漂移）⇒ ⇒ **改为在该块开头就地加旁注**：「⚠ 本块为 B3 批次的提案草案，**未进入公共面**；公共面真身是 `include/XF/Solver/Analysis.h`（`XfStepSpec` 见 `:101-114`；步类型枚举为 `XF_STEPKIND_*`）⇒ 本块仅供**决策追溯**，**不可据以编码**」⇒ ⇒ ⚠ **「同名不同义」优先**：`XF_STEP_*`（步类型义）与 `Convergence.h` 的 `XF_STEP_CONTINUE/CONVERGED/CUTBACK`（步结果码）**同前缀不同语义** ⇒ ⇒ 读者不会怀疑它 ⇒ ⇒ **必须整族替换**（否则会漏）⇒ ⇒ ⚠ **A-3 家族**：`XfFieldKind` / `XF_FIELD_F32` ⇒ 真名 `XfValueKind` / `XF_VALUE_F32`（`include/XF/Core/Entity.h:63-68`）⇒ ⇒ 正本 `10 篇:1083` 是**对公共面的假事实断言** ⇒ ⇒ **优先订正**",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "D-10 裁定 197 登记",
+      "owns": [
+        "txt/XF/09_非线性与线性求解设计.md",
+        "txt/XF/10_瞬态与显式动力学设计.md",
+        "txt/XF/04_线性代数与稀疏求解设计.md",
+        "txt/XF/08_接触与约束设计.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/doc_fake_field_name.md（只读 · §3.4 559 行清单 + §3.5 A 类重点）",
+        "include/**（只读 · 公共面真名）",
+        "docs/DEFECTS/D-10-dense-rulings.md 裁定 192 / 197 段（只读）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① **只改 A 类 42 个**（B / C / D **一律不动**）② 每一份要改的正本**先查它有没有 D 轴自述基准**（有 ⇒ **不许改**；无 ⇒ 方可改 ⇒ 裁定 192 裁定 ⑤ 的前置条件）③ **就地改写 · 不增行**（⇒ 该正本的行号引用零漂移）④ 改后**行数必须与改前相同**（逐份自检并附输出）⑤ **不得**改动任何判据、不得改动 B/C/D 类条目 ⑥ 「同名不同义」的族要**整族**替换 ⑦ 每处订正要能指出**公共面真名**（无真名可推定的 ⇒ 只能标注为提案，**不得**编名）",
+      "notes": "2026-10-22 由裁定 197 登记。⚠ 「A 类 42 个」分布在 9 个族、涉及 6+ 篇正本；⚠ 组员的清单里 D 类 191 个**已并入 B 类不订正**（正本允许描述未落地名）。",
       "blockedBy": []
     }
   ]
