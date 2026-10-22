@@ -36,6 +36,8 @@ L2 稀疏的实现在 `build/wip-linalg/` 下迭代（`build/` 被 gitignore）�
 | `determinism_selftest.md` | **G8 确定性门禁**自证证据（`tools/determinism.py`）：每条规则的"新增即红"承诺都配一条能触发它的反例 | —（门禁 **G8**；文末 §9 登记了**待负责人裁定**的问题） | rev2：基数为 0 的退出码由 1 改为 2 |
 | `ghostapi_selftest.md` | **G9 幽灵 API 门禁**自证证据（`tools/ghostapi.py`）：公共头有声明、实现无实现者 | —（门禁 **G9**；依据 ADR-0016 / ADR-0025 / ADR-0029） | 判红 5 处；已登记待裁定 2 处（`--strict` 可令其判红） |
 | `deadopts_selftest.md` | **G10 死选项门禁**自证证据（`tools/deadopts.py`）："写了从不读"的选项 | `D-04` §裁定 2.4 与 §裁定 6 | 10 条登记项的分类（**负责人裁定**，2026-10-20 刷新） |
+| `fatigue_adr_default_conflict.md` | 正本 `14 篇` ADR-3「已被裁定 181 ④ 取代」旁注：**纯插入**（160 → 328 字节 · 行数不变）+ 理由格**两个事实逐字保留** + **1 处逐字引用失配**（按裁定 192 ④ 刻意保留并登记） | `D-10` 裁定 204（+ 自订正 O） | 订正已落地（负责人二次订正后） |
+| `joint_sanitizer_gate.md` | **G7 联合消毒器门禁**（`tools/sanitizer_gate.py`）：口径② = runtime error 条数（UBSan/ASan/LSan）+ 三道守门（旗串自检 / ctest 失败数 / 自身超时）| `D-10` 裁定 205 | 判定器已入 ctest（自测 23 + 反例 84 断言）；整档为手工/夜间档 |
 | `README.md` | **本文件**：证据索引与维护规则 | — | 新增证据件**必须**在此登记一行（见 §5） |
 
 ## 2. 代码 / 脚本快照索引（`*.cpp` / `*.py` / `*.txt`）

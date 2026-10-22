@@ -6149,7 +6149,7 @@
     {
       "id": "FATIGUE-ADR-DEFAULT-CONFLICT",
       "title": "订正（**只加旁注 · 不改 ADR 原文**）：`14 篇` ADR-3「Goodman 默认，但三种平均应力修正同时输出」与同表 ADR-4「否决 Goodman 默认」**互斥** ⇒ 且 ADR-3 已被裁定 181 ④ 取代 ⇒ ⇒ 给 ADR-3 加「已被裁定 181 ④ 取代」的旁注 ⇒ ⚠ **旁注也只能就地改写那一行**（增行会令 14 篇的 23 处行号引用漂移 ⇒ 裁定 192 裁定 ⑤）",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "D-10 裁定 192 登记",
@@ -6236,13 +6236,11 @@
     {
       "id": "JOINT-SANITIZER-GATE",
       "title": "把 `asan-ubsan` 联合构型**升为门禁**（当前**不是**门禁）：`cmake/XFSanitize.cmake` 多值通道已交付（裁定 193）· `CMakePresets.json` 已有 `asan-ubsan` 预设 ⇒ ⇒ **但联合 ctest 58/68**（10 个 UBSan `enum` 越界读取红灯）⇒ ⇒ **根因已定位并已定处方**（公共枚举缺固定底层类型 · 裁定 195）⇒ ⇒ ⇒ **本项阻塞在 `ENUM-FIXED-UNDERLYING-TYPE` 落地之后** ⇒ ⇒ **在根因修完前不许把已知红灯记成基线**（那等于把债冻结成契约）⇒ ⇒ 落地后需：① 联合 ctest 实测 68/68 ② 删掉 `tests/Framework/Assert.h` 的 `no_sanitize(\"enum\")` 豁免（**判据变严**）③ 重新采集联合构型读数",
-      "status": "ready",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "D-10 裁定 193 / 195 登记",
-      "owns": [
-        "docs/DEFECTS/evidence/joint_sanitizer_gate.md"
-      ],
+      "owns": ["docs/DEFECTS/evidence/joint_sanitizer_gate.md", "tools/sanitizer_gate.py", "tests/Unit/Gate/TestSanitizerGate.py"],
       "readScope": [
         "cmake/XFSanitize.cmake（只读）",
         "CMakePresets.json（只读）",
@@ -6253,7 +6251,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① 数字必须是**实测**并附可复跑命令 ② **不得**放宽任何判据、不得把已知红灯写成\"预期失败\"来求绿 ③ 豁免删除须与根因修复**同批**",
-      "notes": "2026-10-22 由裁定 193 / 195 登记。",
+      "notes": "2026-10-22 由裁定 193 / 195 登记。　　✅ **已升为门禁**（裁定 205）：判定器 `tools/sanitizer_gate.py`（1141 行）+ 反例自测 `tests/Unit/Gate/TestSanitizerGate.py`（84 断言）⇒ **ctest 接入两个自测用例**（`gate_sanitizer_selftest` / `gate_sanitizer_counterexample`）⇒ **整档运行**（跑消毒器构型的 ctest）**不入常规 ctest**（消毒器构型不在 dev 构型里 + ctest 内嵌 ctest 会递归）⇒ 列为**手工/夜间档**。",
       "blockedBy": []
     },
     {

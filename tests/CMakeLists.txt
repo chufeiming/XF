@@ -1018,6 +1018,17 @@ if(Python3_FOUND)
                      --root ${CMAKE_SOURCE_DIR} --no-drift --limit 20)
     add_test(NAME gate_xref_anchor_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestXrefAnchor.py)
+    # G7-联合 消毒器门禁（`tools/sanitizer_gate.py`）的**判定器自测**（队列 `JOINT-SANITIZER-GATE`）。
+    # ⚠ 它锁住两件事：① 工具自带量具自检（正控 = 真探针 / 负控 = 干净输入）⇒ **23 断言**；
+    #   ② 反例自测（`tests/Unit/Gate/TestSanitizerGate.py`）⇒ **84 断言** —— 覆盖「UBSan 打了
+    #   runtime error 但**用例仍然通过**」（recover 模式）这一**口径①会假绿**的形态 ⇒ 口径②必须抓到。
+    # ⚠ **整档运行（跑消毒器构型的 ctest）不入常规 ctest**：① 它要**显式消毒器构型**（正常 dev 构型
+    #   没有消毒器 ⇒ 跑它必假红）；② **ctest 内嵌 ctest 会递归**（内层会重跑本门禁自身）⇒
+    #   ⇒ 整档列为**手工 / 夜间档**，命令见 `docs/DEFECTS/evidence/joint_sanitizer_gate.md`。
+    add_test(NAME gate_sanitizer_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/sanitizer_gate.py --selftest)
+    add_test(NAME gate_sanitizer_counterexample
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestSanitizerGate.py)
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
@@ -1032,6 +1043,7 @@ if(Python3_FOUND)
                          gate_premise
                          gate_premise_exempt
                          gate_xref_anchor gate_xref_anchor_selftest
+                         gate_sanitizer_selftest gate_sanitizer_counterexample
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING

@@ -69,7 +69,7 @@
       "name": "asan-ubsan",
       "inherits": "base",
       "displayName": "asan-ubsan（**联合**消毒：地址 + 未定义行为；G7 内存安全门禁的加强构型）",
-      "description": "落 build/asan-ubsan/。XF_SANITIZE 走**逗号多值**（裁定 193 实施项 SANITIZE-MULTIVALUE）⇒ 联合构型**继承** XFSanitize 的配置期自检（存在 + 形状 + 逐目标 59 个 + 编译/链接双侧）⇒ 不再像从前那样绕道 CMAKE_CXX_FLAGS 绕过自检（那正是「消毒器跑过了」没有证据支撑的形态）。⚠ address 与 thread 互斥、fuzz 须单独。⚠ 已知基线：联合构型下有 10 个 UBSan 'enum' 越界读取红灯，根因已定位为公共枚举缺固定底层类型（裁定 195），在根因修掉前本预设**不是**门禁。",
+      "description": "落 build/asan-ubsan/。XF_SANITIZE 走**逗号多值**（裁定 193 实施项 SANITIZE-MULTIVALUE）⇒ 联合构型**继承** XFSanitize 的配置期自检（存在 + 形状 + 逐目标 59 个 + 编译/链接双侧）⇒ 不再像从前那样绕道 CMAKE_CXX_FLAGS 绕过自检（那正是「消毒器跑过了」没有证据支撑的形态）。⚠ address 与 thread 互斥、fuzz 须单独。✅ 已知基线：联合构型的 10 个 UBSan 'enum' 越界读取红灯**已根因修完**（公共枚举固定底层类型 · 裁定 198）⇒ ⇒ 本预设**已是门禁**（判定器 `tools/sanitizer_gate.py` · 裁定 205）⇒ 整档运行须显式指定消毒器构型。",
       "cacheVariables": {
         "XF_SANITIZE": "address,undefined"
       }
