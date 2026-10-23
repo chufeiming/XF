@@ -8,13 +8,14 @@
 > **标注约定**：`【事实】` = 可由 `文件:行号` + 原文逐字复核；`【推断】` = 我的推理（标明依据与反证条件）。
 > **行号口径**：本报告所有行号取自上述基线；引用原文用一次性脚本（`build/extract_lines.py`）按字节取出，**不**经 `read` 工具重排。
 > **引文口径**：① 整块引用用 ``` 代码块给出，**逐行原样**（带 `行号\t` 前缀）⇒ 可与源文件逐字比对；② 行内「……」引用为**原文摘录**，跨行原文在**行尾折行处合并**（合并处不增删字符、**不**补标点），若摘录自行中途则在句首用「……」表示省略；③ 末尾附「引文抽查」小节记录自动比对结果。
+> **行号口径（2026-10-24 · `DOC-LINE-REF-STALE` 批 3 补充）**：本报告的 `文件:行号` 指针**分两制** —— ① 正文/表格中**未加注**者为 **HEAD 现址**（`3ef81d9`；该处内容与本报告引用的原文**逐字相同**）；② **代码块内的 `行号\t` 前缀**与 §13.3 列出的旧行号为**取证基线 `13b3883`** 的行号（该内容**已在 HEAD 变化或消失**）⇒ ⇒ **两类行号不可混用**；逐处清单见 **§13**。
 
 ---
 
 ## 0. 速览（每条一句 + 定位）
 
-1. 【事实】族头 6 个入口里**只有 1 个**带曲线名形参：`XfFatigue_Life`（`include/XF/Solver/Fatigue.h:184-185`）；`XfFatigue_Damage` 直接收**曲线数据指针**（`:223-225`）；`XfFatigue_CriticalPlane` **完全不碰曲线**（`:204-207`）。
-2. 【事实】曲线数据今天有**两条登记路径**：进程级 `XfFatigue_RegisterCurve`/`AskCurve`（`Fatigue.h:154`/`:169`）**两个都是桩**（`src/Solver/Fatigue/Stub.cpp:45-55` 恒返 `XF_NOT_IMPLEMENTED`）；分析级 `XfFatigueCurve_Register`/`Ask`（`include/XF/Solver/FatigueCurve.h:95-96`/`:114-115`）**已实现**（`src/Solver/FatigueCurve/FatigueCurve.cpp:100-187`）。
+1. 【事实】族头 6 个入口里**只有 1 个**带曲线名形参：`XfFatigue_Life`（`include/XF/Solver/Fatigue.h:382-383`）；`XfFatigue_Damage` 直接收**曲线数据指针**（`:441-443`）；`XfFatigue_CriticalPlane` **完全不碰曲线**（`:411-414`）。
+2. 【事实】曲线数据今天有**两条登记路径**：进程级 `XfFatigue_RegisterCurve`/`AskCurve`（`Fatigue.h:303`/`:318`）**两个都是桩**（`src/Solver/Fatigue/Stub.cpp:45-55` 恒返 `XF_NOT_IMPLEMENTED`）；分析级 `XfFatigueCurve_Register`/`Ask`（`include/XF/Solver/FatigueCurve.h:95-96`/`:114-115`）**已实现**（`src/Solver/FatigueCurve/FatigueCurve.cpp:100-187`）。
 3. 【事实】族侧**已经有一条**到分析级表的**层内**通路：`XfSolver_AskCtxFamilyState`（声明 `src/Solver/SolverInternal.h:309-310`；实现 `src/Solver/Analysis/Analysis.cpp:1119-1152`）按 ctx 反查归属分析；耦合族已在用（`src/Solver/Coupled/CoupledFault.cpp:143`）。
 4. 【事实】该通路**不在公共面**（私有头 ⇒ 不入 ABI 快照），且**要求 ctx 是分析层内嵌 ctx**；独立 ctx ⇒ `XF_BAD_PARAM`（`Analysis.cpp:1139-1141`）。
 5. 【事实】**族侧今天没有任何数值行为**（`src/Solver/Fatigue/` 下只有 `Stub.cpp`）⇒ 「登记 ⇒ 族里用上」这一段今天**不存在**（裁定 130 自曝同款：`docs/DEFECTS/D-10-dense-rulings.md:3250`）。
@@ -27,7 +28,7 @@
    36	 *      曲线 ⇒ 本头**不新增族入口、不改 `Fatigue.h`**。
    ```
 8. 【事实】**候选甲/乙**都要改 `Fatigue.h` 的已发布签名（ABI 基线 `docs/ABI/XF_0.2.0-abi.txt:2169`）⇒ 走「minor 提升 + 接口评审 + `abi.py --accept`」，或按 ADR-0016 **新建头**；【推断】**候选丙**（名字形参不动、层内查找）**与现有公共面散文同向**（§0-7）。
-9. 【事实】**发现一处冻结头互相矛盾**：`FatigueCurve.h:34-35` 提到 `XfFatigue_CriticalPlane` 的 `curveName` 形参，但该入口的原型（`Fatigue.h:204-207`、ABI `:2170`）**没有**这个形参 ⇒ 见 §8.2-①。
+9. 【事实】**发现一处冻结头互相矛盾**：`FatigueCurve.h:34-35` 提到 `XfFatigue_CriticalPlane` 的 `curveName` 形参，但该入口的原型（`Fatigue.h:411-414`、ABI `:2170`）**没有**这个形参 ⇒ 见 §8.2-①。
 
 ---
 
@@ -88,12 +89,12 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | # | 入口 | 原型（`文件:行号`） | ABI 行 |
 |---|---|---|---|
-| E1 | `XfFatigue_Defaults` | `include/XF/Solver/Fatigue.h:138`：`XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);` | `:2166` |
-| E2 | `XfFatigue_RegisterCurve` | `Fatigue.h:154`：`XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);` | `:2167` |
-| E3 | `XfFatigue_AskCurve` | `Fatigue.h:169`：`XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);` | `:2168` |
-| E4 | `XfFatigue_Life` | `Fatigue.h:184-185`：`XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,` ／ `                        const char* curveName, XfFatigueResult* result);` | `:2169` |
-| E5 | `XfFatigue_CriticalPlane` | `Fatigue.h:204-207`：`XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFatigueConfig* cfg,` ／ `                                 int64_t elemId, const double* stress,` ／ `                                 int32_t steps, double normal[3],` ／ `                                 double param[2]);` | `:2170` |
-| E6 | `XfFatigue_Damage` | `Fatigue.h:223-225`：`XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,` ／ `                          const XfFatigueCurve* curve, double kf,` ／ `                          double* damage, double* lifeTotal);` | `:2171` |
+| E1 | `XfFatigue_Defaults` | `include/XF/Solver/Fatigue.h:284`：`XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);` | `:2166` |
+| E2 | `XfFatigue_RegisterCurve` | `Fatigue.h:303`：`XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);` | `:2167` |
+| E3 | `XfFatigue_AskCurve` | `Fatigue.h:318`：`XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);` | `:2168` |
+| E4 | `XfFatigue_Life` | `Fatigue.h:382-383`：`XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,` ／ `                        const char* curveName, XfFatigueResult* result);` | `:2169` |
+| E5 | `XfFatigue_CriticalPlane` | `Fatigue.h:411-414`：`XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFatigueConfig* cfg,` ／ `                                 int64_t elemId, const double* stress,` ／ `                                 int32_t steps, double normal[3],` ／ `                                 double param[2]);` | `:2170` |
+| E6 | `XfFatigue_Damage` | `Fatigue.h:441-443`：`XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,` ／ `                          const XfFatigueCurve* curve, double kf,` ／ `                          double* damage, double* lifeTotal);` | `:2171` |
 
 【事实】导出清单与之一致（`Fatigue.h:28-31`）：
 
@@ -123,12 +124,12 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | 入口 | 曲线以什么形态到达 | 需要的曲线字段 | 依据 |
 |---|---|---|---|
-| E1 `Defaults` | **无** | 不需要任何曲线字段 | `Fatigue.h:138`（形参只有 `cfg`） |
+| E1 `Defaults` | **无** | 不需要任何曲线字段 | `Fatigue.h:284`（形参只有 `cfg`） |
 | E2 `RegisterCurve` | **曲线数据指针**（宿主给） | `structSize`（版本门）· `points`（≥3 且 ≤32）· `stress[]`（**严格升序**）· `logN[]`（**不校验**）· `fatigueLimit` · `eModulus` · `nuRatio` | 校验口径见 `src/Solver/FatigueCurve/FatigueCurve.cpp:64-80`（分析级登记的落地实现）；散文字段语义见 `Fatigue.h:90-96` |
-| E3 `AskCurve` | **名字 → 只读视图** | 同 E2（视图整体） | `Fatigue.h:157-169`（「出参曲线（**只读视图**，调用方禁止改写）」） |
+| E3 `AskCurve` | **名字 → 只读视图** | 同 E2（视图整体） | `Fatigue.h:306-318`（「出参曲线（**只读视图**，调用方禁止改写）」） |
 | E4 `Life` | **只有名字**（`const char* curveName`） | 同 E2（`points`/`logN[]`/`stress[]` 插值 + `fatigueLimit` + `eModulus`/`nuRatio` 的应变寿命换算 + `structSize` 版本门） | 字段需求**无实现事实**（族是桩）⇒ 依据是 `Fatigue.h:90-96` 的字段语义 + `Fatigue.h:173-181` 的散文；【推断】 |
-| E5 `CriticalPlane` | **无** | **不需要任何曲线字段** | `Fatigue.h:204-207`（形参里无曲线名也无曲线数据；只收 `const double* stress` 历程） |
-| E6 `Damage` | **曲线数据指针**（`const XfFatigueCurve* curve`） | 同 E2 | `Fatigue.h:223-225`；`Fatigue.h:211-218`（`curve`「材料曲线（**只读**）」） |
+| E5 `CriticalPlane` | **无** | **不需要任何曲线字段** | `Fatigue.h:411-414`（形参里无曲线名也无曲线数据；只收 `const double* stress` 历程） |
+| E6 `Damage` | **曲线数据指针**（`const XfFatigueCurve* curve`） | 同 E2 | `Fatigue.h:441-443`；`Fatigue.h:211-218`（`curve`「材料曲线（**只读**）」） |
 
 【事实】**E4 是唯一「拿得到名字、拿不到数据」的入口**；E6 是「拿得到数据、但不拿名字」的入口；E5 与曲线无关。
 
@@ -167,7 +168,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 ### 2.3 曲线结构体与结果结构体的两处缺口（沿用裁定 115 已登记项，本项只核对）
 
-【事实】`XfFatigueResult`（`Fatigue.h:116-127`）**无 `structSize`**、**无网格尺寸字段**、**无曲线名字段**；而 `Fatigue.h:180-181` 承诺「结果元数据**必须**带网格尺寸」、`Fatigue.h:142` 承诺曲线名「进结果元数据」⇒ 承诺与结构体对撞（与 `D-10:2757` 登记的 F4/F5 同型）。【推断】该缺口**与通道选择正交** ⇒ 不因选甲/乙/丙而消解。
+【事实】`XfFatigueResult`（`Fatigue.h:116-127`）**无 `structSize`**、**无网格尺寸字段**、**无曲线名字段**；而 `Fatigue.h:180-181` 承诺「结果元数据**必须**带网格尺寸」、`Fatigue.h:288` 承诺曲线名「进结果元数据」⇒ 承诺与结构体对撞（与 `D-10:2757` 登记的 F4/F5 同型）。【推断】该缺口**与通道选择正交** ⇒ 不因选甲/乙/丙而消解。
 
 ---
 
@@ -185,8 +186,8 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
   ```
 
   ⇒ 无注销入口 ⇒ 活到进程结束。
-- 线程：【事实】`Fatigue.h:34`「线程: 疲劳上下文 ctx-confined；材料曲线为只读视图」——该行**只**对「疲劳上下文」与「材料曲线视图」给出口径，**未**对进程级注册表的**并发写**给出口径。
-- 失败码（头承诺）：【事实】`Fatigue.h:145-146`（Register）`XF_BAD_PARAM`（参数非法 / 数据点非升序 / 同名重复注册）；`Fatigue.h:160-161`（Ask）`XF_BAD_PARAM`（name 为 NULL）/ `XF_NOT_IMPLEMENTED`（未注册，MILD，不写 curve）。
+- 线程：【事实】`Fatigue.h:46`「线程: 疲劳上下文 ctx-confined；材料曲线为只读视图」——该行**只**对「疲劳上下文」与「材料曲线视图」给出口径，**未**对进程级注册表的**并发写**给出口径。
+- 失败码（头承诺）：【事实】`Fatigue.h:145-146`（Register）`XF_BAD_PARAM`（参数非法 / 数据点非升序 / 同名重复注册）；`Fatigue.h:309-310`（Ask）`XF_BAD_PARAM`（name 为 NULL）/ `XF_NOT_IMPLEMENTED`（未注册，MILD，不写 curve）。
 - 实现状态：【事实】**两个都是桩**——`src/Solver/Fatigue/Stub.cpp:45-49`（Register）与 `:51-55`（Ask）恒返 `XF_NOT_IMPLEMENTED` ⇒ 今天这两条路径**不产生任何登记数据**。
 - 曲线名长度/条数上限：【事实】**无**（该路径无实现 ⇒ 无定容）。
 
@@ -235,14 +236,14 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | 维度 | 路径 A（进程级 · `Fatigue.h`） | 路径 B（分析级 · `FatigueCurve.h`） |
 |---|---|---|
-| 登记入口 | `XfFatigue_RegisterCurve`（`:154`） | `XfFatigueCurve_Register`（`:95-96`） |
-| 回读入口 | `XfFatigue_AskCurve`（`:169`） | `XfFatigueCurve_Ask`（`:114-115`） |
-| 归属 | **进程**（`Fatigue.h:149-151`） | **分析**（`FatigueCurve.h:12-15`） |
-| 生命周期 | 无注销入口 · 不随分析释放（`Fatigue.h:149-151`） | 随分析存活 / 销毁释放（`FatigueCurve.h:12-15`、`:30-32`） |
-| 线程口径 | 「疲劳上下文 ctx-confined；材料曲线为只读视图」（`Fatigue.h:34`） | 「ctx-confined…内核不代为串行化…不同分析之间可并行」（`FatigueCurve.h:43-44`） |
-| 失败码 | `XF_BAD_PARAM` / `XF_NOT_IMPLEMENTED`（`Fatigue.h:145-146`、`:160-161`） | `XF_BAD_PARAM` / `XF_STALE_HANDLE` / `XF_OOM` / `XF_NOT_IMPLEMENTED`（`FatigueCurve.h:122-123`） |
+| 登记入口 | `XfFatigue_RegisterCurve`（`:303`） | `XfFatigueCurve_Register`（`:95-96`） |
+| 回读入口 | `XfFatigue_AskCurve`（`:318`） | `XfFatigueCurve_Ask`（`:114-115`） |
+| 归属 | **进程**（`Fatigue.h:296-298`） | **分析**（`FatigueCurve.h:12-15`） |
+| 生命周期 | 无注销入口 · 不随分析释放（`Fatigue.h:296-298`） | 随分析存活 / 销毁释放（`FatigueCurve.h:12-15`、`:30-32`） |
+| 线程口径 | 「疲劳上下文 ctx-confined；材料曲线为只读视图」（`Fatigue.h:46`） | 「ctx-confined…内核不代为串行化…不同分析之间可并行」（`FatigueCurve.h:43-44`） |
+| 失败码 | `XF_BAD_PARAM` / `XF_NOT_IMPLEMENTED`（`Fatigue.h:145-146`、`:309-310`） | `XF_BAD_PARAM` / `XF_STALE_HANDLE` / `XF_OOM` / `XF_NOT_IMPLEMENTED`（`FatigueCurve.h:122-123`） |
 | 实现状态 | **桩**（`src/Solver/Fatigue/Stub.cpp:45-55`） | **已实现**（`src/Solver/FatigueCurve/FatigueCurve.cpp:100-187`） |
-| 规范地位 | 「…⇒ **新代码不得**用它登记将要参与分析的曲线。」（`Fatigue.h:149-151`） | 「**规范路径只有一条**：登记曲线走本头的分析级入口。」（`FatigueCurve.h:17`） |
+| 规范地位 | 「…⇒ **新代码不得**用它登记将要参与分析的曲线。」（`Fatigue.h:296-298`） | 「**规范路径只有一条**：登记曲线走本头的分析级入口。」（`FatigueCurve.h:17`） |
 
 【事实】两表**互不串台**：`FatigueCurve.h:30-32`「**本入口不持有任何进程级状态**…进程级注册表（旧入口）不参与本入口的读路径，两者互不串台。」＋ `:21-23`「用旧入口登记的曲线**对族侧不可见**——族只查**分析级表**」。
 
@@ -252,7 +253,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 ### 4.1 ① 族入口的 `ctx` 是什么
 
-【事实】`Fatigue.h:173` 逐字：「`@param[in]  ctx        疲劳上下文（含循环历程与应力场序列）。」；`Fatigue.h:34`「线程: 疲劳上下文 ctx-confined」。
+【事实】`Fatigue.h:173` 逐字：「`@param[in]  ctx        疲劳上下文（含循环历程与应力场序列）。」；`Fatigue.h:46`「线程: 疲劳上下文 ctx-confined」。
 
 【事实】公共面唯一的**层内上下文**类型是 `XfSolverCtx`（`include/XF/Solver/LayerCtx.h:77-81`）：
 
@@ -396,7 +397,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 |---|---|---|
 | ① 登记一条曲线到某个分析 | **够** | `XfFatigueCurve_Register`（`FatigueCurve.h:95-96`），已实现（`FatigueCurve.cpp:100-154`） |
 | ② 回读该曲线（借用视图） | **够** | `XfFatigueCurve_Ask`（`FatigueCurve.h:114-115`），已实现（`FatigueCurve.cpp:156-187`） |
-| ③ 把曲线**交给族**（让族用它算） | **不够** | 族是桩（§5.1）＋ 族侧无「名→数据」解析实现（§4.4）＋ `Fatigue.h` 的入口签名只有 `curveName` 而**无曲线数据形参**（`Fatigue.h:184-185`） |
+| ③ 把曲线**交给族**（让族用它算） | **不够** | 族是桩（§5.1）＋ 族侧无「名→数据」解析实现（§4.4）＋ `Fatigue.h` 的入口签名只有 `curveName` 而**无曲线数据形参**（`Fatigue.h:382-383`） |
 | ④ 用**进程级**入口登记后让族看到 | **不够（且是设计上的不可能）** | `FatigueCurve.h:21-23`「用旧入口登记的曲线**对族侧不可见**——族只查**分析级表**」＋ 旧入口本身是桩（`Stub.cpp:45-55`） |
 | ⑤ 让编排路径（`XF_STEPKIND_FATIGUE`）用上曲线 | **不够** | `Analysis.cpp:627-637`：`XF_STEPKIND_FATIGUE` 落 default ⇒ `XF_NOT_IMPLEMENTED`；且 `XfAnalysisSpec`（`include/XF/Solver/Analysis.h:129-136`）与 `XfStepSpec`（`:101-114`）**均无任何曲线字段** |
 
@@ -536,8 +537,8 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | 维度 | 事实 |
 |---|---|
-| ① 原型是否变 | 【事实】**变**（若沿用 E4 入口）：`Fatigue.h:184-185` 的 `const char* curveName` 换成 `const XfFatigueCurve* curve` ⇒ 动 ABI 基线 `docs/ABI/XF_0.2.0-abi.txt:2169` 的 FN 行 ⇒ 【事实】裁定 115 `:2754` 已实测「丙-2（改既有签名）…条目数一字不动但 `abi.py` 照样判红（−1/+1 FN）…**可能静默错参**」⇒ 须 minor 提升 + 接口评审 + `abi.py --accept` 重基线。**或**按 ADR-0016 **新建头 + 新入口**（`docs/DEFECTS/adr_draft_d04_d06.md:80`「**ADR-0016**（新增入口一律新建头、不改已冻结头）」、`:292`）⇒ 旧 `XfFatigue_Life` 一字不动。 |
-| ① 附注（既有同型先例） | 【事实】**E6 `XfFatigue_Damage` 已经是「收数据指针」的形状**（`Fatigue.h:223-225`）⇒ 候选甲与族内既有风格**同构**；【事实】但 `XfFatigue_Damage` **没有 ctx、没有名字**，是纯函数式入口。 |
+| ① 原型是否变 | 【事实】**变**（若沿用 E4 入口）：`Fatigue.h:382-383` 的 `const char* curveName` 换成 `const XfFatigueCurve* curve` ⇒ 动 ABI 基线 `docs/ABI/XF_0.2.0-abi.txt:2169` 的 FN 行 ⇒ 【事实】裁定 115 `:2754` 已实测「丙-2（改既有签名）…条目数一字不动但 `abi.py` 照样判红（−1/+1 FN）…**可能静默错参**」⇒ 须 minor 提升 + 接口评审 + `abi.py --accept` 重基线。**或**按 ADR-0016 **新建头 + 新入口**（`docs/DEFECTS/adr_draft_d04_d06.md:80`「**ADR-0016**（新增入口一律新建头、不改已冻结头）」、`:292`）⇒ 旧 `XfFatigue_Life` 一字不动。 |
+| ① 附注（既有同型先例） | 【事实】**E6 `XfFatigue_Damage` 已经是「收数据指针」的形状**（`Fatigue.h:441-443`）⇒ 候选甲与族内既有风格**同构**；【事实】但 `XfFatigue_Damage` **没有 ctx、没有名字**，是纯函数式入口。 |
 | ② 宿主迁移代价 | 【事实】宿主须先 `XfFatigueCurve_Ask(ana, name, &curve)`（`FatigueCurve.h:114-115`）拿**借用只读视图**（`FatigueCurve.cpp:183-185` 指向分析 Arena）⇒ 视图**随分析销毁失效**（`FatigueCurve.h:110-111`）⇒ 宿主须在分析存活期内用完；【事实】宿主还须**自己持有 `ana`** ⇒ 宿主侧多一个依赖。**旧入口怎么办**：若走「新建头 + 新入口」，旧 `XfFatigue_Life` 的 `curveName` 语义**未定义** ⇒ 族要么两条路都实现，要么旧入口恒返 `XF_NOT_IMPLEMENTED`（**新契约** ⇒ 须写进散文 + 失败矩阵块）。 |
 | ③ 与裁定 113/115 | 【事实】与裁定 113 `:2716`「『族侧写槽』这一步**必须知道要算哪条曲线**」**一致**（宿主解析后族确实知道算哪条）。【事实】与裁定 115「丙-3 采纳」「旧入口一字不动」**不直接冲突**（丙-3 裁的是登记通道）。【事实】**冲突点**：与**现冻结头** `FatigueCurve.h:34-36` 的承诺冲突——「本头**不新增族入口、不改 `Fatigue.h`**」⇒ 要改须走 ADR-0016 新头 + 负责人裁定（`adr_draft_d04_d06.md:80`、`:292`）。 |
 | ④ 缺口 | 【事实】**族侧仍然缺「循环历程」**（`Fatigue.h:173` + `LayerCtx.h:77-81` ⇒ 无载体）⇒ 候选甲不解决它。 |
@@ -546,7 +547,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | 维度 | 事实 |
 |---|---|
-| ① 原型是否变 | 【事实】**变**（若沿用 E4 入口）：`Fatigue.h:184-185` 增一个 `XfAnalysis* ana` 形参 ⇒ 同 §7.1① 的 ABI 后果（`abi.py` 判红 ⇒ minor 提升 + 接口评审）。**或**新建头 + 新入口（ADR-0016）。 |
+| ① 原型是否变 | 【事实】**变**（若沿用 E4 入口）：`Fatigue.h:382-383` 增一个 `XfAnalysis* ana` 形参 ⇒ 同 §7.1① 的 ABI 后果（`abi.py` 判红 ⇒ minor 提升 + 接口评审）。**或**新建头 + 新入口（ADR-0016）。 |
 | ① 附注（头依赖） | 【事实】`XfAnalysis` 的类型声明在 `include/XF/Core/Entity.h:108`；【事实】`Fatigue.h:51-55` **未** include `XF/Core/Entity.h` ⇒ **改 `Fatigue.h` 用 `XfAnalysis*` 必须补这一条 include**（`FatigueCurve.h:65` 就是这么做的：`#include "XF/Core/Entity.h"`）。 |
 | ② 宿主迁移代价 | 【事实】宿主**必须**持有 `ana` 并传进去 ⇒ 与候选甲**同样的依赖增量**；【事实】宿主**不必**自己解析名字（解析在族内）⇒ 这一点比候选甲少一步。**旧入口怎么办**：同 §7.1②（要么两条路都实现，要么旧入口返 `XF_NOT_IMPLEMENTED`）。 |
 | ③ 与裁定 113/115 | 【事实】与裁定 113 `:2716` **一致**（族知道算哪条）。【事实】与裁定 131 `:3260` 的自订正**同向但不等价**——裁定 131 的结论是「**耦合族入口只有 `ctx`、没有分析句柄** ⇒ **族侧触不到**分析层持有的族表 ⇒ ⇒ ⇒ **原处方缺一个环节**」⇒ 当时选的解法是**层内接缝**（`D-10:3262`）⇒ 【推断】**候选乙与裁定 131 的既有结论方向相反**（裁定 131 认为「给族加分析句柄」这条路当时不成立，改走层内接缝）⇒ 若走候选乙，须**明文说明为何推翻/不适用裁定 131 的自订正**。依据：`D-10:3260` 的原文与 `:3262` 的落法。 |
@@ -556,7 +557,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | 维度 | 事实 |
 |---|---|
-| ① 原型是否变 | 【事实】**不变** ⇒ `Fatigue.h:184-185` 与 ABI 基线 `:2169` **逐字不动** ⇒ 【推断】ABI 快照零漂移（依据：ABI 条目取自公共头的 FN 行 ⇒ 不改头即不改条目）。【事实】**公共面零变化**的先例已有两处：裁定 130 `:3250`（接缝「公共面零变化 ⇒ ABI 零贡献」）与裁定 131 `:3262`（「**公共面零变化**（层内私有头 ⇒ 不入 ABI 快照）」）。 |
+| ① 原型是否变 | 【事实】**不变** ⇒ `Fatigue.h:382-383` 与 ABI 基线 `:2169` **逐字不动** ⇒ 【推断】ABI 快照零漂移（依据：ABI 条目取自公共头的 FN 行 ⇒ 不改头即不改条目）。【事实】**公共面零变化**的先例已有两处：裁定 130 `:3250`（接缝「公共面零变化 ⇒ ABI 零贡献」）与裁定 131 `:3262`（「**公共面零变化**（层内私有头 ⇒ 不入 ABI 快照）」）。 |
 | ① 附注（现成的实现路径） | 【事实】接缝**已存在**：`XfSolver_AskCtxFamilyState`（`SolverInternal.h:309-310` / `Analysis.cpp:1119-1152`）+ 族槽**已存在**：`XF_FAMILY_FATIGUE`（`SolverInternal.h:114`）+ 曲线表**已存在**：`XfFatigueState.entries[]`（`SolverInternal.h:224-228`）⇒ 【推断】族侧只需：把 `void* ctx` 视作 `XfSolverCtx*` → 取族槽 → 在 `entries[]` 里按名 `strcmp`（同 `FatigueCurve.cpp:86-94` 的确定性口径）⇒ **不需要新公共入口、不需要新头**。 |
 | ① 附注（散文承诺已经同向） | 【事实】`include/XF/Solver/FatigueCurve.h:34-36` 逐字：<br>`34	 *      **与族侧的边界**：`Fatigue.h` 的 `XfFatigue_Life` 与`<br>`35	 *      `XfFatigue_CriticalPlane` 的 `curveName` 形参指向**本分析内**登记的`<br>`36	 *      曲线 ⇒ 本头**不新增族入口、不改 `Fatigue.h`**。`<br>⇒ 【推断】候选丙 = **兑现现有冻结头散文**的语义（族按名解析**本分析内**曲线）⇒ 与该头注**同向**。⚠ 该散文有**一处事实错误**（见 §8.2-①）。 |
 | ② 宿主迁移代价 | 【事实】**最小**：宿主仍按 `Create → 登记 → AddStep → RunStep` 装配（`FatigueCurve.h:25-28`），**不需要**在调用族前自己解析名字 ⇒ 【事实】但族侧会新增一条**契约**：`ctx` 必须是**分析层内嵌 ctx**（`Analysis.cpp:1115-1116`、`:1139-1141`）⇒ 宿主若用**独立创建**的 ctx（公共入口 `XfSolverCtx_Init`，`LayerCtx.h:90`）调族 ⇒ 通道不可用 ⇒ 须在**冻结头散文**里写明（**同型先例**：耦合族 `CoupledFault.h:169-173` rev4 就是纯散文写明 ⇒ ABI 条目逐字不动 ⇒ `D-10:3264` 记「**不构成契约变更面扩大**」）。 |
@@ -612,7 +613,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
   35	 *      `XfFatigue_CriticalPlane` 的 `curveName` 形参指向**本分析内**登记的
   ```
 
-  但【事实】`XfFatigue_CriticalPlane` 的原型（`include/XF/Solver/Fatigue.h:204-207`；ABI 基线 `:2170`）**没有** `curveName` 形参（它的形参是 `elemId` / `stress` / `steps` / `normal` / `param`）⇒ 该散文**描述了一个不存在的形参**。
+  但【事实】`XfFatigue_CriticalPlane` 的原型（`include/XF/Solver/Fatigue.h:411-414`；ABI 基线 `:2170`）**没有** `curveName` 形参（它的形参是 `elemId` / `stress` / `steps` / `normal` / `param`）⇒ 该散文**描述了一个不存在的形参**。
   【推断】这是一处**散文缺陷**（不影响 ABI：散文不入 ABI 快照）⇒ 订正途径是**纯散文**（与耦合族 rev4 同一处置 ⇒ `D-10:3264`「**纯散文** ⇒ 接口/字段/枚举/宏**一字未动** ⇒ **ABI 条目逐字不动**」）。**本项不代裁、不改**（`include/` 是冻结头，且本项只出报告）。
   ⚠ 该矛盾**正好落在本题上** ⇒ 负责人在裁通道形态时**必须同时处理这句话**（它现在是候选丙的唯一「公共面背书」，但其中一半是错的）。
 
@@ -630,8 +631,8 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 
 | # | 事实 | 定位 |
 |---|---|---|
-| FA-1 | 族头 6 个入口中只有 `XfFatigue_Life` 带曲线名形参 | `Fatigue.h:184-185` |
-| FA-2 | `XfFatigue_Damage` 直接收曲线数据指针；`XfFatigue_CriticalPlane` 不碰曲线 | `Fatigue.h:223-225` / `:204-207` |
+| FA-1 | 族头 6 个入口中只有 `XfFatigue_Life` 带曲线名形参 | `Fatigue.h:382-383` |
+| FA-2 | `XfFatigue_Damage` 直接收曲线数据指针；`XfFatigue_CriticalPlane` 不碰曲线 | `Fatigue.h:441-443` / `:411-414` |
 | FA-3 | 进程级登记/回读两个入口**都是桩** | `src/Solver/Fatigue/Stub.cpp:45-55` |
 | FA-4 | 分析级登记/回读两个入口**已实现** | `src/Solver/FatigueCurve/FatigueCurve.cpp:100-187` |
 | FA-5 | 曲线表住 `XF_FAMILY_FATIGUE` 族私有状态槽，随分析 Arena 释放 | `SolverInternal.h:114` / `:224-228`；`Analysis.cpp:487-522`（`EnsureFamilyState`）、`:1091`（`XfArena_Destroy`） |
@@ -645,7 +646,7 @@ $ grep -n "FatigueCurve" docs/ABI/XF_0.2.0-abi.txt
 | FA-13 | 编排路径 `XF_STEPKIND_FATIGUE` 仍走「后端未接入」 | `Analysis.cpp:627-637` |
 | FA-14 | `XfAnalysisSpec` / `XfStepSpec` 均无曲线字段 | `include/XF/Solver/Analysis.h:129-136` / `:101-114` |
 | FA-15 | 冻结头散文已承诺「`curveName` 指向本分析内登记的曲线」+「不新增族入口、不改 `Fatigue.h`」 | `FatigueCurve.h:34-36` |
-| FA-16 | 该散文提到的 `XfFatigue_CriticalPlane` 的 `curveName` 形参**不存在** | `FatigueCurve.h:34-35` vs `Fatigue.h:204-207` |
+| FA-16 | 该散文提到的 `XfFatigue_CriticalPlane` 的 `curveName` 形参**不存在** | `FatigueCurve.h:34-35` vs `Fatigue.h:411-414` |
 | FA-17 | 裁定 113 钉「曲线名属宿主语义 ⇒ 编排路径保持未接线 ⇒ 走第 3 条」 | `D-10:2711`、`:2716`、`:2720-2722` |
 | FA-18 | 裁定 115 钉「丙-3（新增携带归属的入口 · 旧入口一字不动）」+ 订正装配顺序 | `D-10:2749`、`:2754`、`:2755`、`:2759` |
 | FA-19 | 裁定 115 的「丙-3」裁的是**登记通道**，族侧消费通道**未裁** | `D-10:2751-2761`（无「族侧怎么取曲线」条目）+ `:2757` |
@@ -731,3 +732,134 @@ OK   src=OK   report=OK    docs/DEFECTS/D-10-dense-rulings.md:2754
 ```
 
 【事实】**首轮抽查曾有 4 条不通过**（行内引文把跨行原文**重新折行**后与源行不完全一致）⇒ 已把那 4 处改成**逐行原样的代码块**（§0-7、§2.2、§3.1、§3.2、§7.3）⇒ 复跑 **12/12 通过**。⇒ 【事实】本报告的代码块引文**可逐字复核**；行内引文按 §1.1 的「引文口径」处理（折行合并、句首省略用「……」标注）。
+
+
+---
+
+## 13. 行号漂移核对（2026-10-24 · `DOC-LINE-REF-STALE` **批 3**）
+
+> **性质**：**追加的核对记录**（只登记事实 · **不代裁**）⇒ §0–§12 的**结论文字一字未改**。
+> **写面**：仅本文件（追加本节 + 头部 1 行口径注记 + 37 处**行号**改指）⇒ **未改**任何公共头 / 源文件 / 其它文档。
+> **基准**：`include/XF/Solver/Fatigue.h` / `include/XF/Core/Status.h` 自 pin `9ac4405` 起 **blob 逐字未变**
+> （`bb2881bc5df51c9b22493b69fc5943f6e0ddd8a9` / `f9d3f01ce70f7ba8312a3fd28ae9298f459516bf`）
+> ⇒ ⇒ 批 1（`docs/DEFECTS/evidence/hdr_line_ref_audit.md` §11）的候选行号**仍有效**。
+> **写时基线订正**：本报告自述「取证基线 = HEAD `13b3883`」（§1.1）⇒ 逐处复核：**69 处引用在 `13b3883` 处均命中**；
+> 批 1 对本文件用 `7ecbb41`（本文件**最后一次改动的 commit**）作基线 ⇒ 把其中 **41 处**误判为「自始误引」
+> ⇒ 本批据 §11.1「**自述则取自述**」改按 `13b3883` 判定 ⇒ 本文件 **69 处全部是「活指针漂移」**（写出时对、现已漂移）。
+
+### 13.1 两制行号口径（**读者必读**）
+
+| 记号 | 含义 | 例 |
+|---|---|---|
+| **未加注的 `文件:行号`** | **HEAD 现址**（`3ef81d9`）⇒ 该处内容与本报告引用的原文**逐字相同** ⇒ 指针仍可定位 | `Fatigue.h:382-383` = `XfFatigue_Life` 原型 |
+| **§13.3 列出的旧行号** | **取证基线 `13b3883` 的行号** ⇒ 该内容**已在 HEAD 变化或消失** ⇒ 改指会把「基线态事实」挂到「HEAD 的别处」⇒ **一律保留** | `Fatigue.h:116-127` = 基线态 `XfFatigueResult` |
+
+⚠ **两类行号不可混用**：代码块里的 `行号\t` 前缀**一律是基线 `13b3883` 的行号**（§1.1 引文口径）⇒ 与正文指针**不同制**。
+
+### 13.2 已改指 HEAD 的 **37** 处（**定位器搬家 · 内容逐字未变**）
+
+| # | 文档行 | 改前 | 改后 | 判定依据 |
+|---:|---|---|---|---|
+| 1 | 16 | `include/XF/Solver/Fatigue.h:184-185` | `include/XF/Solver/Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 2 | 16 | ``:223-225`` | ``:441-443`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 3 | 16 | ``:204-207`` | ``:411-414`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 4 | 17 | `Fatigue.h:154` | `Fatigue.h:303` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 5 | 17 | ``:169`` | ``:318`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 6 | 30 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 7 | 91 | `include/XF/Solver/Fatigue.h:138` | `include/XF/Solver/Fatigue.h:284` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 8 | 92 | `Fatigue.h:154` | `Fatigue.h:303` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 9 | 93 | `Fatigue.h:169` | `Fatigue.h:318` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 10 | 94 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 11 | 95 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 12 | 96 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 13 | 126 | `Fatigue.h:138` | `Fatigue.h:284` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 14 | 128 | `Fatigue.h:157-169` | `Fatigue.h:306-318` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 15 | 130 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 16 | 131 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 17 | 170 | `Fatigue.h:142` | `Fatigue.h:288` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 18 | 188 | `Fatigue.h:34` | `Fatigue.h:46` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 19 | 189 | `Fatigue.h:160-161` | `Fatigue.h:309-310` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 20 | 238 | ``:154`` | ``:303`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 21 | 239 | ``:169`` | ``:318`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 22 | 240 | `Fatigue.h:149-151` | `Fatigue.h:296-298` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 23 | 241 | `Fatigue.h:149-151` | `Fatigue.h:296-298` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 24 | 242 | `Fatigue.h:34` | `Fatigue.h:46` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 25 | 243 | ``:160-161`` | ``:309-310`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 26 | 245 | `Fatigue.h:149-151` | `Fatigue.h:296-298` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 27 | 255 | `Fatigue.h:34` | `Fatigue.h:46` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 28 | 399 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 29 | 539 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 30 | 540 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 31 | 549 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 32 | 559 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 33 | 615 | `include/XF/Solver/Fatigue.h:204-207` | `include/XF/Solver/Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 34 | 633 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 35 | 634 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 36 | 634 | ``:204-207`` | ``:411-414`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+| 37 | 648 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号，结论文字未动 |
+
+### 13.3 保留未改的 **29** 处（**内容已在 HEAD 变化 ⇒ 改指即造假陈述**）
+
+| # | 文档行 | 旧引用 | 原因分类 | 说明 |
+|---:|---|---|---|---|
+| 1 | 98 | `Fatigue.h:28-31` | 内容已消失 | HEAD 的「导出:」清单已改写（新增 `XfFatigueConservItem` / `XfFatigueDamageRule` / `XfFatigueLoad`）⇒ 基线四行在 HEAD 无逐字对应 |
+| 2 | 109 | `Fatigue.h:89-98` | 区间形态已变 | HEAD 的 `XfFatigueCurve` 增 `tensileUlt` / `yieldUlt` 两字段（`:195-206`）⇒ 区间不等长 ⇒ 改指会把「全部字段」挂到多 2 字段的块上 |
+| 3 | 127 | `Fatigue.h:90-96` | 本报告已逐字引用该块 | §2.2 已用代码块逐字引用该结构体（块前缀 = 基线行号 `89`–`98`）⇒ 指针须与块同制，否则与紧邻的引用块自相矛盾 |
+| 4 | 129 | `Fatigue.h:90-96` | 本报告已逐字引用该块 | 同上（§2.2 表格引用同一块） |
+| 5 | 129 | `Fatigue.h:173-181` | 内容已消失 | E4 散文块 9 行中 **5 行在 HEAD 已消失**（`ctx` / `curveName` / `result` / `XF_MATH_NO_CONVERGE` / `@warning` 网格尺寸） |
+| 6 | 131 | `Fatigue.h:211-218` | 内容已消失 | Damage 的 `@param` 块末行（`:218` XF_MATH_DOMAIN）在 HEAD 已消失 ⇒ 区间缩为 `418-424` |
+| 7 | 135 | `include/XF/Solver/Fatigue.h:171-181` | 内容已消失 | 同上（§2.2 已逐字引用该散文块） |
+| 8 | 151 | `Fatigue.h:247-249` | 内容已消失 | 「`XF_NOT_IMPLEMENTED` = 曲线未注册…」等三行中 **2 行在 HEAD 已消失**（只剩 `:473` 一行） |
+| 9 | 151 | `:177-178` | 内容已消失 | E4 `@return` 两行中末行在 HEAD 已消失 |
+| 10 | 153 | `Fatigue.h:227-256` | 内容已消失 | 失败矩阵块 30 行中 **15 行在 HEAD 已消失**（表体几何已改） |
+| 11 | 170 | `Fatigue.h:180-181` | 内容已消失 | 「结果元数据**必须**带网格尺寸」`@warning` 两行在 HEAD **已消失**（HEAD 改为在文件头散文登记该矛盾） |
+| 12 | 170 | `Fatigue.h:116-127` | 区间形态已变 | HEAD 的 `XfFatigueResult`（`:238-268`）**首字段已加 `structSize`** ⇒ 区间形态已变；且「无 `structSize`」这一断言在 HEAD 已不成立 ⇒ 改指即造假陈述 |
+| 13 | 179 | `include/XF/Solver/Fatigue.h:149-151` | 本报告已逐字引用该块 | 紧接其后就是该三行的逐字代码块（块前缀 = 基线行号）⇒ 指针须与块同制 |
+| 14 | 189 | `Fatigue.h:145-146` | 内容已消失 | Register 的 `@return` 两行中末行在 HEAD 已消失（HEAD 续行改为「**本入口当前是生成桩**…」） |
+| 15 | 243 | `Fatigue.h:145-146` | 内容已消失 | 同上 |
+| 16 | 255 | `Fatigue.h:173` | 内容已消失 | `@param[in] ctx …（含循环历程与应力场序列）` 一行在 HEAD 已消失 |
+| 17 | 269 | `include/XF/Solver/Fatigue.h:51-55` | 关联断言在 HEAD 已不成立 | HEAD 的 include 清单（`:121-127`）**已含 `XF/Core/Entity.h`**（`:124`）与 `XF/Solver/CycleSpectrum.h`（`:127`）⇒ 本行「**不含** `XF/Core/Entity.h`」这一断言在 HEAD 已不成立 |
+| 18 | 375 | `Fatigue.h:173` | 内容已消失 | 同 L255 |
+| 19 | 476 | `include/XF/Solver/Fatigue.h:151` | 在逐字引用块 / 自检日志内 | 位于 **D-10 裁定 115 `:2752` 的逐字引用代码块内** ⇒ 录的是「当时核过」的事实 ⇒ 禁改 |
+| 20 | 543 | `Fatigue.h:173` | 内容已消失 | 同 L255 |
+| 21 | 550 | `Fatigue.h:51-55` | 关联断言在 HEAD 已不成立 | 同 L269 |
+| 22 | 564 | `Fatigue.h:173` | 内容已消失 | 同 L255 |
+| 23 | 602 | `Fatigue.h:116-127` | 区间形态已变 | 同 L170（§8.1 逐字核对栏） |
+| 24 | 643 | `Fatigue.h:51-55` | 关联断言在 HEAD 已不成立 | 同 L269 |
+| 25 | 672 | `Fatigue.h:173` | 内容已消失 | 同 L255 |
+| 26 | 718 | `include/XF/Solver/Fatigue.h:184` | 在逐字引用块 / 自检日志内 | 位于 §12「引文抽查」自动比对**实录日志**内 ⇒ 录的是当时事实 ⇒ 禁改 |
+| 27 | 719 | `include/XF/Solver/Fatigue.h:175` | 在逐字引用块 / 自检日志内 | 同上 |
+| 28 | 720 | `include/XF/Solver/Fatigue.h:151` | 在逐字引用块 / 自检日志内 | 同上 |
+| 29 | 721 | `include/XF/Solver/Fatigue.h:178` | 在逐字引用块 / 自检日志内 | 同上 |
+
+### 13.4 HEAD 上**已不成立**的本报告断言（**登记 · 不在本批订正范围**）
+
+> 本批**只改行号、不动结论** ⇒ 以下断言**一字未改**；但它们在 HEAD 已不成立 ⇒ **登记为待处理**（**须由负责人裁定**是否另批改写正文）。
+
+| # | 本报告位置 | 断言 | HEAD 实测 |
+|---:|---|---|---|
+| 1 | §2.3 · §8.1-12 · §9.1 FA-18 | 「`XfFatigueResult` **无 `structSize`**」 | HEAD 的 `XfFatigueResult` 在 `Fatigue.h:238-268`，**首字段就是 `structSize`**（`:239`）⇒ 断言**已不成立** |
+| 2 | §2.2 · §4.1 · §9.1 FA-11 | 「`Fatigue.h` **未** include `LayerCtx.h` / `Entity.h`」 | HEAD 的 include 清单在 `Fatigue.h:121-127`，**含 `XF/Core/Entity.h`**（`:124`）与 `XF/Solver/CycleSpectrum.h`（`:127`）⇒ 断言**已不成立** |
+| 3 | §2.2 · §9.1 FA-11 邻接 | 「**曲线结构体的全部字段**（`Fatigue.h:89-98`，逐字）」 | HEAD 的 `XfFatigueCurve` 在 `Fatigue.h:195-206`，**增了 `tensileUlt`（`:204`）/ `yieldUlt`（`:205`）** ⇒ 「全部字段」**已不成立** |
+
+⇒ **仍成立**（一并登记，避免读者误以为整份报告都过期）：§0-1「只有 `XfFatigue_Life` 带曲线名形参」
+（HEAD `Fatigue.h:382-383` 仍带 `const char* curveName`）· §8.2-①「`XfFatigue_CriticalPlane` 原型**没有** `curveName` 形参」
+（HEAD `Fatigue.h:411-414` 仍无）⇒ ⇒ **结论方向未变**；变的是**行号**与**结构体字段集**。
+
+### 13.5 复算命令（本批 · 可逐字重放）
+
+```bash
+cd /mnt/e/MiniMax/XF   # 下列均在 WSL 内跑
+# ① pin 自查：两目标头自 9ac4405 起 blob 是否变更（变更 ⇒ 候选行号失效 ⇒ 停手）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && for f in include/XF/Solver/Fatigue.h include/XF/Core/Status.h; \
+  echo "$f"; git rev-parse 9ac4405:$f; git rev-parse HEAD:$f; done'
+# ② 引用全集枚举（显式 + 裸续引）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/scan_doc.py docs/DEFECTS/evidence/fatigue_curve_channel.md'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/scan_bare2.py'
+# ③ 写时基线复核（13b3883 vs 7ecbb41）与内容漂移分析
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/write_time.py && python3 build/stale-b3/drift_analyze.py'
+# ④ 订正落盘（幂等）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/apply.py'
+# ⑤ 逐处逐字校验 + 抽核
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/verify_final.py'
+```

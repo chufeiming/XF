@@ -1690,3 +1690,155 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && git -c core.quotePath=false diff --stat
 3. ⚠ **反向风险（若订正）**：台账从「2026-10-20 那次门禁输出的逐字记录」变成「**当前定义行**的定位表」⇒ ⇒ **该列不再可与门禁输出逐字比对** ⇒ 本批已在 §12.6 第 1 条**显式登记**该口径变更（⇒ **消音不消迹**）。
 4. ⚠ **本批未覆盖**：`fatigue_curve_channel.md`（约 53 处）· 其它目标头（`Sparse.h` / `Convergence.h` / `Oper.h` / `Precond.h` …）· `L####` 行号族 ⇒ 均**留待后续批次**。
 5. ⚠ **并行态读数**：本批跑门禁时仓内有**他人并发改动**（`.github/workflows/ci.yml` · `tools/depscan.py` · `tools/determinism.py` · `tools/gen_stub.py` · `tests/Gate/TestGateCounterexamples.cpp` 等在本批读数窗口内变为 `M`）⇒ ⇒ 门禁读数是**该时刻**的快照；本批**只改 Markdown**，未触碰任何参与门禁判定的源码 ⇒ **未引入**新的判定变化 ⇒ ⇒ **本批写面可核**：`git status --porcelain` 中属本批的**仅 2 个 `M`**（`g14_warning_ledger.md` · `hdr_line_ref_audit.md`）· 暂存区**为空**（未 `git add` / `commit` / `push`）。
+
+---
+
+## 13. 订正执行记录 —— `DOC-LINE-REF-STALE` **批 3**（被引文档 = `fatigue_curve_channel.md`）
+
+> **性质**：**批 1（§11）订正单的第二份落地**（第一份 = 批 2 的 `g14_warning_ledger.md`）。
+> **被引文档**：`docs/DEFECTS/evidence/fatigue_curve_channel.md`（**本批唯一**）⇒ 批 2 留下的 `fatigue_curve_channel.md`（约 53 处）**本批收口**。
+> **写面**：仅 `fatigue_curve_channel.md` + 本文件（**追加 §13；§11 / §12 及以前一字未改**）⇒ **未改**任何公共头 / 源文件 / 其它文档。
+> **基准 commit**：pin `9ac4405` · HEAD `3ef81d9`（观测 2026-10-24，WSL / Ubuntu-26.04）⇒ **两个目标头自 pin 起 blob 逐字未变**
+> （`Fatigue.h` = `bb2881bc5df51c9b22493b69fc5943f6e0ddd8a9` · `Status.h` = `f9d3f01ce70f7ba8312a3fd28ae9298f459516bf`）
+> ⇒ ⇒ **批 1 的候选行号仍然有效**（本批**自行复核**，未照抄负责人结论）。
+> **暂存脚本**（`build/` 已 gitignore ⇒ 不进仓）：`build/stale-b3/{00_probe.sh,scan_doc.py,scan_bare.py,scan_bare2.py,
+> pull_sites.py,dump_sites.py,write_time.py,drift_analyze.py,precheck.py,apply.py,gen_sec13.py,verify_final.py,run_gates.sh}`。
+
+### 13.0 一句话结论
+
+| 桶 | 处数 | 本批处置 |
+|---|---:|---|
+| **订正（改行号 · 内容逐字未变）** | **37** | **已落到 `fatigue_curve_channel.md`**（改动 **33** 行；引用总数改前改后均 **69**） |
+| 保留 · 内容已变（D 轴历史引用） | **29** | 被引内容在 HEAD **已消失 / 区间已变 / 关联断言已不成立** ⇒ 改指即造假陈述 ⇒ **原样保留 + 逐条说明** |
+| 保留 · 无须动（仍正确） | **3** | 同号内容在 HEAD **仍逐字相同** ⇒ **一行未改** |
+| 保留 · 非目标头（指向**别的 `.h`**） | **73** | 一律不动（复算：`scan_doc.py` → `OTHER_REFS=73`） |
+
+⇒ **69 处目标头引用逐处处理完**（37 改 + 29 保留 + 3 无须动）⇒ ⇒ **本批与批 2 的差别在「有一半不能改」**：
+⇒ 被引文档 `fatigue_curve_channel.md` 是**取证快照**（自述「取证基线 = HEAD `13b3883`」）⇒ 其中 **29 处**指向的内容**在 HEAD 已变化或消失** ⇒ 改指会把「基线态事实」挂到「HEAD 的别处」。
+
+### 13.1 订正口径（沿用 §11.1 三轴 + 本批两条新增判据，**未放宽**）
+
+| 轴 / 判据 | 本批怎么判 | 结果 |
+|---|---|---|
+| **W**（写出时对否） | 目标头在**文档自述基线 `13b3883`**（§11.1「**自述则取自述**」）处，被引行**是否含断言** | **69/69 全部命中** ⇒ 全是**活指针漂移** ⇒ **只改行号，结论文字一字不动** |
+| **D**（文档自述历史引用） | 文档自述「全部行号以某 commit / 快照为准」 | 本文档**自述行号口径**（§1.1「本报告所有行号取自上述基线」）⇒ 但**它自述的是「取证基线」**（引用**当时**的原文）⇒ 与批 2 的台账（活指针表）**不同类** ⇒ 见 13.7-① |
+| **M**（断言对象 vs 定位指针） | 逐处人读 | **69 处里 37 处是定位指针且内容逐字未变 ⇒ 可改**；**29 处内容已变 ⇒ 不可改**；**3 处无须动** |
+| **＋新增①** | 被引内容在 HEAD 是否**逐字存在且唯一定位** | **37 处是** ⇒ 改指后【事实】**仍可逐字复核** |
+| **＋新增②** | 被引内容在 HEAD 是否**已消失 / 区间已变 / 关联断言已不成立** | **29 处是** ⇒ 改指 = 把基线态陈述挂到 HEAD 的别处 ⇒ **造假** ⇒ **一律保留** |
+
+⚠ **批 1 对本文件的分类已被本批订正**：§11.2 把本文件 **33 处**标为「B1-自始误引」⇒ **那是量具口径错**——批 1 用 `7ecbb41`（本文件**最后一次改动的 commit**）作基线，
+而本文件**自述**的取证基线是 `13b3883`（该 commit 上 `Fatigue.h` 仅 **261** 行、`7ecbb41` 已 **306** 行）⇒ 按 §11.1「自述则取自述」⇒ 本文件 **69 处全部是「活指针漂移」**。
+⇒ **本批不继承该误分类**（复算命令见 §13.5 ③）。
+
+### 13.2 逐条订正（**37** 处 · 改前 → 改后 + 判定依据）
+
+> **列义**：`改前/改后` = 被引文档里的引用全串（含头名前缀 / 裸续引）· `判定依据` = 改指的机械判据。
+> **统一判据**：被引内容在 HEAD **逐字存在**且**唯一定位** ⇒ 改指后【事实】仍可逐字复核 ⇒ **只改行号**。
+
+| # | 文档行 | 改前 | 改后 | 判定依据 |
+|---:|---|---|---|---|
+| 1 | 16 | `include/XF/Solver/Fatigue.h:184-185` | `include/XF/Solver/Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 2 | 16 | ``:223-225`` | ``:441-443`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 3 | 16 | ``:204-207`` | ``:411-414`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 4 | 17 | `Fatigue.h:154` | `Fatigue.h:303` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 5 | 17 | ``:169`` | ``:318`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 6 | 30 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 7 | 91 | `include/XF/Solver/Fatigue.h:138` | `include/XF/Solver/Fatigue.h:284` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 8 | 92 | `Fatigue.h:154` | `Fatigue.h:303` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 9 | 93 | `Fatigue.h:169` | `Fatigue.h:318` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 10 | 94 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 11 | 95 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 12 | 96 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 13 | 126 | `Fatigue.h:138` | `Fatigue.h:284` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 14 | 128 | `Fatigue.h:157-169` | `Fatigue.h:306-318` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 15 | 130 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 16 | 131 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 17 | 170 | `Fatigue.h:142` | `Fatigue.h:288` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 18 | 188 | `Fatigue.h:34` | `Fatigue.h:46` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 19 | 189 | `Fatigue.h:160-161` | `Fatigue.h:309-310` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 20 | 238 | ``:154`` | ``:303`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 21 | 239 | ``:169`` | ``:318`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 22 | 240 | `Fatigue.h:149-151` | `Fatigue.h:296-298` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 23 | 241 | `Fatigue.h:149-151` | `Fatigue.h:296-298` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 24 | 242 | `Fatigue.h:34` | `Fatigue.h:46` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 25 | 243 | ``:160-161`` | ``:309-310`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 26 | 245 | `Fatigue.h:149-151` | `Fatigue.h:296-298` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 27 | 255 | `Fatigue.h:34` | `Fatigue.h:46` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 28 | 399 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 29 | 539 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 30 | 540 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 31 | 549 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 32 | 559 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 33 | 615 | `include/XF/Solver/Fatigue.h:204-207` | `include/XF/Solver/Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 34 | 633 | `Fatigue.h:184-185` | `Fatigue.h:382-383` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 35 | 634 | `Fatigue.h:223-225` | `Fatigue.h:441-443` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 36 | 634 | ``:204-207`` | ``:411-414`` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+| 37 | 648 | `Fatigue.h:204-207` | `Fatigue.h:411-414` | 被引内容在 HEAD **逐字存在且唯一定位** ⇒ 只改行号 |
+
+### 13.3 保留未改的清单（**29** 处 · 原样保留 + 原因）
+
+> **保留理由**（与被引文档 `fatigue_curve_channel.md` §13.3 逐条说明互补）：该文档是**取证快照** ⇒ 其【事实】断言描述的是**基线 `13b3883` 态**；
+> 下列 29 处指向的内容**在 HEAD 已消失 / 区间已变 / 关联断言已不成立** ⇒ **改指会把「基线态陈述」挂到「HEAD 的别处」⇒ 造伪陈述** ⇒ **一律保留**。
+| 原因分类 | 处数 | 文档行 · 旧引用 |
+|---|---:|---|
+| 内容已消失（HEAD 无逐字对应行） | 15 | L98 · `Fatigue.h:28-31`<br>L129 · `Fatigue.h:173-181`<br>L131 · `Fatigue.h:211-218`<br>L135 · `include/XF/Solver/Fatigue.h:171-181`<br>L151 · `Fatigue.h:247-249`<br>L151 · `:177-178`<br>L153 · `Fatigue.h:227-256`<br>L170 · `Fatigue.h:180-181`<br>L189 · `Fatigue.h:145-146`<br>L243 · `Fatigue.h:145-146`<br>L255 · `Fatigue.h:173`<br>L375 · `Fatigue.h:173`<br>L543 · `Fatigue.h:173`<br>L564 · `Fatigue.h:173`<br>L672 · `Fatigue.h:173` |
+| 区间形态已变（内容仍在但区间不等长） | 3 | L109 · `Fatigue.h:89-98`<br>L170 · `Fatigue.h:116-127`<br>L602 · `Fatigue.h:116-127` |
+| 关联断言在 HEAD 已不成立（改指即造伪陈述） | 3 | L269 · `include/XF/Solver/Fatigue.h:51-55`<br>L550 · `Fatigue.h:51-55`<br>L643 · `Fatigue.h:51-55` |
+| 本报告已逐字引用该块（块前缀 = 基线行号 ⇒ 指针须与块同制） | 3 | L127 · `Fatigue.h:90-96`<br>L129 · `Fatigue.h:90-96`<br>L179 · `include/XF/Solver/Fatigue.h:149-151` |
+| 在逐字引用块 / 自检日志内（录的是当时事实） | 5 | L476 · `include/XF/Solver/Fatigue.h:151`<br>L718 · `include/XF/Solver/Fatigue.h:184`<br>L719 · `include/XF/Solver/Fatigue.h:175`<br>L720 · `include/XF/Solver/Fatigue.h:151`<br>L721 · `include/XF/Solver/Fatigue.h:178` |
+| **合计** | **29** | —— |
+
+### 13.4 无须动的 **3** 处（**同号内容在 HEAD 仍逐字相同**）
+
+| 文档行 | 引用 | 判据 |
+|---|---|---|
+| 166 | `include/XF/Core/Status.h:107` | `XF_NOT_IMPLEMENTED` 的定义行 ⇒ HEAD 仍在 `:107` ⇒ 无须动 |
+| 166 | `:246-258` | 「**MILD 不等于成功**」散文块 ⇒ HEAD 仍在 `:246-258`（逐字相同）⇒ 无须动 |
+| 672 | `Fatigue.h:11-13` | 文件头「寿命评估必须是『循环』…」三行 ⇒ HEAD 仍在 `:11-13`（逐字相同）⇒ 无须动 |
+
+### 13.5 复算命令（本批 · 可逐字重放）
+
+```bash
+# ① pin 自查：两目标头自 9ac4405 起 blob 是否变更（变更 ⇒ 候选行号失效 ⇒ 停手）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && for f in include/XF/Solver/Fatigue.h include/XF/Core/Status.h; \
+  echo "$f"; git rev-parse 9ac4405:$f; git rev-parse HEAD:$f; done'
+# ② 引用全集枚举（显式 `X.h:N` + 裸 `:N` 续引）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/scan_doc.py docs/DEFECTS/evidence/fatigue_curve_channel.md'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/scan_bare2.py'
+# ③ 写时基线复核（13b3883 vs 7ecbb41）+ 内容漂移分析（逐行 → HEAD 命中）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/write_time.py && python3 build/stale-b3/drift_analyze.py'
+# ④ 订正落盘（幂等；含「除行号外无文字改动」自检）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/apply.py'
+# ⑤ 逐处逐字校验（37 改 + 29 保留 + 3 无须动 + 引用集不变 + 抽核 8 处）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b3/verify_final.py'
+# ⑥ 六道门禁 + 队列（常规档；⚠ 禁 --strict）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && bash build/stale-b3/run_gates.sh'
+```
+
+### 13.6 门禁读数（本批实测 · **常规档** · 禁 `--strict`）
+
+| 门禁 | 命令 | 读数 | rc |
+|---|---|---|---:|
+| 静态检查 G3 | `python3 tools/lint.py --root .` | 扫描 **256** 文件 · 发现 **0** 处 | **0** |
+| 盒式头 | `python3 tools/plancheck.py --root .` | 扫描 **215** 文件 · 发现 **0** 处 | **0** |
+| 编码 | `python3 tools/enccheck.py --root .` | 扫描 **458** 个文本文件 · 发现 **0** 处（替换字符 0 · 非 UTF-8 0） | **0** |
+| 散文矩阵 | `python3 tools/prose_matrix_check.py --root .` | rc=0（PM004 逐码分布 `XF_NOT_IMPLEMENTED` 166 / `XF_OVERFLOW` 134 / `XF_LINALG_ILL_COND` 2；散文里**非承诺提及** 10 处未计入承诺集） | **0** |
+| 失败矩阵 G14 | `python3 tools/failmatrix.py --root .` | 扫描 **69** 个公共头 · **违规 0** · 告警 **200**（W003 6 / W005 194）· 登记 **11** | **0** |
+| 裁定引用闭合 | `python3 tools/ruling_ref_check.py --root .` | **一致**（撞号 **0** · 悬空 **0**） | **0** |
+| 队列 G13 | `python3 tools/dispatch.py --check` | 队列 **293** 项 · **校验通过**（分布为活计数） | **0** |
+
+### 13.7 未决问题与反向风险（**如实登记**）
+
+1. ⚠ **本文件是「取证快照」，不是活指针表** —— 它的行号自述「取自取证基线 `13b3883`」⇒ **29/69 处**指向的内容在 HEAD 已变 ⇒ **改指即造假** ⇒ 本批只改 **37** 处「内容逐字未变」的定位器，
+   **并在该文档内追加 §13「两制行号口径」+ 头部 1 行注记**（**非行号改动仅此 2 处，已在此登记**）⇒ ⇒ 文档内同时存在「HEAD 现址」与「基线行号」两制 ⇒ **靠 §13 说明，不可混用**。
+   ⇒ **反向风险**：读者若把 §13.3 的旧行号当成 HEAD 现址去定位 ⇒ 仍会落到无关代码上 ⇒ 故 §13.3 逐条给出了「HEAD 上该内容**已消失 / 已变形**」的说明。
+2. ⚠ **3 条本文件断言在 HEAD 已不成立**（**登记 · 不在本批订正范围**）：① 「`XfFatigueResult` **无 `structSize`**」⇒ HEAD 该结构体**首字段就是 `structSize`**；
+   ② 「`Fatigue.h` **未** include `Entity.h`」⇒ HEAD **已 include**；③ 「**曲线结构体的全部字段**」⇒ HEAD 的 `XfFatigueCurve` **增了 2 个字段**。
+   ⇒ 按纪律「不许动结论」**本批未改正文** ⇒ ⇒ **须负责人裁定**是否另批改写这三处断言（属**内容**订正，不是行号订正）。
+3. ⚠ **批 1 §11.2 对本文件的 B1/B2 分类已被本批订正**（41 处误判为「自始误引」⇒ 实为「活指针漂移」）⇒ ⇒ §11.2 的表**未改**（本批无权改写 §11）⇒ **以本节 13.1 为准**。
+4. ⚠ **量具缺口（已登记，建议下轮修）**：批 1 的 D 轴检测器 `declares_line_baseline()` 要求「**行号**」与「**commit**」**同行** ⇒ 本文档写的是「行号口径：……取自上述基线」（**无 `commit` 字样**）⇒ **未被识别为 D 轴**；
+   且 W 轴基线取「文档最后改动 commit」而非「文档**自述**基线」⇒ 本文档被系统性误判。⇒ **建议**：检测器增「自述基线」口径（W 轴取自述 commit；D 轴识别「基线/快照/取证基线」措辞）。
+5. ⚠ **本批未覆盖**：其它目标头（`Sparse.h` / `Convergence.h` / `Oper.h` / `Precond.h` …）· `L####` 行号族 ⇒ 均**留待后续批次**。
+6. ⚠ **并发态**：仓内另有他人未跟踪产物（`docs/BENCH/flops-model.txt` · `docs/DEFECTS/evidence/cov_anchor_remap.md` · `docs/DEFECTS/evidence/flops_model_note.md` · `src/Elem/ElemKernel/ElemKernelCore.cpp` · `tests/Unit/Elem/`）⇒ **均非本批所写**，本批**未触碰**。
+   ⇒ 本批**只改 2 个文件**（`fatigue_curve_channel.md` · 本文件），**未** `git add` / `commit` / `push`。
+
