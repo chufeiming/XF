@@ -7020,7 +7020,7 @@
     {
       "id": "GATE-REGISTER-MISSING",
       "title": "补门禁注册缺口（**已确证**）：**G14 `failmatrix.py` / G12 `unimplscan.py` / G7 消毒器整档** 三道门禁**本体从未注册进 ctest**（只注册了它们自己的反例自测）⇒ ⇒ G14 的判红维度（F001 悬空码 / F002 歧义 / F003 无归属码行）在标准 ctest 运行中**一次都不执行** ⇒ **讽刺**：F001 的反例在 `gate_counterexamples` 里跑着，**正向判定却没跑**。⚠ **2026-10-23 负责人补充（裁定 213）**：本项的标题**已覆盖「G7 消毒器整档」**，故负责人复核 CI 流水线时发现的「**正本 `24 篇 §8.3` 的『消毒器 SKIPPED(2) 如实上报』在仓内无执行点**」**并入本项**（**不新建重复项**）：实测 `tests/CMakeLists.txt` 的全部 `add_test(NAME gate_*)` 里**没有** `gate_asan`/`gate_ubsan`/`gate_tsan`（消毒器覆盖由 asan/ubsan/tsan **构型下的全量 ctest** 承载 ⇒ 那是「构型」不是「可 SKIP 的门禁条目」）⇒ 且 `tools/sanitizer_gate.py` 全文**无** SKIP/`return 2` 机制 ⇒ ⇒ 仓内**没有任何条目**能在「本平台无消毒器」时**产出 SKIP(2)** ⇒ 正本 §8.3 / `16 篇 §10.1`（windows 行「消毒器 SKIPPED(2) 如实上报」）/ `16 篇 §10.2④`（覆盖率必须说明）**三处口径当前只能靠 CI 里的文字模拟**（`.github/workflows/ci.yml` 的 windows job 打印 SKIP 行）⇒ ⇒ **无机制、只有输出** ⇒ 本项的判据须含「为消毒器整档建立**可 SKIP 的门禁条目**」这一条",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 1,
       "owner": null,
       "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-3（另含 G-4：7 道已注册门禁缺**已注册**的规则反例）",
