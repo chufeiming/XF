@@ -31,6 +31,24 @@
 # ⚠ 宿主差异：入库基线在 gcc 15.2.0 / WSL2 上采集；runner 上是另一套
 #   工具链 ⇒ G6 跨机**不可比**（`docs/BENCH/README.md`）⇒ perf job 据此
 #   **不把跨机挂钟差判红**，但**必须显式打印**（见 perf job 注释）。
+#
+# ── 本轮调度对齐登记（队列项 `CI-SCHEDULE-ALIGN` · 2026-10-24）────────
+# 本文件与正本 `txt/XF/16_测试与验证方法学.md §10.1`（调度表）+ `§10.2`
+# （分层调度原则）的**逐条对账**见证据件
+#   `docs/DEFECTS/evidence/ci_schedule_align_note.md`。
+# ⚠ **六处未对齐的处置一览**（详账与复算命令见证据件）：
+#   ① 超时上调**保留**（超时只许放宽不放紧）⇒ 但**因果陈述已订正**：
+#     不再把 ctest 的 TIMEOUT **上限**当作**实际占用**（裁定 213 订正①）。
+#   ② `fuzz` job **不接**：语料为空、四入口未实现（`16 篇 A-104`）⇒ 造一个
+#     空跑 job = **假覆盖** ⇒ 按 `24 篇 §8.2`「未配反例测试的规则不得标为
+#     通过」登记为**未验证**（依赖项见证据件）。
+#   ③ `windows` 的 **MSVC2 通道**：仓内**无** MSVC2 构型/工具链可复用 ⇒
+#     登记为**依赖项缺失**（不造第二个「假装是 MSVC2」的 job）。
+#   ④ `perf` 的「PR 触热路径」**已实现**（job `hot-path` 判定 + 路径级触发）。
+#   ⑤ PR 档门禁集**未收窄**：收窄 = 降低覆盖 = **放宽判据** ⇒ **须负责人裁定**
+#     （组员不得自行收窄）⇒ 本轮保持现状并登记为**已知偏离**。
+#   ⑥ `16 篇 §10.2④` 的 Windows 侧兜底**已实现**：**显式**跑 `live` 归零断言
+#     （`unit_mem`）⇒ 并在**汇总**里说明覆盖率（未覆盖项 + 兜底）。
 
 name: XF CI
 
@@ -52,9 +70,25 @@ concurrency:
 jobs:
   # ── G1 构建 + G3 lint + G4 结构（gcc + clang 双矩阵）──────────────
   # `16 篇 §10.1`：gates · push/PR · gcc+clang · 30 min。
-  # ⚠ 超时取 45（不是 30）：`gate_depscan` 自身的 ctest TIMEOUT 就是 900 s，
-  #   单它一项就占 15 min ⇒ 30 min 上限会把「门禁跑不完」误报成「门禁红了」
-  #   （假失败，`AGENTS.md §7.13`）。**只放宽时限，不放宽判定**。
+  # ⚠ 超时取 45（不是 30）⇒ **只放宽时限，不放宽判定**（判据只许变严）。
+  #   **依据（不把 TIMEOUT 上限当作实际占用 · 裁定 213 订正①）**：
+  #   · **实测**（仓内 WSL2 / dev 构型）：`gate_depscan` **76.04 s**
+  #     （`tests/CMakeLists.txt:1167`）· `gate_bench_selftest` **149.46 s**
+  #     （`tests/CMakeLists.txt:1182`）⇒ 两项合计 **225.50 s**；
+  #   · 其余 31 条 `gate_*` **未逐项实测** ⇒ **runner 上的实际占用未实测**
+  #     （本流水线从未运行过 ⇒ 无 runner 读数）；
+  #   · ctest 的 **TIMEOUT 是单条用例的挂死上限**（`gate_dispatch` 60 s ·
+  #     `gate_depscan` 900 s · `gate_bench_selftest` 900 s · 其余 30 条 300 s）
+  #     ⇒ 它是**保守上界**，**不是**占用估计（把上界当占用 ⇒ 失准因果）。
+  #   ⇒ 45 min = 正本 30 min + 余量；**首跑的真实占用由 CI 自己量**。
+  #   ⚠ 上界口径的合计（33 条 ⇒ 10 860 s ≈ 181 min）与复算命令见证据件 ⇒
+  #     **那是「每条都撞自己 TIMEOUT」的病态值，不是预期占用**。
+  # ⚠ **已知偏离（须负责人裁定 · `16 篇 §10.2①`）**：本档跑的是**全量**
+  #   `gate_*`（33 条 = 仓内 34 条 `gate_*` 减去 `gate_determinism`），
+  #   而 `§10.2①` 写「PR 门禁只跑 T1–T4 + G8（目标 ≤15 min）」⇒
+  #   本档**覆盖**超出正本下限（只加严）⇒ 但**耗时**大概率超 15 min。
+  #   ⚠ **收窄 = 降低覆盖 = 放宽判据** ⇒ **组员不得自行收窄** ⇒ 本轮保持
+  #   现状并登记为**已知偏离**（方案对比与推荐见证据件 · **由负责人裁定**）。
   gates:
     name: gates (${{ matrix.cc }})
     runs-on: ubuntu-latest
@@ -123,6 +157,14 @@ jobs:
   # ── T1 + T2 + T3 + T4（G2）· dev 构型 ────────────────────────────
   # `16 篇 §10.1`：test · push/PR · dev · 60 min。
   # 排除 `gate_*` ⇒ 本 job 只跑求解器测试层（静态门禁由 gates job 承担）。
+  # ✅ 与 `16 篇 §10.2①`「PR 门禁只跑 T1–T4 + G8」**本档是对齐的**：
+  #   本档跑的正是**全部非门禁**用例 —— 仓内注册的 ctest 前缀只有三族
+  #   （`unit_*` 48 条 + `numeric_*` 2 条 + `gate_*` 34 条 ⇒ 合计 84 条，
+  #   口径：`tests/CMakeLists.txt` 的 `add_test(NAME …)` 注册清单）。
+  # ⚠ `§10.2①` 的另一半「T5–T7 走每夜全量」**当前是空条款**：仓内**没有**
+  #   T5–T7 专属的注册族（无 `[fuzz]`/`[slow]`/`[stress]` 标签用例 ⇒ 检索 0 命中）
+  #   ⇒ ⇒ 每夜档的全量 ctest 覆盖到的仍是同一批 T1–T4 ⇒ **分层尚未真正分家**
+  #   （如实登记 · 不改判据）。
   test:
     name: test (dev · T1-T4)
     runs-on: ubuntu-latest
@@ -160,8 +202,16 @@ jobs:
 
   # ── G8 确定性（release 构型 · 逐位一致）──────────────────────────
   # `16 篇 §10.1`：determinism · push/PR · release · 45 min。
-  # ⚠ 超时取 60（不是 45）：`gate_determinism` 自身的 ctest TIMEOUT 是 1800 s
-  #   （30 min），再加 release 全量构建 ⇒ 45 min 容易撞 Timeout（假失败）。
+  # ⚠ 超时取 60（不是 45）⇒ **只放宽时限，不放宽判定**。
+  #   **依据（不把 TIMEOUT 上限当作实际占用 · 裁定 213 订正①）**：
+  #   · `gate_determinism` 的 ctest TIMEOUT 是 **1800 s**（`tests/CMakeLists.txt:995`）
+  #     ⇒ 它是**单条用例的挂死上限**，**不是**实测占用；
+  #   · 该门禁**首次运行要自编译 XF 的 L2 实现**（`tools/determinism.py` 自建探针）
+  #     ⇒ 耗时以分钟计；**仓内实际占用未实测** ⇒ runner 读数无；
+  #   · release 构型带 LTO（`CMakePresets.json:38-49`）⇒ 构建耗时未实测；
+  #   ⇒ 60 min = 正本 45 min + 余量；**首跑的真实占用由 CI 自己量**。
+  #   ⚠ 若首跑撞 60 min ⇒ **只可上调时限**（超时只许放宽不放紧），
+  #     **不得**改判定（`16 篇 §10.2②`：超时必须失败而非跳过）。
   determinism:
     name: determinism (G8 · release)
     runs-on: ubuntu-latest
@@ -199,11 +249,107 @@ jobs:
         if: success()
         run: echo "verdict=PASS(determinism/G8)" >> "$GITHUB_OUTPUT"
 
-  # ── G6 性能（release 构型）· 每夜 ────────────────────────────────
-  # `16 篇 §10.1`：perf · 每夜 · release · 90 min。
+  # ── PR 触热路径判定（`perf` 的触发条件 · `16 篇 §10.1` 的 perf 行）──
+  # ⚠ 本 job 是**实现细节 job**（与 `verdict` 同类：正本 §10.1 的九行表里没有它）
+  #   ⇒ 它只**判定**「这次 PR 是否触热」，不产出门禁结论。
+  # ⚠ 正本只写了「PR 触热路径」四个字，**没有给出路径清单** ⇒ 清单是**流水线侧**
+  #   的实现细节（**不改正本**；改正本须走「正文 + 台账 + 变更记录」三处落地
+  #   ⇒ 不在本项写面）。
+  # 📌 **清单的依据**：G6 的**全部**基准套件都在 `linalg/*` 族
+  #   （`tools/bench/BenchMain.cpp:110-139`）⇒ 改动下列路径就可能改动 G6 读数：
+  #   · `src/Linalg/` + `include/XF/Linalg/` —— 被基准**直接测量**的层；
+  #   · `src/Math/`  + `include/XF/Math/`  —— 数值原语；
+  #   · `src/Core/`  + `include/XF/Core/`  —— arena/内存计量（基准输出含
+  #     `peak_bytes` / `arena_peak_bytes` ⇒ Core 改动会改读数）；
+  #   · `CMakePresets.json` + `cmake/`    —— 构建旗串（`-O3` / LTO）直接改读数。
+  # ⚠ **漏检风险（如实登记）**：清单之外的路径（如 `src/Solver/`、`src/Form/`）
+  #   改动**不会**触发 perf ⇒ ⇒ 清单是**保守子集**；将来 G6 套件扩到非 linalg 族
+  #   ⇒ 清单须同步（证据件已登记为待复核项）。
+  # ⚠ **fail-safe**：取不到 base 提交 / diff 出空 ⇒ 一律按「触热」处理
+  #   ⇒ perf 仍跑 ⇒ 覆盖**不静默丢失**。
+  hot-path:
+    name: hot-path detect (PR 触热路径)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      hot: ${{ steps.detect.outputs.hot }}
+      changed: ${{ steps.detect.outputs.changed }}
+    steps:
+      # ⚠ `fetch-depth: 0`：**必须**取到完整历史，否则 `base.sha` 不在本地
+      #   ⇒ 判定会走 fail-safe 分支（恒「触热」）⇒ 等于 PR 恒跑 perf。
+      - name: 检出（需完整历史才能取到 base 提交）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 判定
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          hot=false
+          changed=""
+          hits=""
+          hot_re='^(src/Linalg/|include/XF/Linalg/|src/Math/|include/XF/Math/|src/Core/|include/XF/Core/|CMakePresets\.json$|cmake/)'
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ -z "${BASE_SHA:-}" ]; then
+              echo "::warning::取不到 base.sha ⇒ 按「触热」处理（不静默丢 perf 覆盖）"
+              hot=true
+            elif ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              echo "::warning::base.sha 不在本地历史里 ⇒ 按「触热」处理（不静默丢 perf 覆盖）"
+              hot=true
+            else
+              changed="$(git diff --name-only "$BASE_SHA" HEAD 2>/dev/null || true)"
+              if [ -z "$changed" ]; then
+                echo "::warning::diff 出空 ⇒ 按「触热」处理（不静默丢 perf 覆盖）"
+                hot=true
+              else
+                hits="$(grep -E "$hot_re" <<< "$changed" || true)"
+                if [ -n "$hits" ]; then
+                  hot=true
+                fi
+              fi
+            fi
+          fi
+          {
+            echo "### hot-path 判定（perf 的 PR 触发条件）"
+            echo
+            echo '```'
+            echo "event=$EVENT_NAME"
+            echo "hot=$hot"
+            echo "changed:"
+            if [ -n "$changed" ]; then printf '%s\n' "$changed"; else echo "(无)"; fi
+            echo "hot-path hits:"
+            if [ -n "$hits" ]; then printf '%s\n' "$hits"; else echo "(无)"; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "hot=$hot" >> "$GITHUB_OUTPUT"
+          echo "changed=$(printf '%s' "$changed" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+
+  # ── G6 性能（release 构型）· 每夜 + PR 触热路径 ──────────────────
+  # `16 篇 §10.1`：perf · 每夜 / **PR 触热路径** · release · 90 min。
+  # ⚠ **「PR 触热路径」本轮已实现**（此前只有 schedule + workflow_dispatch）：
+  #   触发判定由 job `hot-path` 做（**路径级** · 见其注释）⇒ 本 job 在
+  #   `pull_request` 事件下、且 `hot-path` 判定为「触热」时**才**运行。
+  # ⚠ **fail-safe**：判定 job 失败/不可用 ⇒ **按「触热」处理** ⇒ 本 job 仍跑
+  #   ⇒ 覆盖**不静默丢失**（静默缺口的表现恰恰是全绿）。
+  #   ⚠ `always()` 的已知代价：工作流被取消时（如 `concurrency` 的
+  #     `cancel-in-progress`）本 job 仍可能被拉起再被取消 ⇒ 只是多一次调度，
+  #     **不是覆盖损失** ⇒ 保留 `always()`（与本文件 `verdict` job 的既有写法同款）。
+  # ⚠ 本档在 PR 上的**判定力**仍受跨机不可比限制（见 G6 比对步骤的注释）：
+  #   PR 档能证明的是「**判定器有牙齿**」（`--selftest` 走真实 CLI 路径），
+  #   **不是**「本 PR 引入了性能回退」。
   perf:
-    name: perf (G6 · release · 每夜)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: perf (G6 · release · 每夜 + PR 触热路径)
+    needs: hot-path
+    if: >-
+      always() &&
+      (github.event_name == 'schedule' ||
+       github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' &&
+        (needs.hot-path.result != 'success' || needs.hot-path.outputs.hot == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -291,13 +437,31 @@ jobs:
 
   # ── G7 内存安全：asan / ubsan / tsan 三个**独立** job（每夜）─────
   # `16 篇 §5.3`「三消毒器独立 job」+ `§10.1`（每夜 · 90 min）。
-  # ⚠ 超时取 120（不是 90）：全量 ctest 含 `gate_determinism`（自身 TIMEOUT
-  #   1800 s = 30 min）+ 全量构建 ⇒ 90 min 容易撞 Timeout（假失败）。
+  # ⚠ 超时取 120（不是 90）⇒ **只放宽时限，不放宽判定**（超时只许放宽不放紧）。
+  #   **依据（不把 TIMEOUT 上限当作实际占用 · 裁定 213 订正①）**：
+  #   · 全量 ctest 含 `gate_determinism`（自身 ctest TIMEOUT **1800 s**，
+  #     `tests/CMakeLists.txt:995`）⇒ 它是**单条用例的挂死上限**，**不是**占用；
+  #   · 消毒器构型下的**实际占用未实测**（runner 读数无；仓内 WSL2 的读数与
+  #     插桩构型不可直接外推）⇒ **未实测**；
+  #   · 消毒器构型的构建耗时**未实测** ⇒ **未实测**；
+  #   ⇒ 120 min = 正本 90 min + 余量；**首跑的真实占用由 CI 自己量**。
+  #   ⚠ 若首跑撞 120 min ⇒ **只可上调时限**，**不得**改判定（`§10.2②`：
+  #     超时必须失败而非跳过）。
   # ⚠ 排除 `gate_bench_selftest`：ASan 插桩下其耗时不可预测 ⇒ 撞上自身
   #   900 s TIMEOUT 会变成**假失败**；G6 已由 perf job（release 构型）覆盖，
   #   **无覆盖损失**。
   # ⚠ 消毒器**仅 Linux 可用** ⇒ 这三个 job 是 G7 的**权威覆盖处**；
   #   Windows 侧无 libasan ⇒ 如实报 SKIP（见 windows job）。
+  # ⚠ **`fuzz` job 本轮不接（对齐项②）**：`16 篇 §10.1` 的 `fuzz` 行
+  #   （每夜 · fuzz 构型 · 仅 clang · 4 入口 × ≥10⁶ 次）**未实现** ⇒ 理由：
+  #   · **语料为空、四入口未实现**（`16 篇 A-104`）⇒ 仓内**没有任何**
+  #     libFuzzer 入口（检索 `LLVMFuzzerTestOneInput` ⇒ 全仓 **0 命中**）；
+  #   · `fuzz` 预设虽在（`CMakePresets.json:86-95`：`XF_SANITIZE=fuzz` ·
+  #     `XF_BUILD_TESTS=OFF` ⇒ 该构型**不注册任何 ctest 条目**）⇒ 跑它只能
+  #     得到「空跑」⇒ **空跑冒充覆盖 = 假绿**；
+  #   · 按 `24 篇 §8.2`「未配反例测试的规则不得在 CI 中被标为通过」⇒
+  #     本档按**未验证**登记，**不造 job**；
+  #   ⇒ 清偿条件 = `16 篇 A-104`（每入口 ≥3 个种子 + libFuzzer 目标可构建）。
   sanitize:
     name: sanitize (asan · 每夜)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -410,12 +574,25 @@ jobs:
         run: echo "verdict=PASS(sanitize/tsan)" >> "$GITHUB_OUTPUT"
 
   # ── Windows：构建 + dev 测试；**消毒器如实报 SKIP** ───────────────
-  # `16 篇 §10.1`：windows · 每夜 · MSVC · 45 min。
+  # `16 篇 §10.1`：windows · 每夜 · **MSVC / MSVC2** · 45 min。
+  # ⚠ **MSVC2 通道未接（对齐项③）**：正本该行写「MSVC / MSVC2」，但仓内
+  #   **没有** MSVC2 的构型/工具链可复用（检索全仓 `MSVC2` ⇒ 命中仅
+  #   `txt/XF/16_测试与验证方法学.md:568` 与队列文本 ⇒ **零实现**）⇒
+  #   登记为**依赖项缺失**，**不造第二个「假装是 MSVC2」的 job**：
+  #   · 依赖 ①：**MSVC2 是什么**（第二套 VS 工具集？x64/ARM64？另一版本？）
+  #     —— 正本**未定义** ⇒ 须由负责人给出口径；
+  #   · 依赖 ②：**提供它的 runner** —— GitHub 托管的 `windows-latest` 只预置
+  #     **一套** MSVC（v143）⇒ 要第二套 ⇒ 需自建 runner 或定制镜像；
+  #   · 依赖 ③：第二套通道落地时还须证明它**测的是不同的东西**
+  #     （否则第二套只是**重复覆盖** ⇒ 白花一倍机时）。
   # ⚠ **本 job 不得标绿**（`24 篇 §8.3`）：Windows 本机无 libasan
   #   （MSVC 无 ASan 等价物；MSYS2/UCRT64 的 mingw-w64 不提供 libasan）
   #   ⇒ 消毒器门禁在此**报 SKIP**，**绝不静默通过**。
   # ⚠ 该 SKIP 会让**整体 CI 非绿**（见 verdict job）—— 这是口径要求，
   #   不是配置失误。反向风险见 `docs/DEFECTS/evidence/ci_pipeline_note.md`。
+  # ✅ **`16 篇 §10.2④` 的 Windows 侧兜底已实现（对齐项⑥）**：本 job **显式**跑
+  #   `live` 归零断言（`unit_mem`）⇒ 并在 step summary 里**说明覆盖率**
+  #   （哪些门禁在 Windows 侧未覆盖 + 由什么兜底）。
   windows:
     name: windows (MSVC · 构建 + dev 测试 · 消毒器 SKIP)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -461,6 +638,56 @@ jobs:
       - name: dev 测试（T1–T4）
         run: ctest --test-dir build/msvc -C Debug -E "^gate_" --no-tests=error --output-on-failure
 
+      # ── `live` 归零断言（Windows 侧兜底 · `16 篇 §3.2`）──────────────
+      # ⚠ 正本 `§10.2④` 把它写成「§9.2 的 `live` 归零断言」，但 `live` 归零断言
+      #   实际在 **`§3.2`**（`txt/XF/16_测试与验证方法学.md:119`）；`§9.2` 是
+      #   「断言数台账」（`:533`）⇒ ⇒ **正本内部引用有偏**（订正须走
+      #   「正文 + 台账 + 变更记录」三处 ⇒ **不在本项写面**）⇒ 本实现按 §3.2 落。
+      # ✅ **承载者已指明**：`unit_mem`（`xf_tests_mem` · `tests/CMakeLists.txt:73`）
+      #   —— 其内含 `live` 基线断言（`tests/Unit/Core/TestMem.cpp:210`
+      #   `XF_ASSERT_EQ(h3.live, h0.live)`）+ 宿主计数自证（`:251-252`
+      #   `XfMemHost_Count`）⇒ 这就是「消毒器不可用时仍能抓泄漏」的兜底。
+      # ⚠ 为什么要**显式单跑**一遍：上一步用 `-E "^gate_"` 选择器 ⇒ `unit_mem`
+      #   只是**顺带**被跑到 ⇒ 若将来有人改那个选择器，兜底会**静默消失**
+      #   ⇒ 这里单跑 ⇒ 兜底**不依赖偶然**。
+      # ⚠ `--no-tests=error`：**必须**加 ⇒ 否则「一条都没匹配上」时 ctest 报
+      #   `No tests were found!!!` 而**不失败**（`24 篇 §8.2` 第 7 次假绿：
+      #   `enable_testing()` 缺失的形态）⇒ 兜底会**静默通过** ⇒ 假绿。
+      - name: live 归零断言（Windows 侧兜底 · 16 篇 §3.2）
+        run: ctest --test-dir build/msvc -C Debug -R "^unit_mem$" --no-tests=error --output-on-failure
+
+      # ── 覆盖率说明（`16 篇 §10.2④`：消毒器不可用时，覆盖率必须说明）──
+      # ⚠ `if: always()` ⇒ **前面的步骤失败时本说明仍会出现** ⇒ 覆盖率口径
+      #   不因构建失败而「整段消失」（否则读者看不到未覆盖项）。
+      - name: 覆盖率说明（Windows 侧未覆盖项 + 兜底）
+        if: always()
+        shell: pwsh
+        run: |
+          $lines = @(
+            '### Windows 侧门禁覆盖率说明（16 篇 §10.2④）',
+            '',
+            '未覆盖（Windows 本机不可用 · 如实 SKIP）：',
+            '  asan 覆盖档    SKIP   (reason: libasan unavailable on this toolchain)',
+            '  ubsan 覆盖档   SKIP   (reason: libubsan unavailable on this toolchain)',
+            '  tsan 覆盖档    SKIP   (reason: libtsan unavailable on this toolchain)',
+            '兜底（Windows 侧本档真跑）：',
+            '  unit_mem       RUN    (live 归零断言 + 宿主计数自证；16 篇 §3.2 / §5.3)',
+            '  T1-T4 全量     RUN    (ctest -E "^gate_")',
+            '权威覆盖处：sanitize / sanitize-undefined / sanitize-thread（Linux · 每夜）',
+            '',
+            '⚠ 上面三行是**消毒器覆盖档**的 SKIP 状态，**不是**仓内 ctest 用例名',
+            '   （仓内无 gate_asan / gate_ubsan / gate_tsan 条目；真实名是',
+            '   gate_determinism，消毒器覆盖由 asan/ubsan/tsan 构型的全量 ctest',
+            '   承载）⇒ 不可把它们读成「某条用例被跳过」。',
+            '⚠ `fuzz` 覆盖档在 Windows 侧**同样未覆盖**（且**全局未实现**：',
+            '   16 篇 A-104 语料为空、四入口未实现）⇒ 按 24 篇 §8.2 记「未验证」，',
+            '   **不**标 PASS，也**不**造空跑 job 冒充覆盖。'
+          )
+          foreach ($l in $lines) {
+            Write-Host $l
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $l -Encoding utf8NoBOM
+          }
+
       # ⚠ **收尾判红**：本 job 存在必需门禁的 SKIP ⇒ 按 `24 篇 §8.3`
       #   「必需门禁的 SKIP 应导致 CI 整体标黄（不得标绿）」⇒ 本 job 不得绿。
       #   ⚠ GitHub Actions **没有黄色终态**（job 终态只有 success/failure/
@@ -487,6 +714,7 @@ jobs:
       - gates
       - test
       - determinism
+      - hot-path
       - perf
       - sanitize
       - sanitize-undefined
@@ -501,6 +729,8 @@ jobs:
           V_TEST: ${{ needs.test.outputs.verdict }}
           R_DET: ${{ needs.determinism.result }}
           V_DET: ${{ needs.determinism.outputs.verdict }}
+          R_HOT: ${{ needs.hot-path.result }}
+          V_HOT: ${{ needs.hot-path.outputs.hot }}
           R_PERF: ${{ needs.perf.result }}
           V_PERF: ${{ needs.perf.outputs.verdict }}
           R_ASAN: ${{ needs.sanitize.result }}
@@ -536,6 +766,24 @@ jobs:
             esac
             printf '%-26s %-8s %s\n' "$label" "$mark" "$verdict" | tee -a "$GITHUB_STEP_SUMMARY"
           }
+          # ⚠ `hot-path` 是**判定 job**（不是门禁）⇒ 它没有 verdict 输出 ⇒
+          #   用独立函数记账：它的失败**照样使整体非绿**（任一 job 失败 ⇒ 整体红）
+          #   ⇒ 避免「有 job 红了、汇总却写绿」。
+          report_info() {
+            local label="$1" result="$2" extra="$3" mark
+            case "$result" in
+              success)  mark="PASS" ;;
+              skipped)  mark="NOT-RUN" ;;
+              *)        mark="FAIL" ;;
+            esac
+            case "$result" in
+              failure|cancelled) mark="FAIL" ;;
+            esac
+            case "$result" in
+              failure|cancelled) bad=1 ;;
+            esac
+            printf '%-26s %-8s %s\n' "$label" "$mark" "$extra" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
           {
             echo "### XF CI 汇总（24 篇 §8.3 固定格式）"
             echo
@@ -544,6 +792,7 @@ jobs:
           report "gates(gcc+clang)"      "${R_GATES:-}" "${V_GATES:-}"
           report "test(T1-T4)"           "${R_TEST:-}"  "${V_TEST:-}"
           report "determinism(G8)"       "${R_DET:-}"   "${V_DET:-}"
+          report_info "hot-path detect"  "${R_HOT:-}"  "hot=${V_HOT:-}"
           report "perf(G6)"              "${R_PERF:-}"  "${V_PERF:-}"
           report "sanitize(asan)"        "${R_ASAN:-}"  "${V_ASAN:-}"
           report "sanitize-undefined"    "${R_UBSAN:-}" "${V_UBSAN:-}"
@@ -551,6 +800,15 @@ jobs:
           report "windows(MSVC)"         "${R_WIN:-}"   "${V_WIN:-}"
           {
             echo '```'
+            echo
+            echo "### Windows 侧门禁覆盖率（16 篇 §10.2④ · 消毒器不可用时的兜底说明）"
+            echo
+            echo "- **未覆盖**：asan / ubsan / tsan 三个消毒器覆盖档（Windows 本机无 libasan/libubsan/libtsan）"
+            echo "- **兜底**：\`unit_mem\` 的 \`live\` 归零断言 + 宿主计数自证（16 篇 §3.2）+ T1-T4 全量 ctest"
+            echo "- **权威覆盖处**：sanitize / sanitize-undefined / sanitize-thread（Linux · 每夜）"
+            echo "- **fuzz 覆盖档**：**全局未实现**（16 篇 A-104：语料为空、四入口未实现）⇒ 记「未验证」，**不**标 PASS（24 篇 §8.2）"
+            echo "- **本事件的 Windows 档**：${R_WIN:-}（NOT-RUN = 本事件未调度该档）"
+            echo "- ⚠ 已知偏离：PR 档门禁集**未收窄**（16 篇 §10.2① 的「目标 ≤15 min」未兑现）⇒ **须负责人裁定**（收窄 = 降低覆盖 = 放宽判据）"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$bad" -ne 0 ]; then
             echo "::error::XF CI 整体判定：非绿（存在 FAIL，或必需门禁 SKIP）—— 24 篇 §8.3：必需门禁的 SKIP 不得标绿"
