@@ -6972,7 +6972,7 @@
     {
       "id": "S2-SCOPE-RULING",
       "title": "裁决（**已决 · 登记留痕**）：S2 离散阶段的**范围**归属 —— S2 = Mesh 全族 + Field(DofReorder/Boundary) + Elem 全族 + Form/Assembly + Form/Constraint；**Form/Load 属 S3**（19 篇 3.3 载荷体系）；**Form/Contact 属 S4**（19 篇 4.1 接触）⇒ ⇒ 消解 18 篇 §16.2 / 19 篇 §3 WF 表 / 19 篇 0.3.x 三处口径不一致",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
       "owner": null,
       "source": "负责人裁决（2026-10-23 · 依据 19 篇 §2 的 S2/S3/S4 退出条件原文 + 18 篇 §16.2 A-301 已登记的「批次编号口径冲突」）",
@@ -7743,7 +7743,7 @@
     {
       "id": "PM003-STREAM-CLOSE-PROSE",
       "title": "散文层契约缺口：**`include/XF/IO/Stream.h` 的 `XfStream_Close` 在失败矩阵块里有行，但本头找不到它的 `@return` 散文** ⇒ ⇒ `prose_matrix_check` 报 **PM003**（失败矩阵块列了该入口，但无散文可对账 ⇒ 该入口的失败语义**只存在于矩阵、不存在于散文**）⇒ ⇒ 全仓**唯一**一条 PM003（其余 314 处差异全是 PM002/PM004 的「矩阵宽于散文」形态 ⇒ 方向安全）⇒ ⇒ 这一条是**方向不安全**的：**只读 `@return` 的调用方拿不到任何失败语义** ⇒ 与 `G15-PM001-LEDGER` / `G15-PM002-CLASS` 同族但**更重**（PM002 是「矩阵比散文宽」⇒ 安全；PM003 是「矩阵有、散文完全没有」）⇒ ⇒ **归属：散文侧补 `@return`**（与 `Runtime/Session.h` 的 `XfSession_AskCheckpoint` 那条 PM002 的处置方向一致：矩阵比散文宽 ⇒ 补散文）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "负责人 2026-10-23 复核 CI 流水线交稿时的门禁读数复算（`tools/prose_matrix_check.py`）· PM003 命中 1 处 · 全仓唯一",
@@ -7769,7 +7769,7 @@
     {
       "id": "CI-SCHEDULE-ALIGN",
       "title": "CI 调度对齐：仓内**第一份** CI 流水线（`.github/workflows/ci.yml` · 裁定 213 结案项 `GATE-CI-PIPELINE`）已落地，但它与正本 `txt/XF/16_测试与验证方法学.md §10.1` 的调度表**有 6 处未对齐** ⇒ ⇒ ① 三个 sanitize job 超时 90→**120** min（= 上调，可保留）② `fuzz` job **未接**（`16 篇 §10.1` 有它 · 语料为空 ⇒ `16 篇 A-104`）③ `windows` 只做 **MSVC**、未做 **MSVC2**（`16 篇 §10.1` 的 windows 行写「MSVC / MSVC2」）④ `perf` 的「**PR 触热路径**」**未实现**（只 schedule + workflow_dispatch）⑤ PR 档实际跑**全量** `gate_*` + release 全量 ⇒ 超出 `16 篇 §10.2①`「PR 门禁只跑 T1–T4 + G8（目标 ≤15 min）」⑥ `16 篇 §10.2④`「**消毒器不可用时，门禁的覆盖率必须说明**（§5.3 的规则 + §9.2 的 `live` 归零断言构成 Windows 侧的兜底）」**未实现**（windows job 只打印 SKIP 行，**未跑** `live` 归零断言、**未说明**覆盖率）⇒ ⇒ 本项是**对齐批**，不是重写批",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "负责人 2026-10-23 独立复核 `GATE-CI-PIPELINE` 交稿（裁定 213）· 逐条比对 `16 篇 §10.1` 调度表 + `§10.2` 分层原则",
