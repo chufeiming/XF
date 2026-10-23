@@ -230,6 +230,24 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_eigen COMMAND xf_tests_linalg_eigen)
 set_tests_properties(unit_linalg_eigen PROPERTIES TIMEOUT 900)
 
+# ── L5 Elem 族 vtable 注册侧单测（`XfElem_Register` / `XfElem_AskVtable` /
+#   `XfElem_CheckCaps` 三入口，69 断言）────────────────────────────────────
+# ✅ 2026-10-24 接线（负责人集成验证 · 裁定 241）：`Mesh/Symmetry`… 略 ——
+#   三入口**真实实现**进构建（`src/Elem/ElemKernel/ElemKernelCore.cpp`）；
+#   该族的 `Stub.cpp` 已随之移除（实现落地 ⇒ 桩无引用 ⇒ 留着会被孤儿门禁判红）。
+# ⚠ **判别力证据**：组员在隔离副本做过阳性对照（撤实现、只留桩）⇒
+#   `asserts=55 failed=44` rc=1 ⇒ ⇒ 本套件的断言**有牙齿**（不是恒真）。
+# ⚠ 注册表 = 按 `XfElemType` 索引的定长数组 ⇒ 族号升序遍历 ⇒ **无哈希序依赖**。
+add_executable(xf_tests_elem_kernel Unit/Elem/TestElemKernel.cpp)
+target_link_libraries(xf_tests_elem_kernel PRIVATE xf_elem xf_mesh xf_core)
+target_include_directories(xf_tests_elem_kernel PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_elem_kernel CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_elem_kernel COMMAND xf_tests_elem_kernel)
+set_tests_properties(unit_elem_kernel PROPERTIES TIMEOUT 900)
+
 # ── L2 移位求逆族单测（A−σI 构造 + 因子挂接，362 断言）─────────────────────
 # ✅ 2026-10-20 接线：独立 oracle = 测试里自己从 CSR 数组现算稠密 (A−σI) 再逐元素比。
 add_executable(xf_tests_linalg_eigen_shift Unit/Linalg/TestEigenShift.cpp)

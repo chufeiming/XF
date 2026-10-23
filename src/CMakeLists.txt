@@ -211,7 +211,7 @@ target_compile_definitions(xf_field PRIVATE XF_LAYER=4)
 
 # ── L5 Elem：单元族 / 形函数 / 积分点 / 雅可比 ───────────────────────────
 xf_add_library(xf_elem SOURCES
-    Elem/ElemKernel/Stub.cpp
+    Elem/ElemKernel/ElemKernelCore.cpp
     Elem/Eval/Stub.cpp
 )
 target_link_libraries(xf_elem PUBLIC xf_mesh xf_core)
