@@ -8,8 +8,11 @@
 #          对账**：① 矩阵里的每个码都必须能在公共状态面查到（查不到 ⇒ 判红：
 #             调用方按它写 `switch` 会落进 `default`，错误被静默吞掉）；
 #          ② 状态码表里的码是否都被矩阵引用（只告警）；③ 实现返回的码是否
-#             落在其公共头的矩阵里（只告警）；④ **矩阵列了码、而实现该入口的
-#             文件从不返回它**（只告警 ⇒ **反向落差**；裁定 137 登记待办
+#             落在其公共头的矩阵里（只告警）—— **两条基准取并集**：
+#             **路径基准**（W003：由 TU 的 `#include "XF/…"` 推出头）∪
+#             **符号基准**（W006：由 TU **定义**的入口符号推出**归属头**，
+#             **路径无关** ⇒ 路径基准失能时由它兜住）；④ **矩阵列了码、而实现
+#             该入口的文件从不返回它**（只告警 ⇒ **反向落差**；裁定 137 登记待办
 #             `GATE-W004-REVERSE-GAP`）
 #  版权:   Copyright (c) 2026 XF Project, Apache-2.0
 #------------------------------------------------------------------------------
@@ -44,6 +47,8 @@
 #          预留的序号），不是缺陷；
 #        · W003 实现返回的码不在对应头的矩阵里 —— 实现可能返回公共面未暴露的
 #          内部码（层内接缝），不是公共契约的破缺；
+#        · W006 同上，但**基准是符号**（归属头）⇒ 路径基准失能时由它兜住
+#          （rev9）—— 同样是「层内接缝」⇒ 不是契约破缺 ⇒ 只告警；
 #        · W001 码未归档进 Status.h —— 是**登记漂移**，不是悬空码；
 #        · W005 矩阵列的码在实现里**从不返回** —— 「前瞻性承诺」（头先承诺、
 #          落地判据后补）是**合法状态**（裁定 137 登记的 `XF_SOLVER_NO_STEP`
@@ -157,6 +162,12 @@
 #           分析）⇒ 漏报；反之，实现里把该码写在**比较**位置
 #           （`if (st == XF_XXX)`）而从不 `return` 它 ⇒ 本项**会报**（这正是
 #           判据本体：「实现从不返它」）。
+#        ⑩ **W003 的路径基准会「静默失能」**（rev9 实测）：它绑在 TU 的
+#           **include 图**上 ⇒ 头搬家的**半完成态**（include 未同批改）⇒ 该
+#           实现文件被**整条跳过**；include 拼写变体（`<XF/…>` ⇒ **构建照样
+#           通过**）⇒ 同样静默失能 ⇒ **编译器不兜底** ⇒ **W006（符号基准）
+#           就是为此补的**：按**入口符号**定位归属头 ⇒ **路径无关** ⇒ 两种形态
+#           下**照样判红**。⚠ **W006 与 W003 取并集** ⇒ 原集合一个不少。
 #------------------------------------------------------------------------------
 #  依赖:   Python 3.9+ 标准库（argparse/pathlib/re/sys/tempfile）
 #  导出:   main()（CLI：--root / --strict / --selftest）
@@ -271,6 +282,27 @@
 #                          `PROMISED` 三表的「消音不消迹」行为**全部原样**；
 #                          声明了却读不出来的到期判据 ⇒ **永不到期 + 显式
 #                          点出**（拼错不静默漏检）⇒ **未放松任何判红条件**。
+#      2026-10-23  rev9  **新增 `W006`「符号基准落差」**（D-10 裁定 207 ④ 的
+#                          `GATE-FAILMATRIX-SYMBOL-BASELINE` 落地）：W003 的对账
+#                          基准仍是**路径**（`#include "XF/…"` ⇒ `include/` 下的
+#                          头）⇒ **绑在 TU 的 include 图上** ⇒ 实测两种形态下
+#                          **静默失能**：① 头搬家的**半完成态**（include 未同批
+#                          改）⇒ 该实现文件被**整条跳过**（它的落差**静默消失**）；
+#                          ② include 拼写变体（`#include <XF/…>` ⇒ **构建照样
+#                          通过**）⇒ 同样静默失能 ⇒ **编译器不兜底** ⇒ 门禁是
+#                          唯一防线。⇒ **补判据**：按**入口符号**定位**归属头**
+#                          （**路径无关** ⇒ 头搬家/改名/分层 ⇒ 仍能定位）⇒ 取其
+#                          矩阵码并集作**第二基准**；两判据**取并集**（任一命中
+#                          ⇒ 出发现）⇒ **原判红集合一个不少 ⇒ 绝不放松**。
+#                          ⚠ **W003 的定义与计数一字未动**（本项另立规则号 ⇒
+#                          两条判据的覆盖面可分别清点）；W006 **只告警**（与 W003
+#                          同款：公共面未承诺的码可能是层内接缝，不是契约破缺）。
+#                          ⚠ **无锚点不判**：本实现**定义**的入口若在矩阵里没有
+#                          行（入口尚未落地）⇒ **不判**（宁可漏报也不假红）。
+#                          实测（主树）：W003 **6 处逐字不变**、W006 **0 处**
+#                          ⇒ **今天零误伤**；隔离沙箱：路径基准两种失能形态下
+#                          W006 各兜住 **1 处** ⇒ **判据有牙齿**。
+#                          证据：`docs/DEFECTS/evidence/failmatrix_symbol_baseline.md`
 #==============================================================================
 from __future__ import annotations
 
@@ -294,6 +326,12 @@ ADV_PROMISE_UNBACKED = "W005"  # **反向落差**：矩阵列了码，但实现�
 # ⚠ **编号说明**：D-10 裁定 137 的登记待办把本项写作 `GATE-W004-REVERSE-GAP`
 #   （「W004」是**批次名**里的字样）⇒ 但本工具的 `W004` 已被「矩阵内出现成功码
 #   `XF_OK`」占用 ⇒ 本项取号 **`W005`**，不与既有编号冲突。
+ADV_SYM_IMPL_GAP = "W006"   # **符号基准落差**（补充判据）：实现返回的码未出现在
+#                            #「该实现所定义入口」的矩阵**行**里（D-10 裁定 207 ④
+#                            #   的 `GATE-FAILMATRIX-SYMBOL-BASELINE` 落地）
+# ⚠ **与 W003 取并集**（两判据任一命中 ⇒ 出发现）⇒ **原判红集合一个不少**
+#   ⇒ **绝不放松**；且 W003 的**定义与计数一字未动**（本项另立规则号 ⇒ 两条
+#   判据的覆盖面可分辨、可分别清点）。
 
 # ── 形态常量 ───────────────────────────────────────────────────────────────
 STATUS_REL = pathlib.PurePosixPath("include/XF/Core/Status.h")
@@ -798,6 +836,26 @@ def _evaluate_expiry_by_symbol(root: pathlib.Path, param: str,
 # =============================================================================
 # 基础工具
 # =============================================================================
+def _symbol_owner_index(headers: list, entry_names: set) -> dict:
+    """入口符号 → **声明它的公共头**集合（**路径无关**）。
+
+    ⚠ **路径无关**：按**符号**在公共头的**代码区**里找 ⇒ 头搬家 / 改名 / 分层
+      ⇒ 仍能定位 ⇒ 判据活着（这正是 W003 的**路径基准**失能的那几种形态）。
+    ⚠ **候选集口径 = 代码区**（剥掉注释后搜）：散文里的「提及」**不算声明**
+      （与 `_resolve_symbol_header` 同款口径 ⇒ 同一把尺子）。
+    """
+    idx: dict = {}
+    tok_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    names = sorted(entry_names)
+    for h in headers:
+        code = "\n".join(t for _i, t in _code_only(_read_lines(h)))
+        toks = set(tok_re.findall(code))
+        for e in names:
+            if e in toks:
+                idx.setdefault(e, set()).add(h)
+    return idx
+
+
 def _read_lines(path: pathlib.Path) -> list[str]:
     try:
         return path.read_text(encoding="utf-8").splitlines()
@@ -1245,6 +1303,11 @@ def analyze(root: pathlib.Path) -> dict:
     alias_hits: dict = {}
     reserved_hits: dict = {}
     matrix_promises: list = []   # [(头相对路径, 入口名, [(码全名, 行号)])]
+    # ── 符号基准（W006）的索引：**只认「入口名 → 矩阵行」** ⇒ 路径无关 ────────
+    head_code_map: dict = {}     # 头 -> 该头矩阵的码全名集合（路径基准与符号基准共用）
+    matrix_entry_names: set = set()   # 全部矩阵入口名（符号基准的索引键）
+    entry_row_codes: dict = {}   # 入口名 -> 该入口**矩阵行**里的码集合
+    entry_row_heads: dict = {}   # 入口名 -> 列了它的头（路径无关的「归属」线索）
 
     for h in headers:
         rel = _rel(root, h)
@@ -1306,6 +1369,19 @@ def analyze(root: pathlib.Path) -> dict:
                         f"⇒ 失败矩阵只应列失败码",
                         "warn"))
             matrix_promises.append((rel, row.entry, row_promises))
+            # ── 符号基准（W006）用的索引：**按入口名**建 ⇒ 不含任何路径 ────────
+            # ⚠ 这三个索引是**路径无关**的：键是**入口符号**，值是矩阵行里的码
+            #   ⇒ 头搬家 / 改名 / 分层 / include 拼写变体 ⇒ 索引照样成立。
+            matrix_entry_names.add(row.entry)
+            entry_row_codes.setdefault(row.entry, set()).update(
+                name for name, _l in row_promises)
+            entry_row_heads.setdefault(row.entry, set()).add(h)
+            head_code_map.setdefault(h, set()).update(
+                name for name, _l in row_promises)
+
+    # ⚠ **符号基准的「归属」索引**（W006 用）：入口符号 → 声明它的公共头。
+    #   **纯符号** ⇒ 头搬家 / 改名 / 分层 ⇒ 索引照样成立（路径无关）。
+    owner_index = _symbol_owner_index(headers, matrix_entry_names)
 
     # ── 反向对账（W002）：段内码未被任何矩阵引用 ─────────────────────────
     # ⚠ **W002 的判定条件一字未动**：每个未被任何矩阵引用的段内码都**照旧**
@@ -1369,17 +1445,33 @@ def analyze(root: pathlib.Path) -> dict:
         else:
             reserved_referenced[name] = (cls, reason)
 
-    # ── 头与实现的落差（W003，只告警）────────────────────────────────────
+    # ── 头与实现的落差（W003 路径基准 + W006 符号基准 · 都只告警）────────────
+    # ⚠ **两条判据取并集**（D-10 裁定 207 ④ · `GATE-FAILMATRIX-SYMBOL-BASELINE`）：
+    #   · **W003 · 路径基准**（**现行口径逐字不变**）：TU 的 `#include "XF/…"`
+    #     ⇒ `include/` 下的头 ⇒ 那些头的矩阵码并集；
+    #   · **W006 · 符号基准**（**本项新增 · 补充判据**）：TU **定义**的公共入口
+    #     ⇒ **该入口的矩阵行**里的码（按**入口符号**索引 ⇒ 路径无关）。
+    #   ⇒ 两判据**任一**命中 ⇒ 出发现 ⇒ 落差全集 = W003 ∪ W006 ⇒
+    #     **原判红集合一个不少 ⇒ 绝不放松**。
+    # ⚠ **为什么要有 W006**（实测依据见
+    #   `docs/DEFECTS/evidence/failmatrix_symbol_baseline.md`）：路径基准**绑在
+    #   TU 的 include 图上** ⇒ ① 头搬家的**半完成态**（include 未同批改）⇒
+    #   该实现文件**被整条跳过**（它的落差**静默消失**）；② include 拼写变体
+    #   （`#include <XF/…>` ⇒ **构建照样通过**）⇒ 同样**静默失能** ⇒
+    #   符号基准**不含任何路径** ⇒ 这两种形态下**照样判红**。
     src = root / "src"
     impl_scanned = 0
+    sym_scanned = 0        # 符号基准**锚定**的实现文件数
+    sym_unanchored = 0     # 符号基准**无锚点**（⇒ 不判 ⇒ 宁可漏报也不假红）
     if src.is_dir():
         for cpp in sorted(p for p in src.rglob("*.cpp") if p.is_file()):
             cpp_lines = _read_lines(cpp)
             if any(STUB_MARK in ln for ln in cpp_lines):
                 continue     # 生成的桩恒返 XF_NOT_IMPLEMENTED（"入口未落地"是
                               # 进度事实而非契约破缺；与 `deadopts.py` 同款纪律）
+            code_lines = _code_only(cpp_lines)
             inc_names = [m.group(1) for _, m in
-                         ((i, INCLUDE_RE.match(ln)) for i, ln in _code_only(cpp_lines))
+                         ((i, INCLUDE_RE.match(ln)) for i, ln in code_lines)
                          if m]
             heads = []
             for inc_name in inc_names:
@@ -1388,8 +1480,7 @@ def analyze(root: pathlib.Path) -> dict:
                 hp = root / "include" / inc_name
                 if hp.is_file() and hp not in heads:
                     heads.append(hp)
-            if not heads:
-                continue
+            # ── 基准 A · 路径（W003 · **现行口径逐字不变**）───────────────────
             head_codes: set = set()
             used_heads: list = []
             bare_heads: list = []
@@ -1406,32 +1497,73 @@ def analyze(root: pathlib.Path) -> dict:
                         if hname and hinfo != "ambiguous":
                             head_codes.add(hname)
                 used_heads.append(hp)
-            if not used_heads:
-                continue
-            impl_scanned += 1
-            head_list = "、".join(_rel(root, h) for h in used_heads)
-            # 同层的「无矩阵块」头才是真正该补表的地方（跨层的 Core/* 头没有
-            # 失败矩阵是正常的）⇒ 只报同层者，避免把对账信息稀释成噪音。
-            layer = _layer_of(root, cpp)
-            same_layer_bare = [h for h in bare_heads if _layer_of(root, h) == layer]
-            if same_layer_bare:
-                head_list += ("；" + "、".join(_rel(root, h)
-                                             for h in same_layer_bare)
-                              + " 无矩阵块未参与对账")
-            for i, ln in _code_only(cpp_lines):
+            # ⚠ **现行口径**：`used_heads` 为空 ⇒ **整个实现文件被跳过**
+            #   （不发任何 W003）⇒ 用 `path_active` 把该口径**原样保留**
+            #   （W003 的发现集合因此**一字未变**）。
+            path_active = bool(used_heads)
+            head_list = ""
+            if path_active:
+                impl_scanned += 1
+                head_list = "、".join(_rel(root, h) for h in used_heads)
+                # 同层的「无矩阵块」头才是真正该补表的地方（跨层的 Core/* 头没有
+                # 失败矩阵是正常的）⇒ 只报同层者，避免把对账信息稀释成噪音。
+                layer = _layer_of(root, cpp)
+                same_layer_bare = [h for h in bare_heads
+                                   if _layer_of(root, h) == layer]
+                if same_layer_bare:
+                    head_list += ("；" + "、".join(_rel(root, h)
+                                                 for h in same_layer_bare)
+                                  + " 无矩阵块未参与对账")
+            # ── 基准 B · 符号（W006 · **补充判据** · 路径无关）───────────────
+            # ⚠ **锚点口径**：本实现**定义**的入口，其**归属头**必须有失败矩阵块
+            #   ⇒ 才有锚点；没有锚点 ⇒ **不判**（「入口尚未落地」是进度事实，
+            #   不是契约破缺 ⇒ 宁可漏报也不假红 —— 与 W003 对桩的纪律同款）。
+            # ⚠ **粒度与 W003 一致**（仍是「头」不是「入口」）：符号基准取的是
+            #   **归属头的整个矩阵**，不是某一行的码 ⇒ 不改 W003 的判定粒度
+            #   ⇒ 不会因粒度变细而冒出新的假红。
+            defined = _impl_defined_entries(code_lines, matrix_entry_names)
+            owner_heads: set = set()
+            for entry in defined:
+                owner_heads |= entry_row_heads.get(entry, set())
+                owner_heads |= owner_index.get(entry, set())
+            sym_matrix_heads = [h for h in sorted(owner_heads)
+                                if head_code_map.get(h)]
+            sym_codes: set = set()
+            for h in sym_matrix_heads:
+                sym_codes |= head_code_map[h]
+            sym_active = bool(sym_matrix_heads)
+            if sym_active:
+                sym_scanned += 1
+            else:
+                sym_unanchored += 1
+            sym_head_list = "、".join(_rel(root, h) for h in sym_matrix_heads)
+            sym_entry_list = "、".join(sorted(defined))
+            for i, ln in code_lines:
                 m = RETURN_CODE_RE.search(ln)
                 if not m:
                     continue
                 code = m.group(1)
                 if code == "XF_OK":
                     continue     # 成功码不是失败码：失败矩阵**不列** XF_OK
-                if code not in known or code in head_codes:
+                if code not in known:
                     continue
-                warnings.append(Finding(
-                    _rel(root, cpp), i, ADV_IMPL_GAP,
-                    f"实现返回 `{code}`，但其公共头矩阵未列该码（{head_list}）"
-                    f"⇒ 头与实现有落差（公共面未承诺该码）",
-                    "warn"))
+                if path_active and code not in head_codes:
+                    warnings.append(Finding(
+                        _rel(root, cpp), i, ADV_IMPL_GAP,
+                        f"实现返回 `{code}`，但其公共头矩阵未列该码（{head_list}）"
+                        f"⇒ 头与实现有落差（公共面未承诺该码）",
+                        "warn"))
+                elif sym_active and code not in sym_codes:
+                    # ⚠ **并集**：路径判据已命中的同一处落差**不重复报**
+                    #   （W003 ∪ W006 = 落差全集 ⇒ 原集合一个不少）。
+                    warnings.append(Finding(
+                        _rel(root, cpp), i, ADV_SYM_IMPL_GAP,
+                        f"实现返回 `{code}`，但其**归属头**"
+                        f"（{sym_head_list}）的矩阵未列该码"
+                        f"（该实现定义的入口：{sym_entry_list}）⇒ 头与实现有落差"
+                        f"（**符号基准**：按入口符号定位归属头 ⇒ 路径无关；"
+                        f"路径基准失能时由本项兜住）",
+                        "warn"))
 
     # ── 反向落差（W005，只告警）────────────────────────────────────────
     # **与 W003 方向相反**：W003 查「实现返了、头没列」；本项查「**头列了、
@@ -1539,6 +1671,12 @@ def analyze(root: pathlib.Path) -> dict:
         "matrix_heads": matrix_heads,
         "no_matrix": len(headers) - matrix_heads,
         "impl_scanned": impl_scanned,
+        # ── W006（符号基准 · 补充判据）--------------------------------------
+        # ⚠ 这两个计数是**新增**的（既有计数一字未动）⇒ 它们只回答一个问题：
+        #   「符号基准**锚定**了多少个实现文件 / 有多少个**无锚点**（被跳过）」
+        #   ⇒ 「无锚点」那部分**不参与**判红 ⇒ 可审计、不隐藏。
+        "sym_scanned": sym_scanned,
+        "sym_unanchored": sym_unanchored,
         "registry": len(reg.codes),
         "alias_hits": alias_hits,
         "reserved_hits": reserved_hits,
@@ -1590,6 +1728,12 @@ def run(root: pathlib.Path, strict: bool = False) -> tuple:
     print(f"failmatrix: W005 反向落差（头列了码 / 实现从不返回）："
           f"{res['promise_unbacked']} 处"
           f"（其中登记为「前瞻性承诺」{len(res['promised_hits'])} 项）")
+    # ⚠ **新增单列**（既有计数口径**一字未动**）：符号基准（W006）的覆盖面
+    #   ⇒ 「锚定」= 有可定位的矩阵行 ⇒ 参与判红；「无锚点」= **不判**
+    #   （宁可漏报也不假红）⇒ 单列 ⇒ 可审计。
+    print(f"failmatrix: 符号基准（W006 · 与 W003 取并集）锚定 "
+          f"{res['sym_scanned']} 个实现文件 · 无锚点跳过 "
+          f"{res['sym_unanchored']} 个（不判 ⇒ 不假红）")
     print(f"failmatrix: 登记项到期判定（**到期判据由登记行自声明** ⇒ 工具不猜 ⇒ "
           f"**默认永不到期**）：已到期判红 {len(res['promised_expired'])} 项 · "
           f"声明不可解析 {len(res['promised_expiry_bad'])} 项")
@@ -1822,6 +1966,19 @@ int32_t XfDemo_Run(void)
 }
 """
 
+# 符号基准（W006）的自测样本：**路径基准已失能**（include 写成**尖括号** ⇒
+# `INCLUDE_RE` 只认引号形态 ⇒ 路径基准**取不到任何头** ⇒ W003 对该实现文件
+# **静默失效**）⇒ 但符号基准**按入口符号**定位归属头 ⇒ **照样判红**。
+# ⚠ 这是 W32 交稿 §3.2 场景 2c 的「**构建照样通过**」变体（尖括号 include 对
+#   编译器是合法的）⇒ **编译器不兜底** ⇒ 门禁是唯一防线。
+SAMPLE_SRC_ANGLE = """/*==== 自测样本：实现（尖括号 include ⇒ 路径基准失能）====*/
+#include <XF/Linalg/Demo.h>
+int32_t XfDemo_Run(void)
+{
+    return XF_STALE_HANDLE;
+}
+"""
+
 # ── 「登记项到期」样本（W005 的**升级路径**）────────────────────────────────
 # 头**带变更记录**（⇒ rev 可读，当前 rev = 3）+ 失败矩阵列了三个码而实现都**不返**
 # ⇒ 同一棵树里可验「默认不到期 / 到期即红 / 边界 / 逐项豁免」四条。
@@ -1940,6 +2097,49 @@ def selftest() -> int:
         print(f"failmatrix --selftest: 正例样本发现 {n_good} 处（退出码 {code_good}）")
         if n_good or code_good:
             print("  ✘ 正例样本被误报（规则不是「永远红」）", file=sys.stderr)
+            ok = False
+
+        # ── 反例：**符号基准（W006）** —— 路径基准已失能时仍必须判红 ──────────
+        # ⚠ **阴性对照**：include 写成**尖括号** ⇒ `INCLUDE_RE`（只认引号形态）
+        #   ⇒ 路径基准**取不到任何头** ⇒ W003 对该实现文件**静默失效**
+        #   （W32 交稿 §3.2 场景 2c 的「构建照样通过」变体 ⇒ 编译器不兜底）。
+        #   ⇒ 符号基准**按入口符号**定位归属头 ⇒ **必须仍判红**（否则门禁在
+        #   这种形态下是**瞎的**，且没有任何计数器能区分「绑定丢了」与「文件没了」）。
+        # ⚠ **量具会咬的正例自检**：同一族样本上，让实现只返**矩阵已承诺**的码
+        #   ⇒ W006 **必须不报**（否则这条规则就是「永远红」⇒ 假红）。
+        sym_gap = _write_sample(base / "sym_gap", SAMPLE_STATUS,
+                                SAMPLE_HEADER_RESERVED, SAMPLE_SRC_ANGLE)
+        sym_clean = _write_sample(base / "sym_clean", SAMPLE_STATUS,
+                                  SAMPLE_HEADER_RESERVED, SAMPLE_SRC_PROMISE)
+        code_sym, res_sym = run(sym_gap)
+        w006 = [fd for fd in res_sym["warnings"]
+                 if fd.rule == ADV_SYM_IMPL_GAP]
+        w003_dead = [fd for fd in res_sym["warnings"] if fd.rule == ADV_IMPL_GAP]
+        print(f"failmatrix --selftest: 符号基准反例（尖括号 include ⇒ 路径基准"
+              f"已失能）W006 {len(w006)} 处（应 ≥ 1：路径基准死了它必须兜住）· "
+              f"W003 {len(w003_dead)} 处（应 0：路径基准确实已死）· "
+              f"退出码 {code_sym}")
+        if not w006:
+            print("  ✘ 路径基准已失能时符号基准**没有**兜住 ⇒ 判据失能",
+                  file=sys.stderr)
+            ok = False
+        if w003_dead:
+            print("  ✘ 尖括号 include 下 W003 仍在报 ⇒ 路径基准没死（反例不成立）",
+                  file=sys.stderr)
+            ok = False
+        code_sym_strict, _ = run(sym_gap, strict=True)
+        print(f"failmatrix --selftest: 符号基准反例加 `--strict` 退出码 "
+              f"{code_sym_strict}（应非 0：告警不得被吞掉）")
+        if code_sym_strict == 0:
+            print("  ✘ 符号基准反例加 `--strict` 未判红", file=sys.stderr)
+            ok = False
+        _code_symc, res_symc = run(sym_clean)
+        w006c = [fd for fd in res_symc["warnings"]
+                  if fd.rule == ADV_SYM_IMPL_GAP]
+        print(f"failmatrix --selftest: 符号基准正例（实现只返矩阵已承诺的码）"
+              f"W006 {len(w006c)} 处（应 0：规则不是「永远红」）")
+        if w006c:
+            print("  ✘ 符号基准正例被误报", file=sys.stderr)
             ok = False
 
         # ── 反例：**锚点撞车**（标题记号在变更记录里也出现）────────────────

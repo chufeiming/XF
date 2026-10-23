@@ -81,6 +81,13 @@ QUEUE = ROOT / "docs" / "BACKLOG" / "queue.json"
 VALID_STATUS = ("ready", "in-flight", "blocked", "done")
 PRIORITY_ORDER = {"ready": 0, "in-flight": 1, "blocked": 2, "done": 3}
 
+# ⚠ **外部阻塞源**（rev5 · 裁定 211 ⑥）：`blockedBy` 里可以指向**队列之外**的
+#   阻塞源（如**业主的「暂停推送」指令**）⇒ 它**不是**悬空引用（那是合法的
+#   阻塞语义）⇒ 故在「悬空阻塞引用」检查里**豁免**；但它**永远不是 done**
+#   ⇒ 故也不会被「陈旧阻塞」检查误判 ⇒ ⇒ **两种语义分开，互不吞掉**
+#   （否则「合法地等业主」会被误报成「阻塞引用写错了」）。
+EXTERNAL_BLOCKERS = ("USER-INSTRUCTION",)
+
 
 def paths_conflict(a: str, b: str) -> bool:
     """两个**所有权路径**是否冲突。
@@ -229,6 +236,16 @@ def check_queue(data: dict) -> list[str]:
     for i in range(len(ready_items)):
         for j in range(i + 1, len(ready_items)):
             a, b = ready_items[i], ready_items[j]
+            # ⚠ **串行对不构成冲突**（rev5 · 裁定 211 ⑥）：若一项的 `blockedBy`
+            #   指着另一项 ⇒ 二者**不可能同时在飞**（`pick_next` 只取 `blockedBy`
+            #   已全 done 的 ready 项）⇒ 写面重叠**不是**并发踩踏 ⇒ 不报。
+            #   ⚠ **为什么必须放行这一对**：否则「排队」机制在门禁上根本用不了
+            #   ⇒ 逼着人把排队项改成 `blocked` ⇒ 而 `blocked` 又**结构性不可达**
+            #   （`pick_next` 只取 ready）⇒ **死锁**。⇒ 两种「不并发」的表达
+            #   （`ready`+`blockedBy` = 排队 · `blocked` = 等裁定）**各有其位**。
+            if (b.get("id") in (a.get("blockedBy") or [])
+                    or a.get("id") in (b.get("blockedBy") or [])):
+                continue
             conflicts = write_conflicts(a, b)
             if conflicts:
                 hits = [c["path"] for c in conflicts]
@@ -241,6 +258,32 @@ def check_queue(data: dict) -> list[str]:
     for it in items:
         if it.get("status") == "blocked" and not it.get("blockedBy"):
             problems.append(f"{it.get('id')}: blocked 但未说明 blockedBy")
+
+    # ⚠ **陈旧阻塞判红**（rev5 · 裁定 211 ⑥）：`pick_next()` **只取 status == "ready"**
+    #   ⇒ 一项一旦标 `blocked`，就**永远**进不了候选 ⇒ 若它的 `blockedBy` 已全部
+    #   `done`，它就是**结构性不可达**的活 ⇒ 队列会**静默**把它搁死（派工器既
+    #   不报、也不派）⇒ ⇒ 本检查让这类搁死**当场可见**。
+    #   ⚠ **这不是把判据放松**：新增的是**只增不减**的检查（原本陈旧阻塞
+    #   **无人报**，现在**必报**）⇒ 判据只变严。
+    #   ⚠ **外部阻塞源**（`EXTERNAL_BLOCKERS`）：`blockedBy` 里可以指**队列外**的
+    #   阻塞源（如业主的「暂停推送」指令）⇒ 它**不是**悬空引用（那是合法的），
+    #   但它**永远不是 done** ⇒ 故不会被下面的陈旧检查误判 ⇒ 两种语义分开。
+    done_ids = {it.get("id") for it in items if it.get("status") == "done"}
+    id_set = set(ids)
+    for it in items:
+        if it.get("status") != "blocked":
+            continue
+        blockers = it.get("blockedBy") or []
+        unknown = [b for b in blockers if b not in id_set and b not in EXTERNAL_BLOCKERS]
+        if unknown:
+            problems.append(
+                f"{it.get('id')}: blockedBy 指向**不存在**的项 {unknown}"
+                "（悬空阻塞引用 ⇒ 该阻塞永远解不开 ⇒ 本项静默搁死）")
+        if blockers and all(b in done_ids for b in blockers):
+            problems.append(
+                f"{it.get('id')}: **陈旧阻塞** —— blockedBy {blockers} 已全部 done，"
+                "但本项仍是 blocked ⇒ `pick_next()` 只取 ready ⇒ 本项**结构性不可达**"
+                "（活会被静默搁死）⇒ 请改判为 ready / in-flight / done，或改其 blockedBy")
 
     return problems
 
