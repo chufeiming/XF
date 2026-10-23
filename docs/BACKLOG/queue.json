@@ -7381,7 +7381,11 @@
         "include/XF/Field/",
         "include/XF/XF.h",
         "docs/ABI/XF_0.2.0-abi.txt",
-        "docs/BREAKING-CHANGES.md"
+        "docs/BREAKING-CHANGES.md",
+        "CMakeLists.txt",
+        "docs/ABI/XF_0.2.0-abi-ptr.txt",
+        "docs/ABI/XF_0.2.0-handle-outdepth.txt",
+        "docs/ABI/XF_0.2.0-typedef-prose.txt"
       ],
       "readScope": [
         "include/XF/Elem/ElemKernel.h（**全文**，只读 —— 冻结契约）",
@@ -7401,7 +7405,7 @@
         "python3 tools/failmatrix.py --root ."
       ],
       "acceptCriteria": "① 枚举**只追加** `XF_ELEM_BEAM2 = 23`（**不追加 BEAM3**）⇒ `XF_ELEM_MAX_NODE` **不提升**（梁 2/3 节点 ≤ 24）② `XfElemGeom` **末尾追加** `section` 字段（旧族只读既有偏移 ⇒ 旧插件照常工作）③ 新建 `include/XF/Elem/Beam.h`：`XfBeamSection`（承载 `A / I / J`）+ 头注写明**截面通道独立于 `ctx`**④ ★ `XfElem_Register` 的 `structSize` 判据改为**向前兼容**（`structSize < sizeof` ⇒ 按自带长度截断；`> sizeof` ⇒ `XF_BAD_PARAM`）⇒ **必填槽仍逐槽校验**（不得因接受短表而放松）⇒ **越界保护**（不得读到 `structSize` 之外的槽）⑤ 「**结构位移 + 转角**」DOF 场族落地（`dofPerNode` 词汇从 3/模态/4 扩到 6）⑥ 网格**多族**模型（`XfMesh_Create` 不再是单族）⑦ **ABI 快照重基线**与公共头改**同批**（**不许拆批**）⇒ `abi.py --check` 逐字节一致⑧ `docs/BREAKING-CHANGES.md` 公告同批落⑨ `XF_VERSION_MINOR` 提升 **0.2.0 → 0.3.0**（根 `CMakeLists.txt` 的 `project(XF VERSION ...)` 与 `include/XF/XF.h` 的宏**三处一致**）⑩ 组员方案 §6 的**可执行判据全部落地**：解析对照 4 条 + 族自检 5 项 + 收敛/锁死 1 条 + 刚体模态 1 条（**不放宽 1e-6**）⇒ 给出**断言数与失败数实测**⑪ 严格告警集**零告警**",
-      "notes": "⚠ **公共面变更 ⇒ 必须在「无人构建的安静窗口」单批原子落**（公共头变更会让每个在途构建变成混合态 ⇒ 假红）⇒ `status: blocked` 直到负责人开窗口。⚠ **13 项不可拆**：公共头改 + ABI 重基线 + BREAKING-CHANGES + 版本号提升 + 全仓单次重编 + 裁定 217 ② 的判据 ⇒ **必须同批**。⚠ **落地阶段一批，准备阶段可分多批**（先在隔离副本把 13 项全做完并跑通 ⇒ 再同批落地）⇒ 缓解单批失败半径。⚠ **写面互斥**：本项独占 `include/XF/Mesh/Mesh.h` · `include/XF/Elem/ElemKernel.h` · `include/XF/XF.h` · `docs/ABI/XF_0.2.0-abi.txt`。⇒ 与 `S2-FAILMATRIX-BATCH`（**同改** `Mesh.h` / `Field.h`）**必须串行**（队列写面自检**实测**捕获）⇒ 与 `SOLVER-HEADER-FANOUT`（也 owns ABI 基线 + BREAKING-CHANGES）**必须串行**。⚠ **前置**：网格多族模型在 `S2-MESH-CORE`（`XfMesh_Create`）之后 ⇒ ⇒ `blockedBy` 依赖它。⚠ **判据只许变严**；不得为让梁单元通过而放宽 `18 篇` / `19 篇` 的判定标准。⚠ **不要提交**（提交由负责人统一做）。",
+      "notes": "⚠ **公共面变更 ⇒ 必须在「无人构建的安静窗口」单批原子落**（公共头变更会让每个在途构建变成混合态 ⇒ 假红）⇒ `status: blocked` 直到负责人开窗口。⚠ **13 项不可拆**：公共头改 + ABI 重基线 + BREAKING-CHANGES + 版本号提升 + 全仓单次重编 + 裁定 217 ② 的判据 ⇒ **必须同批**。⚠ **落地阶段一批，准备阶段可分多批**（先在隔离副本把 13 项全做完并跑通 ⇒ 再同批落地）⇒ 缓解单批失败半径。⚠ **写面互斥**：本项独占 `include/XF/Mesh/Mesh.h` · `include/XF/Elem/ElemKernel.h` · `include/XF/XF.h` · `docs/ABI/XF_0.2.0-abi.txt`。⇒ 与 `S2-FAILMATRIX-BATCH`（**同改** `Mesh.h` / `Field.h`）**必须串行**（队列写面自检**实测**捕获）⇒ 与 `SOLVER-HEADER-FANOUT`（也 owns ABI 基线 + BREAKING-CHANGES）**必须串行**。⚠ **前置**：网格多族模型在 `S2-MESH-CORE`（`XfMesh_Create`）之后 ⇒ ⇒ `blockedBy` 依赖它。⚠ **判据只许变严**；不得为让梁单元通过而放宽 `18 篇` / `19 篇` 的判定标准。⚠ **不要提交**（提交由负责人统一做）。\n⚠ **2026-10-23 负责人订正（裁定 230 ④）**：本项 `owns` **漏列** 4 个写面 ⇒ ⇒ **漏项 = 派工器的写面冲突检测失效**（它只能查「已列」的面）⇒ ⇒ **已补**：CMakeLists.txt · docs/ABI/XF_0.2.0-abi-ptr.txt · docs/ABI/XF_0.2.0-handle-outdepth.txt · docs/ABI/XF_0.2.0-typedef-prose.txt。⚠ 登记队列项时 `owns` 必须**手写全**（裁定 191 ⑥ 的再次证实）。",
       "blockedBy": [
         "S2-MESH-CORE",
         "SOLVER-HEADER-FANOUT",
@@ -7609,7 +7613,11 @@
       "owns": [
         "include/XF/Mesh/Mesh.h",
         "docs/ABI/XF_0.2.0-abi.txt",
-        "docs/BREAKING-CHANGES.md"
+        "docs/BREAKING-CHANGES.md",
+        "include/XF/Field/",
+        "docs/ABI/XF_0.2.0-abi-ptr.txt",
+        "docs/ABI/XF_0.2.0-handle-outdepth.txt",
+        "docs/ABI/XF_0.2.0-typedef-prose.txt"
       ],
       "readScope": [
         "include/XF/Mesh/Mesh.h（**只读** `XfMesh_DofMap` 的 `fieldSet` 现状）",
@@ -7622,7 +7630,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 冻结 `XfFieldSet` 枚举并**追加**到公共头（不改动既有成员 ⇒ ABI 只增不改）② 枚举值与**实现里的临时约定一致**（结构=1 / 温度=2 ⇒ 迁移零改动）或**同步改那一处常量块**（二者必须一致）③ ABI 重基线随头改**同批**④ BREAKING-CHANGES 记一笔（新增枚举 ⇒ 非破坏，但公共面变更）⑤ ★ **须安静窗口**（公共面 + 版本号）⑥ 枚举取值须与 12 篇耦合分块（结构/热/流）与 21 篇 ADR（结构 3/节点 + 温度 1/节点）**一致**",
-      "notes": "⚠ **公共面变更** ⇒ **安静窗口单批**（不与梁单元合批重叠，独占一波）。⚠ 与 `ELEM-BEAM-CONTRACT-BATCH`（裁定 217 的 13 项合批）**不重叠** ⇒ 可并行排队但**提交须错开**（公共面 + ABI 重基线同批 ⇒ 两批若同窗提交会互相覆盖基线）。⚠ 与 `S2-MESH-CORE-IMPL` 的关系：该实现先落**临时约定**，本项落地后**只改一处常量块**。⚠ **不降低任何判据**。　　📌 **2026-10-23 序列裁定**：本项**并入** ELEM-BEAM-CONTRACT-BATCH 的**那一笔公共面窗口**（同窗、同一次 ABI 重基线 ⇒ 避免两次重基线互相覆盖）⇒ ⇒ 故本项 blockedBy 该批；⚠ 且 include/XF/Mesh/Mesh.h 与 S2-FAILMATRIX-BATCH 也重叠 ⇒ **同一窗口内一并处理**。⚠ 在本项落地前，网格核心实现用**临时约定**（结构=1 / 温度=2 · 裁定 224 ④）⇒ **不冻结、不写进公共头**。",
+      "notes": "⚠ **公共面变更** ⇒ **安静窗口单批**（不与梁单元合批重叠，独占一波）。⚠ 与 `ELEM-BEAM-CONTRACT-BATCH`（裁定 217 的 13 项合批）**不重叠** ⇒ 可并行排队但**提交须错开**（公共面 + ABI 重基线同批 ⇒ 两批若同窗提交会互相覆盖基线）。⚠ 与 `S2-MESH-CORE-IMPL` 的关系：该实现先落**临时约定**，本项落地后**只改一处常量块**。⚠ **不降低任何判据**。　　📌 **2026-10-23 序列裁定**：本项**并入** ELEM-BEAM-CONTRACT-BATCH 的**那一笔公共面窗口**（同窗、同一次 ABI 重基线 ⇒ 避免两次重基线互相覆盖）⇒ ⇒ 故本项 blockedBy 该批；⚠ 且 include/XF/Mesh/Mesh.h 与 S2-FAILMATRIX-BATCH 也重叠 ⇒ **同一窗口内一并处理**。⚠ 在本项落地前，网格核心实现用**临时约定**（结构=1 / 温度=2 · 裁定 224 ④）⇒ **不冻结、不写进公共头**。\n⚠ **2026-10-23 负责人订正（裁定 230 ④）**：本项 `owns` **漏列** 4 个写面 ⇒ ⇒ **漏项 = 派工器的写面冲突检测失效**（它只能查「已列」的面）⇒ ⇒ **已补**：include/XF/Field/ · docs/ABI/XF_0.2.0-abi-ptr.txt · docs/ABI/XF_0.2.0-handle-outdepth.txt · docs/ABI/XF_0.2.0-typedef-prose.txt。⚠ 登记队列项时 `owns` 必须**手写全**（裁定 191 ⑥ 的再次证实）。",
       "blockedBy": [
         "ELEM-BEAM-CONTRACT-BATCH"
       ]
