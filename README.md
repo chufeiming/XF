@@ -241,12 +241,12 @@ txt/XF/          ★ 设计事实源（00–24 共 25 篇）
   ⇒ **仍为桩**：**L3 Mesh（52 入口）· L4 Field（26）· L5 Elem（13）· L6 Material（29）·
   L7 Form（37）· L10 Comp（8）· L11 Runtime（13）· L12 IO（22）** ⇒ 共 **200** 个入口
   （**S2 离散阶段的实现批已在队列中登记**，见 `docs/BACKLOG/queue.json` 的 `S2-*` 系列）
-- **测试** **46** 个测试目标 / **79** 个 ctest 用例（其中 **33** 个 `gate_*` 门禁用例）
+- **测试** **48** 个测试目标 / **82** 个 ctest 用例（其中 **34** 个 `gate_*` 门禁用例）⇒ ⚠ **较上一记的 79 项新增 3 项**：`gate_bench_selftest`（G6 判定器自检）+ `unit_field_core` + `unit_mem`
   ⇒ **复算命令**：`ctest --test-dir <build> -N | tail -1`（用例总数）· `ctest --test-dir <build> -N | grep -c '^  Test'`
   ⇒ ⚠ **L3–L7 无任何专属测试套件**（`tests/` 内无 Mesh / Elem / Form / Material 套件）
   ⇒ ⚠ **6 / 13 个层库从不被任何 ctest 可执行文件链接**（`xf_elem` / `xf_material` / `xf_form` /
   `xf_comp` / `xf_runtime` / `xf_io`）—— 编译进库但**永不执行**
-- **门禁** `ctest` **79/79 全绿**（commit `658466c` · 2026-10-23）⇒ ⚠ **「全绿」本身没有信息量**：
+- **门禁** `ctest` **82 项注册**（2026-10-23 实测 · 独占构建目录 `build/w-integ2` · Debug）⇒ **81/82 通过 + 1 项复跑绿**（`gate_dispatch` 跑在队列**中间态** ⇒ 非产品缺陷 ⇒ 见 `19 篇 §1.8` 的如实登记）⇒ ⚠ **「全绿」本身没有信息量**：
   已知 **13 条**「全绿但没在咬」缺口（已确证 11 条）⇒ 见 `docs/DEFECTS/evidence/cov_refresh_stable.md`
   与 `docs/BACKLOG/queue.json` 的 `GATE-*` 系列（**登记 ≠ 豁免**）
   ⇒ ⚠ **本节数字随实现波变动**（2026-10-23 起 `S2-*` 实现波在途）⇒ ⇒ **以实测为准**，复算命令见上。
