@@ -95,6 +95,23 @@ add_test(NAME unit_mem_sized_host COMMAND xf_tests_mem_sized --host)
 set_tests_properties(unit_mem_sized_host PROPERTIES TIMEOUT 120)
 
 
+# ── 网格核心契约测试（裁定 224 拆批 · S2-MESH-CORE-TEST）────────────────────
+# ⚠ 对**冻结公共头**逐条写契约断言（空指针 / 出参哨兵不变 / 统计六项 / 包围盒逐位 /
+#   两条独立 DOF 映射 / 未支持场族 `XF_NOT_IMPLEMENTED` / 双销毁安全 / 确定性）。
+# ⚠ `XfMesh_Create` 的**四项链族相关校验**（索引越界 / 长度不符 / 退化单元 / 非流形）
+#   在本批**不可判定** —— 冻结签名无单元族参数 ⇒ 连接表长度不可知 ⇒ 已在用例内
+#   标注「⏳ 待后续批」（**不删用例、不改成断言成功** ⇒ 不掩盖缺口）。
+add_executable(xf_tests_mesh Unit/Mesh/TestMesh.cpp)
+target_link_libraries(xf_tests_mesh PRIVATE xf_mesh xf_core)
+target_include_directories(xf_tests_mesh PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh COMMAND xf_tests_mesh)
+set_tests_properties(unit_mesh PROPERTIES TIMEOUT 120)
+
+
 # ── L2 稀疏实现单测：CSR / SpMV / 行归属 / 排序（1103 断言的实测资产）─────
 # ⚠ 该测试**此前一直不在 ctest 里**（实现住在 build/wip-linalg 的临时副本中），
 #   ⇒ 其 1103 条断言从未被 CI 跑到。L2-ADOPT 把它接回受管位置并注册。

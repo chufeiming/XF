@@ -32,6 +32,14 @@
  *                        ① `kAllStatus` 表补 2 条（计数 59 → 61）② 新增
  *                        `CaseSolverNewCodeText`：逐码断言文本 ≠ 哨兵且**逐字**
  *                        等于期望文本（与 `Status.cpp` 映射表逐字一致）
+ *      2026-10-23  rev4  `CaseStubContract` 的**桩期断言前提失效** ⇒ 订正
+ *                        （裁定 228 ① · 随 `S2-MESH-CORE-IMPL` 落地）：
+ *                        ① `XfMesh_Stats` 由桩转真实实现 ⇒ 期望值由
+ *                        `XF_NOT_IMPLEMENTED` 改为 **`XF_BAD_PARAM`**（依
+ *                        `include/XF/Mesh/Mesh.h:233` 的冻结承诺）② 增补
+ *                        「出参为 NULL 也被拒」负路径 ③ **桩期纪律改挂**到至今
+ *                        仍是桩的 `XfMesh_AskFaceAdjacency`，并**加严**为
+ *                        「两个指针出参**身份不变**」（原断言只查值型出参）
  *============================================================================*/
 #include "XF/XF.h"
 #include "XF/Mesh/Mesh.h"
@@ -317,10 +325,33 @@ void CaseElemInfo()
 // ── 桩期纪律：未实现入口必须返回 XF_NOT_IMPLEMENTED 且不写出参 ──────────
 void CaseStubContract()
 {
+    // ★ 2026-10-23 修订（裁定 228 ① · S2-MESH-CORE-IMPL 落地后）：
+    //   `XfMesh_Stats` 已由**桩**转为**真实实现**（`src/Mesh/Mesh/MeshQuery.cpp`）
+    //   ⇒ 本用例原前半段的前提「该入口**仍未实现**」**已失效** ⇒ 期望值必须随
+    //   **冻结公共头**走：`include/XF/Mesh/Mesh.h:233` 承诺
+    //   「mesh/stat 为 NULL 或**句柄非法**返回 XF_BAD_PARAM」。
+    //   ⇒ 裁决依据：公共头（[STABLE] 冻结契约）**优先于**桩期旧期望 ⇒
+    //     **改测试、不改实现**（若让实现退回 XF_NOT_IMPLEMENTED，即为违反冻结契约）。
+    //   ⇒ 保留「失败时**不写出参**」这段更值钱的纪律，并**加严**一条负路径：
+    //     出参为 NULL 也必须被拒（头注同一句承诺）。
     XfMeshStat ms{};
     ms.nodeNums = 0x5A5A;                  // 哨兵：失败时若被写则断言失败
-    XF_ASSERT_ST(XfMesh_Stats(XF_HANDLE_NULL, &ms), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_ST(XfMesh_Stats(XF_HANDLE_NULL, &ms), XF_BAD_PARAM);
     XF_ASSERT_EQ(ms.nodeNums, 0x5A5A);     // 出参未被触碰
+    XF_ASSERT_ST(XfMesh_Stats(XF_HANDLE_NULL, nullptr), XF_BAD_PARAM);
+
+    // ★ 桩期纪律**本身仍然有效**，但必须挂在**至今仍是桩**的入口上：
+    //   `XfMesh_AskFaceAdjacency` 是**缝合产物**（面拓扑由 `S2-MESH-SEW` 批产出）
+    //   ⇒ 至今仍是生成桩（`src/Mesh/Mesh/Stub.cpp`）⇒ 未实现入口必须诚实返回
+    //   XF_NOT_IMPLEMENTED，且**一个出参都不写**（失败即「无此结果」，见 Stub.cpp 头注）。
+    const int64_t* rowPtr = &ms.nodeNums;   // 哨兵：非空指针，失败时若被改写则断言失败
+    const int64_t* faceElem = &ms.elemNums;
+    int64_t faceElemNums = 0x5A5A;
+    XF_ASSERT_ST(XfMesh_AskFaceAdjacency(XF_HANDLE_NULL, &rowPtr, &faceElem, &faceElemNums),
+                  XF_NOT_IMPLEMENTED);
+    XF_ASSERT_EQ(faceElemNums, 0x5A5A);    // 出参未被触碰
+    XF_ASSERT_TRUE(rowPtr == &ms.nodeNums);    // 指针出参未被改写
+    XF_ASSERT_TRUE(faceElem == &ms.elemNums);  // 指针出参未被改写
 }
 
 // ── 版本对账：头文件宏 == 运行时值 == CMake 注入 ─────────────────────────

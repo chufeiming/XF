@@ -185,6 +185,9 @@ target_include_directories(xf_linalg PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Linalg)
 # ── L3 Mesh：数据模型 / 拓扑 / 缝合 / 修复 / 编号 / 质量 / 对称化 ─────────
 xf_add_library(xf_mesh SOURCES
     Mesh/Mesh/ElemInfo.cpp
+    Mesh/Mesh/MeshCore.cpp
+    Mesh/Mesh/MeshDof.cpp
+    Mesh/Mesh/MeshQuery.cpp
     Mesh/Mesh/Stub.cpp
     Mesh/Quality/Stub.cpp
     Mesh/Renumber/Stub.cpp
