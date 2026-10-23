@@ -1147,6 +1147,130 @@ if(Python3_FOUND)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/sanitizer_gate.py --selftest)
     add_test(NAME gate_sanitizer_counterexample
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestSanitizerGate.py)
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # 补注册（队列项 `GATE-REGISTER-MISSING` · 裁定 213 ⑥ / 229 ⑤①）
+    # ⚠ **本块只增注册行，不改任何门禁的判据**：
+    #   · **登记项 ≠ 豁免**；**默认只告警的门禁保持默认只告警** ⇒ 下列调用一律
+    #     **不接** `--strict` / `--strict-gaps` / `--red-cat` / `--legacy-pp`
+    #     （那是「把**已登记项**也按判红处理」的**诊断档** ⇒ 当常规门禁跑必然
+    #     rc=1 ⇒ 假失败；`AGENTS.md §2.1`）。
+    #   · **判红档位由工具自己定** ⇒ 本块只负责「把门禁本体暴露到 ctest」。
+    #   · ⚠ **不设 `SKIP_RETURN_CODE`** ⇒ rc=2（基础设施错 / 门禁不可用）**一律红**
+    #     （对齐 `gate_bench_selftest` 的既有纪律：「禁止静默跳过」）。
+    # ═══════════════════════════════════════════════════════════════════════
+
+    # ── G14 失败矩阵对账门禁**本体**（`tools/failmatrix.py`）────────────────
+    # ⚠ **此前从未注册进 ctest** ⇒ F001 悬空码 / F002 歧义 / F003 无归属码行的
+    #   **正向判定**在标准 ctest 运行中一次都没执行过 —— 而 F001 的**反例**却在
+    #   `gate_counterexamples` 里跑着 ⇒ 「**反例在跑、正向没跑**」。
+    # ⚠ **走默认档**（**不接 `--strict`**）：登记项（别名 / 预留 / 前瞻承诺）
+    #   **只告警**，`--strict` 才会把它们也判红 ⇒ 本条只暴露默认档，不改档位。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿（无违规）；rc≠0 ⇒ 红（发现违规）。
+    #   ⚠ **rc=2 = 门禁不可用**（公共头基数为 0 / 状态码登记表缺失 / 登记表无码
+    #   ⇒ `failmatrix.py` 的 `analyze()` 直接 `SystemExit(2)`）⇒ **判红，
+    #   绝不静默通过**（扫了 0 个公共头不是「通过」）。
+    add_test(NAME gate_failmatrix
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/failmatrix.py
+                     --root ${CMAKE_SOURCE_DIR})
+    # G14 的**量具自检**（`tools/failmatrix.py --selftest`）：造违规样本 ⇒ 每条规则
+    # 都必须被抓到；含「公共头基数为 0 ⇒ 退出码 2」的阳性对照。
+    # ⚠ 与 `gate_counterexamples` **互补**：后者只覆盖 F001-F003 的正/反例，
+    #   本条覆盖 failmatrix 工具的**全部**规则（含到期判据 / 基数守卫）。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿（每条规则都有能触发它的反例）；rc≠0 ⇒ 红。
+    add_test(NAME gate_failmatrix_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/failmatrix.py
+                     --selftest)
+
+    # ── G12 未达标实现检测门禁**本体**（`tools/unimplscan.py`）──────────────
+    # ⚠ **此前从未注册进 ctest** ⇒ U001-U004 的判定在标准 ctest 运行中一次都没执行。
+    # ⚠ **走默认档**：本工具的契约是「**只报告不判红**」（"尚未实现"不是错误）。
+    #   · **不接** `--allow-missing-premise`（那是**显式豁免**通道 ⇒ 前提缺失会
+    #     静默变绿 ⇒ 假绿；常规门禁不得带）。
+    #   · **不接** `--ctest-root`（它会启用 U004「注册表逐名对照」这一**额外判红
+    #     维度** ⇒ 属档位变更 ⇒ 留给负责人裁定，不在注册时夹带）。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿（只报告，无判红）；rc≠0 ⇒ 红
+    #   （**前提缺失 ⇒ 判红**：公共头层 / 实现层 / 测试层 / 未决 CMake 变量插值名
+    #   四层判据源，缺一即红）。
+    add_test(NAME gate_unimplscan
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/unimplscan.py
+                     --root ${CMAKE_SOURCE_DIR})
+    # G12 的**量具自检**（`tools/unimplscan.py --selftest`）：阳性对照（注入 CMake
+    # 变量插值名 ⇒ 必须报出未决记号）+ 阴性对照（恢复后 ⇒ 必须回到注入前读数）
+    # + `foreach` 展开 + 幽灵名不入名单。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿；rc≠0 ⇒ 红。
+    add_test(NAME gate_unimplscan_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/unimplscan.py
+                     --selftest)
+
+    # ── G11 桩生成器（`tools/gen_stub.py`）的**量具自检**（裁定 229 ⑤①）──────
+    # ⚠ **此前只能手工跑** ⇒ G11 的判别力**不可持续验证** ⇒ 改工具的人可能顺手改坏
+    #   判据而无人发现。
+    # ⚠ **8 项断言含头路径与源路径各一条阳性对照** ⇒ 后者防的是
+    #   「**已实现入口被漏认 ⇒ 生成重复桩 ⇒ 链接期 multiple definition**」。
+    # ⚠ **只注册 `--selftest`** ⇒ **禁止**把 `--legacy-pp` 接进来（那是**修复前的
+    #   旧口径** · 覆盖面更小 · 工具自己写明「**不得**用于门禁」，仅供 `--selftest`
+    #   做对照）。同样**不接** `--strict-gaps`（诊断档）。
+    # ⚠ **必须带 `--root ${CMAKE_SOURCE_DIR}`**（**实测踩到**）：`--selftest` 分支
+    #   **照样读 `args.root`**（`gen_stub.py:1603-1607` ⇒ `selftest(root)`；第 ⑧ 项
+    #   的树级对照用 `root/include/XF` 与 `root/tools/unimplscan.py`）⇒ 缺 `--root`
+    #   ⇒ `root` 落到 ctest 的默认工作目录 `build/dev/tests` ⇒ 第 ⑧ 项报
+    #   「判据前提缺失」⇒ **假红**。⇒ ⇒ **注册必须显式给绝对根**。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿（8 项全过）；rc≠0 ⇒ 红。
+    add_test(NAME gate_gen_stub_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_stub.py
+                     --selftest --root ${CMAKE_SOURCE_DIR})
+
+    # ── G5 ABI 门禁（`tools/abi.py`）的**量具自检** + **字段类型**反例 ────────
+    # ⚠ 两件**已存在但从未注册**的自证件（审计 G-4）：
+    #   · `tools/abi.py --selftest`：正控 19 条 / 负控 11 条。
+    #   · `tests/Unit/Gate/TestAbiFieldType.py`：公共结构体字段**类型**候选表的
+    #     正控 10 条 / 负控 2 条（`void` 不在 `FIELD_RE` 类型候选表内 ⇒ 非 const
+    #     `void*` 字段**不进** G5 快照 ⇒ 该盲区由本条锁住）。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿；rc≠0 ⇒ 红。
+    add_test(NAME gate_abi_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/abi.py --selftest)
+    add_test(NAME gate_abi_field_type_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestAbiFieldType.py)
+
+    # ── G10 死选项门禁（`tools/deadopts.py`）的**量具自检**（审计 G-4）────────
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿（每条规则都有能触发它的反例）；rc≠0 ⇒ 红。
+    add_test(NAME gate_deadopts_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/deadopts.py --selftest)
+
+    # ── G8 确定性门禁（`tools/determinism.py`）的**量具自检**（审计 G-4）────────
+    # ⚠ I1/I2/I3/I4 **各有一条确定性反例**（⇒ 四条判据彼此可区分）⇒ 与
+    #   `gate_determinism_sources_selftest`（只锁「源清单缺项」一条）**互补**。
+    # ⚠ **必须带 `--root ${CMAKE_SOURCE_DIR}`**（**实测踩到**）：`--selftest` 分支
+    #   **照样读 `args.root`**（`determinism.py:1614-1616` ⇒ `root` 决定编译产物目录
+    #   `<root>/build/determinism`，探针的 `-I <root>/include` 也取自它）⇒ 缺
+    #   `--root` ⇒ 探针落到 ctest 的默认工作目录 `build/dev/tests` ⇒ 编译报
+    #   `XF/Core/Mem.h: No such file or directory` ⇒ **假红**。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿；rc≠0 ⇒ 红。
+    add_test(NAME gate_determinism_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/determinism.py
+                     --selftest --root ${CMAKE_SOURCE_DIR})
+
+    # ── G16 编码门禁（`tools/enccheck.py`）的**量具自检**（审计 G-4）──────────
+    # ⚠ 该门禁**命中即红、零豁免** ⇒ 它的量具必须**持续**留在 ctest 里跑
+    #   （否则「自证件」退化成一次性手工动作 ⇒ 改坏无人发现）。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿；rc≠0 ⇒ 红。
+    add_test(NAME gate_enccheck_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/enccheck.py --selftest)
+
+    # ── G9 幽灵 API 门禁（`tools/ghostapi.py`）的**量具自检**（审计 G-4）──────
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿；rc≠0 ⇒ 红。
+    add_test(NAME gate_ghostapi_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/ghostapi.py --selftest)
+
+    # ── G15 散文层对账门禁（`tools/prose_matrix_check.py`）的**量具自检**（审计 G-4）──
+    # ⚠ 该门禁默认**只报不判红**（PM001 ⇒ 仅 `--strict` 判红）⇒ 本条只锁**量具**
+    #   的判别力（反例改前 0 报 / 改后 1 报），**不改变**该门禁的档位。
+    # ⚠ **退出码语义**：rc=0 ⇒ 绿；rc≠0 ⇒ 红。
+    add_test(NAME gate_prose_matrix_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/prose_matrix_check.py
+                     --selftest)
+
     set_tests_properties(gate_lint gate_depscan gate_abi gate_plancheck gate_stubcheck
                          gate_deadopts gate_ghostapi gate_prose_matrix gate_enccheck
                          gate_abi_ptr gate_abi_ptr_selftest
@@ -1162,6 +1286,13 @@ if(Python3_FOUND)
                          gate_premise_exempt
                          gate_xref_anchor gate_xref_anchor_selftest
                          gate_sanitizer_selftest gate_sanitizer_counterexample
+                         gate_failmatrix gate_failmatrix_selftest
+                         gate_unimplscan gate_unimplscan_selftest
+                         gate_gen_stub_selftest
+                         gate_abi_selftest gate_abi_field_type_selftest
+                         gate_deadopts_selftest gate_determinism_selftest
+                         gate_enccheck_selftest gate_ghostapi_selftest
+                         gate_prose_matrix_selftest
                          PROPERTIES TIMEOUT 300)
     # ⚠ **门禁超时余量（2026-10-23 · 负责人集成批）** —— **只改时限，不改判定**：
     #   `gate_depscan` **实测 76.04 s**（优化前 **328.58 s** ⇒ 曾经**必然**撞 300 s
