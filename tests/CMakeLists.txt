@@ -918,7 +918,7 @@ if(Python3_FOUND)
     add_test(NAME gate_counterexamples COMMAND xf_tests_gate_gatecases)
     set_tests_properties(gate_counterexamples PROPERTIES TIMEOUT 300)
 else()
-    # ⚠ **如实登记为"未注册"，不静默跳过**（`24 篇 §8.3`：SKIP ≠ PASS）。
+    # ⚠ **如实登记为"未注册"，不静默跳过**（`24 篇 §8.4`：SKIP ≠ PASS）。
     #   没有解释器 ⇒ 每条门禁规则的"是否真能抓违规"都无从证明。
     message(WARNING
         "XF: 未找到 Python3 解释器，门禁反例测试集（gate_counterexamples）"

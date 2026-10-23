@@ -1098,7 +1098,7 @@ cd build && python3 det_graph_model.py && python3 det_order_model.py
     # `docs/DEFECTS/evidence/determinism_selftest.md`。
     # ⚠ 它**自己编译**一份探针（落在 <root>/build/determinism/）⇒ 需要 C++ 编译器；
     #   找不到编译器 / 编译失败 ⇒ 工具退出码 2（门禁不可用）⇒ 该用例会**红**，
-    #   不会"静默通过"（`24 篇 §8.3`：SKIP ≠ PASS）。
+    #   不会"静默通过"（`24 篇 §8.4`：SKIP ≠ PASS）。
     # ⚠ 首次运行要编译 XF 的 L2 实现 ⇒ 耗时以**分钟**计 ⇒ TIMEOUT 给足。
     add_test(NAME gate_determinism
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/determinism.py
