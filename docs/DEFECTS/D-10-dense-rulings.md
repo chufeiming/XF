@@ -4466,6 +4466,17 @@
 **关联章节**：`src/Solver/Fatigue/Fatigue.cpp`（M2 · rev? · 判定通道）· `include/XF/Solver/Fatigue.h`（M2 · rev6 · 失败矩阵块**逐行对齐**）· `src/Solver/SolverInternal.h`（M2 · 追加 `XF_FAMILY_FATIGUE` 槽的族内计数）· `tests/Unit/Solver/TestFatigue.cpp`（M2 · 283 断言）· `docs/DEFECTS/evidence/l8_fatigue_verdict.md`（M2 证据）· `docs/DEFECTS/evidence/release_perf_baseline.md`（M6 证据 · 70 510 B）· `include/XF/Core/Mem.h`（**rev2 · F1 散文订正**）· `src/Core/Service/Mem.cpp`（`NoteAlloc` / `XfMem_Free` / `XfMem_ResetPeak` · **F1 的实现侧事实**）· `tools/bench/BenchMain.cpp`（**`peak_bytes` 口径注释诚实化**）· `docs/BENCH/current-bench.txt`（占位行 · **不擅改键名**）· `tests/Unit/Linalg/TestPrecondAmg.cpp`（**F1 的既有判据兼容性证据**）· `docs/BACKLOG/queue.json`（新立 `CORE-MEM-LIVE-BYTES` / `G6-BENCH-BASELINE-GENERATOR`）。
 裁定 211、裁定 210、裁定 156、裁定 110、裁定 106、裁定 90。
 
+### 裁定 212 订正记录 A —— **本裁定 ⑥ / ⑧ 两条已被并发执行流的裁定 214 / 215 / 216 / 220 / 223 取代**（**不改写 212 原文**，按体例只作订正登记）
+
+- **订正缘由（事实）**：本裁定 ⑥ / ⑧ 写于 **2026-10-23 23:0x 之前**，依据是当时 `src/Core/Service/Mem.cpp` 的实现（`XfMem_Free` **不带尺寸** ⇒ **从不递减** `g_liveBytes`）⇒ ⇒ 当时「**契约与实现不符**」的判断**成立**；随后**并发执行流**以 **裁定 214 ③ / 216 ③ / 220 / 223** 落地了**堆侧 64 字节尺寸前缀**（`kPrefixBytes` + 魔数自证 + `NoteFree` 递减）⇒ ⇒ `liveBytes` 升级为「**真·存活字节**」、`peakBytes` 同步改为「**存活峰值**」。
+- **⚠ 因此本裁定 ⑥ 的两处处置随之失效**：① `include/XF/Core/Mem.h` rev2 的散文订正（把 `liveBytes` 写成「累计分配字节」）⇒ ⇒ 在**修后**实现上它变成**反向漂移** ⇒ ⇒ **已撤回**（该文件回到 rev1 原文）⇒ ⇒ 后续的公共面散文订正归**既有项** `DOC-MEM-RESETPEAK-PROSE`（**安静窗口单批**，裁定 223 已立）⇒ ⇒ **不新建重复项**；② 我新立的队列项 `CORE-MEM-LIVE-BYTES` ⇒ ⇒ **自动失效 ⇒ 已自关闭**（notes 指向本记录）。
+- **⚠ 本裁定 ⑧（`peak_bytes` 列口径）亦已被取代**：并发执行流的 **裁定 215 ③** 已把该列的语义落地为 **RSS 高水位**（**键名不动**）⇒ ⇒ 我新立的队列项 `G6-BENCH-BASELINE-GENERATOR` ⇒ ⇒ **自动失效 ⇒ 已自关闭**。
+- **★ 仍然成立的部分（如实保留，不因取代而抹掉）**：① **「契约必须与实现对账」这条纪律成立** —— F1 正是在性能基线采集时被撞出的，**它的价值促成了并发执行流那条尺寸前缀修复**；② 「内存门禁不得把 `liveBytes` 当『峰值内存』引用」在**修复落地前**成立，落地后**不再适用**（⇒ 改为：内存门禁**可以**用 `liveBytes` / `peakBytes`，但**仍不得**拿它当「宿主真实驻留」—— 裁定 223 已登记该反向风险）；③ 「堆侧尺寸前缀 = ABI 零漂移 · 释放调用点一处不改」这一结论**与本会话无关**（并发执行流自证）⇒ 本记录**不采信为本人结论**。
+- **★ 本会话的流程教训（登记，供后续）**：**同一仓库存在并发执行流** ⇒ ⇒ ① **「读到的事实」带时点** —— 读实现、读公共头、读队列都必须**记时点**，因为它们可能在下一分钟被另一个执行流改掉；② **「独立复核成立」的结论也可能因并发而失效** ⇒ ⇒ 结论要**与时点绑定**；③ **队列项登记前必须按主题搜既有项** —— 本会话新立的两个项**在登记时已存在同主题的既有项**（`DOC-MEM-RESETPEAK-PROSE` 与 G6 门禁批）⇒ ⇒ **违反**了「登记前先搜」纪律 ⇒ ⇒ **已按合并处置**（自关闭 + 加指针 + 不新建）。
+
+**关联章节**：`include/XF/Core/Mem.h`（**rev2 已撤回** ⇒ 现为 rev1 原文）· `src/Core/Service/Mem.cpp`（**并发执行流**的 `kPrefixBytes` / `NoteFree`）· `docs/BACKLOG/queue.json`（`CORE-MEM-LIVE-BYTES` / `G6-BENCH-BASELINE-GENERATOR` **自关闭** · `DOC-MEM-RESETPEAK-PROSE` **加指针**）。
+裁定 212、裁定 223、裁定 216、裁定 215、裁定 214。
+
 ## 裁定 214：**内存计量口径三裁决**（`XfArena_Stat` 三口径不一致 = **真缺陷** ⇒ 立即实施第一档 · 堆侧「带尺寸释放」= **暂不实施**（前置配对普查）· 公共头 `Mem.h` 散文订正 = **公共面单批原子 · 安静窗口**）
 
 - **报出来源**：**组员交稿（`CORE-MEM-LIVE-BYTES` · `docs/DEFECTS/evidence/mem_live_bytes_proposal.md` · 676 行 · **零实施**：公共头与实现**逐字节未改**）→ 负责人独立复核 + 裁决**（本裁定只采信**我自己复跑过的代码事实**；组员的**探针实测数**标注为「组员实测」）。
