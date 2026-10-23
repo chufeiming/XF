@@ -157,6 +157,30 @@
  *                           （可能 < requested）」本就正确）；`report.requested` 与
  *                           `report.iterations` 的含义也不变（后者回显**实际**用的
  *                           Krylov 维数）。
+ *      2026-10-23  rev14 **行为变更：非对称四族接进公共入口**（W35 批次 · 裁定 211）——
+ *                        **接口 / 字段 / 枚举成员 / 失败矩阵的码列一字未动**
+ *                        （`abi.py` 快照零漂移，实测 rc=0，2688 行 / 2213 条），
+ *                        但**同一 kind 的 `Create` 返回码逐条改变**：
+ *                        ① **落地**：`XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` /
+ *                           `XF_EIGEN_KRYLOV_SCHUR` / `XF_EIGEN_INVERSE_ITER`
+ *                           四族由层内接缝 `Linalg/Eigen/EigenAsym.cpp` 承担 ⇒
+ *                           **六个 kind 全部落地**，`Create` **不再因 kind 拒绝**
+ *                           它们（rev13 及更早「四族恒返 `XF_NOT_IMPLEMENTED`」的
+ *                           约定**已作废**）；
+ *                        ② **契约位保留**：`XF_NOT_IMPLEMENTED` **仍列在失败
+ *                           矩阵的 `XfEigen_Create` 行** ⇒ 它是防御分支
+ *                           `default:`（`Eigen.cpp:2168`）为**将来新增 kind** 保留的
+ *                           契约位（**当前不可达**：kind 越界由前置枚举闸判
+ *                           `XF_BAD_PARAM`）⇒ 将来新增 kind 时**必须**把它补回
+ *                           矩阵（ADR-0024：矩阵漏写已存在的状态码 = 契约自相矛盾）；
+ *                        ③ **散文按实现事实重锚**：`Create` / `Solve` 的 `@return`、
+ *                           失败矩阵块的 ⚠ 说明、以及该块内 `XF_STALE_HANDLE` /
+ *                           `XF_NOT_IMPLEMENTED` 的**行号引用**（W35 使 `Eigen.cpp`
+ *                           整体下移 ⇒ rev9 记的 `:1471` / `:1750-1752` / `:1796` /
+ *                           `:1779` / `:1787` 全部漂移 ⇒ rev14 重锚为 `:1904` /
+ *                           `:2255` / `:2306` / `:2287` / `:2297` 与 `:2102`）；
+ *                        ④ **历史条目不改写**：rev9 条目里的旧行号**保留原样**
+ *                           （那是当时的记录）⇒ 本条的「重锚」说明即为其勘误。
  *============================================================================*/
 #ifndef XF_LINALG_EIGEN_H
 #define XF_LINALG_EIGEN_H
@@ -253,14 +277,18 @@ typedef struct XfEigenReport {
  * @param[in]  opts  求解选项（`structSize` 须 == sizeof(XfEigenOpts)）。
  * @param[out] eigen 出参求解器句柄。
  * @return XF_OK；参数非法（含 `kind` 为 `XF_EIGEN_NONE`、区间非法）返回
- *         XF_BAD_PARAM 且不写 eigen；Arena 不足返回 XF_OOM；**`kind` 属未实现族
- *         时返回 `XF_NOT_IMPLEMENTED`**（rev8 补入本矩阵：`XF_EIGEN_LOBPCG` /
- *         `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` / `XF_EIGEN_INVERSE_ITER`
- *         四个 kind 在实现里**实际返回**该码，`Eigen.cpp:1664-1665`）。
- * @retval XF_NOT_IMPLEMENTED 该 `kind` 尚未落地——**改用已实现的
- *         `XF_EIGEN_LANCZOS_SYM` / `XF_EIGEN_BLOCK_LANCZOS`**，而不是等本层补齐：
- *         四族要的谱语义不同（块 / 非对称 / 区间 / 移位），**静默代跑比直接报错
- *         难查**（拿到对称 Lanczos 的结果却以为拿到了块结果）。
+ *         XF_BAD_PARAM 且不写 eigen；Arena 不足返回 XF_OOM。⚠ **六个 kind 全部
+ *         已落地**（rev14）：`XF_EIGEN_LANCZOS_SYM` / `XF_EIGEN_BLOCK_LANCZOS` /
+ *         `XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` /
+ *         `XF_EIGEN_INVERSE_ITER` ⇒ 本入口**不再因 kind 而拒绝**它们（后四族
+ *         由层内接缝 `Linalg/Eigen/EigenAsym.cpp` 承担）⇒ rev13 及更早
+ *         「四族恒返 `XF_NOT_IMPLEMENTED`」的约定**已作废**（文末失败矩阵块
+ *         同步更新）。
+ * @retval XF_NOT_IMPLEMENTED **契约位，当前无实际返回路径**：防御分支 `default:`
+ *         （`XfEigen_Create` 的 kind 闸，`Eigen.cpp:2168`）为**将来新增而尚未
+ *         落地的 kind** 保留该码 ⇒ **将来新增 kind 时必须把它补回文末失败矩阵
+ *         的 `XfEigen_Create` 行**，否则调用方会漏处理该分支（ADR-0024：
+ *         未实现的能力**不伪装成功、也不静默改跑别的算法**）。
  * @retval XF_OOM Krylov 基与工作向量超出 Arena 配额——**调 Arena 提示值**，
  *         而不是减 `howMany`：**`howMany` 已不决定子空间维数**（rev13）⇒ 减它
  *         省不下 Krylov 基，只会少拿几个特征对。
@@ -324,8 +352,11 @@ XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted);
  *         `XF_LINALG_NO_CONVERGE`（**这是可诊断的数值结果，不是崩溃**）；实
  *         Schur 无法实化返回 `XF_LINALG_EIGEN_REALITY`；重正交后子空间仍近似
  *         相关返回 `XF_LINALG_EIGEN_BASIS`；移位分解奇异返回
- *         `XF_LINALG_SINGULAR`；**未落地路径返回 `XF_NOT_IMPLEMENTED`**（MILD；
- *         逐条路径见文末失败矩阵块）；**矩阵句柄悬空/失效返回
+ *         `XF_LINALG_SINGULAR`；**广义问题（`mass != NULL`）返回
+ *         `XF_NOT_IMPLEMENTED`**（本层不分解 B ⇒ **不**退化成标准问题；对称
+ *         路径 `Eigen.cpp:2297` 与非对称路径 `Eigen.cpp:2102` 同一口径；另有一
+ *         条 `kind` 防御分支 `Eigen.cpp:2287`，当前**无实际返回路径**，见文末
+ *         失败矩阵块）；**矩阵句柄悬空/失效返回
  *         `XF_STALE_HANDLE`**（模式视图助手原样透传）；非有限值返回 XF_OVERFLOW。
  * @retval XF_LINALG_EIGEN_BASIS 完全重正交后基向量仍近似相关——**调大块宽或
  *         换算法，而不是放宽容差**：这条失败意味着 Krylov 子空间本身已退化，
@@ -341,7 +372,8 @@ XfStatus XfEigen_AttachFactor(const XfEigen* eigen, XfMat shifted);
  *       `thickRestart` / `normalize` / `sigmaRe` / `sigmaIm`）⇒ 本头**不承诺**
  *       按 `normalize` 分支切换归一方式。
  * @warning ⚠ **广义问题（B 非空）当前未落地**：`XfEigen_Solve` 对任何非空 `mass`
- *          返回 `XF_NOT_IMPLEMENTED`（实现 `Eigen.cpp:1784-1787`）——广义问题需要
+ *          返回 `XF_NOT_IMPLEMENTED`（实现：对称路径 `Eigen.cpp:2297`、非对称路径
+ *          `Eigen.cpp:2102`）——广义问题需要
  *          **B 的分解**与广义特征值算法，本层**当前没有**这条路径 ⇒ **不**退化成
  *          标准问题（那会给出错误的特征值）。故「B 须可逆且正定」这条前提
  *          **本层当前不检查**（也无从在 `massNorm` 上反映）。
@@ -412,24 +444,33 @@ XfStatus XfEigen_AskReport(const XfEigen* eigen, XfEigenReport* report);
  *   XfEigen_AskReport         XF_BAD_PARAM                                      保持原值
  *   ------------------------- ------------------------------------------------- --------
  *
- *   ⚠ **未实现的能力恒返 `XF_NOT_IMPLEMENTED`**（rev5 补写，与 `Sparse.h` rev4 同理；
- *     **rev7 更新**：已实现者移出本清单，并补上 rev5 **漏列**的 `XF_EIGEN_INVERSE_ITER`）：
- *     `XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` /
- *     `XF_EIGEN_INVERSE_ITER` 四个 kind —— **当前已实现的算法族**是
- *     `XF_EIGEN_LANCZOS_SYM`（单向量 Lanczos）与 `XF_EIGEN_BLOCK_LANCZOS`（块 Lanczos）；
- *     移位求逆族的 `XfEigen_BuildShifted` / `XfEigen_AttachFactor` 亦已实现。
- *     ⇒ **矩阵漏写已存在的状态码 = 契约自相矛盾**（调用方无从知道自己会收到什么），
- *     故在此写明（ADR-0024：未实现的能力**不伪装成功、也不静默改跑别的算法**）。
+ *   ⚠ **`XF_NOT_IMPLEMENTED` 的现状**（rev5 补写 · rev7 改清单 · **rev14 全面更新**）：
+ *     **六个 kind 全部已落地** —— `XF_EIGEN_LANCZOS_SYM`（单向量 Lanczos）/
+ *     `XF_EIGEN_BLOCK_LANCZOS`（块 Lanczos）/ `XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` /
+ *     `XF_EIGEN_KRYLOV_SCHUR` / `XF_EIGEN_INVERSE_ITER`（后四族由层内接缝
+ *     `Linalg/Eigen/EigenAsym.cpp` 承担）⇒ **rev13 及更早「四族恒返
+ *     `XF_NOT_IMPLEMENTED`」的清单已作废**；移位求逆族的 `XfEigen_BuildShifted` /
+ *     `XfEigen_AttachFactor` 亦已实现。
+ *     ⇒ 该码在本层**当前只剩一条实际返回路径**：`XfEigen_Solve` 的**广义问题**
+ *     （`mass != NULL`；本层不分解 B ⇒ **不**退化成标准问题）。
+ *     ⇒ **矩阵的 `XfEigen_Create` 行仍列该码**：它是防御分支 `default:`
+ *     （`Eigen.cpp:2168`）的**契约位**，为**将来新增而尚未落地的 kind** 保留
+ *     （该分支当前**不可达**：kind 越界由前置的枚举闸判 `XF_BAD_PARAM`）⇒
+ *     **将来新增 kind 时必须把它补回矩阵**，否则调用方漏处理（ADR-0024：未实现
+ *     的能力**不伪装成功、也不静默改跑别的算法**；矩阵漏写已存在的状态码 =
+ *     契约自相矛盾）。
  *
- *  ⚠ **rev9 补写的两个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断）：
+ *  ⚠ **rev9 补写的两个码**（补写依据 = 实现取数路径的逐条实测，**非**按惯例推断；
+ *    **行号已随 W35 批次漂移，rev14 重新锚定**）：
  *  · `XF_STALE_HANDLE` —— **矩阵句柄悬空/失效**。`XfEigen_BuildShifted` /
  *    `XfEigen_AttachFactor` / `XfEigen_Solve` 都经 `XfCsr_PatternView` 取模式
- *    视图，该助手对悬空句柄**原样透传** `XF_STALE_HANDLE`（`Eigen.cpp:1471` /
- *    `:1750-1752` / `:1796`）⇒ 按本表写 `switch` 的调用方必须留这一支（ADR-0028）。
- *  · `XF_NOT_IMPLEMENTED` —— `XfEigen_Solve` 的**两条**路径：①**未实现 kind** 的
- *    防御分支（`Eigen.cpp:1779`；`Create` 已在建求解器时拒之，此处是第二道闸，
- *    与本块上方「未实现的能力恒返 `XF_NOT_IMPLEMENTED`」清单同源）；②**广义问题**
- *    （`mass != NULL`）—— 本层不分解 B，故不代为求解（`Eigen.cpp:1787`）。
+ *    视图，该助手对悬空句柄**原样透传** `XF_STALE_HANDLE`（`Eigen.cpp:1904` /
+ *    `:2255` / `:2306`）⇒ 按本表写 `switch` 的调用方必须留这一支（ADR-0028）。
+ *  · `XF_NOT_IMPLEMENTED` —— `XfEigen_Solve` 的**两条**路径：①**未落地 kind** 的
+ *    防御分支（`Eigen.cpp:2287`；`Create` 已在建求解器时拒之，此处是第二道闸；
+ *    **rev14 起该分支已无实际返回路径**，见上块）；②**广义问题**（`mass != NULL`）
+ *    —— 本层不分解 B，故不代为求解（对称路径 `Eigen.cpp:2297` 与非对称路径
+ *    `Eigen.cpp:2102`，两者同一口径）。
  *
  *  共同纪律：`XF_LINALG_NO_CONVERGE` 是**可诊断的数值结果**（`Sparse.h` 的
  *  @return 已冻结该措辞），不是崩溃——但它仍**不写出参**：已收敛的特征对通过

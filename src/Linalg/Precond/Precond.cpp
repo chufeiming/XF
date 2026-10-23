@@ -8,34 +8,34 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **落地族**：NONE、JACOBI、ILU0、ILUK、ILUT、IC、**SA_AMG**。**未落地族**：
- *      ILUB、HM_AMG 恒返回 XF_NOT_IMPLEMENTED（MILD），**绝不静默退回
- *      ILU(0)**——静默退回会让调用方误判预条件效果（`00 篇 §8` 禁止的假成功）。
+ *      **落地族**：NONE、JACOBI、ILU0、ILUK、ILUT、IC、**SA_AMG**；**未落地族**：
+ *      ILUB、HM_AMG 恒返 XF_NOT_IMPLEMENTED（MILD），**绝不静默退回 ILU(0)**。
  *
- *      **矩阵取数走 L2 内部接缝**：ILU 族必须有 A 的行结构才能消元，而
- *      Sparse.h 公共面**没有**模式取数入口；L2 内部惯例（同层兄弟模块共享
- *      Sparse 的 CSR 内核，见 tests/Unit/Linalg/TestSparse.cpp）是
- *      XfCsr_PatternView / XfCsr_ValueView。本文件只依赖这两个**内部缝**。
+ *      **矩阵取数走 L2 内部接缝**：Sparse.h 公共面**没有**模式取数入口 ⇒ 走
+ *      XfCsr_PatternView / XfCsr_ValueView（同层兄弟模块共享 Sparse 的 CSR 内核）。
  *
- *      **场取数走 L0 已落地的可写视图**（ADR-0025/0026）：Apply 的 out 是
- *      @param[out]，故取 Core/Field.h 的 XfField_ViewMut（**可写**零拷贝视
- *      图），而不是只读的 XfField_View；未绑定数据段的场按 XF_BAD_PARAM 拒
- *      （保持在头文件冻结的失败矩阵内）。
+ *      **场取数走 L0 的可写视图**（ADR-0025/0026）：Apply 的 out 是 @param[out]
+ *      ⇒ 取 Core/Field.h 的 XfField_ViewMut；未绑定数据段的场按 XF_BAD_PARAM 拒。
  *
  *      **对称矩阵按存储的那一半参与计算**：Sparse 存储契约是 XF_MAT_SYMMETRIC
  *      只存下三角（`Sparse.h`），L2 各层一律"按存储的一半参与计算、不镜像
- *      上三角"（`Oper.h` 的 SpMV 同款约定）。ILU 族与本文件一致地分解存储的
- *      那一半；IC 例外：它按**对称**矩阵做不完全 Cholesky（下三角即其下半部）。
+ *      上三角"（`Oper.h` 的 SpMV 同款约定）。IC 按**对称**矩阵做不完全 Cholesky；
+ *      **ILU 族在对称声明的矩阵上改走「对称一致」模式**（2026-10-22 · ILU 可用于
+ *      PCG）：分解对象 = 对称补全后的完整算子，施加 = M⁻¹ = L⁻ᵀD⁻¹L⁻¹ ⇒ M = L·D·Lᵀ
+ *      **对称**、D > 0 ⇒ **正定** ⇒ CG 的共轭性前提成立；一般声明的矩阵上仍是
+ *      **经典 ILU**（LU 形式 ⇒ M⁻¹ 非对称）⇒ 供 BiCGSTAB / GMRES 用，**不得**进 CG
+ *      内层（接缝 `XfPrec_ApplyRaw` 快失败）。⚠ **契约变更**：公共头 rev6/rev7 的
+ *      「ILU 族不产生对称分解 ⇒ 对称声明上被拒」两段**与本实现不再自洽** ⇒ 公共头
+ *      由**负责人**改（本组无权改公共面目录）。
  *
- *      **族内语义**：L 的模式恒为 A 的严格下三角模式；U 的模式 = A 的上三角模式 + 每行至多
- *      fillLimit 个**填充元**（只落在 U 侧；|值| 降序取、并列取列号小者）⇒ ILU0 无填充可丢。
+ *      **族内语义**：L 模式 = A 严格下三角模式；U 模式 = A 上三角模式 + 每行至多 fillLimit 个**填充元**（只落 U 侧；|值| 降序、并列取列号小者）。
  *
- *      **确定性**：消元与回代按行号升序、行内列号升序串行执行，无并行归约树、无哈希序遍历、无 RNG。
- *      **失败语义**：除 XF_OVERFLOW 外一切失败不写出参；零主元/缺对角报 XF_LINALG_PRECOND_APPLIC
- *      （该码在 Create 的冻结失败矩阵内）；**不得**让除零产生 inf/NaN 混进迭代器。**存储**全走 XfArena
- *      （随分析步整体释放），无裸 new/delete。**Apply 的错配码**（长度/值型）：`XF_LINALG_SHAPE`
- *      （与同层 `Oper.h`/`Sparse.h` **同码**，D-06 裁定 4 + D-08 裁定 16）；参数本身非法仍是
- *      `XF_BAD_PARAM`。
+ *      **确定性**：消元与回代按行号升序、行内列号升序串行，无并行归约树、无哈希
+ *      序遍历、无 RNG。**失败语义**：除 XF_OVERFLOW 外一切失败不写出参；零主元/
+ *      缺对角报 XF_LINALG_PRECOND_APPLIC；**不得**让除零产生 inf/NaN 混进迭代器。
+ *      **存储**全走 XfArena（随分析步整体释放），无裸 new/delete。**Apply 的错配
+ *      码**（长度/值型）：`XF_LINALG_SHAPE`（与同层 `Oper.h`/`Sparse.h` **同码**，
+ *      D-06 裁定 4 + D-08 裁定 16）；参数本身非法仍是 `XF_BAD_PARAM`。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/precond、linalg/precond-raw、linalg/sparse、core/mem、core/status、
  *          core/handle、core/field
@@ -143,6 +143,46 @@
  *                        ⑥ 出口口径**共用**一段（新增私有 `CopyWorkToOut`）⇒
  *                           内建族与 v2 裸通道的「失败不写出参 + 有限性检查」
  *                           逐字一致，不会各自演化而漂移。
+ *      2026-10-22  rev9  **ILU 族落「对称一致」模式 ⇒ ILU 可用于 PCG**（1.5 的
+ *                        「ILU 可用于 PCG」缺口）：**γ 门被取代** ⇒ 对称声明的
+ *                        矩阵上 ILU 族改走**对称一致**分解（完整对称算子 +
+ *                        M = L·D·Lᵀ ⇒ M⁻¹ 对称正定 ⇒ 共轭性前提成立）⇒ 可作
+ *                        PCG 的预条件器；**经典模式一字未动**（`FactorIlu` /
+ *                        `ApplyIlu` / `SelectFills` 零改动 ⇒ 既有数值逐位不变）；
+ *                        **适用性判定落在接缝**（`XfPrec_ApplyRaw` 对经典模式
+ *                        的 ILU 快失败 `XF_LINALG_PRECOND_APPLIC`，失败码集合
+ *                        未变）；失败语义：主元缺失/非正 ⇒ 构造期 PRECOND_APPLIC、
+ *                        施加期零主元 ⇒ SINGULAR、非有限值 ⇒ OVERFLOW；确定性：
+ *                        展开按行号/列号升序、填充选取按 |值| 降序 ⇒ 两次构造
+ *                        逐位相同；**公共面零变化 ⇒ ABI 快照零变化**。⚠ **契约
+ *                        变更登记**：公共头 rev6/rev7 两段与本实现不再自洽 ⇒
+ *                        公共头由**负责人**改；既有单测 `TestPrecond.cpp` 的
+ *                        γ 门断言（4 条）须由负责人同步更新（本组只写 `w36`
+ *                        命名的新测试文件）。
+ *      2026-10-23  rev10 **接缝边界订正：CG 专属的适用性判定从「通用施加通道」
+ *                        挪到「消费侧」**（负责人接线批 · D-10 裁定 210 ①）：rev9 把
+ *                        「经典模式的 ILU 禁入」判在**裸通道接缝** `XfPrec_ApplyRaw`
+ *                        里 —— 而该接缝在 W34 接线（GMRES / BiCGSTAB 落地）后是
+ *                        **PCG 与 GMRES / BiCGSTAB 共用**的**通用施加通道** ⇒
+ *                        判在那里 = 误伤非对称族（GMRES / BiCGSTAB 失去 ILU
+ *                        预条件能力），且 rev9 注释「它的消费者是 BiCGSTAB / GMRES
+ *                        等非对称族」与代码**互相矛盾**（假注释）⇒ 三处同批处置：
+ *                        ① **接缝忠实施加**：ILU 分支按模式分流（对称一致 ⇒
+ *                           `ApplyIc` 的 LDLᵀ；经典 ⇒ `ApplyIlu` 的 LU 回代）⇒
+ *                           经典 ILU **可**经本通道施加 ⇒ 与场级公共入口
+ *                           `XfPrecond_Apply` **同序同码**；
+ *                        ② **新增层内接缝 `XfPrec_CgCompatible`**（本文件定义；
+ *                           声明落 `LinalgInternal.h`）：回答「该预条件器能否作
+ *                           **共轭梯度族**的预条件器」⇒ 经典模式的 ILU ⇒ 0 ⇒
+ *                           **PCG 入口快失败** `XF_LINALG_PRECOND_APPLIC`（同一码、
+ *                           同样明确失败、0 次迭代、x 逐位不变 ⇒ **绝不静默降级**）
+ *                           ⇒ **PCG 侧的既有可观测行为逐条不变**；
+ *                        ③ **公共面零变化 ⇒ ABI 快照零变化**（本文件不含公共面；
+ *                           新接缝是**层内私有头**声明 ⇒ 不进 ABI 快照）。
+ *                        ⚠ **数值零改动**：两种模式的**分解与施加例程一字未动**
+ *                        （`FactorIluSym` / `FactorIlu` / `ApplyIc` / `ApplyIlu`）
+ *                        ⇒ 既有数值逐位不变；变的只是**经典模式在裸通道上从
+ *                        「快失败」变成「可施加」**。
  *============================================================================*/
 #include "XF/Linalg/Precond.h"
 #include "XF/Linalg/PrecondRaw.h"   // v2 能力表（裸通道 applyRaw 槽）· 同层新头
@@ -229,6 +269,15 @@ struct PrecondImpl {
     int64_t  diagNums = 0;
 
     int32_t  reuseSymbolic = 0;  ///< 1 = Refactor 复用符号（位置集合冻结在构造期）
+
+    /* ⚠ **对称一致模式**（ILU 族 · 对称声明的矩阵）：
+     *   1 = 该预条件器走**对称一致**分解（完整对称算子 + M = L·D·Lᵀ 的对称
+     *   施加）⇒ M⁻¹ **对称正定** ⇒ **可用于 PCG**（CG 的共轭性前提成立）；
+     *   0 = 经典 ILU（LU 形式，M⁻¹ = U⁻¹L⁻¹ **非对称**）⇒ 供 BiCGSTAB /
+     *   GMRES 等**非对称** Krylov 族使用，**不得**进 CG 内层。
+     *   **模式由构造时的矩阵对称性声明决定**（对称声明 ⇒ 1；其余 ⇒ 0）⇒
+     *   同一族在两类问题上的行为**显式可分**，不存在"静默降级"。*/
+    int32_t  symMode = 0;
 
     /* AMG 族（SA-AMG）：层级数据与工作区（**指针指向 Arena 上的对象**）*/
     AmgState* amg = nullptr;
@@ -336,13 +385,18 @@ struct MemPlan {
     int64_t colSlack = 0;       ///< 列索引数组的 +1 余量个数
 };
 
-MemPlan PlanFor(XfPrecondKind kind, int64_t n, int64_t nnz, int32_t fillCap)
+MemPlan PlanFor(XfPrecondKind kind, int64_t n, int64_t nnz, int32_t fillCap, bool symMode)
 {
     MemPlan plan;
     if (kind == XF_PRECOND_ILU0 || kind == XF_PRECOND_ILUK ||
         kind == XF_PRECOND_ILUT) {
+        /* ⚠ `nnz` 是**分解对象**的非零元数：对称一致模式下分解对象是
+         *   **完整对称算子**（nnz_full = 2·nnz_stored − diagNums）⇒ 因子容量
+         *   按完整算子计 ⇒ 与实际 Arena 占用同口径（AskMem 与 EstimateMemory
+         *   逐位同值的前提）。*/
         plan.factorEntries = nnz + static_cast<int64_t>(fillCap) * n;
-        plan.valueWork = 3 * n;         ///< acc(n) + Apply 的 2×n
+        /* 对称一致模式多一份 D（n 个 double）⇒ 工作区 4n 而非 3n */
+        plan.valueWork = symMode ? 4 * n : 3 * n;   ///< acc(n) + Apply 的 2×n (+D(n))
         plan.indexWork = 4 * n;          ///< stamp + candMark + candList(2n)
         plan.rowPtrArrays = 4;           ///< lOff/lEnd/uOff/uEnd
         plan.colSlack = 2;               ///< 两个列索引数组各 +1
@@ -621,6 +675,278 @@ XfStatus FactorIlu(const PrecondImpl* p, const int64_t* rowPtr, const int32_t* c
         }
     }
     return XF_OK;
+}
+
+/* ── ILU 族的「对称一致」模式（对称声明的矩阵）──────────────────────────────
+ *
+ *  **为什么需要这一段**（ILU 可用于 PCG 的数学前提）：
+ *    · CG（含 PCG）的收敛证明要求**预条件算子 M⁻¹ 对称正定**（共轭性）。
+ *    · 经典 ILU 是 **LU 形式**（M = L·U）⇒ M⁻¹ = U⁻¹L⁻¹ **非对称** ⇒ 与 CG
+ *      的前提**不相容**（这不是"精度差一点"，是前提不成立）。
+ *    · XF 的对称存储**只存下三角** ⇒ 若照存储半边分解，U 段只剩对角 ⇒
+ *      M⁻¹ = D⁻¹L⁻¹ 更不成其为那个算子的分解（原 γ 门的理由）。
+ *  ⇒ **对称声明的矩阵上，ILU 族改走「对称一致」分解**：
+ *    ① 分解对象 = **对称补全后的完整算子**（不是存储半边）；
+ *    ② 施加的算子 = **M⁻¹ = L⁻ᵀ·D⁻¹·L⁻¹**，即 **M = L·D·Lᵀ** ⇒ M⁻¹
+ *      **对称**；D = LU 主元，**D > 0** ⇒ M **正定** ⇒ CG 的前提成立。
+ *  ⇒ **一般声明的矩阵上仍是经典 ILU**（供 BiCGSTAB / GMRES 等非对称
+ *    Krylov 族使用）⇒ 两个模式的适用面**互斥且显式**（由构造时的对称性
+ *    声明决定，不推断、不抽查）。
+ *
+ *  ⚠ **诚实边界（写在这里，免得被当成"ILU0 在对称问题上总是精确"）**：
+ *    · **ILU0 在「消元不产生填充」的矩阵上，M = A 精确成立**（经典结论：二维
+ *      五点模板的 ILU(0) 无填充 ⇒ ILU(0) ≡ 精确 LU；此时对称一致模式下
+ *      M = L·D·Lᵀ = A ⇒ 预条件是**精确的** ⇒ PCG 一步收敛）。这是**数学
+ *      事实**，不是实现的取巧 ⇒ 报告迭代数时必须连同问题一起报。
+ *    · 产生填充的模板（如三维七点）上 M ≠ A ⇒ 预条件是**近似**的 ⇒ 迭代数
+ *      由问题决定，**不承诺固定加速比**。
+ *    · D ≤ 0 ⇒ M 非正定 ⇒ 该矩阵不满足本模式的前提 ⇒ 报
+ *      `XF_LINALG_PRECOND_APPLIC`（**快失败、语义精确**，不静默退回经典
+ *      ILU 也不产出 inf/NaN）。
+ * ------------------------------------------------------------------------- */
+
+/// 把对称存储（下三角）展开成**完整对称算子**（ILU 对称一致模式专用）。
+///
+/// @param[in]  arena 目标 Arena（**临时**：构造期用完即随临时 Arena 整体释放）
+/// @param[out] nnzOut 完整算子的非零元数
+/// @return XF_OK；存储模式含上三角（对称存储契约被破坏）⇒ XF_LINALG_PRECOND_APPLIC
+///
+/// ⚠ **与 AMG 的 `ExpandSymmetric` 同语义、不同实现**：本函数只服务 ILU 的
+///   对称一致模式（不引入 AMG 的 scratch 结构）⇒ 两处互不耦合、互不依赖。
+/// ⚠ **行内列号整体升序**：完整行 = [存储半边（列号 ≤ 行号，升序）] ++
+///   [镜像半边（列号 > 行号，升序）] ⇒ 与 L2 的行内列号升序纪律一致。
+/// ⚠ **确定性**：全部遍历按行号 / 列号升序，无哈希序、无 RNG。
+XfStatus ExpandSymmetricIlu(XfArena* arena, const int64_t* rowPtr, const int32_t* colIdx,
+                             const double* val, int64_t n, int64_t** rowPtrOut,
+                             int32_t** colIdxOut, double** valOut, int64_t* nnzOut)
+{
+    void* w = nullptr;
+    /* ① 上三角来数：存储项 (r,c)（c<r）同时是完整行 c 的一个列 r */
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    int64_t* const upper = static_cast<int64_t*>(w);
+    for (int64_t r = 0; r < n; ++r) {
+        for (int64_t q = rowPtr[r]; q < rowPtr[r + 1]; ++q) {
+            const int32_t c = colIdx[q];
+            if (c > r) {
+                return XF_LINALG_PRECOND_APPLIC;   ///< 存储模式不是下三角 ⇒ 拒绝
+            }
+            if (c < r) {
+                upper[c] += 1;
+            }
+        }
+    }
+    /* ② 完整行计数 + 前缀和 */
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    int64_t* const full = static_cast<int64_t*>(w);
+    full[0] = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        full[i + 1] = full[i] + (rowPtr[i + 1] - rowPtr[i]) + upper[i];
+    }
+    const int64_t nnzFull = full[n];
+    /* ③ 分配完整算子 */
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    int64_t* const newRow = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, nnzFull * static_cast<int64_t>(sizeof(int32_t)), &w));
+    int32_t* const newCol = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, nnzFull * static_cast<int64_t>(sizeof(double)), &w));
+    double* const newVal = static_cast<double*>(w);
+    for (int64_t i = 0; i < n; ++i) {
+        newRow[i] = full[i];
+        /* 镜像半边的写位置 = 完整行 i 的存储半边之后 */
+        upper[i] = full[i] + (rowPtr[i + 1] - rowPtr[i]);
+    }
+    /* ④ 填充：存储半边逐项照抄；存储项 (r,c)（c<r）同时写完整行 c 的列 r
+     *   （r 升序 ⇒ 每个镜像半边内列号升序）*/
+    for (int64_t r = 0; r < n; ++r) {
+        const int64_t rb = rowPtr[r];
+        const int64_t re = rowPtr[r + 1];
+        for (int64_t q = rb; q < re; ++q) {
+            const int32_t c = colIdx[q];
+            const double v = val[q];
+            const int64_t dst = newRow[r] + (q - rb);
+            newCol[dst] = c;
+            newVal[dst] = v;
+            if (c < r) {
+                const int64_t p = upper[c];
+                upper[c] = p + 1;
+                newCol[p] = static_cast<int32_t>(r);
+                newVal[p] = v;
+            }
+        }
+    }
+    newRow[n] = nnzFull;
+    *rowPtrOut = newRow;
+    *colIdxOut = newCol;
+    *valOut = newVal;
+    *nnzOut = nnzFull;
+    return XF_OK;
+}
+
+/// 对称一致模式的数值分解：完整对称算子的 ILU 因子 + 对称施加所需的 D。
+///
+/// @param[in,out] p     预条件器（L/U 写在族内缓冲；D 落在 `p->diag`）
+/// @param[in]     reuse true = 复用符号（位置集合冻结在构造期）
+/// @return XF_OK；主元缺失 / 非正 ⇒ XF_LINALG_PRECOND_APPLIC（**快失败**）
+///
+/// ⚠ **为什么用 LU 型的乘子 + 对称施加，而不是 Cholesky 型的乘子**：
+///   因子由**同一套 ILU 消元**产出（L 的模式恒为 A 的严格下三角模式，U 侧
+///   按族内填充规则选取）⇒ ILU0 / ILUK / ILUT 三族的**填充语义在对称模式
+///   下依然可分**（ILUK 的额外 U 填充 ⇒ 更准的乘子 ⇒ 更好的 M）。
+///   D 取 LU 主元；**D > 0** 是 M 正定的充分条件 ⇒ 非正即报前提不满足。
+XfStatus FactorIluSym(const PrecondImpl* p, const int64_t* rowPtr, const int32_t* colIdx,
+                       const double* a, bool reuse)
+{
+    XF_PROPAGATE(FactorIlu(p, rowPtr, colIdx, a, reuse));
+    /* D = LU 主元（U 行首元即对角 —— 该不变量在行组装时已校验）*/
+    for (int64_t i = 0; i < p->n; ++i) {
+        const double d = p->uVal[p->uOff[i]];
+        if (!(d > 0.0)) {
+            /* 非正（含 NaN）⇒ M = L·D·Lᵀ 非正定 ⇒ 本模式的前提不满足
+               ⇒ 明确失败码，**不**产出 inf/NaN，**不**静默退回经典 ILU */
+            return XF_LINALG_PRECOND_APPLIC;
+        }
+        p->diag[i] = d;
+    }
+    return XF_OK;
+}
+
+/// ILU 族的因子与工作区分配（**调用方的 Arena**；失败即 XF_OOM）。
+///
+/// @param[in] rowPtr 分解对象的行指针（经典模式 = 存储那一半；对称一致模式 =
+///                    **完整对称算子**）
+/// @param[in] nLower 分解对象的严格下三角元数（L 的容量上界）
+/// @param[in] nUpper 分解对象的上三角（含对角）元数（U 的容量上界）
+/// @note 容量口径的行起始按**分解对象**的每行元数累加（+ 每行填充上限）。
+XfStatus AllocIluBuffers(XfArena* arena, PrecondImpl* p, int64_t n,
+                         const int64_t* rowPtr, const int32_t* colIdx,
+                         int64_t nLower, int64_t nUpper, bool symMode)
+{
+    void* w = nullptr;
+    p->lCap = nLower;
+    p->uCap = nUpper + static_cast<int64_t>(p->fillCap) * n;
+    XF_PROPAGATE(AllocZero(arena, (p->lCap + 1) * static_cast<int64_t>(sizeof(int32_t)),
+                           &w));
+    p->lCol = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, p->lCap * static_cast<int64_t>(sizeof(double)), &w));
+    p->lVal = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    p->lOff = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    p->lEnd = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, (p->uCap + 1) * static_cast<int64_t>(sizeof(int32_t)),
+                           &w));
+    p->uCol = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, p->uCap * static_cast<int64_t>(sizeof(double)), &w));
+    p->uVal = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    p->uOff = static_cast<int64_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
+    p->uEnd = static_cast<int64_t*>(w);
+    /* 工作区：累加器 + Apply 缓冲 + 三组 int32 标记/清单 */
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
+    p->acc = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, 2 * n * static_cast<int64_t>(sizeof(double)), &w));
+    p->work = static_cast<double*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    p->stamp = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    p->candMark = static_cast<int32_t*>(w);
+    XF_PROPAGATE(AllocZero(arena, 2 * n * static_cast<int64_t>(sizeof(int32_t)), &w));
+    p->candList = static_cast<int32_t*>(w);
+    /* 对称一致模式：多一份 D（n 个 double）—— M = L·D·Lᵀ 的对角因子 */
+    if (symMode) {
+        XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
+        p->diag = static_cast<double*>(w);
+        p->diagNums = n;
+    }
+    /* 容量口径的行起始（按模式元数 + 每行填充上限）*/
+    int64_t lOff = 0;
+    int64_t uOff = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        p->lOff[i] = lOff;
+        p->uOff[i] = uOff;
+        int64_t lo = 0;
+        int64_t up = 0;
+        for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+            if (colIdx[q] < i) {
+                ++lo;
+            } else {
+                ++up;
+            }
+        }
+        lOff += lo;
+        uOff += up + p->fillCap;
+    }
+    p->lOff[n] = lOff;
+    p->uOff[n] = uOff;
+    return XF_OK;
+}
+
+/// ILU 族的构造（分配 + 分解）。
+///
+/// @param[in]  symMode   true = 对称一致模式（分解对象 = 完整对称算子）
+/// @param[out] nnzEffOut 分解对象的非零元数（内存模型口径；可空）
+/// @return XF_OK；分配不足 XF_OOM；分解失败 XF_LINALG_PRECOND_APPLIC
+///
+/// ⚠ **为什么单独成函数**：对称一致模式需要一个**临时 Arena**（完整对称算子
+///   的展开缓冲）⇒ 把「临时 Arena 的生命周期」**收在本函数内** ⇒ 任何失败
+///   路径（分配 OOM / 分解失败）都**不会泄漏**临时 Arena（ASan 门禁会咬）。
+///   因子本身在**调用方的 Arena**上 ⇒ 不随临时 Arena 释放。
+XfStatus CreateIlu(XfArena* arena, PrecondImpl* p, int64_t n, int64_t nnz,
+                   const int64_t* rowPtr, const int32_t* colIdx, const double* a,
+                   bool symMode, int64_t* nnzEffOut)
+{
+    XfArena* scratch = nullptr;
+    const int64_t* useRowPtr = rowPtr;
+    const int32_t* useCol = colIdx;
+    const double* useVal = a;
+    int64_t useNnz = nnz;
+    if (symMode) {
+        const size_t hint = static_cast<size_t>(16 * (n + 1) + 24 * nnz + 64);
+        XfStatus st = XfArena_Create(hint, &scratch);
+        if (st != XF_OK) {
+            return st;
+        }
+        int64_t* symRowPtr = nullptr;
+        int32_t* symCol = nullptr;
+        double* symVal = nullptr;
+        int64_t symNnz = 0;
+        st = ExpandSymmetricIlu(scratch, rowPtr, colIdx, a, n, &symRowPtr, &symCol,
+                                &symVal, &symNnz);
+        if (st != XF_OK) {
+            XfArena_Destroy(scratch);
+            return st;
+        }
+        useRowPtr = symRowPtr;
+        useCol = symCol;
+        useVal = symVal;
+        useNnz = symNnz;
+    }
+    if (nnzEffOut != nullptr) {
+        *nnzEffOut = useNnz;
+    }
+    /* ① 模式统计（L / U 的容量上界；按**分解对象**计）*/
+    int64_t nLower = 0;
+    int64_t nUpper = 0;
+    for (int64_t i = 0; i < n; ++i) {
+        for (int64_t q = useRowPtr[i]; q < useRowPtr[i + 1]; ++q) {
+            if (useCol[q] < i) {
+                ++nLower;
+            } else {
+                ++nUpper;
+            }
+        }
+    }
+    /* ② 分配（调用方的 Arena）*/
+    XfStatus st = AllocIluBuffers(arena, p, n, useRowPtr, useCol, nLower, nUpper, symMode);
+    if (st == XF_OK) {
+        /* ③ 数值分解：对称一致模式 = 完整对称算子的 ILU 因子 + D（主元须为正
+           ⇒ M 正定）；经典模式 = 存储那一半的 ILU 因子（LU 形式 ⇒ M⁻¹ 非对称）*/
+        st = symMode ? FactorIluSym(p, useRowPtr, useCol, useVal, false)
+                     : FactorIlu(p, useRowPtr, useCol, useVal, false);
+    }
+    XfArena_Destroy(scratch);   ///< 临时展开缓冲：随用随弃（失败路径也走到这里）
+    return st;
 }
 
 /// IC（不完全 Cholesky，LDL^T 变体）：对**对称**矩阵的下三角做分解。
@@ -3375,22 +3701,24 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     if (needIc && symmetry != XF_MAT_SYMMETRIC) {
         return XF_LINALG_PRECOND_APPLIC;   ///< IC 要求对称（SPD）矩阵
     }
-    /* ── γ 门（对称声明 + ILU 族 ⇒ 拒；D-08 裁定 33 ③ / 裁定 34 ①③④）──
-     *   **为什么**：ILU 族只消费矩阵的**存储半边**（对称存储只存下三角 ⇒ U 段
-     *   只剩对角）⇒ M⁻¹ = D⁻¹L⁻¹ **非对称** ⇒ 分解的根本不是那个算子
-     *   ⇒ ILU 族**不得**用于对称问题（D-08 裁定 27）。
-     *   **触发信号**：`XfMat` 句柄已携带的对称性**声明**（`XF_MAT_SYMMETRIC`，
-     *   经 `XfCsr_PatternView` 回传）——**公共面零变化、零新增取数路径**。
-     *   **码**：`XF_LINALG_PRECOND_APPLIC`（与 IC 门**同码同路径**；码义含
-     *   「对称性不符」；已在 `Create` 的失败矩阵内 ⇒ 失败矩阵零改动）。
-     *   ⚠ **落点硬约束**：本门**必须**落在上面「ILUB / HM_AMG ⇒
-     *   `XF_NOT_IMPLEMENTED`」之后 ⇒ 否则那两个族在对称矩阵上的码会从
-     *   NOT_IMPLEMENTED 变成 PRECOND_APPLIC（`TestPrecondAmg.cpp` 的判据⑤ 会红）。
-     *   ⚠ 本门**只读声明、不推断、不抽查**（对称性的显式校验走
-     *   `Oper.h` 的 `XfMat_CheckSymmetry`）——与既有族门同源。*/
-    if (needIlu && symmetry == XF_MAT_SYMMETRIC) {
-        return XF_LINALG_PRECOND_APPLIC;   ///< 对称声明上 ILU 族不适用（换 IC / SA_AMG）
-    }
+    /* ── ILU 族的对称一致模式（取代原 γ 门）────────────────────────────────
+     *
+     *  **原 γ 门**（对称声明 + ILU 族 ⇒ 构造期拒绝；D-08 裁定 33 ③ / 裁定 34）
+     *  在此被**取代**：对称声明的矩阵上，ILU 族改走**对称一致**分解
+     *  （完整对称算子 + M = L·D·Lᵀ 的对称施加）⇒ M⁻¹ **对称正定** ⇒
+     *  **可用于 PCG**（CG 的共轭性前提成立）。一般声明的矩阵上仍是经典 ILU
+     *  （LU 形式 ⇒ M⁻¹ 非对称 ⇒ 供 BiCGSTAB / GMRES 用，**不得**进 CG 内层）。
+     *  ⚠ **触发信号**：`XfMat` 句柄已携带的对称性**声明**（`XF_MAT_SYMMETRIC`，
+     *   经 `XfCsr_PatternView` 回传）——**公共面零变化、零新增取数路径**；
+     *   **只读声明、不推断、不抽查**（对称性的显式校验走 `Oper.h` 的
+     *   `XfMat_CheckSymmetry`）——与既有族门同源。
+     *  ⚠ **落点硬约束不变**：本段仍**落在**上面「ILUB / HM_AMG ⇒
+     *   `XF_NOT_IMPLEMENTED`」之后 ⇒ 那两个族在对称矩阵上的码不变
+     *   （`TestPrecondAmg.cpp` 的判据⑤ 不红）。
+     *  ⚠ **契约变更登记**：`Precond.h` rev6/rev7 的「ILU 族不产生对称分解 ⇒
+     *   对称声明上被拒」两段**与本实现不再自洽** ⇒ 公共头由**负责人**改
+     *   （本组无权改公共面目录）；本段的行为变更已登记在交付说明里。*/
+    const bool symMode = needIlu && (symmetry == XF_MAT_SYMMETRIC);
 
     /* ── 分配结构体 ── */
     void* pRaw = nullptr;
@@ -3398,6 +3726,7 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     PrecondImpl* p = static_cast<PrecondImpl*>(pRaw);
     p->kind = opts->kind;
     p->n = n;
+    p->symMode = symMode ? 1 : 0;
     p->patternHash = HashPattern(n, nnz, rowPtr, colIdx);
     /* 复用符号的开关（头注：`1 = 复用数值分解路径（因子结构不变时）`）：
      * Refactor 只拿到句柄，拿不到 opts ⇒ 该语义必须**在构造期**记下来。*/
@@ -3434,75 +3763,11 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
         return XF_OK;
     }
 
-    /* ── 模式统计：下三角元数 / 上三角元数（ILU 的 L / U 容量上界）── */
-    int64_t nLower = 0;
-    int64_t nUpper = 0;
-    if (needIlu) {
-        for (int64_t i = 0; i < n; ++i) {
-            for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
-                if (colIdx[q] < i) {
-                    ++nLower;
-                } else {
-                    ++nUpper;
-                }
-            }
-        }
-    }
-
-    /* ── 分配因子与工作区（Arena；失败即 XF_OOM）── */
+    /* ── ILU 族：分配 + 分解（**临时 Arena 的生命周期收在 `CreateIlu` 内**）── */
     void* w = nullptr;
+    int64_t useNnz = nnz;
     if (needIlu) {
-        p->lCap = nLower;
-        p->uCap = nUpper + static_cast<int64_t>(p->fillCap) * n;
-        XF_PROPAGATE(AllocZero(arena, (p->lCap + 1) * static_cast<int64_t>(sizeof(int32_t)),
-                               &w));
-        p->lCol = static_cast<int32_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, p->lCap * static_cast<int64_t>(sizeof(double)), &w));
-        p->lVal = static_cast<double*>(w);
-        XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
-        p->lOff = static_cast<int64_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
-        p->lEnd = static_cast<int64_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, (p->uCap + 1) * static_cast<int64_t>(sizeof(int32_t)),
-                               &w));
-        p->uCol = static_cast<int32_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, p->uCap * static_cast<int64_t>(sizeof(double)), &w));
-        p->uVal = static_cast<double*>(w);
-        XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
-        p->uOff = static_cast<int64_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, (n + 1) * static_cast<int64_t>(sizeof(int64_t)), &w));
-        p->uEnd = static_cast<int64_t*>(w);
-        /* 工作区：累加器 + Apply 缓冲 + 三组 int32 标记/清单 */
-        XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(double)), &w));
-        p->acc = static_cast<double*>(w);
-        XF_PROPAGATE(AllocZero(arena, 2 * n * static_cast<int64_t>(sizeof(double)), &w));
-        p->work = static_cast<double*>(w);
-        XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
-        p->stamp = static_cast<int32_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, n * static_cast<int64_t>(sizeof(int32_t)), &w));
-        p->candMark = static_cast<int32_t*>(w);
-        XF_PROPAGATE(AllocZero(arena, 2 * n * static_cast<int64_t>(sizeof(int32_t)), &w));
-        p->candList = static_cast<int32_t*>(w);
-        /* 容量口径的行起始（按模式元数 + 每行填充上限）*/
-        int64_t lOff = 0;
-        int64_t uOff = 0;
-        for (int64_t i = 0; i < n; ++i) {
-            p->lOff[i] = lOff;
-            p->uOff[i] = uOff;
-            int64_t lo = 0;
-            int64_t up = 0;
-            for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
-                if (colIdx[q] < i) {
-                    ++lo;
-                } else {
-                    ++up;
-                }
-            }
-            lOff += lo;
-            uOff += up + p->fillCap;
-        }
-        p->lOff[n] = lOff;
-        p->uOff[n] = uOff;
+        XF_PROPAGATE(CreateIlu(arena, p, n, nnz, rowPtr, colIdx, a, symMode, &useNnz));
     } else if (needIc) {
         p->lCap = nnz;   ///< L 段容量上界（严格下三角元数 ≤ nnz）
         XF_PROPAGATE(AllocZero(arena, (p->lCap + 1) * static_cast<int64_t>(sizeof(int32_t)),
@@ -3538,11 +3803,9 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
         p->diagNums = n;
     }
 
-    /* ── 数值分解 ── */
+    /* ── 数值分解（IC / JACOBI；ILU 族已在 `CreateIlu` 内完成）── */
     XfStatus st = XF_OK;
-    if (needIlu) {
-        st = FactorIlu(p, rowPtr, colIdx, a, false);   ///< 构造期：全量（位置 + 数值）
-    } else if (needIc) {
+    if (needIc) {
         st = FactorIc(p, rowPtr, colIdx, a);
     } else if (opts->kind == XF_PRECOND_JACOBI) {
         for (int64_t i = 0; i < n; ++i) {
@@ -3565,7 +3828,7 @@ XfStatus XfPrecond_Create(XfArena* arena, XfMat mat, const XfPrecondOpts* opts,
     }
 
     /* ── 内存口径（与 EstimateMemory 同公式）── */
-    const MemPlan plan = PlanFor(opts->kind, n, nnz, p->fillCap);
+    const MemPlan plan = PlanFor(opts->kind, n, useNnz, p->fillCap, symMode);
     XfPrecondMemModel model;
     model.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
     FillModel(plan, n, 0, &model);
@@ -3671,8 +3934,11 @@ XfStatus XfPrecond_Apply(const XfPrecond* pre, XfField residual, XfField out)
         /* 结果先落在工作缓冲，**成功后才写 out**（失败不写出参）*/
         double* const z = p->work;
         double* const y = p->work + p->n;
-        const XfStatus st = (p->kind == XF_PRECOND_IC) ? ApplyIc(p, r, z, y)
-                                                         : ApplyIlu(p, r, z, y);
+        /* IC 与 ILU 的**对称一致模式**同用 LDLᵀ 施加（M⁻¹ = L⁻ᵀD⁻¹L⁻¹ ⇒
+           算子对称）；经典 ILU（LU 形式）用 U⁻¹L⁻¹。*/
+        const XfStatus st = ((p->kind == XF_PRECOND_IC) || (p->symMode != 0))
+                                ? ApplyIc(p, r, z, y)
+                                : ApplyIlu(p, r, z, y);
         if (st != XF_OK) {
             return st;
         }
@@ -3760,7 +4026,29 @@ XfStatus XfPrecond_Refactor(const XfPrecond* pre, XfMat mat)
     } else {
         /* ILU 族：reuseSymbolic == 1 ⇒ 位置集合冻结在构造期，只更新数值；
            否则全量重算（位置与数值都重算）。*/
-        XF_PROPAGATE(FactorIlu(p, rowPtr, colIdx, a, p->reuseSymbolic != 0));
+        if (p->symMode != 0) {
+            /* 对称一致模式：分解对象是**完整对称算子** ⇒ 先展开再分解
+               （展开缓冲走临时 Arena，用完即整体释放）。*/
+            XfArena* scratchArena = nullptr;
+            const size_t hint = static_cast<size_t>(16 * (n + 1) + 24 * nnz + 64);
+            const XfStatus cst = XfArena_Create(hint, &scratchArena);
+            if (cst != XF_OK) {
+                return cst;
+            }
+            int64_t* symRowPtr = nullptr;
+            int32_t* symCol = nullptr;
+            double* symVal = nullptr;
+            int64_t symNnz = 0;
+            XfStatus rst = ExpandSymmetricIlu(scratchArena, rowPtr, colIdx, a, n,
+                                               &symRowPtr, &symCol, &symVal, &symNnz);
+            if (rst == XF_OK) {
+                rst = FactorIluSym(p, symRowPtr, symCol, symVal, p->reuseSymbolic != 0);
+            }
+            XfArena_Destroy(scratchArena);
+            XF_PROPAGATE(rst);
+        } else {
+            XF_PROPAGATE(FactorIlu(p, rowPtr, colIdx, a, p->reuseSymbolic != 0));
+        }
     }
     return XF_OK;
 }
@@ -3851,15 +4139,11 @@ XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
     if (opts->kind == XF_PRECOND_IC && symmetry != XF_MAT_SYMMETRIC) {
         return XF_LINALG_PRECOND_APPLIC;
     }
-    /* ── γ 门（与 `Create` **成对**；D-08 裁定 34 ③：范围 = 两处成对）──
-     *   与 IC 的两道门成对存在同款理由：本入口是**构造前**的选型依据
-     *   （`Precond.h` 明写「可在选型循环里反复调用」）⇒ 若只拒构造期，
-     *   就会出现「**预算算得出、构造却失败**」⇒ 失败被推迟到构造期 ⇒
-     *   诊断被推迟 ⇒ 与 γ 的初衷（快失败、语义精确）相悖。*/
-    if ((opts->kind == XF_PRECOND_ILU0 || opts->kind == XF_PRECOND_ILUK ||
-         opts->kind == XF_PRECOND_ILUT) && symmetry == XF_MAT_SYMMETRIC) {
-        return XF_LINALG_PRECOND_APPLIC;   ///< 与 Create 同门同码（对称声明上 ILU 族不适用）
-    }
+    /* ⚠ **原 γ 门在此被取代**（对称声明 + ILU 族 ⇒ 拒）：对称声明的矩阵上，
+     *   ILU 族改走**对称一致**分解（完整对称算子 + M = L·D·Lᵀ）⇒ **可构造**
+     *   ⇒ 本入口（构造前的选型依据）**必须与 `Create` 成对**：否则会出现
+     *   「**预算算得出、构造却失败**」⇒ 失败被推迟到构造期 ⇒ 诊断被推迟。
+     *   ⇒ 对称声明 + ILU 族：按**完整对称算子**的非零元数给预算。*/
 
     /* ── AMG 族（SA-AMG）：**事前标量模型**（O(层数)、**零分配**、**不读数值**）──
      *   ⚠ **与 AskMem 不逐位同值是契约允许的**（`Precond.h` rev3 的两族口径订正）：
@@ -3911,7 +4195,28 @@ XfStatus XfPrecond_EstimateMemory(XfMat mat, const XfPrecondOpts* opts,
         fillCap = opts->iluFill > 0 ? opts->iluFill : kDefaultIlutFill;
     }
 
-    const MemPlan plan = PlanFor(opts->kind, n, nnz, fillCap);
+    /* ⚠ **对称一致模式（ILU 族 + 对称声明）**：分解对象是**完整对称算子**
+     *   ⇒ 因子容量按完整算子计（非零元数 = 2·nnz_stored − diagNums）
+     *   ⇒ 与 `Create` 的实际占用**同口径**（AskMem 与 EstimateMemory 逐位
+     *   同值的前提）。本入口**不分配任何内存**（只数对角元）。*/
+    bool symMode = false;
+    int64_t nnzEff = nnz;
+    if ((opts->kind == XF_PRECOND_ILU0 || opts->kind == XF_PRECOND_ILUK ||
+         opts->kind == XF_PRECOND_ILUT) && symmetry == XF_MAT_SYMMETRIC) {
+        symMode = true;
+        int64_t diagNums = 0;
+        for (int64_t i = 0; i < n; ++i) {
+            for (int64_t q = rowPtr[i]; q < rowPtr[i + 1]; ++q) {
+                if (colIdx[q] == static_cast<int32_t>(i)) {
+                    ++diagNums;
+                    break;
+                }
+            }
+        }
+        nnzEff = 2 * nnz - diagNums;
+    }
+
+    const MemPlan plan = PlanFor(opts->kind, n, nnzEff, fillCap, symMode);
     FillModel(plan, n, 1, model);   ///< 标量模型口径（estOnly = 1）
     return XF_OK;
 }
@@ -4069,8 +4374,32 @@ XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
     case XF_PRECOND_ILU0:
     case XF_PRECOND_ILUK:
     case XF_PRECOND_ILUT:
-        /* ApplyIlu 的 dest = 调用方暂存，scratch = 族内工作区第二段（2n 布局）*/
-        st = ApplyIlu(p, r, work, p->work + p->n);
+        /* ⚠ **两种模式按「构造时的矩阵对称性声明」分流**（模式是**预条件器的
+         *   属性**，不是本次调用的属性 ⇒ 本接缝**忠实施加**它，不做策略判断）：
+         *   · **对称一致模式**（对称声明的矩阵上构造 ⇒ M = L·D·Lᵀ ⇒ M⁻¹ 对称
+         *     正定）⇒ 走 LDLᵀ 施加（与 IC 同款）⇒ **可用于 CG 族（PCG）**。
+         *   · **经典模式**（一般声明的矩阵 ⇒ M = L·U ⇒ M⁻¹ = U⁻¹L⁻¹ **非对称**）
+         *     ⇒ 走 LU 回代施加（与场级公共入口 `XfPrecond_Apply` **同序同码**）
+         *     ⇒ **适用于 GMRES / BiCGSTAB 等非对称族**。
+         * ⚠ **CG 专属的适用性判定不在本接缝**（本接缝是**通用施加通道**：PCG 与
+         *   GMRES / BiCGSTAB **共用**它 ⇒ 在此处写「只准 CG 用」或「只准非 CG
+         *   用」都会误伤另一族）⇒ 该判定落在**消费侧**：PCG 入口经
+         *   `XfPrec_CgCompatible` 拒绝经典模式的 ILU（同一码
+         *   `XF_LINALG_PRECOND_APPLIC`、同样明确失败、0 次迭代、x 逐位不变 ⇒
+         *   **绝不静默降级**成无预条件）。
+         *   ⚠ 为什么经典模式必须由消费侧拦：它的 M⁻¹ 非对称 ⇒ CG 的**共轭性
+         *   前提不成立** ⇒ 若放行，表现是「迭代到上限仍不收敛」⇒ 调用方会误判
+         *   成容差/规模问题 ⇒ 故由 CG 入口**快失败**拦截。
+         *   ⚠ 失败码集合**未变**（`XF_LINALG_PRECOND_APPLIC` 仍在接缝的失败
+         *   矩阵内：用于「阶数不符」）⇒ 本接缝的失败矩阵**零改动**。*/
+        if (p->symMode != 0) {
+            /* ApplyIc 的 dest = 调用方暂存，scratch = 族内工作区第二段（2n 布局）*/
+            st = ApplyIc(p, r, work, p->work + p->n);
+        } else {
+            /* 经典模式：ApplyIlu 的 dest = 调用方暂存，work = 族内工作区第二段
+             * （与上面 ApplyIc 的缓冲约定逐字同款 ⇒ 两模式共用同一条出口）*/
+            st = ApplyIlu(p, r, work, p->work + p->n);
+        }
         break;
     default:
         /* 未落地的族（ILUB / HM_AMG）与越界值：明确拒绝，绝不退回别的族*/
@@ -4094,6 +4423,40 @@ XfStatus XfPrec_Describe(const XfPrecond* pre, int32_t* kind, int64_t* n)
     }
     if (n != nullptr) {
         *n = p->n;
+    }
+    return XF_OK;
+}
+
+/// 查预条件器**能否作共轭梯度族（PCG）的预条件器**（层内接缝）。
+///
+/// @param[in]  pre        预条件器句柄。
+/// @param[out] compatible 1 = 可作 CG 族预条件器；0 = 不可（**不得**进 CG 内层）
+///                        （可空）。
+/// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
+///
+/// @note **为什么需要这个接缝**：ILU 族有**两种模式**（对称一致 / 经典）⇒ M⁻¹ 的
+///   对称性由**构造时的矩阵声明**决定 ⇒ 消费侧必须能问到「这个预条件器的 M⁻¹
+///   是不是对称正定的」才能判 CG 适用性 ⇒ 而该属性**只有 Precond 层知道** ⇒
+///   由本接缝回传，**策略留在消费侧**（分层纪律：数据归持有者，策略归消费者）。
+/// @note **判据只有一条**：ILU 族（ILU0 / ILUK / ILUT）且**经典模式** ⇒ 0
+///   （M = L·U ⇒ M⁻¹ = U⁻¹L⁻¹ **非对称** ⇒ 共轭性前提不成立）；其余一律 1
+///   （对称一致模式 ⇒ M = L·D·Lᵀ ⇒ 对称正定；JACOBI / IC / AMG 族与对称性无关
+///   或本就对称；USER 族由其自身能力表负责）。
+/// @note **与接缝 `XfPrec_ApplyRaw` 的分工**：本接缝**只回答**「准不准进 CG」，
+///   **不做**施加；施加仍走 `XfPrec_ApplyRaw`（它对两种模式都忠实施加）。
+/// @note **公共面零变化**：本符号是**层内私有头**声明 ⇒ 不进 ABI 快照。
+XfStatus XfPrec_CgCompatible(const XfPrecond* pre, int32_t* compatible)
+{
+    const PrecondImpl* const p = ResolvePrecond(pre);
+    if (p == nullptr) {
+        return XF_BAD_PARAM;
+    }
+    const bool isIlu = (p->kind == XF_PRECOND_ILU0) || (p->kind == XF_PRECOND_ILUK) ||
+                       (p->kind == XF_PRECOND_ILUT);
+    /* 经典模式（symMode == 0）⇒ M⁻¹ 非对称 ⇒ 不得进 CG 内层。*/
+    const int32_t ok = (isIlu && p->symMode == 0) ? 0 : 1;
+    if (compatible != nullptr) {
+        *compatible = ok;
     }
     return XF_OK;
 }

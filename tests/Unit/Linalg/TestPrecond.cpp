@@ -417,12 +417,13 @@ void CaseNoneJacobi()
 /// 用例 1（判据 ①）：ILU(0) 在 10×10 五点 Laplacian 上的 |A−M|_max。
 ///   A = **消费的那一半**（下三角存储）+ **全存储非退化判据**。
 ///
-/// ⚠ **对称声明 + ILU 族 ⇒ 构造期被拒**（D-08 裁定 33 ③ / 裁定 34 的 γ 门）：
-///   ILU 族**不读**对称性声明（分解层只看矩阵的存储半边）⇒ 判据 ① 的**数值
-///   口径一字未改**：**同一份下三角存储**（`g.lower`），把声明改成
-///   `XF_MAT_GENERAL` 后分解**逐位相同**（实测 |A−M|max 仍为 0.000e+00）
-///   ⇒ 判据 ① 迁移到 `matHalf`；而**对称声明**的那条路改钉 γ 门
-///   （拒绝 + 出参不改写）——**判据是迁移，不是删除，也不是翻断言**。
+/// ⚠ **对称声明 + ILU 族 ⇒ 走「对称一致模式」**（D-10 裁定 210 ② · D-08 裁定
+///   33 ③ / 34 的 **γ 门已被取代**）：对称**声明**的矩阵上，ILU 族改分解**完整
+///   对称算子**（不是存储半边）⇒ M = L·D·Lᵀ ⇒ M⁻¹ **对称正定** ⇒ **可构造**
+///   （`Create` / `EstimateMemory` 两处均返 `XF_OK`）。⇒ 判据 ①（|A−M|max 的
+///   数值口径）**仍然只钉在一般声明**的 `matHalf` 上（那里是**经典模式** ⇒ 消费
+///   的仍是存储半边 ⇒ 口径一字未改，实测 |A−M|max 仍为 0.000e+00）——**判据是
+///   迁移，不是删除，也不是翻断言**。
 void CaseIlu0Accuracy()
 {
     XfArena* arena = nullptr;
@@ -434,23 +435,34 @@ void CaseIlu0Accuracy()
     XfPrecondOpts opts;
     MakeOpts(&opts, XF_PRECOND_ILU0, 0);
 
-    /* ── γ 门（对称声明 + ILU0 ⇒ 构造期拒绝；与 IC 门同码同路径）── */
+    /* ── 对称声明 + ILU0 ⇒ **可构造**（对称一致模式 · γ 门已被取代 · 裁定 210 ②）── */
     const XfMat matSym = MakeRealMat(arena, g.lower, XF_MAT_SYMMETRIC, g.n);
     XF_REQUIRE_ST("CreatePattern(对称存储)", matSym != XF_HANDLE_NULL ? XF_OK : XF_BAD_PARAM);
     {
+        /* ⚠ **判据随能力变严**：旧 γ 门断言「对称声明 ⇒ `Create` 与
+         *   `EstimateMemory` 均返 `XF_LINALG_PRECOND_APPLIC`」**已作废**（D-08
+         *   裁定 33 ③ / 34 的旧结论被 D-10 裁定 210 ② 取代）⇒ 新契约：**对称
+         *   声明上的 ILU 族走对称一致模式**（完整对称算子 + M = L·D·Lᵀ ⇒ M⁻¹
+         *   对称正定）⇒ **可构造**；且**选型期与构造期同口径**（成对性：预算算
+         *   得出 ⇒ 构造也成立）⇒ "预算算得出、构造却失败"的诊断推迟**不再发生**。*/
         int64_t guard = 0x5A5A5A5A;
         XfPrecond* guardSlot = reinterpret_cast<XfPrecond*>(static_cast<void*>(&guard));
-        XF_ASSERT_ST(XfPrecond_Create(arena, matSym, &opts, guardSlot),
-                     XF_LINALG_PRECOND_APPLIC);
-        XF_ASSERT_EQ(guard, 0x5A5A5A5A);                    // 出参未被改写
-        /* 选型期**同门**（与 Create 成对；否则"预算算得出、构造却失败"）*/
+        XF_ASSERT_OK(XfPrecond_Create(arena, matSym, &opts, guardSlot));
+        XF_ASSERT_TRUE(guard != 0x5A5A5A5A);                // 出参**已被改写**（构造成功）
+        /* 选型期**同口径**（与 Create 成对；否则"预算算得出、构造却失败"）*/
         XfPrecondMemModel est;
         std::memset(&est, 0, sizeof(est));
         est.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
-        est.totalBytes = 0x5A5A5A5A;                        // 哨兵：失败后必须原样
-        XF_ASSERT_ST(XfPrecond_EstimateMemory(matSym, &opts, &est),
-                     XF_LINALG_PRECOND_APPLIC);
-        XF_ASSERT_EQ(est.totalBytes, 0x5A5A5A5A);           // 出参未被改写
+        est.totalBytes = 0x5A5A5A5A;                        // 哨兵：成功后必被改写
+        XF_ASSERT_OK(XfPrecond_EstimateMemory(matSym, &opts, &est));
+        XF_ASSERT_TRUE(est.totalBytes != 0x5A5A5A5A);       // 出参已被改写（估算成功）
+        /* ⚠ **预算与实测逐位同值**（ILU 族的估算是**解析式** ⇒ 与 `AskMem`
+         *   逐位同值；对称一致模式的容量按**完整对称算子**计 ⇒ 两侧同口径）*/
+        XfPrecondMemModel actual;
+        std::memset(&actual, 0, sizeof(actual));
+        actual.structSize = static_cast<int32_t>(sizeof(XfPrecondMemModel));
+        XF_ASSERT_OK(XfPrecond_AskMem(guardSlot, &actual));
+        XF_ASSERT_EQ(actual.totalBytes, est.totalBytes);
     }
 
     /* 读法 A：下三角存储（**一般声明**）——判据 ① 的断言对象

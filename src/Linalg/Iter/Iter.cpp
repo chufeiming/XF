@@ -7,23 +7,23 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **0.1.0 只实现 PCG**：`XF_ITER_GMRES` / `XF_ITER_BICGSTAB` /
- *      `XF_ITER_CG_HYPER` 是合法的 Krylov 取值但**未实现** ⇒ 恒返
- *      `XF_NOT_IMPLEMENTED`（MILD），**绝不静默退回 PCG**（D-08 裁定 7）。
+ *      **Krylov 族的分派**：`XF_ITER_PCG` 由本文件承担；`XF_ITER_GMRES` /
+ *      `XF_ITER_BICGSTAB` 由**层内接缝** `XfIter_SolveKrylov` 承担（`Iter/
+ *      IterKrylov.cpp` · W34 落地 · 2026-10-23 由负责人接线）；`XF_ITER_CG_HYPER`
+ *      仍**未实现** ⇒ 恒返 `XF_NOT_IMPLEMENTED`（MILD），**绝不静默退回别的算法**；
  *      非 Krylov 取值（直解族）或越界值 ⇒ `XF_BAD_PARAM`。
  *
  *      **算法前提只读调用方声明**（D-05 裁定 2 / D-08 裁定 16）：矩阵声明为
- *      `XF_MAT_SYMMETRIC` 才进入 PCG；声明为一般/反对称/指示 ⇒
- *      `XF_LINALG_SHAPE`（"前提不满足"，**不是** `XF_LINALG_ILL_COND`——那是
- *      FATAL，会让调用方丢弃整个 Analysis）。⚠ **不做任何抽样**（抽样会让同一
- *      矩阵两次求解结论不同 ⇒ 确定性不成立）⇒ "矩阵是不是正定"只剩**确定性
- *      breakdown 事件**可查：ρ ≤ 0（预条件后矩阵非正定）与 pᵀq ≤ 0（算子在当
- *      前 Krylov 空间不正定）⇒ 都归 `XF_LINALG_NO_CONVERGE`。
- *
- *      **ILU 族在 PCG 路径上被显式拒绝**（负责人裁定）：XF 的 ILU 只消费矩阵
- *      的**存储半边** ⇒ M⁻¹ 非对称 ⇒ 共轭性不成立 ⇒ 报
- *      `XF_LINALG_PRECOND_APPLIC`（**快失败**，语义精确）；不拒则表现为"迭代到
- *      上限仍不收敛"⇒ 调用方会误判成容差/规模问题。
+ *      `XF_MAT_SYMMETRIC` 才进入 PCG；声明为一般/反对称/指示 ⇒ `XF_LINALG_SHAPE`
+ *      （"前提不满足"，**不是** `XF_LINALG_ILL_COND`——那是 FATAL，会丢弃整个
+ *      Analysis）。⚠ **不做任何抽样**（抽样会破坏确定性）⇒ "矩阵是不是正定"只剩
+ *      **确定性 breakdown 事件**可查：ρ ≤ 0（预条件后矩阵非正定）与 pᵀq ≤ 0（算子
+ *      在当前 Krylov 空间不正定）⇒ 都归 `XF_LINALG_NO_CONVERGE`。
+ *      **ILU 族可作预条件器**（对称一致模式落地）：对称声明的矩阵上，ILU 族
+ *      走**对称一致**分解（完整对称算子 + M = L·D·Lᵀ ⇒ M⁻¹ 对称正定）⇒ PCG 的
+ *      **共轭性前提成立** ⇒ 适用。经典 ILU（一般声明的矩阵 ⇒ M⁻¹ 非对称）由
+ *      **本入口**（PCG 消费侧）快失败（`XF_LINALG_PRECOND_APPLIC`）；不拒则表现
+ *      为"迭代到上限仍不收敛"⇒ 调用方会误判成容差/规模问题。
  *
  *      **出参纪律**（D-08 裁定 5，照 `XfMat_Solve` 同款）：**任何失败时解场 x
  *      保持调用方原值** ⇒ 迭代**始终在内部副本**上进行，成功才整场写回；报告
@@ -36,9 +36,8 @@
  *      残差达标时**复核一次真残差**；复核不通过则**残差替换**（r ← 真残差）后
  *      继续迭代 ⇒ 报告里的 residNorm/residRelative 永远是**真值**。
  *
- *      **单次调用内预条件器固定**（D-08 裁定 11）：M 在迭代中变化则共轭性不成
- *      立 ⇒ 本入口**不**重分解 M。**确定性**：无 RNG、无哈希序遍历；点积走
- *      `XfVec_DotRaw`（单线程、升序串行折叠）⇒ 同一输入两次求解**逐位相同**。
+ *      **单次调用内预条件器固定**（D-08 裁定 11）：M 在迭代中变化则共轭性不成立 ⇒ 本
+ *      入口**不**重分解 M。**确定性**：无 RNG、无哈希序遍历；点积走 `XfVec_DotRaw`（单线程、升序串行折叠）⇒ 同一输入两次求解**逐位相同**。
  *------------------------------------------------------------------------------
  *  依赖:   linalg/iter、linalg/sparse、linalg/precond、core/mem、core/status、core/handle、core/field
  *  导出:   XfIter_Solve
@@ -51,6 +50,33 @@
  *                        负责人裁定：ILU 只消费存储半边 ⇒ M⁻¹ 非对称 ⇒ 共轭性不
  *                        成立）；报告清零块**不再清 `structSize`**、成功路径**不
  *                        再写 `structSize`**（它是调用方写的 ABI 版本门）
+ *      2026-10-22  rev3  **ILU 族可用于 PCG**（1.5 的「ILU 可用于 PCG」缺口）：
+ *                        ① **移除**本入口对 ILU0 / ILUK / ILUT 的**按族拒绝**
+ *                           （该拒绝现由**层内接缝 `XfPrec_ApplyRaw`** 承担：经典
+ *                           ILU 的算子非对称 ⇒ 接缝快失败 `XF_LINALG_PRECOND_APPLIC`
+ *                           —— 同一码、同样明确失败 ⇒ **绝不静默降级**）；
+ *                        ② ILU 族在**对称声明**的矩阵上走**对称一致**分解
+ *                           （`Precond.cpp`）⇒ M⁻¹ 对称正定 ⇒ 共轭性前提成立；
+ *                        ③ **数值一条未改**（无预条件路径、收敛判据、真残差
+ *                           复核、breakdown 语义、报告口径原样）。
+ *      2026-10-23  rev4  **Krylov 族接线 + 预条件器的 CG 适用性判定落到消费侧**
+ *                        （负责人集成批 · D-10 裁定 209 ⑦ 的 G-1 / 裁定 210 ①）：
+ *                        ① **kind 分派**：`XF_ITER_GMRES` / `XF_ITER_BICGSTAB`
+ *                           ⇒ 转交层内接缝 `XfIter_SolveKrylov`（W34 落地）⇒
+ *                           **公共面零变化**（`include/XF/` 目录一字未动 ⇒ ABI 快照
+ *                           零变化）；`XF_ITER_CG_HYPER` 仍恒返
+ *                           `XF_NOT_IMPLEMENTED`（**不静默退回别的算法**）；
+ *                           ⚠ 分派**在对称性前提检查之前** ⇒ 非对称算子可达
+ *                           （GMRES / BiCGSTAB 不要求 SPD）。
+ *                        ② **经典模式 ILU 的拒绝点从「裸通道接缝」挪到本入口**
+ *                           （PCG 消费侧）：接缝 `XfPrec_ApplyRaw` 是 PCG 与
+ *                           GMRES / BiCGSTAB **共用**的通用通道 ⇒ 在那里拒绝
+ *                           会误伤非对称族 ⇒ 改由本入口经
+ *                           `XfPrec_CgCompatible` 判定（经典模式 ⇒ 0 ⇒ 快失败
+ *                           `XF_LINALG_PRECOND_APPLIC`）⇒ **PCG 侧的可观测
+ *                           行为逐条不变**（同一码、0 次迭代、x 逐位不变）；
+ *                        ③ **数值一条未改**（PCG 的迭代内核、收敛判据、真残差
+ *                           复核、breakdown 语义、报告口径原样）。
  *============================================================================*/
 #include "XF/Linalg/Iter.h"
 
@@ -251,9 +277,12 @@ extern "C" {
  * @param[in]  rhs     右端场（实向量；长度须 == 阶数；**只读**）。
  * @param[out] x       解场（实向量；长度须 == 阶数；**整场写**）。
  * @param[in]  precond 预条件器（**显式参数**；NULL = 不预条件；**只接受内建
- *                     族**，USER 族 ⇒ `XF_NOT_IMPLEMENTED`；**ILU 族
- *                     （ILU0/ILUK/ILUT）⇒ `XF_LINALG_PRECOND_APPLIC`**，因其
- *                     M⁻¹ 在 XF 的对称存储下**非对称** ⇒ PCG 的共轭性不成立）。
+ *                     族**；USER 族 ⇒ v1 布局 `XF_NOT_IMPLEMENTED` / v2 布局
+ *                     可用；**ILU 族（ILU0/ILUK/ILUT）在对称声明的矩阵上走
+ *                     对称一致模式 ⇒ 可用**；在一般声明的矩阵上是经典 ILU
+ *                     （算子非对称）⇒ **PCG 路径**返 `XF_LINALG_PRECOND_APPLIC`
+ *                     （其 M⁻¹ 与 PCG 的共轭性前提不相容），而 **GMRES /
+ *                     BiCGSTAB 路径可用**——二者不要求 M⁻¹ 对称）。
  * @param[in]  opts    迭代选项（`structSize` 须 == `sizeof(XfIterOpts)`；
  *                     **NULL = 全默认**）。
  * @param[out] report  迭代报告（**可空**；`structSize` 是**调用方写的 ABI
@@ -262,8 +291,8 @@ extern "C" {
  *         长度/值型/非 SPD 前提 `XF_LINALG_SHAPE`；预条件器不适用
  *         `XF_LINALG_PRECOND_APPLIC`；未达容差（含 breakdown）
  *         `XF_LINALG_NO_CONVERGE`；配额不足 `XF_OOM`；出现非有限值
- *         `XF_OVERFLOW`；未实现的 Krylov 族与 USER 族预条件器
- *         `XF_NOT_IMPLEMENTED`。
+ *         `XF_OVERFLOW`；未实现的 Krylov 族（`XF_ITER_CG_HYPER`）与 v1 布局的
+ *         USER 族预条件器 `XF_NOT_IMPLEMENTED`。
  * @note **失败时 x 保持调用方原值**（迭代在内部副本上进行）⇒ 调用方**必须**
  *       凭返回值判定成败，不能凭 x 的内容判定。
  */
@@ -302,9 +331,18 @@ XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x,
         if (kindRaw == static_cast<int32_t>(XF_ITER_PCG)) {
             /* 已实现：继续 */
         } else if (kindRaw == static_cast<int32_t>(XF_ITER_GMRES) ||
-                   kindRaw == static_cast<int32_t>(XF_ITER_BICGSTAB) ||
-                   kindRaw == static_cast<int32_t>(XF_ITER_CG_HYPER)) {
-            /* 逐个列出未实现的 Krylov 族：MILD，**绝不静默退回 PCG** */
+                   kindRaw == static_cast<int32_t>(XF_ITER_BICGSTAB)) {
+            /* ✅ **已接线**（裁定 209 ⑦ 的 G-1 · W34 交付）：转交层内接缝
+             *   `XfIter_SolveKrylov`（定义于 `Iter/IterKrylov.cpp` · 声明于
+             *   `LinalgInternal.h`）。
+             *   ⚠ **必须在此分派**（即在下面「对称性前提检查」**之前**）：
+             *   GMRES / BiCGSTAB 面向**非对称**算子 ⇒ 不要求 SPD ⇒ 一般声明
+             *   的矩阵**可达**（PCG 则在下面被 `XF_LINALG_SHAPE` 拒）。
+             *   ⚠ 接缝**自带完整校验与报告口径**（参数 → 选项 → 句柄 → 形状；
+             *   失败时只回填 status、x 逐位不变）⇒ 本入口不重复校验。*/
+            return XfIter_SolveKrylov(arena, mat, rhs, x, precond, opts, report);
+        } else if (kindRaw == static_cast<int32_t>(XF_ITER_CG_HYPER)) {
+            /* 未实现的 Krylov 族：MILD，**绝不静默退回别的算法** */
             return Fail(report, XF_NOT_IMPLEMENTED);
         } else {
             return Fail(report, XF_BAD_PARAM);   // 直解族（非 Krylov）或越界值
@@ -394,22 +432,30 @@ XfStatus XfIter_Solve(XfArena* arena, XfMat mat, XfField rhs, XfField x,
          *   `XfPrec_ApplyRaw` 对它可用 ⇒ 迭代路径上 **v2 USER 族可预条件**；
          *   **v1 布局**的 USER 族由**接缝自身**返 `XF_NOT_IMPLEMENTED`（MILD）⇒
          *   **同一码、同样明确失败** ⇒ **绝不静默降级**（0.1.0 纪律不变）。
-         *   ⇒ 故此处**不做**显式拒绝（否则会把 v2 也一起拒掉）。 */
-        if (kindOfPre == static_cast<int32_t>(XF_PRECOND_ILU0) ||
-            kindOfPre == static_cast<int32_t>(XF_PRECOND_ILUK) ||
-            kindOfPre == static_cast<int32_t>(XF_PRECOND_ILUT)) {
-            /* ⚠ **ILU 族在 PCG 路径上不适用**（负责人裁定）：XF 的 ILU 族只
-             *   消费矩阵的**存储半边**（对称矩阵只存下三角 ⇒ U 段只剩对角）
-             *   ⇒ M⁻¹ = D⁻¹L⁻¹ **非对称** ⇒ PCG 的共轭性不成立（实测对称性
-             *   缺陷 1.467e-02，而 IC 5.7e-17 / SA-AMG 2.2e-16 / NONE·JACOBI 0）。
-             *   ⇒ **快失败**：`XF_LINALG_PRECOND_APPLIC`（"预条件器与该矩阵
-             *   形状/对称性不符"——语义精确）。不拒则表现为"迭代到上限仍不
-             *   收敛"（`XF_LINALG_NO_CONVERGE`）⇒ 调用方会误以为是容差/规模
-             *   问题 ⇒ 诊断被误导。 */
-            return Fail(report, XF_LINALG_PRECOND_APPLIC);
-        }
+         *   ⇒ 故此处**不做**显式拒绝（否则会把 v2 也一起拒掉）。
+         *
+         * ⚠ **ILU 族不再在此按族拒绝**（ILU 可用于 PCG 的落地）：
+         *   ILU 族在**对称声明**的矩阵上走**对称一致**分解（完整对称算子 +
+         *   M = L·D·Lᵀ ⇒ M⁻¹ **对称正定**）⇒ **共轭性前提成立** ⇒ 可作 PCG
+         *   的预条件器。经典 ILU（一般声明的矩阵 ⇒ M = L·U ⇒ M⁻¹ = U⁻¹L⁻¹
+         *   **非对称**）由**本入口**（PCG 消费侧）判适用性并快失败
+         *   （`XF_LINALG_PRECOND_APPLIC`：同一码、同样明确失败）⇒ **绝不静默
+         *   降级**成无预条件（0.1.0 纪律不变）⇒ 诊断不被误导。
+         *   ⚠ **为什么判在这里、而不是裸通道接缝里**（裁定 210 ①）：接缝
+         *   `XfPrec_ApplyRaw` 是 **PCG 与 GMRES / BiCGSTAB 共用**的通用施加
+         *   通道 ⇒ 在那里拒绝会**误伤非对称族**（它们要的正是经典 ILU）⇒
+         *   **数据**（模式）在 Precond 层、**策略**（准不准进 CG 内层）在本
+         *   消费侧 ⇒ 经 `XfPrec_CgCompatible` 取数据、在本处作判定。 */
         if (preN != n) {
             return Fail(report, XF_LINALG_PRECOND_APPLIC);   // 形状不符
+        }
+        int32_t cgCompatible = 1;
+        st = XfPrec_CgCompatible(precond, &cgCompatible);
+        if (st != XF_OK) {
+            return Fail(report, st);
+        }
+        if (cgCompatible == 0) {
+            return Fail(report, XF_LINALG_PRECOND_APPLIC);   // 经典模式 ILU ⇒ CG 不适用
         }
         preKind = kindOfPre;
     }

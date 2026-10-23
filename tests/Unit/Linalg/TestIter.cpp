@@ -1134,6 +1134,39 @@ void CaseC_PrecondChannel()
         XF_ASSERT_LT(repIc.iterNums, repPlain.iterNums);
     }
 
+    // ③' **已实现的 Krylov 族**（GMRES / BiCGSTAB）经**公共入口**可达
+    //   （裁定 209 ⑦ 的 G-1：接线后 `opts->kind` 分派到层内接缝
+    //   `XfIter_SolveKrylov`）⇒ 本块验的是**公共路径**（不是接缝本身）⇒ 它是
+    //   「**接线是否真的生效**」的判据（接缝自身的 342 条断言在独立目标
+    //   `TestIterKrylovW34.cpp` 里）⇒ 两层证据互不替代。
+    {
+        const XfSolverKind kinds[2] = {XF_ITER_GMRES, XF_ITER_BICGSTAB};
+        for (int kk = 0; kk < 2; ++kk) {
+            XfIterOpts kopts = MakeOpts(kinds[kk], 5000, 1e-10, XF_ITER_INIT_ZERO);
+            std::vector<double> xk(static_cast<size_t>(n), kSentinel);
+            const XfField xfk = MakeField(static_cast<uint64_t>(120 + kk), xk.data(), n);
+            XfIterReport rk;
+            std::memset(&rk, 0, sizeof(rk));
+            rk.structSize = static_cast<int32_t>(sizeof(XfIterReport));
+            const XfStatus st = XfIter_Solve(arena, mat, rhs, xfk, nullptr, &kopts, &rk);
+            XF_ASSERT_OK(st);
+            XF_ASSERT_EQ(rk.converged, 1);
+            XF_ASSERT_EQ(rk.fallback, 0);      // 0.1.0 永不降级
+            XF_ASSERT_TRUE(rk.iterNums > 0);
+            // 后验残差（测试内现写的 SpMV）+ 与直解 oracle 对账
+            std::vector<double> axk(static_cast<size_t>(n), 0.0);
+            CsrSpMVsym(sp.rowPtr.data(), sp.colIdx.data(), sp.val.data(), n, xk.data(), axk.data());
+            std::vector<double> resk(static_cast<size_t>(n), 0.0);
+            for (int64_t i = 0; i < n; ++i) {
+                resk[static_cast<size_t>(i)] = b[static_cast<size_t>(i)] - axk[static_cast<size_t>(i)];
+            }
+            const double residRelK = Norm2(resk) / Norm2(b);
+            XF_ASSERT_TRUE(residRelK <= rk.tolUsed);
+            const double errK = RelErr2(xk, xref);
+            XF_ASSERT_TRUE(errK <= ForwardErrBound(cond, residRelK, n));
+        }
+    }
+
     // ④ 预条件器**形状不符** ⇒ XF_LINALG_PRECOND_APPLIC
     {
         // 用一个**阶数不同**（5 ≠ 36）的矩阵造预条件器 ⇒ 与本问题形状不符
@@ -1277,11 +1310,15 @@ void CaseD_FailureMatrix()
     }
 
     // ── XF_NOT_IMPLEMENTED：未实现的 Krylov 族（**逐个列出**）──
+    // ⚠ **判据随能力变严**（裁定 209 ⑦ 的 G-4）：`XF_ITER_GMRES` /
+    //   `XF_ITER_BICGSTAB` **已实现**（W34 落地 · 2026-10-23 由负责人接线）⇒
+    //   未实现列表**缩为只留 `XF_ITER_CG_HYPER`** ⇒ **判据只减不增**（不是
+    //   翻断言、也不是放宽）。
     {
         XfIterReport rep;
         std::memset(&rep, 0, sizeof(rep));
-        const XfSolverKind kinds[3] = {XF_ITER_GMRES, XF_ITER_BICGSTAB, XF_ITER_CG_HYPER};
-        for (int kk = 0; kk < 3; ++kk) {
+        const XfSolverKind kinds[1] = {XF_ITER_CG_HYPER};
+        for (int kk = 0; kk < 1; ++kk) {
             XfIterOpts o = opts;
             o.kind = kinds[kk];
             const XfStatus st = XfIter_Solve(arena, mat, rhs, xf, nullptr, &o, &rep);

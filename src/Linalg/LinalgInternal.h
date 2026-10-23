@@ -4,7 +4,7 @@
  *  文件:   LinalgInternal.h
  *  模块:   linalg（L2） / internal（L2 层内接缝的唯一事实源）
  *  职责:   L2 **层内接缝**（`XfCsr_*` / `XfVec_*` / `XfOper_*` / `XfPrec_*` /
- *          `XfDense_*` 共 30 个符号）的声明**唯一事实源**（跨 TU 接口只此一处）
+ *          `XfDense_*` / `XfIter_*` 共 **32** 个符号）的声明**唯一事实源**
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
@@ -33,15 +33,14 @@
  *------------------------------------------------------------------------------
  *  依赖:   linalg/sparse（XfMat / XfArena / XfStatus 的类型与句柄语义）、
  *          linalg/precond（XfPrecond 句柄类型）、math/value（XfScalar）
- *  导出:   XfCsr_PatternView、XfCsr_PatternWrite、XfCsr_ValueView、
- *          XfCsr_ValueWrite、XfCsr_Arena、XfCsr_AttachFactor、XfCsr_FactorBlock、
- *          XfCsr_StoreRowOwner、XfCsr_DomainNums、XfCsr_RowOwnerOf、
- *          XfCsr_DomainRange、XfCsr_ProbeSymmetry、XfCsr_SpMVRaw、
- *          XfCsr_SpMVTransposeRaw、XfCsr_SpMVRawSym、XfCsr_SpMVTransposeRawSym、
- *          XfCsr_SymbolicAnalyze、XfCsr_BandwidthOf、XfCsr_LdltApplyRaw、
- *          XfCsr_LdltCheckPositive、XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、
- *          XfOper_SpMV、XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe、
- *          XfDense_LuFactors、XfDense_LdltFactors、XfDense_QrFactors
+ *  导出:   XfCsr_PatternView、XfCsr_PatternWrite、XfCsr_ValueView、XfCsr_ValueWrite、
+ *          XfCsr_Arena、XfCsr_AttachFactor、XfCsr_FactorBlock、XfCsr_StoreRowOwner、
+ *          XfCsr_DomainNums、XfCsr_RowOwnerOf、XfCsr_DomainRange、XfCsr_ProbeSymmetry、
+ *          XfCsr_SpMVRaw、XfCsr_SpMVTransposeRaw、XfCsr_SpMVRawSym、XfCsr_SpMVTransposeRawSym、
+ *          XfCsr_SymbolicAnalyze、XfCsr_BandwidthOf、XfCsr_LdltApplyRaw、XfCsr_LdltCheckPositive、
+ *          XfVec_AxpyRaw、XfVec_ScalRaw、XfVec_DotRaw、XfOper_SpMV、
+ *          XfOper_SpMVTranspose、XfPrec_ApplyRaw、XfPrec_Describe、XfPrec_CgCompatible、
+ *          XfIter_SolveKrylov、XfDense_LuFactors、XfDense_LdltFactors、XfDense_QrFactors
  *  不变量: 本头**只声明不定义**；每条声明与定义处签名**逐字一致**
  *  线程:   immutable（纯声明，无共享可变状态）
  *------------------------------------------------------------------------------
@@ -72,6 +71,23 @@
  *                        「定义于」注里：`Sparse/Csr.cpp`、`Oper/Oper.cpp`、
  *                        `Precond/Precond.cpp`、`Dense/DenseFactor.cpp`、
  *                        `Dense/DenseQr.cpp`、`Solve/Solve.cpp`。
+ *      2026-10-23  rev5  **Krylov 族接缝并入 + 预条件器的 CG 适用性接缝**
+ *                        （负责人接线批 · D-10 裁定 210 ① / 裁定 209 ⑨）：
+ *                        ① **`XfIter_SolveKrylov` 并入本头**（定义于
+ *                           `Iter/IterKrylov.cpp`）—— W34 原先把声明放在同目录
+ *                           局部私有头 `Iter/IterKrylov.h`（该头不在其路权内）
+ *                           ⇒ 留下「L2 出现第二个接缝声明载体」的分叉 ⇒ **裁：
+ *                           并入本头**（唯一事实源纪律优先）⇒ 同目录私有头
+ *                           **删除** ⇒ **公共面零变化、ABI 快照零变化**（层内私有
+ *                           头不进 ABI 快照）；
+ *                        ② **新增 `XfPrec_CgCompatible`**（定义于
+ *                           `Precond/Precond.cpp`）：回答「该预条件器能否作**共轭
+ *                           梯度族**的预条件器」⇒ **数据在 Precond 层、策略在消费
+ *                           侧**（经典模式的 ILU ⇒ 0 ⇒ PCG 入口快失败
+ *                           `XF_LINALG_PRECOND_APPLIC`）⇒ 公共面零变化、ABI 快照
+ *                           零变化；
+ *                        ③ **同批订正（纯注释）**：职责行的符号计数 30 → **32**、
+ *                           「导出」清单补本节 2 个符号。
  *============================================================================*/
 #ifndef XF_LINALG_LINALGINTERNAL_H
 #define XF_LINALG_LINALGINTERNAL_H
@@ -80,6 +96,8 @@
 #include "XF/Linalg/Precond.h"
 // `XfScalar`（稠密族取因子接缝的因子元素类型；`Sparse.h` 不提供）。
 #include "XF/Math/Value.h"
+// `XfIterOpts` / `XfIterReport`（Krylov 族接缝的选项与报告；`Iter.h` 不回引本头 ⇒ 无环）。
+#include "XF/Linalg/Iter.h"
 
 #include <cstdint>
 
@@ -193,8 +211,13 @@ XfStatus XfOper_SpMVTranspose(XfMat mat, const double* x, double* y,
 /// @param[in]  work 调用方提供的暂存缓冲（长度 n；失败时其内容不确定）。
 /// @param[in]  n   向量长度（须 == 预条件器的阶数）。
 /// @return XF_OK；参数非法返回 XF_BAD_PARAM；阶数不符返回
-///         `XF_LINALG_PRECOND_APPLIC`；USER 族返回 `XF_NOT_IMPLEMENTED`；
-///         出现非有限值返回 XF_OVERFLOW。
+///         `XF_LINALG_PRECOND_APPLIC`；USER 族（v1 布局）返回
+///         `XF_NOT_IMPLEMENTED`；**因子奇异**（ILU / IC 族的主元为零）返回
+///         `XF_LINALG_SINGULAR`；出现非有限值返回 XF_OVERFLOW。
+/// @note ⚠ **本接缝对 ILU 的两种模式都忠实施加**（对称一致 ⇒ LDLᵀ；经典 ⇒ LU
+///       回代）⇒ **不判**「能不能进 CG 内层」——那是**消费侧**的策略（经
+///       `XfPrec_CgCompatible` 判）。⚠ 本接缝是 **PCG 与 GMRES / BiCGSTAB 共用**
+///       的**通用通道** ⇒ 在此处写族专属的准入规则会误伤另一族。
 XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
                           double* work, int64_t n);
 
@@ -204,6 +227,58 @@ XfStatus XfPrec_ApplyRaw(const XfPrecond* pre, const double* r, double* z,
 /// @param[out] n    阶数（可空）。
 /// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
 XfStatus XfPrec_Describe(const XfPrecond* pre, int32_t* kind, int64_t* n);
+
+/// 查预条件器**能否作共轭梯度族（PCG）的预条件器**（**策略在消费侧**）。
+/// @param[in]  pre        预条件器句柄。
+/// @param[out] compatible 1 = 可作 CG 族预条件器；0 = 不可（**不得**进 CG 内层）
+///                        （可空）。
+/// @return XF_OK；句柄非法返回 XF_BAD_PARAM。
+/// @note 判据只有一条：**ILU 族（ILU0 / ILUK / ILUT）且经典模式** ⇒ 0
+///       （M = L·U ⇒ M⁻¹ 非对称 ⇒ 共轭性前提不成立）；其余一律 1。
+/// @note **为什么数据归 Precond 层、策略归消费侧**：M⁻¹ 的对称性由**构造时的
+///       矩阵对称性声明**决定 ⇒ 只有 Precond 层知道 ⇒ 由本接缝回传；「哪个族
+///       需要对称正定」是**消费侧**的数学前提 ⇒ 不该写进施加通道。
+XfStatus XfPrec_CgCompatible(const XfPrecond* pre, int32_t* compatible);
+
+// ── Krylov 族迭代器的层内接缝（定义于 Iter/IterKrylov.cpp）────────────────────
+//
+//  ⚠ **为什么是层内私有头（公共面零变化）**：GMRES / BiCGSTAB **不是并列的公共
+//    入口** —— 公共面 `include/XF/Linalg/Iter.h` 的**唯一**求解入口
+//    `XfIter_Solve` 按 `opts->kind` 分派算法族 ⇒ 新族**必须经同一个入口**可达
+//    （另立公共入口即破坏性变更）⇒ 而分派点位于 `src/Linalg/Iter/Iter.cpp`（与
+//    其实现分属两个 TU）⇒ 故取**层内接缝**形态：定义在 `IterKrylov.cpp`、声明
+//    在本头（**唯一事实源**）⇒ 公共面零变化、ABI 快照零变化。
+/// Krylov 族求解（**GMRES(m) / BiCGSTAB**；不含 PCG —— PCG 由 `Iter.cpp` 承担）。
+/// @param[in]  arena   工作缓冲作用域（Krylov 的工作向量是 O(n) 级裸缓冲；
+///                     配额不足返回 XF_OOM）。
+/// @param[in]  mat     矩阵句柄（数值须已装配完成）。
+/// @param[in]  rhs     右端场（实向量；长度须 == 矩阵阶数；**只读**）。
+/// @param[out] x       解场（实向量；长度须 == 矩阵阶数；**整场写**）。
+/// @param[in]  precond 预条件器（**显式参数**；NULL = 不预条件；经层内裸通道接缝
+///                     `XfPrec_ApplyRaw` 施加 ⇒ 内建族与 v2 布局的 USER 族可用，
+///                     v1 布局的 USER 族返 XF_NOT_IMPLEMENTED）。
+/// @param[in]  opts    迭代选项（`structSize` 须 == `sizeof(XfIterOpts)`；`kind`
+///                     须 == `XF_ITER_GMRES` 或 `XF_ITER_BICGSTAB`）。
+/// @param[out] report  迭代报告（**可空**；`structSize` 是**调用方写的 ABI
+///                     版本门**，本入口**只清数据字段、不改写它**）。
+/// @return XF_OK（收敛）；参数非法 `XF_BAD_PARAM`；场未绑定 `XF_STALE_HANDLE`；
+///         长度/值型错配 `XF_LINALG_SHAPE`；预条件器不适用
+///         `XF_LINALG_PRECOND_APPLIC`；未达容差（含 breakdown）
+///         `XF_LINALG_NO_CONVERGE`；配额不足 `XF_OOM`；出现非有限值
+///         `XF_OVERFLOW`；`kind` 不是本入口承载的族 `XF_BAD_PARAM`
+///         （`XF_ITER_CG_HYPER` 返 `XF_NOT_IMPLEMENTED`，与族约定一致）。
+/// @note **失败时 x 保持调用方原值**（迭代在内部副本上进行）⇒ 调用方**必须**
+///       凭返回值判定成败，不能凭 x 的内容判定。
+/// @note **不要求 SPD**：GMRES / BiCGSTAB 面向**非对称**算子 ⇒ 本入口**不设**
+///       「矩阵须声明为对称」的前提（那是 PCG 的前提）；对称声明的矩阵按**对称
+///       补全**施加（与 `XfCsr_SpMVRawSym(symMode=1)` 同款）。
+/// @note ⚠ **GMRES 的重启长度 m = 30 是层内常量**（`XfIterOpts` 已冻结、无重启
+///       长度槽 ⇒ 新增即破坏性变更）⇒ **重启 GMRES 不保证 n 步内收敛**（那条
+///       只对**不重启**的 GMRES 成立）⇒ 若将来要开放 ⇒ 须走公共头评审 + ABI
+///       重基线。
+XfStatus XfIter_SolveKrylov(XfArena* arena, XfMat mat, XfField rhs, XfField x,
+                            const XfPrecond* precond, const XfIterOpts* opts,
+                            XfIterReport* report);
 
 // ── 稠密族的取因子接缝（定义于 Dense/DenseFactor.cpp 与 Dense/DenseQr.cpp）────
 //

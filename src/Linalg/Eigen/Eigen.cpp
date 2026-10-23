@@ -4,36 +4,36 @@
  *  文件:   Eigen.cpp
  *  模块:   linalg（L2） / eigen（对称 / 块特征值求解）
  *  职责:   实现 Eigen.h 的 7 个入口：对称特征路径（Lanczos + 三对角化 + 隐式位移 QL）
- *          与**块**特征路径（块 Krylov + 同一套 Rayleigh–Ritz）的求解器创建、谱区间
- *          选取、特征对/向量视图与报告，移位族的 A−σI 构造与挂接
+ *          与**块**特征路径（块 Krylov + 同一套 Rayleigh–Ritz）、**非对称四族分派**的
+ *          求解器创建、谱区间选取、特征对/向量视图与报告，移位族的 A−σI 构造与挂接
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **落地范围**：对称特征路径（`XF_EIGEN_LANCZOS_SYM`）、**块**特征路径
- *      （`XF_EIGEN_BLOCK_LANCZOS`，rev7）与移位求逆族的两个入口（rev6）；其余 3 个
- *      kind（LOBPCG / Arnoldi / Krylov–Schur）恒返 `XF_NOT_IMPLEMENTED`（MILD 级）。
- *      **禁止静默退回 Lanczos**：各族要的谱语义不同，拿到对称 Lanczos 的结果却
- *      以为拿到了块/非对称结果，比直接报错难查。
+ *      **落地范围**：`XF_EIGEN_LANCZOS_SYM`（对称）/ `XF_EIGEN_BLOCK_LANCZOS`（块，
+ *      rev7）/ 移位求逆族两入口（rev6）/ **非对称四族**（`LOBPCG` / `ARNOLDI` /
+ *      `KRYLOV_SCHUR` / `INVERSE_ITER`，W35 ⇒ 经层内接缝 `EigenAsym.cpp` 求解，本文件只做
+ *      **分派**）。**禁止静默退回 Lanczos**：各族谱语义不同，拿到对称结果却以为拿到块/
+ *      非对称结果，比直接报错难查。⇒ 非对称四族与对称两族共用同一套公共面（`Eigen.h`）
+ *      与同一组只读视图（`Ask*`）⇒ 谱语义不可能漂移。
  *
  *      **块路径复用单向量路径的机制，不另写一份**（rev7）：① 正交化用同一套
  *      `OrthoPass`（MGS）与 `OrthonormalizeBasis`；② Rayleigh–Ritz 用同一个
  *      `RayleighRitz`（显式投影 → Householder 三对角化 → 隐式位移 QL）；③ 选谱/回代/
  *      残差/报告用同一个 `FinalizeRitz`。**块情形的差别只在「多列基」**：块 Krylov
- *      空间按块宽 b 同时推进 b 列；投影 H 在精确算术下是**块三对角**（块 Lanczos
- *      递推的 T）⇒ 显式投影把它抹平成三对角 ⇒ **同一套 QL 即可解**（另写块 QL
- *      即「第二份谱求解器」，两者的谱语义会各自漂移）。
+ *      空间按块宽 b 同时推进 b 列；投影 H 在精确算术下是**块三对角**（块 Lanczos 递推
+ *      的 T）⇒ 显式投影把它抹平成三对角 ⇒ **同一套 QL 即可解**（另写块 QL 即「第二份
+ *      谱求解器」，两者的谱语义会各自漂移）。
  *
  *      **块路径的核心价值是「重数」**：块 Krylov 空间在每个特征子空间里取到
  *      min(b, 重数) 维 ⇒ b ≥ 重数时重数**一次取全**（单向量路径**结构上**做不到：
  *      它的 Krylov 空间只有一维切片）；b < 重数时靠**去正交重启**补齐。
  *
- *      **三对角化改走「显式投影」**（rev2，沿用）：Lanczos 递推在精确算术下把 A
- *      压成三对角 T，但 Krylov 空间饱和处基的正交性会退化 ⇒ Q(QᵀAQ) 不是 A 在
- *      span(Q) 上的**正交投影** ⇒ Ritz 残差被顶住（实测 7.7e-10）⇒ 改走显式投影。
+ *      **三对角化改走「显式投影」**（rev2，沿用）：Lanczos 递推在精确算术下把 A 压成
+ *      三对角 T，但 Krylov 空间饱和处基的正交性会退化 ⇒ Q(QᵀAQ) 不是 A 在 span(Q)
+ *      上的**正交投影** ⇒ Ritz 残差被顶住（实测 7.7e-10）⇒ 改走显式投影。
  *
- *      **矩阵视图由 Sparse 层提供，本层不持矩阵存储**：每步只需 y = A·x ⇒ 只索取
- *      **模式视图**（`XfCsr_PatternView`，层内私有头）与数值段（`XfMat_Data`）；
- *      **初值必须确定**：splitmix64 固定种子（禁 RNG）。
+ *      **矩阵视图由 Sparse 层提供，本层不持矩阵存储**：每步只需 y = A·x ⇒ 只索取 **模式视图**
+ *      （`XfCsr_PatternView`，层内私有头）与数值段（`XfMat_Data`）；**初值必须确定**：splitmix64 固定种子（禁 RNG）。
  *
  *      **出参是「指针槽」**（`XfEigen` 是不完整类型 ⇒ 第三参收 8 字节槽）。
  *      **Krylov 维数与 `howMany` 解耦**（裁定 116）：`m ≤ min(n, maxIter)`，按需增长。
@@ -119,6 +119,31 @@
  *                           不会出现两套语义；⑥ `report.converged` 的**字段语义不变**。
  *                        ⚠ **Ritz 值逐位会变**（提前停 ⇒ 子空间更小）⇒ 依赖旧口径的
  *                        调用点须复核（见冻结头 `Eigen.h` rev13 的登记）。
+ *      2026-10-23  rev9  **非对称四族接进公共入口**（W35 批次；此前恒返
+ *                        `XF_NOT_IMPLEMENTED`）：
+ *                        ① **只做分派、不写实现**：四个 kind（`XF_EIGEN_LOBPCG` /
+ *                           `XF_EIGEN_ARNOLDI` / `XF_EIGEN_KRYLOV_SCHUR` /
+ *                           `XF_EIGEN_INVERSE_ITER`）的求解交给层内接缝
+ *                           `EigenAsym.cpp` 的 `XfEigenAsym_Solve` ⇒ **公共面
+ *                           （`Eigen.h`）零改动 ⇒ ABI 零漂移**；
+ *                        ② **闸门放行**：`XfEigen_Create` 的实现状态门从「只许
+ *                           对称两族」改为「许已落地的六族」（未落地的族仍
+ *                           `XF_NOT_IMPLEMENTED` ⇒ **不**静默代跑）；
+ *                        ③ **结果缓冲零新增**：接缝的契约是「结果缓冲由调用方给」
+ *                           ⇒ 本层把 `XfEigenState` 里**本来就有的** `modes` /
+ *                           `vecs` / `imag` / `count` / `n` / `report` 交出去即可
+ *                           ⇒ **内部结构无需扩字段**、`Ask*` 一行未改 ⇒ 两族共用
+ *                           同一组只读视图 ⇒ 谱语义不可能漂移；
+ *                        ④ **移位矩阵可取到**：`XfEigen_AttachFactor` 挂接的矩阵
+ *                           存在 `self->shiftedMat` ⇒ 移位反迭代直接转交
+ *                           （**只有**该 kind 传它，其余 kind 传 `XF_HANDLE_NULL`）；
+ *                        ⑤ **失败语义与对称侧同口径**：一个都没收敛时**不置**
+ *                           `solved` ⇒ `Ask*` 返 `XF_BAD_PARAM`；不收敛但已算出
+ *                           一部分时**置** `solved` ⇒ 已算出的那部分可读；
+ *                        ⑥ **广义问题（B 非空）仍拒答**（`XF_NOT_IMPLEMENTED`）——
+ *                           与对称侧同一口径，**不**退化成标准问题。
+ *                        ⚠ **对称侧零回归**：`XfEigen_Solve` 的非对称分流在对称两族
+ *                        **之前**返回 ⇒ 对称两族的代码路径与数值**逐位不变**。
  *============================================================================*/
 #include "XF/Linalg/Eigen.h"
 
@@ -127,6 +152,7 @@
 #include "XF/Math/Value.h"
 
 #include "LinalgInternal.h"   // L2 层内接缝的唯一事实源（私有头，不进公共面）
+#include "EigenAsym.h"        // W35：非对称四族的层内接缝声明（私有头，不进公共面）
 
 #include <algorithm>
 #include <cmath>
@@ -2028,6 +2054,64 @@ XfStatus BuildShiftedMatrix(XfArena* arena, XfMat mat, double sigmaRe, bool comp
     return XF_OK;
 }
 
+// ── 非对称四族（W35 批次）⇒ 层内接缝 `EigenAsym.cpp` ─────────────────────────
+
+/// 已落地的**非对称**族？（W35 批次：LOBPCG / Arnoldi / Krylov–Schur / 移位反迭代）
+///
+/// @note 这四族的**谱语义各不相同**（LOBPCG 只吃对称算子、Arnoldi 与 Krylov–Schur
+///   吃一般矩阵、移位反迭代吃**调用方已分解**的移位矩阵）⇒ **不合并、不互相
+///   代跑**（拿到对称 Lanczos 的结果却以为拿到了非对称结果，比直接报错难查）。
+bool IsAsymKind(XfEigenKind kind)
+{
+    return (kind == XF_EIGEN_LOBPCG) || (kind == XF_EIGEN_ARNOLDI) ||
+           (kind == XF_EIGEN_INVERSE_ITER) || (kind == XF_EIGEN_KRYLOV_SCHUR);
+}
+
+/// 非对称四族的求解 ⇒ 转交层内接缝 `XfEigenAsym_Solve`（定义于 `EigenAsym.cpp`）
+///
+/// @param[in,out] self  求解器状态（结果写回 `modes` / `vecs` / `imag` / `count`
+///                      / `n` / `report`）
+/// @param[in]     a     问题矩阵
+/// @param[in]     mass  质量/内积矩阵（**可空** = 标准特征问题）
+/// @return XF_OK；参数非法 XF_BAD_PARAM；未收敛 XF_LINALG_NO_CONVERGE
+///         （**已收敛的那部分仍交付**）；其余码见 `EigenAsym.h` 的接缝契约。
+///
+/// @note **为什么结果缓冲能直接交出去**：接缝的契约是「**结果缓冲由调用方给**」
+///   （`EigenAsym.h`）⇒ 本层把状态对象里**本来就有的** `modes` / `vecs` /
+///   `imag` 指针槽与 `count` / `n` / `report` 交出去即可 ⇒ **`XfEigenState`
+///   无需扩任何字段**（内部结构与公共面都零变化 ⇒ ABI 零漂移）。
+/// @note **失败不出参**：接缝在失败时**不写**这些出参（除 `XF_LINALG_NO_CONVERGE`
+///   外一律不出参）⇒ 本层**只在接缝真的交付了结果**（`count >= 1`）时才置
+///   `solved = true` ⇒ 与对称侧「一个都没收敛 ⇒ `Ask*` 返 `XF_BAD_PARAM`」的
+///   语义**一致**（`FinalizeRitz` 的 `npick < 1` 早退同款）。
+/// @note **对称侧逐位不变**：本函数只在 `kind` 属非对称四族时被调用 ⇒ 对称两族
+///   的代码路径与数值**一行未动**。
+XfStatus SolveAsymPath(XfEigenState* self, XfMat a, XfMat mass)
+{
+    if (a == XF_HANDLE_NULL) {
+        return XF_BAD_PARAM;
+    }
+    if (mass != XF_HANDLE_NULL) {
+        // 广义问题需要 B 的分解，本层当前没有这条路径 ⇒ 明确拒答（**不**退化成
+        // 标准问题：那会给出错误的特征值）。与对称侧同一口径。
+        return XF_NOT_IMPLEMENTED;
+    }
+    // 移位矩阵**只有**移位反迭代用得到 ⇒ 其余 kind 传 `XF_HANDLE_NULL`
+    // （接缝按 kind 自己判是否需要它 ⇒ 传错不会被消费）。
+    const XfMat shifted =
+        (self->kind == XF_EIGEN_INVERSE_ITER) ? self->shiftedMat : XF_HANDLE_NULL;
+    const XfStatus st = XfEigenAsym_Solve(self->arena, a, &self->opts, shifted, &self->modes,
+                                          &self->vecs, &self->imag, &self->count, &self->n,
+                                          &self->report);
+    if (st != XF_OK && st != XF_LINALG_NO_CONVERGE) {
+        return st;   // 失败不出参（接缝已保证不写）
+    }
+    if (self->count >= 1) {
+        self->solved = true;   // 「已算出的那部分」可读（与对称侧同语义）
+    }
+    return st;
+}
+
 }  // namespace
 
 extern "C" {
@@ -2057,14 +2141,26 @@ XfStatus XfEigen_Create(XfArena* arena, const XfEigenOpts* opts, XfEigen* eigen)
     if (opts->kind == XF_EIGEN_NONE) {
         return XF_BAD_PARAM;
     }
-    // 未实现的算法族：MILD 级明确拒绝，**绝不**静默退回 Lanczos
+    // 已落地的算法族：**绝不**静默退回 Lanczos（各族要的谱语义不同，拿到对称
+    // Lanczos 的结果却以为拿到了块/非对称结果，比直接报错难查）
     //
-    // ⚠ **已落地的族**（rev7）：对称 Lanczos（`XF_EIGEN_LANCZOS_SYM`）与**块**
-    //   Lanczos（`XF_EIGEN_BLOCK_LANCZOS`）。两者是**不同的谱语义**（块路径在
-    //   特征子空间里一次取全 min(b, 重数) 维 ⇒ 重数天然正确）⇒ **各自一个
-    //   kind**，不合并、也不互相代跑。
-    if (opts->kind != XF_EIGEN_LANCZOS_SYM && opts->kind != XF_EIGEN_BLOCK_LANCZOS) {
-        return XF_NOT_IMPLEMENTED;
+    // ⚠ **对称两族**（rev7）：对称 Lanczos（`XF_EIGEN_LANCZOS_SYM`）与**块**
+    //   Lanczos（`XF_EIGEN_BLOCK_LANCZOS`）⇒ 两条路径都在**本文件**内求解。
+    // ⚠ **非对称四族**（W35 批次）：`XF_EIGEN_LOBPCG` / `XF_EIGEN_ARNOLDI` /
+    //   `XF_EIGEN_KRYLOV_SCHUR` / `XF_EIGEN_INVERSE_ITER` ⇒ 交给**层内接缝**
+    //   `EigenAsym.cpp` 的 `XfEigenAsym_Solve`（**公共面零变化** ⇒ ABI 零漂移）。
+    //   四族仍然**各自一个 kind**：LOBPCG 只吃对称算子、Arnoldi 与 Krylov–Schur
+    //   吃一般矩阵、移位反迭代吃**调用方已分解**的移位矩阵 ⇒ 不合并、不代跑。
+    switch (opts->kind) {
+        case XF_EIGEN_LANCZOS_SYM:
+        case XF_EIGEN_BLOCK_LANCZOS:
+        case XF_EIGEN_LOBPCG:
+        case XF_EIGEN_ARNOLDI:
+        case XF_EIGEN_INVERSE_ITER:
+        case XF_EIGEN_KRYLOV_SCHUR:
+            break;
+        default:
+            return XF_NOT_IMPLEMENTED;   // 未落地的族：明确拒绝（**不**静默代跑）
     }
     if (opts->kind == XF_EIGEN_BLOCK_LANCZOS && opts->blockSize < 0) {
         return XF_BAD_PARAM;  // 块宽非法（负数）；0 = 自动，> 0 = 显式块宽
@@ -2177,8 +2273,15 @@ XfStatus XfEigen_Solve(XfMat a, XfMat mass, const XfEigen* eigen)
     }
     XfEigenState* self = reinterpret_cast<XfEigenState*>(const_cast<XfEigen*>(eigen));
     // 防御：未实现的 kind 绝不在此处静默退回 Lanczos
+    //
+    // ⚠ **W35**：四个非对称 kind 已落地 ⇒ 转交**层内接缝** `EigenAsym.cpp`
+    //   （`XfEigenAsym_Solve`）⇒ **不**进入对称侧的求解路径 ⇒ 对称侧的代码
+    //   路径与数值**逐位不变**（对称侧的两族在本分支之后原样流动）。
     if (self->kind != XF_EIGEN_LANCZOS_SYM && self->kind != XF_EIGEN_BLOCK_LANCZOS) {
-        return XF_NOT_IMPLEMENTED;
+        if (!IsAsymKind(self->kind)) {
+            return XF_NOT_IMPLEMENTED;   // 未落地的族（`Create` 已拒，此处是第二道闸）
+        }
+        return SolveAsymPath(self, a, mass);
     }
     if (a == XF_HANDLE_NULL) {
         return XF_BAD_PARAM;

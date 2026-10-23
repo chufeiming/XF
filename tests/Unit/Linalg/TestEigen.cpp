@@ -499,7 +499,7 @@ struct EigenSlot {
     void SetSentinel() { p = &g_sentinel; }
 };
 
-// ── 用例 1：契约负路径（kind 校验 + 未实现算法族）──────────────────────────
+// ── 用例 1：契约负路径（kind 校验 + 未落地族拒收 + 已落地族被接受）──────────
 void CaseCreateContract(XfArena* arena)
 {
     // ① kind 为 NONE ⇒ 参数错误（契约明文），**不得**静默返回 0 阶
@@ -509,7 +509,11 @@ void CaseCreateContract(XfArena* arena)
         XF_ASSERT_ST(XfEigen_Create(arena, &o, slot.Slot()), XF_BAD_PARAM);
         XF_ASSERT_EQ(slot.p, static_cast<void*>(&g_sentinel));  // 失败不写出参
     }
-    // ② 未实现的算法族 ⇒ XF_NOT_IMPLEMENTED（**不得**静默退回 Lanczos）
+    // ② 非对称四族**已落地**（W35 批次，裁定 211）⇒ `XfEigen_Create` 必须
+    //    **接受**它们（rev13 及更早的「四族恒拒」契约已作废）
+    //    ⚠ **不断言 kind 归属**：句柄的 kind **不可从公共面读出** ⇒ 「不被静默
+    //    退回 Lanczos」这条只能由**外部基准对账**承担 ⇒ 见
+    //    `Unit/Linalg/TestEigenAsymW35.cpp`（伴随矩阵解析谱 · 稠密残差复核）。
     {
         const XfEigenKind kinds[] = {XF_EIGEN_LOBPCG,
                                      XF_EIGEN_ARNOLDI, XF_EIGEN_INVERSE_ITER,
@@ -517,8 +521,8 @@ void CaseCreateContract(XfArena* arena)
         for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); ++i) {
             XfEigenOpts o = BaseOpts(kinds[i], 10, XF_EIGEN_WHICH_SMALL);
             EigenSlot slot; slot.SetSentinel();
-            XF_ASSERT_ST(XfEigen_Create(arena, &o, slot.Slot()), XF_NOT_IMPLEMENTED);
-            XF_ASSERT_EQ(slot.p, static_cast<void*>(&g_sentinel));
+            XF_ASSERT_OK(XfEigen_Create(arena, &o, slot.Slot()));
+            XF_ASSERT_TRUE(slot.As() != nullptr);  // 出参被写出
         }
     }
     // ③ 非法枚举值

@@ -113,6 +113,41 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_iter CACHE INTERNAL "" FORCE)
 add_test(NAME unit_linalg_iter COMMAND xf_tests_linalg_iter)
 set_tests_properties(unit_linalg_iter PROPERTIES TIMEOUT 900)
 
+# ── L2 Krylov 族接缝单测（GMRES(m) + BiCGSTAB · W34 · 342 断言）──────────────────
+# ✅ 2026-10-23 接线（负责人集成验证 · 裁定 209 ⑦ 的 G-3 / 裁定 210）：层内接缝
+#   `XfIter_SolveKrylov` 的**数值内核**判据（与 XF 直解 LDLᵀ 及稠密 oracle 双向
+#   对账 · 4 个变异体全被咬住 · 跨进程 stdout 逐字节相同）⇒ **公共面零变化**
+#   （接缝声明在 `LinalgInternal.h`，不进公共面 ⇒ ABI 快照零变化）。
+# ⚠ 本目标验的是**接缝本身**；「**接线是否生效**」（公共路径）的判据在
+#   `unit_linalg_iter` 的 ③' 用例块与本目标的用例 G（公共路径与接缝**逐位相同**）
+#   ⇒ 两层证据互不替代。
+add_executable(xf_tests_linalg_iterkrylov Unit/Linalg/TestIterKrylovW34.cpp)
+target_link_libraries(xf_tests_linalg_iterkrylov PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_iterkrylov PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_iterkrylov CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_iterkrylov COMMAND xf_tests_linalg_iterkrylov)
+set_tests_properties(unit_linalg_iterkrylov PROPERTIES TIMEOUT 900)
+
+# ── L2 ILU 族「对称一致模式」单测（W36 · 224 断言）──────────────────────────────
+# ✅ 2026-10-23 接线（负责人集成验证 · 裁定 210 ②）：ILU 族在**对称声明**的矩阵上
+#   走对称一致模式（完整对称算子 + M = L·D·Lᵀ ⇒ M⁻¹ 对称正定 ⇒ PCG 前提成立）⇒
+#   判据：算子对称性缺陷 ~1e-16（ILU0 / ILUK）、kernel 与独立参考实现同序
+#   （max|Δ| = 7.105e-15）、ILU0 与 ILUK **不是别名**（max|M0−MK| = 7.42e-02）、
+#   PCG 迭代数下降（2D5pt n=36：19 → 11；3D7pt n=216：27 → 12）、经典模式的
+#   `Create` 在奇异矩阵上返 `XF_LINALG_PRECOND_APPLIC`。
+add_executable(xf_tests_linalg_precond_ilu Unit/Linalg/TestPrecondIluW36.cpp)
+target_link_libraries(xf_tests_linalg_precond_ilu PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_precond_ilu PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_precond_ilu CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_precond_ilu COMMAND xf_tests_linalg_precond_ilu)
+set_tests_properties(unit_linalg_precond_ilu PROPERTIES TIMEOUT 900)
+
 # ── L2 对称特征值单测（Lanczos + 正交化 + Rayleigh–Ritz，636 断言）──────────
 # ✅ 2026-10-20 接线（负责人集成验证）：判据① 闭式 λ_pq 逐阶相对误差 1.121e-14、
 #   稠密残差 6.557e-15、跨进程 stdout 逐字节相同 ⇒ 组员收工，真实实现进构建。
@@ -156,6 +191,22 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen_block CACHE INTERNAL "" FORCE
 
 add_test(NAME unit_linalg_eigen_block COMMAND xf_tests_linalg_eigen_block)
 set_tests_properties(unit_linalg_eigen_block PROPERTIES TIMEOUT 900)
+
+# ── L2 非对称特征值单测（W35 批次：LOBPCG / Arnoldi / Krylov–Schur / 移位反迭代）──
+# ✅ 2026-10-23 接线（负责人集成验证 · 裁定 211）：四个非对称 kind 由
+#   `Linalg/Eigen/EigenAsym.cpp` 的层内接缝 `XfEigenAsym_Solve` 承担 ⇒
+#   **外部基准对拍**（伴随矩阵解析谱 · 一维 Laplacian 闭式谱 · 稠密残差复核）⇒
+#   **公共面（`Eigen.h`）零改动**（ABI 快照零漂移，实测 rc=0）。
+#   实测：asserts=72 failed=0（接线前 asserts=41 failed=19）。
+add_executable(xf_tests_linalg_eigen_asym Unit/Linalg/TestEigenAsymW35.cpp)
+target_link_libraries(xf_tests_linalg_eigen_asym PRIVATE xf_linalg xf_math xf_core)
+target_include_directories(xf_tests_linalg_eigen_asym PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_linalg_eigen_asym CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_linalg_eigen_asym COMMAND xf_tests_linalg_eigen_asym)
+set_tests_properties(unit_linalg_eigen_asym PROPERTIES TIMEOUT 900)
 
 # ── L2 排序选项有效性单测（coarsenRatio 显式拒绝 + deep 在 ND/NDS 真实现）────
 # ✅ 2026-10-20 接线：`coarsenRatio` 由「全收」改「只收 0/0.1」（粗化未实现 ⇒

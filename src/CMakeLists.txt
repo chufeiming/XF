@@ -91,6 +91,15 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Ordering/Ordering.cpp
     Linalg/Backend/Stub.cpp
     Linalg/Eigen/Eigen.cpp
+    # ✅ `Linalg/Eigen/EigenAsym.cpp` **已接线**（2026-10-23，负责人集成验证 ·
+    #   裁定 211）：W35 批次的非对称四族（`XF_EIGEN_LOBPCG` / `ARNOLDI` /
+    #   `KRYLOV_SCHUR` / `INVERSE_ITER`）由层内接缝 `XfEigenAsym_Solve` 承担 ⇒
+    #   **六个 kind 全部落地**，`Eigen.cpp` 的公共入口按 `opts->kind` 分派到它 ⇒
+    #   **公共面（`Eigen.h`）零改动、ABI 快照零漂移**。
+    #   ⚠ **必须与 `Eigen.cpp` 同批落地**：只改 `Eigen.cpp` 而不加本行 ⇒ 链接期
+    #   `undefined reference to XfEigenAsym_Solve` ⇒ `xf_linalg` 目标链上的测试
+    #   **全部链不上**（构建期失败，不是运行期失败）。
+    Linalg/Eigen/EigenAsym.cpp
     Linalg/Precond/Precond.cpp
     # ✅ `Linalg/Precond/PrecondRaw.cpp` **已接线**（2026-10-21，负责人集成验证 · 裁定 147）：
     #   用户预条件器能力表的 **v2 布局**（末尾追加 `applyRaw` 裸通道槽）落地 ⇒
@@ -98,6 +107,13 @@ xf_add_library(xf_linalg SOURCES
     Linalg/Precond/PrecondRaw.cpp
     Linalg/Solve/Solve.cpp
     Linalg/Iter/Iter.cpp
+    # ✅ `Linalg/Iter/IterKrylov.cpp` **已接线**（2026-10-23，负责人集成验证 ·
+    #   裁定 209 ⑦ 的 G-2 / 裁定 210）：GMRES(m) / BiCGSTAB 的数值内核（W34
+    #   落地）⇒ 公共入口 `XfIter_Solve` 按 `opts->kind` 分派到它 ⇒ **公共面零
+    #   变化、ABI 快照零变化**（层内接缝 `XfIter_SolveKrylov`，声明于
+    #   `LinalgInternal.h`）。⚠ **公共入口是唯一入口**：不另立公共面 ⇒ 冻结契约
+    #   不破。
+    Linalg/Iter/IterKrylov.cpp
     Linalg/Dense/DenseBlas.cpp
     Linalg/Dense/DenseCheck.cpp
     Linalg/Dense/DenseFactor.cpp
@@ -116,8 +132,10 @@ xf_add_library(xf_linalg SOURCES
 #   ② **移位求逆族**（`XfEigen_BuildShifted` / `XfEigen_AttachFactor`，第二组员收工）：
 #      产出 A−σI（实移位继承对称性、复移位强制一般矩阵）、挂接调用方已分解的移位矩阵。
 #   ⇒ `Linalg/Eigen/Stub.cpp` **已删除**（7 个公共入口全部由真实实现承担）。
-#   ⚠ 仍恒返 `XF_NOT_IMPLEMENTED` 的：`XF_EIGEN_LOBPCG`/`ARNOLDI`/`KRYLOV_SCHUR`/
-#   `INVERSE_ITER` 四个 kind ⇒ 契约已由 `Eigen.h` rev7 写明该约定（**不伪装成功**）。
+#   ⚠ **四个非对称 kind 已于 2026-10-23 落地**（W35 批次 · 裁定 211）：`XF_EIGEN_LOBPCG` /
+#   `ARNOLDI` / `KRYLOV_SCHUR` / `INVERSE_ITER` 由 `Linalg/Eigen/EigenAsym.cpp` 承担 ⇒
+#   **六个 kind 全部落地**；`Eigen.h` rev14 已同步改写契约散文（**不伪装成功**的
+#   纪律不变：将来新增而未落地的族仍恒返 `XF_NOT_IMPLEMENTED`）。
 # ✅ **批次 4（2026-10-20，负责人集成验证，DENSE-TRANS）**：
 #   `Linalg/Dense/DenseTrans.cpp` **已接线** ⇒ 最后 5 个入口（`XfDense_Gemv`/`Gemm`/
 #   `Syrk`/`Trsv`/`Trsm`）由**真实实现**承担。

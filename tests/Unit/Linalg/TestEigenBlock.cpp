@@ -532,7 +532,7 @@ std::vector<double> SolveSpectrum(XfArena* arena, XfMat mat, XfEigenKind kind,
     return v;
 }
 
-// ── 用例 1：契约负路径（kind 校验 + 未实现算法族 + 块宽非法）────────────────
+// ── 用例 1：契约负路径（kind 校验 + 已落地族被接受 + 块宽非法）────────────────
 void CaseContract(XfArena* arena)
 {
     // ① 块 Lanczos **已落地** ⇒ 创建立即成功（**不得**再报未实现）
@@ -543,7 +543,11 @@ void CaseContract(XfArena* arena)
         XF_ASSERT_OK(XfEigen_Create(arena, &o, slot.Slot()));
         XF_ASSERT_TRUE(slot.As() != nullptr);
     }
-    // ② **其余**未实现的算法族仍恒返 XF_NOT_IMPLEMENTED（**不得**静默退回 Lanczos）
+    // ② **其余四个**非对称 kind **已落地**（W35 批次，裁定 211）⇒ `XfEigen_Create`
+    //    必须**接受**它们（rev13 及更早的「四族恒拒」契约已作废）
+    //    ⚠ **不断言 kind 归属**：句柄的 kind **不可从公共面读出** ⇒ 「不被静默
+    //    退回块 Lanczos」这条只能由**外部基准对账**承担 ⇒ 见
+    //    `Unit/Linalg/TestEigenAsymW35.cpp`。
     {
         const XfEigenKind kinds[] = {XF_EIGEN_LOBPCG, XF_EIGEN_ARNOLDI,
                                      XF_EIGEN_INVERSE_ITER, XF_EIGEN_KRYLOV_SCHUR};
@@ -551,8 +555,8 @@ void CaseContract(XfArena* arena)
             XfEigenOpts o = BaseOpts(kinds[i], 10, XF_EIGEN_WHICH_SMALL);
             EigenSlot slot;
             slot.SetSentinel();
-            XF_ASSERT_ST(XfEigen_Create(arena, &o, slot.Slot()), XF_NOT_IMPLEMENTED);
-            XF_ASSERT_EQ(slot.p, static_cast<void*>(&g_sentinel));
+            XF_ASSERT_OK(XfEigen_Create(arena, &o, slot.Slot()));
+            XF_ASSERT_TRUE(slot.As() != nullptr);  // 出参被写出
         }
     }
     // ③ 块宽非法（负数）⇒ 参数错误（0 = 自动，> 0 = 显式块宽）
@@ -597,7 +601,7 @@ void CaseContract(XfArena* arena)
         rep.structSize = static_cast<int32_t>(sizeof(XfEigenReport));
         XF_ASSERT_ST(XfEigen_AskReport(e, &rep), XF_BAD_PARAM);
     }
-    std::printf("[契约负路径] 块 kind 已落地；其余 4 个 kind 仍恒返 XF_NOT_IMPLEMENTED\n");
+    std::printf("[契约负路径] 六个 kind 全部已落地；未落地的族恒返 XF_NOT_IMPLEMENTED\n");
 }
 
 // ── 用例 2（判据 ①）：前 20 阶特征值与解析闭式解逐阶对拍 ───────────────────
