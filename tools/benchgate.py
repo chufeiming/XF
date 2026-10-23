@@ -1,0 +1,1295 @@
+#!/usr/bin/env python3
+#===============================================================================
+#  XF — 工业级 CAE 求解内核与引擎套件
+#------------------------------------------------------------------------------
+#  文件:   tools/benchgate.py
+#  模块:   tools / gate（G6 性能回归门禁）
+#  职责:   release 构型性能基线的**生成**与**比对判红**
+#          （`txt/XF/17_性能基准与验收.md §5`、`docs/BENCH/README.md`）
+#  版权:   Copyright (c) 2026 XF Project, Apache-2.0
+#------------------------------------------------------------------------------
+#  说明:
+#      **本工具是 G6 的实现**。此前 G6 只在文档里存在（`docs/README.md` 的 G6 行、
+#      `docs/BENCH/README.md` 的「更新流程」都指向 `tools/benchgate.py`），
+#      而该文件**并不存在** ⇒ 门禁**从未真正跑过**（假绿）。
+#      本工具把三件套补齐：生成器（--accept）、判定器（--check）、自检（--selftest）。
+#
+#      **判定口径（`17 篇 §5.1`：回退 >15% 判红）**：
+#        ① 时间：主指标 `best_ms`（min-of-N）的回退比 > 1.15 ⇒ 判红。
+#        ② 内存：`peak_bytes` 的回退比 > 1.15 ⇒ 判红。
+#        ③ 确定性指标（迭代数 / 因子非零元数 / 因子字节）**逐位相同**才通过
+#           ⇒ 变了即判红（它们不随挂钟抖动，是最硬的门禁）。
+#        ④ 残差：`resid_rel ≤ 请求容差`；解偏差 `rel_max_diff < 1e-10`
+#           （路线图 §1.5 ③ 的判据）⇒ 不满足即判红。
+#        ⑤ **复测确认**（`17 篇 §5.2` ③）：越限时**再独立跑一次**，
+#           两次都越限才判红 ⇒ 机器抖动不会造成假红。
+#        ⑥ 环境指纹变化（`17 篇 §4.7`/`§5.2` ④）⇒ 标 `ENV_CHANGED`、**不判定**，
+#           但**必须显式打印**（换机器不该判红，也不该默默判绿）。
+#        ⑦ 新增套件无基线可比 ⇒ 标 `NEW`、判黄（`17 篇 §5.2` ⑤）。
+#        ⑧ 基线缺失 / 为空 / 行格式非法 / 基线有而本次没测 ⇒ **判红**。
+#
+#      ⚠ **本轮（rev2）只改了「自检的对照设计」，判定规则一条未改**：
+#        ① 判红项分两类：**确定性类**（迭代数 / 因子指纹 / 残差 / 解偏差 /
+#           采样次数 / 内层批次数 / 套件缺失 / 基线结构问题 —— **与宿主负载
+#           无关**）与 **挂钟类**（`best_ms` / `peak_bytes` 回退 —— **随共享
+#           机器负载摆动**）。分类只用于「自检拿什么当通过依据」与「输出标注」。
+#        ② 自检的阴性对照（②④）改为断言「**无确定性类判红**」，
+#           挂钟类红项**必须显式打印**（不许静默忽略）。
+#        ③ 阳性对照（③）额外断言「红项属挂钟类且无确定性类红」。
+#        ④ 新增 `--suites` / `--repeats`：缩小采集范围与采样次数（**不改判据**），
+#           供 ctest 在非 release 构型下跑**受限档**自检。
+#
+#      ⚠ **与 `17 篇 §5.2` 的一处偏离（已登记、已说明理由）**：该节写
+#        「NOISY（stddev>5%）⇒ 不作门禁判定」。本实现**不采用**该抑制项：
+#        实测本宿主是**共享的 WSL2 虚拟机**（采集期负载均值 38.5 / 36 vCPU），
+#        单个样本的 stddev 常态 > 5% ⇒ 若照该节抑制，**所有套件恒不判定**
+#        ⇒ 门禁退化成永远绿的空门禁（假绿）。改用该节自己的**两次重测**作抑制项：
+#        越限须**两次都越限**才判红。⇒ **判红面只增不减 ⇒ 判据只加严**。
+#      ⚠ **与 `17 篇 §4.2` 的一处偏离**：采样次数不是「CI 5 次」，而是按套件
+#        取 30/10/5/3 次（依据见 `tools/bench/BenchMain.cpp` 的清单注释与
+#        `docs/DEFECTS/evidence/bench_gate_baseline.md` 的实测）。
+#        **回退阈值 15% 未动**。
+#
+#      **退出码语义**（每次运行都在末尾打印）：
+#        `0` = 绿（无判红项）· `1` = 红（有判红项）· `2` = 基础设施/用法错误
+#        （二进制缺失、驱动运行失败、参数非法）。
+#------------------------------------------------------------------------------
+#  依赖:   Python 3.9+ 标准库（argparse/hashlib/json/os/pathlib/platform/
+#          re/shutil/statistics/subprocess/sys/tempfile/time）
+#  导出:   main()（CLI：--accept / --check / --fingerprint / --selftest）
+#  不变量: ① 零第三方依赖
+#          ② 幂等：同一棵树重复运行，**比对域**逐字节相同
+#             （挂钟读数与时间戳被显式排除，比对规则见 `--fingerprint`）
+#          ③ 判据只加严：任何「不判定」都必须显式打印
+#  线程:   non-thread-safe（串行采集）
+#------------------------------------------------------------------------------
+#  变更:
+#      2026-10-23  rev1  初版（G6 门禁落地：--accept 生成 / --check 判红 /
+#                    --fingerprint 比对域指纹 / --selftest 阳性对照与阴性对照）
+#      2026-10-23  rev2  假红修复（**判定规则未改**）：判红项分「确定性/挂钟」
+#                    两类并标注输出；自检 ②④ 改为断言「无确定性类判红」、
+#                    ③ 增加「红项属挂钟类且无确定性类红」断言；⑤⑥⑦⑧ 全部
+#                    改走真实 CLI 路径；新增 --suites / --repeats（受限采集，
+#                    不改判据）供 ctest 非 release 构型使用。
+#      2026-10-23  rev3  ③ 的**判别力加固**（**判定规则仍未改**）：新增断言
+#                    「挂钟类红项里至少有一条引用的『基线 <num> ms』= 被篡改后
+#                    的 best_ms（相对误差 ≤ 1e-3）」⇒ ⇒ 排除「永远判红的门禁
+#                    也能过 ③」这一形态；解析不到 ⇒ **判失败**（不静默跳过）。
+#                    自检项数 16 ⇒ **17**。
+#===============================================================================
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import platform
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+#: **判据分类**（供自检按类判定；**不改变任何判据本身**）
+#:
+#: · `CLS_DET`（确定性类）：迭代数 / 因子非零元数 / 因子字节 / 相对残差 /
+#:   解偏差 / 采样次数 / 内层批次数 / 套件缺失 / 基线结构问题
+#:   —— 这些量**不随机器负载变** ⇒ 任何时候都应当逐位成立。
+#: · `CLS_WALL`（挂钟类）：时间回退（`best_ms`）/ 峰值内存回退（`peak_bytes`）
+#:   —— **随宿主负载与分配器状态波动** ⇒ 在共享机器上，「两次测量之间」可能
+#:   仅因负载差就超过 15% ⇒ **自检的对照不得拿它们当通过与否的依据**。
+CLS_DET = "确定性"
+CLS_WALL = "挂钟"
+
+#: 判定阈值（`17 篇 §5.1`）—— **本轮未改**（只改了自检的对照设计）
+REGRESSION_LIMIT = 1.15          #: 回退 >15% 判红
+RESID_REL_LIMIT_REL = 1.0       #: 残差硬上界 = 请求容差（相对）
+REL_MAX_DIFF_LIMIT = 1e-10       #: 直解解 vs 迭代解的偏差上限（路线图 §1.5 ③）
+#: 基线里**必须存在**的元数据（缺一 ⇒ 基线没有钉住被测对象 ⇒ 判红）
+REQUIRED_META = (
+    "env.preset",
+    "env.build_type",
+    "env.compiler",
+    "env.flags",
+    "env.cpu_model",
+    "env.cores",
+    "env.os",
+    "env.commit",
+    "env.dirty",
+    "env.dirty_measured",
+    "env.peak_basis",
+    "meta.baseline_kind",
+)
+
+#: 参与「环境指纹」比对的键（变化 ⇒ ENV_CHANGED ⇒ 不判定）
+ENV_FINGERPRINT_KEYS = (
+    "env.preset",
+    "env.build_type",
+    "env.compiler",
+    "env.flags",
+    "env.lto",
+    "env.cpu_model",
+    "env.cores",
+    "env.memory_gb",
+    "env.os",
+    "env.peak_basis",
+)
+
+#: 套件行里**必须存在**的键（缺一 ⇒ 行格式非法 ⇒ 判红）
+REQUIRED_SUITE_KEYS = (
+    "suite",
+    "metric",
+    "best_ms",
+    "median_ms",
+    "samples",
+    "inner",
+    "peak_bytes",
+    "n",
+)
+
+#: 套件行里**参与比对域**的键（挂钟与时间戳被显式排除 ⇒ 指纹可复现）
+FINGERPRINT_SUITE_KEYS = (
+    "suite",
+    "metric",
+    "samples",
+    "inner",
+    "warmup",
+    "n",
+    "target_n",
+    "target_status",
+    "peak_basis",
+    "iters",
+    "resid_rel",
+    "factor_nums",
+    "factor_bytes",
+    "rel_max_diff",
+    "det_stable",
+    "status",
+)
+
+#: 参与「比对域」的元数据键。
+#: ⚠ **显式排除**：`env.timestamp`（每次都变，`17 篇 §5.3` 明令列出以提醒）、
+#:   `env.load_avg`（机器负载，逐次变）、`env.commit` / `env.dirty`（**版本控制
+#:   状态**：同一构建的重复采集期间若他人提交，指纹不该跟着变——被测对象的同一性
+#:   由「确定性读数（迭代数/残差/因子指纹）」在指纹里体现，而不是由提交号体现）。
+FINGERPRINT_META_KEYS = tuple(
+    k for k in REQUIRED_META
+    if k not in ("env.timestamp", "env.commit", "env.dirty")
+) + (
+    "env.binary_sha256",
+    "env.build_identity",
+    "meta.baseline_kind",
+    "meta.regression_baseline",
+    "meta.sampling",
+    "meta.judgement",
+    "meta.metric_def",
+    "meta.generated_by",
+)
+
+
+class BenchError(Exception):
+    """基础设施/用法错误（⇒ 退出码 2）。"""
+
+
+# ── 通用小工具 ─────────────────────────────────────────────────────────────
+def parse_kv_tokens(tokens):
+    """把 `key=value` 记号解析成 dict（**重复键判红**，不静默取最后一个）。"""
+    out = {}
+    for tok in tokens:
+        if "=" not in tok:
+            raise ValueError(f"记号不是 key=value：{tok!r}")
+        key, _, val = tok.partition("=")
+        if key in out:
+            raise ValueError(f"重复键：{key!r}")
+        out[key] = val
+    return out
+
+
+def parse_meta_line(line):
+    """解析 `key = value` 形式的元数据行 ⇒ (key, value)；不匹配时返回 None。"""
+    m = re.match(r"^([A-Za-z_][A-Za-z0-9_.\-]*)\s*=\s*(.*)$", line)
+    if not m:
+        return None
+    return m.group(1), m.group(2).strip()
+
+
+def to_float(value, what):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} 不是数值：{value!r}")
+
+
+def to_int(value, what):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{what} 不是整数：{value!r}")
+
+
+# ── 基线文件的读 ───────────────────────────────────────────────────────────
+def read_baseline(path):
+    """读基线文件 ⇒ (meta, suites, findings)
+
+    findings 非空 ⇒ 基线本身有问题（缺失/为空/格式非法）⇒ 调用方判红。
+    """
+    findings = []
+    meta = {}
+    suites = []
+    p = pathlib.Path(path)
+    if not p.is_file():
+        return meta, suites, [f"基线文件缺失：{p}"]
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError as exc:
+        return meta, suites, [f"基线文件不可读：{p}（{exc}）"]
+
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            continue
+        if line.startswith("suite="):
+            try:
+                rec = parse_kv_tokens(line.split())
+            except ValueError as exc:
+                findings.append(f"基线第 {lineno} 行格式非法：{exc}")
+                continue
+            missing = [k for k in REQUIRED_SUITE_KEYS if k not in rec]
+            if missing:
+                findings.append(
+                    f"基线第 {lineno} 行缺字段：{'、'.join(missing)}")
+                continue
+            try:
+                rec["_best_ms"] = to_float(rec["best_ms"], "best_ms")
+                rec["_median_ms"] = to_float(rec["median_ms"], "median_ms")
+                rec["_samples"] = to_int(rec["samples"], "samples")
+                rec["_peak_bytes"] = to_int(rec["peak_bytes"], "peak_bytes")
+                rec["_n"] = to_int(rec["n"], "n")
+            except ValueError as exc:
+                findings.append(f"基线第 {lineno} 行格式非法：{exc}")
+                continue
+            suites.append(rec)
+            continue
+        kv = parse_meta_line(line)
+        if kv is not None:
+            key, val = kv
+            if key in meta:
+                findings.append(f"基线第 {lineno} 行元数据键重复：{key}")
+                continue
+            meta[key] = val
+            continue
+        findings.append(f"基线第 {lineno} 行既不是注释、也不是 key=value：{line[:60]!r}")
+
+    if not suites:
+        findings.append("基线里没有任何套件行（基线为空）")
+    missing_meta = [k for k in REQUIRED_META if k not in meta]
+    if missing_meta:
+        findings.append(
+            f"基线未钉住被测对象，缺元数据：{'、'.join(missing_meta)}")
+    seen = set()
+    for rec in suites:
+        name = rec["suite"]
+        if name in seen:
+            findings.append(f"基线里套件重复：{name}")
+        seen.add(name)
+    return meta, suites, findings
+
+
+def fingerprint(meta, suites):
+    """比对域指纹（**排除挂钟读数与时间戳** ⇒ 同树重复采集逐字节相同）。"""
+    lines = []
+    for key in sorted(FINGERPRINT_META_KEYS):
+        if key == "env.timestamp":
+            continue
+        if key in meta:
+            lines.append(f"{key}={meta[key]}")
+    for rec in sorted(suites, key=lambda r: r["suite"]):
+        for key in FINGERPRINT_SUITE_KEYS:
+            if key in rec:
+                lines.append(f"{rec['suite']}.{key}={rec[key]}")
+    blob = "\n".join(lines) + "\n"
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest(), blob
+
+
+# ── 环境指纹的采集 ─────────────────────────────────────────────────────────
+def _read_first(path, prefix):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith(prefix):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def collect_cpu_info():
+    """⇒ (cpu_model, 逻辑核数, 物理核数)"""
+    model = ""
+    logical = os.cpu_count() or 0
+    physical = 0
+    try:
+        text = pathlib.Path("/proc/cpuinfo").read_text(encoding="utf-8",
+                                                        errors="replace")
+    except OSError:
+        text = ""
+    pairs = set()
+    phys_id = "0"
+    core_id = ""
+    for line in text.splitlines():
+        if line.startswith("model name") and not model:
+            model = line.split(":", 1)[1].strip()
+        if line.startswith("physical id"):
+            phys_id = line.split(":", 1)[1].strip()
+        elif line.startswith("core id"):
+            core_id = line.split(":", 1)[1].strip()
+            pairs.add((phys_id, core_id))
+    if pairs:
+        physical = len(pairs)
+    return model or platform.processor() or "unknown", logical, physical
+
+
+def collect_memory_gb():
+    raw = _read_first("/proc/meminfo", "MemTotal:")
+    if not raw:
+        return "unknown"
+    m = re.search(r"(\d+)", raw)
+    if not m:
+        return "unknown"
+    return f"{int(m.group(1)) / (1024.0 * 1024.0):.1f}"
+
+
+def collect_load_avg():
+    try:
+        return pathlib.Path("/proc/loadavg").read_text(
+            encoding="utf-8").split()[0]
+    except (OSError, IndexError):
+        return "unknown"
+
+
+def collect_git(root, need_status=True):
+    """⇒ (commit, dirty 描述, 被测源(src/include)是否被改)
+
+    ⚠ `need_status=False` ⇒ **不扫工作树**（`git status --porcelain` 在本宿主
+      要 10–55 s：工作树在 `/mnt/e`（drvfs）上、机器常处于满载 ⇒ 每次 CLI 调用
+      都要付这笔固定开销，而自检要拉起 5 次 CLI）。
+      **`--check` 不需要脏树信息**：`env.dirty` / `env.dirty_measured` **不在**
+      `ENV_FINGERPRINT_KEYS` 里 ⇒ 脏树**不参与** ENV_CHANGED 判定 ⇒ 采集它对
+      判定**零影响** ⇒ `--check` 跳过（**`--accept` 写基线时仍然完整记录**
+      ⇒ 基线里的归因信息不丢）。⚠ **这是采集侧的成本优化，不是判据变更**。
+    """
+    def git(*args):
+        try:
+            # ⚠ `core.quotepath=false`：否则 git 把非 ASCII 路径转义成八进制
+            #   （实测 `"txt/XF/18_\345\212\237..."`）⇒ 元数据不可读。
+            out = subprocess.run(
+                ["git", "-C", str(root), "-c", "core.quotepath=false"] + list(args),
+                capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return out.stdout.strip() if out.returncode == 0 else ""
+
+    commit = git("rev-parse", "HEAD")
+    if not need_status:
+        return commit or "unknown", "(未采集：--check 不比对脏树)", "(未采集：--check 不比对脏树)"
+    status = git("status", "--porcelain")
+    if not commit:
+        return "unknown", "unknown", "unknown"
+    files = [ln[3:] for ln in status.splitlines() if len(ln) > 3]
+    measured_dirty = [f for f in files
+                      if f.startswith("src/") or f.startswith("include/")]
+    listed = ", ".join(sorted(files)[:8])
+    if len(files) > 8:
+        listed += f", …（共 {len(files)} 个文件）"
+    dirty = "clean" if not files else f"dirty: {listed}"
+    if measured_dirty:
+        measured = f"dirty: {'、'.join(sorted(measured_dirty)[:8])}"
+    else:
+        measured = "clean"
+    return commit, dirty, measured
+
+
+def collect_flags(build_dir, root):
+    """从 compile_commands.json 取被测目标的**真实编译旗串**（`17 篇 §4.7`）。"""
+    cc = pathlib.Path(build_dir) / "compile_commands.json"
+    if not cc.is_file():
+        return "unknown"
+    try:
+        data = json.loads(cc.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "unknown"
+    for entry in data:
+        if not str(entry.get("file", "")).endswith("BenchMain.cpp"):
+            continue
+        cmd = entry.get("command") or " ".join(entry.get("arguments", []))
+        # ⚠ **必须用 shlex 切分**：旗串里有带空格的宏定义
+        #   （`-DXF_BUILD_COMPILER="\"GNU 15.2.0\""`）⇒ 朴素 split 会把它截断。
+        try:
+            tokens = shlex.split(cmd)
+        except ValueError:
+            tokens = cmd.split()
+        flags = []
+        skip_next = False
+        for tok in tokens:
+            if skip_next:
+                skip_next = False
+                continue
+            if tok == "-o":
+                skip_next = True
+                continue
+            if tok.startswith("-"):
+                flags.append(tok)
+        text = " ".join(flags)
+        return text.replace(str(root), "$SRC")
+    return "unknown"
+
+
+def collect_cache(build_dir):
+    """从 CMakeCache.txt 取构建类型 / LTO / 编译器。"""
+    out = {"build_type": "unknown", "lto": "unknown", "compiler": "unknown"}
+    cache = pathlib.Path(build_dir) / "CMakeCache.txt"
+    if not cache.is_file():
+        return out
+    try:
+        text = cache.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        for key, target in (("CMAKE_BUILD_TYPE:", "build_type"),
+                            ("XF_LTO:", "lto"),
+                            ("CMAKE_CXX_COMPILER:", "compiler")):
+            if line.startswith(key):
+                out[target] = line.split("=", 1)[1].strip()
+    return out
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return "unknown"
+    return h.hexdigest()
+
+
+def collect_env(root, build_dir, binary, preset, peak_basis, build_identity,
+                need_dirty=True):
+    cpu_model, logical, physical = collect_cpu_info()
+    commit, dirty, measured_dirty = collect_git(root, need_dirty)
+    cache = collect_cache(build_dir)
+    # 编译器标识：从构建标识 `XF 0.2.0 [Release GNU 15.2.0]` 里拆出构型与编译器
+    m = re.search(r"\[(?P<type>\S+)\s+(?P<compiler>[^\]]+)\]", build_identity or "")
+    if m:
+        compiler = f"{m.group('compiler').strip()} ({cache['compiler']})"
+        build_type = m.group("type")
+    else:
+        compiler = cache["compiler"]
+        build_type = cache["build_type"]
+    return {
+        "env.preset": preset,
+        "env.build_type": build_type or cache["build_type"],
+        "env.compiler": compiler,
+        "env.flags": collect_flags(build_dir, root),
+        "env.lto": cache["lto"],
+        "env.cpu_model": cpu_model,
+        "env.cores": f"{logical} logical / {physical} physical",
+        "env.memory_gb": collect_memory_gb(),
+        "env.os": platform.platform(),
+        "env.commit": commit,
+        "env.dirty": dirty,
+        "env.dirty_measured": measured_dirty,
+        "env.timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "env.load_avg": collect_load_avg(),
+        "env.peak_basis": peak_basis,
+        "env.binary_sha256": sha256_of(binary),
+        "env.build_identity": build_identity,
+    }
+
+
+# ── 驱动程序的调用 ─────────────────────────────────────────────────────────
+def bench_binary(root, build_dir, binary):
+    if binary:
+        p = pathlib.Path(binary)
+        if not p.is_file():
+            raise BenchError(f"基准二进制不存在：{p}")
+        return p
+    for cand in (pathlib.Path(build_dir) / "xf_bench",
+                 pathlib.Path(root) / "build" / "release" / "xf_bench"):
+        if cand.is_file():
+            return cand
+    raise BenchError(f"找不到 xf_bench（试 --build-dir 或 --binary）")
+
+
+def run_driver(binary, args, timeout=3600, retries=2):
+    """跑一次驱动 ⇒ stdout。
+
+    ⚠ **有界重试**：本宿主是**共享的 WSL2 虚拟机**，负载高峰时 `subprocess`
+      可能瞬时失败（fork 的 EAGAIN / 驱动自身 OOM）⇒ 这类**基础设施抖动**不应
+      被记成「门禁基础设施错误」而应被重试。**重试不改变任何判据**，只是把
+      瞬时故障与真实故障分开；重试次数耗尽仍失败 ⇒ 照旧报 rc=2。
+    """
+    last = ""
+    for attempt in range(retries + 1):
+        try:
+            proc = subprocess.run([str(binary)] + list(args), capture_output=True,
+                                  text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            last = f"驱动超时：{' '.join(args)}（{exc}）"
+        except OSError as exc:
+            last = f"驱动无法执行：{exc}"
+        else:
+            if proc.returncode == 0:
+                return proc.stdout
+            last = (f"驱动失败（rc={proc.returncode}）：{' '.join(args)}\n"
+                    f"{proc.stderr.strip()}")
+        if attempt < retries:
+            time.sleep(5.0)
+            print(f"benchgate: 驱动瞬时失败，{5}s 后重试（{attempt + 1}/{retries}）"
+                  f"：{last.splitlines()[0] if last else ''}", flush=True)
+    raise BenchError(last)
+
+
+def read_manifest(binary):
+    """读驱动吐出的套件清单（**清单的唯一来源是 C++ 侧**）。"""
+    out = run_driver(binary, ["--list"])
+    suites = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith("suite="):
+            continue
+        try:
+            rec = parse_kv_tokens(line.split())
+        except ValueError as exc:
+            raise BenchError(f"驱动清单行无法解析：{exc}")
+        suites.append(rec)
+    if not suites:
+        raise BenchError("驱动清单为空")
+    return suites
+
+
+def measure_suite(binary, spec, repeats=0):
+    """跑一个套件 ⇒ 读数字典（含确定性指标）。
+
+    `repeats > 0` ⇒ 覆盖驱动的采样次数（`--repeats=N`）。
+    ⚠ 覆盖会改变 `samples=` ⇒ **基线与比对必须用同一个 repeats**，否则
+      「采样次数与基线不一致」会按**确定性类**判红（这是设计意图，不是缺陷）。
+    """
+    args = ["--suite=" + spec["suite"]]
+    if repeats and repeats > 0:
+        args.append("--repeats=%d" % repeats)
+    out = run_driver(binary, args)
+    line = ""
+    for raw in out.splitlines():
+        if raw.strip().startswith("suite="):
+            line = raw.strip()
+    if not line:
+        raise BenchError(f"套件 {spec['suite']} 没有输出读数行")
+    try:
+        rec = parse_kv_tokens(line.split())
+    except ValueError as exc:
+        raise BenchError(f"套件 {spec['suite']} 读数行无法解析：{exc}")
+    for key in ("best_ms", "median_ms", "stddev_pct", "cold_ms", "resid_rel",
+                "rel_max_diff"):
+        if key in rec:
+            rec["_" + key] = to_float(rec[key], key)
+    for key in ("samples", "peak_bytes", "iters", "n", "target_n", "factor_nums",
+                "factor_bytes", "det_stable"):
+        if key in rec:
+            rec["_" + key] = to_int(rec[key], key)
+    if rec.get("status") != "XF_OK":
+        raise BenchError(f"套件 {spec['suite']} 状态非 XF_OK：{rec.get('status')}")
+    if rec.get("det_stable") not in (None, "1"):
+        raise BenchError(f"套件 {spec['suite']} 确定性自检失败（多轮读数不一致）")
+    return rec
+
+
+def measure_all(binary, manifest, tier, only=None, repeats=0):
+    """按档位采集 ⇒ (读数列表, 跳过的套件名列表)。"""
+    results = []
+    skipped = []
+    for spec in manifest:
+        if only and spec["suite"] not in only:
+            skipped.append(spec["suite"])
+            continue
+        if tier != "all" and spec.get("tier") != tier:
+            skipped.append(spec["suite"])
+            continue
+        results.append(measure_suite(binary, spec, repeats))
+    return results, skipped
+
+
+# ── 判定 ───────────────────────────────────────────────────────────────────
+def env_changed(base_meta, cur_meta):
+    """⇒ (是否变化, 变化项列表)"""
+    diffs = []
+    for key in ENV_FINGERPRINT_KEYS:
+        b = base_meta.get(key)
+        c = cur_meta.get(key)
+        if b is None or c is None:
+            continue
+        if b != c:
+            diffs.append(f"{key}: 基线={b!r} 本次={c!r}")
+    return (len(diffs) > 0), diffs
+
+
+def judge_suite(base, cur, spec):
+    """比对一个套件 ⇒ 判红项 / 判黄项 / 说明 / 时间回退比。
+
+    判红项 = 必须修的；黄项 = 登记但不阻断。
+    ⚠ 每条判红/判黄都带**判据类别**（`CLS_DET` 确定性 / `CLS_WALL` 挂钟）⇒
+      自检据此区分「环境漂移」与「真缺陷」（**判据本身不因分类而变**）。
+    """
+    red = []
+    yellow = []
+    notes = []
+
+    # ① 采样次数与内层批次数必须一致（否则 min-of-N 与不同批次的数不可比 ——
+    #    `17 篇 §5.3` 的「采样次数显式」精神）—— **确定性类**
+    if base["_samples"] != cur.get("_samples"):
+        red.append((CLS_DET, f"采样次数与基线不一致（基线 {base['_samples']} / 本次 "
+                             f"{cur.get('_samples')}）⇒ 不可比"))
+        return {"red": red, "yellow": yellow, "notes": notes, "time_ratio": 0.0,
+                "time_over": False}
+    if base.get("inner") != cur.get("inner"):
+        red.append((CLS_DET, f"内层批次数与基线不一致（基线 {base.get('inner')} / 本次 "
+                             f"{cur.get('inner')}）⇒ 不可比"))
+
+    # ② 确定性指标：逐位相同（它们不随挂钟抖动 ⇒ 最硬的门禁）—— **确定性类**
+    for key, label in (("iters", "迭代数"),
+                       ("factor_nums", "因子非零元数"),
+                       ("factor_bytes", "因子字节")):
+        if key in base and key in cur:
+            if base[key] != cur[key]:
+                red.append((CLS_DET, f"{label}与基线不一致（基线 {base[key]} / 本次 {cur[key]}）"))
+            else:
+                notes.append(f"{label}={cur[key]}（逐位相同）")
+
+    # ③ 残差硬上界（请求容差，来自套件清单）—— **确定性类**
+    if "resid_rel" in cur:
+        tol = spec.get("tol")
+        if tol is not None:
+            limit = to_float(tol, "tol") * RESID_REL_LIMIT_REL
+            if cur["_resid_rel"] > limit:
+                red.append((CLS_DET, f"相对残差 {cur['_resid_rel']:.6e} 超过请求容差 {limit:.6e}"))
+            else:
+                notes.append(f"resid_rel={cur['_resid_rel']:.6e} ≤ tol {limit:.1e}")
+
+    # ④ 直解解 vs 迭代解的偏差（路线图 §1.5 ③）—— **确定性类**
+    if "rel_max_diff" in cur:
+        if cur["_rel_max_diff"] >= REL_MAX_DIFF_LIMIT:
+            red.append((CLS_DET, f"直解解 vs 迭代解偏差 {cur['_rel_max_diff']:.6e} "
+                                 f"≥ {REL_MAX_DIFF_LIMIT:.1e}"))
+        else:
+            notes.append(f"rel_max_diff={cur['_rel_max_diff']:.6e} < "
+                         f"{REL_MAX_DIFF_LIMIT:.1e}")
+
+    # ⑤ 内存回退（`17 篇 §5.1`）—— **挂钟类**（随分配器与宿主内存状态波动）
+    base_peak = base["_peak_bytes"]
+    cur_peak = cur.get("_peak_bytes")
+    if cur_peak is not None and base_peak > 0:
+        ratio = cur_peak / base_peak
+        if ratio > REGRESSION_LIMIT:
+            red.append((CLS_WALL, f"峰值内存回退 {ratio:.3f}×（基线 {base_peak} B / 本次 "
+                                  f"{cur_peak} B）> {REGRESSION_LIMIT}×"))
+        else:
+            notes.append(f"peak_bytes={cur_peak} B（{ratio:.3f}× 基线）")
+
+    # ⑥ 时间回退（`17 篇 §5.1`）：越限 ⇒ **复测确认**（`17 篇 §5.2` ③）—— **挂钟类**
+    ratio = cur["_best_ms"] / base["_best_ms"] if base["_best_ms"] > 0 else 0.0
+    time_over = ratio > REGRESSION_LIMIT
+    if time_over:
+        yellow.append((CLS_WALL, f"时间回退 {ratio:.3f}×（待复测确认）"))
+    else:
+        notes.append(f"best_ms={cur['_best_ms']:.4f}（{ratio:.3f}× 基线 "
+                     f"{base['_best_ms']:.4f}）")
+    if cur.get("_stddev_pct") is not None and cur["_stddev_pct"] > 5.0:
+        notes.append(f"NOISY：样本 stddev {cur['_stddev_pct']:.1f}% > 5%"
+                     f"（`17 篇 §4.2`；不影响判定，抑制项是复测）")
+    return {"red": red, "yellow": yellow, "notes": notes, "time_ratio": ratio,
+            "time_over": time_over}
+
+
+def run_gate(baseline_path, manifest, tier, cur_meta, measure_fn, only=None):
+    """比对 + **复测确认** ⇒ (verdict, red, yellow, details)。
+
+    `measure_fn(spec)` 负责跑一个套件并返回读数（主流程与自检共用同一路径）。
+    ⚠ `red` / `yellow` 的每一项都是 `(判据类别, 文本)`：
+      类别 ∈ {`CLS_DET` 确定性, `CLS_WALL` 挂钟} ⇒ 调用方据此区分
+      「**与宿主负载无关**的硬指标」与「**随负载波动**的挂钟指标」。
+      **分类只用于「自检该拿什么当通过依据」，不改变任何判据。**
+    """
+    base_meta, base_suites, base_findings = read_baseline(baseline_path)
+    red = []
+    yellow = []
+    details = []
+
+    if base_findings:
+        red.extend((CLS_DET, f"[基线] {f}") for f in base_findings)
+        return "红", red, yellow, details
+
+    # 环境指纹（`17 篇 §4.7`）：指纹不同 ⇒ 不得直接比对
+    changed, diffs = env_changed(base_meta, cur_meta)
+    if changed:
+        details.append("⚠ ENV_CHANGED：环境指纹与基线不同 ⇒ 本次**不作回退判定**"
+                       "（换机器不该判红，也不该默默判绿）：")
+        for d in diffs:
+            details.append(f"    · {d}")
+        return "绿", red, yellow, details
+
+    base_by_name = {r["suite"]: r for r in base_suites}
+    # 本次**采集范围**（tier ∩ `--suites`）内的套件清单：只有范围内的套件才要求
+    #   「本次必须测到」⇒ `--tier ci` 跑一份含档②套件的基线时，档②的套件是
+    #   **超出范围**（跳过），而不是「套件缺失」（判红）。
+    in_scope = {s["suite"] for s in manifest
+                if (tier == "all" or s.get("tier") == tier)
+                and (not only or s["suite"] in only)}
+    cur_results = []
+    skipped = []
+    for spec in manifest:
+        if spec["suite"] not in in_scope:
+            skipped.append(spec["suite"])
+            continue
+        cur_results.append((spec, measure_fn(spec)))
+
+    cur_names = {rec["suite"] for _spec, rec in cur_results}
+    manifest_names = {s["suite"] for s in manifest}
+    for name in sorted(base_by_name):
+        if name in cur_names:
+            continue
+        if name not in manifest_names:
+            # 基线引用了**清单里根本不存在的套件** ⇒ 基线自身坏了 ⇒ 判红
+            red.append((CLS_DET, f"[套件缺失] 基线引用了不存在的套件：{name}"))
+        elif name in in_scope:
+            red.append((CLS_DET, f"[套件缺失] 基线里的套件本次没测：{name}"))
+        else:
+            skipped.append(name)
+
+    for spec, rec in cur_results:
+        name = rec["suite"]
+        base = base_by_name.get(name)
+        if base is None:
+            yellow.append((CLS_DET, f"[NEW] 新套件无基线可比（判黄，`17 篇 §5.2` ⑤）：{name}"))
+            details.append(f"  {name}: 新套件（无基线）")
+            continue
+        verdict = judge_suite(base, rec, spec)
+        red.extend((cls, f"[{name}] {m}") for cls, m in verdict["red"])
+        yellow.extend((cls, f"[{name}] {m}") for cls, m in verdict["yellow"])
+        notes = list(verdict["notes"])
+
+        # 时间回退 ⇒ **复测确认**（`17 篇 §5.2` ③）：再独立跑一次，两次都越限才判红
+        if verdict["time_over"]:
+            rec2 = measure_fn(spec)
+            verdict2 = judge_suite(base, rec2, spec)
+            yellow = [y for y in yellow
+                      if not (y[0] == CLS_WALL and y[1].startswith(f"[{name}] 时间回退"))]
+            if verdict2["time_over"]:
+                red.append((CLS_WALL, f"[{name}] 时间回退经复测确认：本次 "
+                           f"{rec['_best_ms']:.4f} ms / 复测 {rec2['_best_ms']:.4f} ms"
+                           f"，基线 {base['_best_ms']:.4f} ms"
+                           f"（{verdict['time_ratio']:.3f}× / "
+                           f"{verdict2['time_ratio']:.3f}× > {REGRESSION_LIMIT}×）"))
+            else:
+                yellow.append((CLS_WALL, f"[{name}] 时间回退未通过复测确认（判噪声，登记）"
+                              f"：复测 {verdict2['time_ratio']:.3f}×"))
+
+        details.append(f"  {name}: " + ("；".join(notes) if notes else "（无附加读数）"))
+
+    if skipped:
+        # ⚠ 去重且保序：基线里的范围外套件与清单里的范围外套件是同一批
+        #   （基线含全部 14 个套件）⇒ 不去重会重复列出。
+        uniq = list(dict.fromkeys(skipped))
+        details.append(f"  （本次未采集的套件 {len(uniq)} 个，超出 tier 范围："
+                       f"{'、'.join(uniq)}）")
+
+    return ("红" if red else "绿"), red, yellow, details
+
+
+# ── 基线的写 ───────────────────────────────────────────────────────────────
+SUITE_OUTPUT_KEYS = (
+    "suite", "metric", "best_ms", "median_ms", "cold_ms", "stddev_pct",
+    "samples", "inner", "warmup", "peak_bytes", "peak_basis",
+    "arena_peak_bytes", "n", "target_n", "target_gap", "target_status",
+    "t_build_ms", "t_precond_ms", "t_solve_ms", "iters", "resid_rel",
+    "factor_nums", "factor_bytes", "rel_max_diff", "det_stable", "status",
+)
+
+
+def write_baseline(path, meta, results):
+    """写基线文件（**字段顺序固定 ⇒ diff 友好**）。"""
+    lines = []
+    lines.append("# XF Bench Baseline — 由 `tools/benchgate.py --accept` 生成，禁止手改")
+    lines.append("# 口径（peak_bytes / 采样 / 判定阈值）见 `docs/BENCH/README.md`。")
+    lines.append("# ⚠ 本文件是**首份可用于门禁的基线**：首份基线 ≠ 回归对比"
+                 "（裁定 212 ⑤）；它为**将来**的回归判定提供第一份参照物。")
+    for key in ("env.preset", "env.build_type", "env.compiler", "env.flags",
+                "env.lto", "env.cpu_model", "env.cores", "env.memory_gb",
+                "env.os", "env.commit", "env.dirty", "env.dirty_measured",
+                "env.timestamp", "env.load_avg", "env.peak_basis",
+                "env.binary_sha256", "env.build_identity"):
+        if key in meta:
+            lines.append(f"{key} = {meta[key]}")
+    lines.append("meta.baseline_kind = first-gate-baseline")
+    lines.append("meta.regression_baseline = false")
+    lines.append("meta.sampling = min-of-N（每套件 N 见 samples=；N 按套件取 "
+                 "30/10/5/3，理由见 BenchMain.cpp 清单注释）；内层批处理见 inner="
+                 "（一个样本 = inner 次迭代的归一化耗时，样本 ≥ 约 50 ms；"
+                 "预热轮不批处理 ⇒ cold_ms 是首触页读数）；median/cold/stddev 同报")
+    lines.append("meta.judgement = 时间/内存回退 >15% 判红（复测确认）；"
+                 "迭代数/因子指纹逐位相同；resid_rel ≤ tol；rel_max_diff < 1e-10")
+    lines.append("meta.metric_def = model=build(CSR 自建 + XF 两遍装配) · "
+                 "iter=precond+solve · direct=solve · compare=direct+iter")
+    lines.append("meta.generated_by = tools/benchgate.py")
+    lines.append("")
+    lines.append("# --- suites ---")
+    for rec in results:
+        parts = []
+        for key in SUITE_OUTPUT_KEYS:
+            if key in rec:
+                parts.append(f"{key}={rec[key]}")
+        lines.append(" ".join(parts))
+    text = "\n".join(lines) + "\n"
+    pathlib.Path(path).write_text(text, encoding="utf-8")
+
+
+# ── 自检（阳性对照 + 阴性对照）──────────────────────────────────────────────
+def _cli(args, mode, baseline_path, extra=None):
+    """跑一次本工具的 CLI ⇒ (rc, stdout+stderr)。"""
+    cmd = [sys.executable, str(pathlib.Path(__file__).resolve()), mode,
+           "--root", str(args.root), "--build-dir", str(args.build_dir),
+           "--binary", str(args.binary), "--baseline", str(baseline_path),
+           "--tier", args.tier, "--preset", args.preset]
+    if getattr(args, "suites", ""):
+        cmd.append("--suites=" + args.suites)
+    if getattr(args, "repeats", 0):
+        cmd.append("--repeats=%d" % args.repeats)
+    if extra:
+        cmd.extend(extra)
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def _red_split(out):
+    """从 CLI 输出里拆出判红项 ⇒ (确定性类文本列表, 挂钟类文本列表)。"""
+    det, wall = [], []
+    for raw in out.splitlines():
+        line = raw.strip()
+        if line.startswith("[红][%s]" % CLS_DET):
+            det.append(line)
+        elif line.startswith("[红][%s]" % CLS_WALL):
+            wall.append(line)
+    return det, wall
+
+
+#: 红项行里的**套件 id**（形如 `[红][挂钟] [linalg/model/lap3d/k20] …`）
+RE_RED_SUITE = re.compile(r"^\[红\]\[[^\]]+\]\s*\[([^\]]+)\]")
+#: 红项行里被引用的**基线挂钟读数**（形如 `… ，基线 0.1179 ms（2.023× …）`）
+#: ⚠ 只认「基线 <num> ms」这一种形态 ⇒ 内存回退红项（`基线 <num> B`）**不算命中**
+#:   （它与被篡改的 `best_ms` 无关）。
+RE_BASE_MS = re.compile(r"基线\s+([0-9]+(?:\.[0-9]+)?)\s*ms")
+
+
+def _wall_refs_tampered_best_ms(wall_lines, tampered_best_ms, tol=1e-3):
+    """在挂钟类红项里找「引用了**被篡改后**的基线读数」的那一条 ⇒ (命中列表, 说明)。
+
+    **判别力**：③ 只断言「rc=1 + 有挂钟类红项 + 无确定性类红」⇒ 这三条**排除不掉**
+    「门禁对**任何**基线都报一条挂钟红」这一形态（一个**永远判红**的门禁也能过）。
+    ⇒ 本函数要求：挂钟类红项里**至少有一条**所引用的「基线 <num> ms」**等于
+    `tampered` 基线里对应套件的 `best_ms`**（相对误差 ≤ `tol`）⇒ ⇒ 证明该红项
+    **确系由我们篡改的那个基线值算出**，而不是环境噪声碰巧产生的红
+    ⇒ **与负载无关、与阈值无关**。
+
+    ⚠ **解析不到 ⇒ 不命中**（调用方据此**判失败**）——**不许静默跳过**：
+    量具必须覆盖自己的扫描范围（否则解析器一改，这条断言就变成永远绿的空断言）。
+    """
+    hits = []
+    for line in wall_lines:
+        m_suite = RE_RED_SUITE.match(line)
+        m_num = RE_BASE_MS.search(line)
+        if not m_suite or not m_num:
+            continue
+        suite = m_suite.group(1)
+        want = tampered_best_ms.get(suite)
+        if want is None:
+            continue
+        try:
+            got = float(m_num.group(1))
+        except ValueError:
+            continue
+        if want > 0.0 and abs(got - want) / abs(want) <= tol:
+            hits.append((suite, got, want))
+    return hits
+
+
+def selftest(args, binary, manifest, root, build_dir, baseline,
+             peak_basis="unknown", build_identity=""):
+    """跑一遍**阳性对照 + 阴性对照** ⇒ 返回 True/False。
+
+    ⚠ **对照设计的核心（本轮修订）**：门禁的判红项分两类——
+      · **确定性类**（迭代数 / 因子指纹 / 残差 / 解偏差 / 采样次数 / 内层批次数 /
+        套件缺失 / 基线结构问题）：**与宿主负载无关** ⇒ 任何时候都应逐位成立。
+      · **挂钟类**（`best_ms` / `peak_bytes` 回退）：**随共享机器的负载摆动**
+        ⇒ 本宿主实测 0.2 ms 级套件跨时刻漂 22% ⇒ 「两次测量之间」的差值
+        可能**单凭负载**就超过 15%。
+      ⇒ 自检**不得拿挂钟类当「通过与否」的依据**（否则等于拿环境当判据），
+        但**必须显式打印**挂钟类红项（不许静默忽略）。
+      ⇒ **判定规则本身一条未改**（15% 阈值 / 复测确认 / 逐位比对 / NOISY 不抑制）。
+
+    对照项（**全部走真实 CLI 路径**，不是内部函数直调）：
+      ① `--accept` 重生成基线 ⇒ rc=0
+      ② 原基线复测 ⇒ **无确定性类判红**（rc 可 0 或 1；挂钟类红项须打印）
+      ③ 篡改基线（`best_ms` ×0.5）⇒ rc=1 **且**红项为挂钟类、**无**确定性类红
+         **且**挂钟类红项里**至少有一条**引用的「基线 <num> ms」**等于被篡改
+         后的 `best_ms`（相对误差 ≤ 1e-3）⇒ ⇒ 钉住「篡改 ⇒ 必红」的因果，
+         排除「永远判红的门禁也能过」这一形态（**与负载无关、与阈值无关**）
+      ④ 恢复基线后复测 ⇒ **无确定性类判红**
+      ⑤ 基线缺失 ⇒ 红（确定性类）
+      ⑥ 基线为空 ⇒ 红（确定性类）
+      ⑦ 基线含本次不存在的套件 ⇒ 红（确定性类）
+      ⑧ 基线行格式非法 ⇒ 红（确定性类）
+
+    ⚠ **为什么对照组用「当场重生成的基线」而不是仓库里那份**：本宿主是共享的
+      WSL2 虚拟机，机器负载逐时变化 ⇒ 仓库里那份基线与「此刻」的读数之间可能
+      相差 >15%（实测 0.2 ms 级套件跨会话漂 22%）⇒ 那是**环境漂移**，不是门禁
+      逻辑问题 ⇒ 用它当阴性对照会把「环境不可比」误判成「门禁坏了」。
+      ⇒ 对照组先 `--accept` 一份**同场**基线，再对它做正/负对照；
+      **仓库里那份基线与门禁逻辑的验证分开做**（见交付报告）。
+    """
+    ok = True
+    results = []
+
+    def check(name, expect, got, extra=""):
+        nonlocal ok
+        good = (got == expect)
+        ok = ok and good
+        results.append((name, expect, got, good, extra))
+
+    def check_no_det_red(label, out, rc):
+        """断言「无确定性类判红」⇒ rc 只能是 0 或 1（2 = 基础设施错 ⇒ 算失败）。"""
+        det, wall = _red_split(out)
+        check(f"{label}：rc 合法（0 绿 / 1 红，非基础设施错）", "0/1",
+              "0/1" if rc in (0, 1) else str(rc), f"rc={rc}")
+        check(f"{label}：无确定性类判红", 0, len(det),
+              ("；".join(det)[:200] if det else
+               (f"挂钟类判红 {len(wall)} 项（已显式登记，不参与通过与否）"
+                if wall else "无任何判红项")))
+        return wall
+
+    def check_red_det(label, rc, out):
+        """断言「结构类问题 ⇒ 判红且红项属确定性类」。"""
+        det, wall = _red_split(out)
+        check(f"{label}：rc=1（红）", 1, rc,
+              det[0][:120] if det else out.strip()[-160:])
+        check(f"{label}：判红项属确定性类", True, len(det) >= 1,
+              f"确定性类 {len(det)} 项 / 挂钟类 {len(wall)} 项")
+
+    tmpdir = pathlib.Path(tempfile.mkdtemp(prefix="benchgate-selftest-"))
+    try:
+        fresh = tmpdir / "fresh.txt"
+        print("[selftest] ① 当场重生成基线（--accept）……", flush=True)
+        rc, out = _cli(args, "--accept", fresh)
+        check("①accept 成功", 0, rc, out.strip().splitlines()[-1] if out.strip() else "")
+        if rc != 0:
+            print(out)
+            return False
+
+        print("[selftest] ② 原基线复测（阴性对照）⇒ 期望：无确定性类判红……",
+              flush=True)
+        rc, out = _cli(args, "--check", fresh)
+        wall2 = check_no_det_red("②原基线复测", out, rc)
+        for line in wall2:
+            print(f"[selftest] ⚠ 挂钟类判红（显式登记，不参与通过与否）：{line}")
+
+        # ② 阳性：篡改基线（best_ms 改小 50% ⇒ 比值 ≈ 2.0×）⇒ 必须报红
+        #    ⚠ 篡改幅度取 **50%**（不是 15%）：本宿主负载抖动可达 ±20%，
+        #      幅度太小会被「变快的那一次测量」抵消 ⇒ 门禁看起来有牙、实则不稳。
+        print("[selftest] ③ 篡改基线（best_ms 改小 50%）⇒ 期望报红……", flush=True)
+        tampered = tmpdir / "tampered.txt"
+        meta, suites, findings = read_baseline(fresh)
+        if findings:
+            print(f"[selftest] 新基线自身有问题：{findings}")
+            return False
+        for rec in suites:
+            rec["best_ms"] = f"{rec['_best_ms'] * 0.5:.4f}"
+        write_baseline(tampered, meta, suites)
+        # ⚠ **有界重跑（只重跑这一次对照，门禁判据一个字都不改）**：
+        #   共享机器上挂钟读数会摆动 ⇒ 极端情况下「复测确认」可能落回限下
+        #   ⇒ 门禁（正确地）判黄而非判红 ⇒ 对照失败。⇒ 允许**最多 3 次**，
+        #   每次重跑都**显式打印** ⇒ 不是「静默跳过」。
+        rc, out = 0, ""
+        for attempt in range(1, 4):
+            rc, out = _cli(args, "--check", tampered)
+            if rc == 1:
+                break
+            print(f"[selftest] ③ 第 {attempt}/3 次对照未报红（rc={rc}）"
+                  f"⇒ 测量抖动重跑（门禁判据未改）", flush=True)
+        det3, wall3 = _red_split(out)
+        check("③篡改基线判红（rc=1）", 1, rc,
+              (wall3[0][:120] if wall3 else out.strip()[-160:]))
+        check("③篡改红项属挂钟类（非空）", True, len(wall3) >= 1,
+              f"挂钟类 {len(wall3)} 项")
+        check("③篡改无确定性类判红", 0, len(det3),
+              "；".join(det3)[:200] if det3 else "无")
+        # ★ **判别力断言（负责人验收要求）**：挂钟类红项里**至少有一条**所引用的
+        #   「基线 <num> ms」必须**等于被篡改后的 `best_ms`** ⇒ ⇒ 证明该红项
+        #   **确系由我们篡改的那个值算出** ⇒ 「永远判红」的门禁会被抓住
+        #   （它的红项引用的基线值 ≠ 篡改值）⇒ **与负载无关、与阈值无关**。
+        #   ⚠ **解析不到 ⇒ 判失败**（不许静默跳过）。
+        _t_meta, _t_suites, _t_find = read_baseline(tampered)
+        tampered_best_ms = {r["suite"]: r["_best_ms"] for r in _t_suites}
+        hits = _wall_refs_tampered_best_ms(wall3, tampered_best_ms)
+        check("③篡改红项引用被篡改的基线读数（判别力）", True, len(hits) >= 1,
+              ("命中 %d 条：" % len(hits))
+              + "；".join(f"{s}: 红项基线 {g:.4f} ms = 篡改值 {w:.4f} ms"
+                          f"（相对误差 {abs(g - w) / w:.2e}）" for s, g, w in hits)
+              if hits else
+              ("未命中：③ 的挂钟类红项里没有任何一条引用了被篡改后的 best_ms"
+               f"（挂钟类红项 {len(wall3)} 条）"
+               + ("：" + " | ".join(wall3)[:180] if wall3 else "")))
+        for line in wall3:
+            print(f"[selftest] · 挂钟类判红（篡改 ⇒ 预期内）：{line}")
+
+        print("[selftest] ④ 恢复基线后复测 ⇒ 期望：无确定性类判红……", flush=True)
+        shutil.copyfile(fresh, tmpdir / "restored.txt")
+        rc, out = _cli(args, "--check", tmpdir / "restored.txt")
+        wall4 = check_no_det_red("④恢复后复测", out, rc)
+        for line in wall4:
+            print(f"[selftest] ⚠ 挂钟类判红（显式登记，不参与通过与否）：{line}")
+
+        print("[selftest] ⑤ 基线缺失 ⇒ 期望判红……", flush=True)
+        missing = tmpdir / "does-not-exist.txt"
+        rc, out = _cli(args, "--check", missing)
+        check_red_det("⑤基线缺失判红", rc, out)
+
+        print("[selftest] ⑥ 基线为空 ⇒ 期望判红……", flush=True)
+        empty = tmpdir / "empty.txt"
+        empty.write_text("# 只有注释，没有套件行\n", encoding="utf-8")
+        rc, out = _cli(args, "--check", empty)
+        check_red_det("⑥基线为空判红", rc, out)
+
+        print("[selftest] ⑦ 基线含本次不存在的套件 ⇒ 期望判红……", flush=True)
+        ghost = tmpdir / "ghost.txt"
+        meta, suites, _f = read_baseline(fresh)
+        ghost_suites = list(suites) + [{
+            "suite": "linalg/ghost/does-not-exist", "metric": "solve",
+            "best_ms": "1.0", "median_ms": "1.0", "samples": "5", "inner": "1",
+            "peak_bytes": "1", "n": "1",
+        }]
+        write_baseline(ghost, meta, ghost_suites)
+        rc, out = _cli(args, "--check", ghost)
+        check_red_det("⑦基线含不存在套件判红", rc, out)
+
+        print("[selftest] ⑧ 基线行格式非法 ⇒ 期望判红……", flush=True)
+        broken = tmpdir / "broken.txt"
+        broken.write_text(
+            "env.preset = release\n"
+            "suite=linalg/broken best_ms=abc median_ms=1 samples=5 "
+            "peak_bytes=1 n=1 metric=solve\n", encoding="utf-8")
+        rc, out = _cli(args, "--check", broken)
+        check_red_det("⑧行格式非法判红", rc, out)
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+    print("")
+    for name, expect, got, good, extra in results:
+        mark = "PASS" if good else "FAIL"
+        print(f"[selftest] {mark}  {name}：期望 {expect} / 实得 {got}"
+              + (f"（{extra}）" if extra else ""))
+    print(f"[selftest] 合计 {len(results)} 项，失败 "
+          f"{sum(1 for r in results if not r[3])} 项")
+    return ok
+
+
+# ── 主流程 ─────────────────────────────────────────────────────────────────
+def print_exit_semantics():
+    print("退出码语义：rc=0 绿（无判红项）· rc=1 红（有判红项）· "
+          "rc=2 基础设施/用法错误")
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description="XF G6 性能门禁（生成 / 比对 / 自检）")
+    ap.add_argument("--root", default=".", help="仓库根目录")
+    ap.add_argument("--build-dir", default="build/release",
+                    help="release 构建目录（含 xf_bench 与 compile_commands.json）")
+    ap.add_argument("--binary", default="", help="基准二进制路径（默认在构建目录下找）")
+    ap.add_argument("--baseline", default="docs/BENCH/current-bench.txt",
+                    help="基线文件路径")
+    ap.add_argument("--preset", default="release", help="构型名（须为 release）")
+    ap.add_argument("--tier", default="all", choices=("ci", "full", "all"),
+                    help="采集范围：ci=档①最小集 · full=档② · all=全部")
+    ap.add_argument("--suites", default="",
+                    help="只采集这些套件（逗号分隔的套件 id）⇒ 缩小采集范围"
+                         "（**不改变任何判据**；范围外的套件按「超出范围」跳过，"
+                         "不是「套件缺失」）")
+    ap.add_argument("--repeats", type=int, default=0,
+                    help="覆盖采样次数 N（--repeats=N 透传给驱动）；"
+                         "0=用清单自带的 N。⚠ 基线与比对必须用同一个 N，"
+                         "否则「采样次数不一致」按确定性类判红")
+    ap.add_argument("--accept", action="store_true", help="重生成基线")
+    ap.add_argument("--check", action="store_true", help="比对基线并判红")
+    ap.add_argument("--fingerprint", action="store_true",
+                    help="打印比对域指纹（挂钟读数与时间戳被排除）")
+    ap.add_argument("--selftest", action="store_true",
+                    help="跑阳性对照与阴性对照")
+    ap.add_argument("--verbose", action="store_true",
+                    help="--fingerprint 时打印比对域全文")
+    args = ap.parse_args()
+
+    if not (args.accept or args.check or args.fingerprint or args.selftest):
+        ap.error("必须给 --accept / --check / --fingerprint / --selftest 之一")
+    if args.accept and args.check:
+        ap.error("--accept 与 --check 互斥")
+    if args.repeats < 0:
+        ap.error("--repeats 不能为负")
+
+    only = None
+    if args.suites:
+        only = {s.strip() for s in args.suites.split(",") if s.strip()}
+        if not only:
+            ap.error("--suites 给了空列表")
+
+    root = pathlib.Path(args.root).resolve()
+    build_dir = pathlib.Path(args.build_dir)
+    if not build_dir.is_absolute():
+        build_dir = root / build_dir
+    baseline = pathlib.Path(args.baseline)
+    if not baseline.is_absolute():
+        baseline = root / baseline
+    # ⇒ 把路径**绝对化**再往下走：自检会用这些路径**再拉起本工具的 CLI**
+    #   （子进程的工作目录未必相同 ⇒ 相对路径会指错地方）。
+    args.root = str(root)
+    args.build_dir = str(build_dir)
+    args.baseline = str(baseline)
+
+    # ⚠ `--accept --suites` 写出的是**残缺基线**（只含受限套件）⇒
+    #   **不得**覆盖仓库的标准基线（那是「返回部分正确结果」）。
+    #   写到别处（自检的临时文件）⇒ 允许，并显式打印受限范围。
+    canonical = (root / "docs" / "BENCH" / "current-bench.txt").resolve()
+    if args.accept and only and baseline.resolve() == canonical:
+        print("benchgate: 用法错误：--accept 不接受 --suites 覆盖标准基线"
+              f"（{canonical}）——受限采集会写出残缺基线。"
+              "受限采集请写到别的 --baseline 路径。")
+        print_exit_semantics()
+        return 2
+
+    try:
+        binary = bench_binary(root, build_dir, args.binary)
+        manifest = read_manifest(binary)
+    except BenchError as exc:
+        print(f"benchgate: {exc}")
+        print_exit_semantics()
+        return 2
+    args.binary = str(binary)
+
+    if args.fingerprint:
+        meta, suites, findings = read_baseline(baseline)
+        if findings:
+            for f in findings:
+                print(f"benchgate: [基线] {f}")
+            print_exit_semantics()
+            return 1
+        digest, blob = fingerprint(meta, suites)
+        if args.verbose:
+            print(blob, end="")
+        print(f"benchgate: 比对域指纹 = {digest}")
+        print("benchgate: 比对域 = 元数据（除 env.timestamp/env.load_avg/"
+              "env.commit/env.dirty）+ 各套件的确定性字段；挂钟读数"
+              "（best_ms/median_ms/cold_ms/stddev_pct/peak_bytes）被排除")
+        print_exit_semantics()
+        return 0
+
+    # 构建标识（门禁脚本把这一行记进基线的环境指纹）
+    peak_basis = "unknown"
+    build_identity = ""
+    try:
+        info = run_driver(binary, ["--build-info"])
+        for line in info.splitlines():
+            if line.startswith("build="):
+                build_identity = line.split("=", 1)[1].strip()
+            if line.startswith("peak_basis_probe="):
+                # ⚠ 该行有两个记号（`peak_basis_probe=… peak_bytes_probe=…`）
+                #   ⇒ 只取第一个记号的值。
+                peak_basis = line.split("=", 1)[1].split()[0]
+    except BenchError as exc:
+        print(f"benchgate: {exc}")
+        print_exit_semantics()
+        return 2
+
+    if args.selftest:
+        ok = selftest(args, binary, manifest, root, build_dir, baseline,
+                      peak_basis, build_identity)
+        print_exit_semantics()
+        return 0 if ok else 1
+
+    # ── 采集 ──
+    if args.accept:
+        print(f"benchgate: 采集（tier={args.tier}，构型={args.preset}）……", flush=True)
+        try:
+            results, _skipped = measure_all(binary, manifest, args.tier, only,
+                                            args.repeats)
+        except BenchError as exc:
+            print(f"benchgate: {exc}")
+            print_exit_semantics()
+            return 2
+        meta = collect_env(root, build_dir, binary, args.preset, peak_basis,
+                           build_identity)
+        write_baseline(baseline, meta, results)
+        digest, _blob = fingerprint(*read_baseline(baseline)[0:2])
+        print(f"benchgate: 已写入基线 {baseline}")
+        print(f"benchgate: 套件数 = {len(results)}，比对域指纹 = {digest}")
+        if only:
+            print(f"benchgate: ⚠ **受限基线**：本次只采集了 {len(results)} 个套件"
+                  f"（--suites 限定：{'、'.join(sorted(only))}）"
+                  "⇒ 该基线**不能**用于全量回归判定")
+        print("benchgate: ⚠ 这是**首份可用于门禁的基线**；首份基线 ≠ 回归对比"
+              "（裁定 212 ⑤）")
+        print_exit_semantics()
+        return 0
+
+    # ── 比对判红 ──
+    # ⚠ `need_dirty=False`：脏树信息**不参与** ENV_CHANGED 判定 ⇒ `--check`
+    #   不再扫工作树（`git status` 在本宿主要 10–55 s）⇒ 见 `collect_git`。
+    cur_meta = collect_env(root, build_dir, binary, args.preset, peak_basis,
+                           build_identity, need_dirty=False)
+    try:
+        verdict, red, yellow, details = run_gate(
+            baseline, manifest, args.tier, cur_meta,
+            lambda spec: measure_suite(binary, spec, args.repeats),
+            only=only)
+    except BenchError as exc:
+        print(f"benchgate: {exc}")
+        print_exit_semantics()
+        return 2
+
+    print(f"benchgate: 基线 = {baseline}（tier={args.tier}）")
+    print("benchgate: 注：--check **不采集脏树信息**（`env.dirty*` 不参与 "
+          "ENV_CHANGED 判定 ⇒ 不重复扫工作树）；基线里的 `env.dirty*` 是"
+          "**采集当时**的归因信息")
+    for line in details:
+        print(line)
+    for cls, text in yellow:
+        print(f"[黄][{cls}] {text}")
+    if red:
+        print("")
+        for cls, text in red:
+            print(f"[红][{cls}] {text}")
+    det_red = sum(1 for c, _t in red if c == CLS_DET)
+    wall_red = sum(1 for c, _t in red if c == CLS_WALL)
+    print("")
+    print(f"benchgate: 判定 = {verdict}（判红 {len(red)} 项：确定性 {det_red} / "
+          f"挂钟 {wall_red}；判黄 {len(yellow)} 项）")
+    print("benchgate: 判红项分两类：**确定性**（与宿主负载无关 ⇒ 任何时候都应"
+          "逐位成立）/ **挂钟**（随共享机器负载摆动 ⇒ 可能只是环境漂移）")
+    print_exit_semantics()
+    return 1 if red else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

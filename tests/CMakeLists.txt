@@ -45,6 +45,7 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_field_view CACHE INTERNAL "" FORCE)
 add_test(NAME unit_field_view COMMAND xf_tests_field_view)
 set_tests_properties(unit_field_view PROPERTIES TIMEOUT 120)
 
+
 # ── L2 稀疏实现单测：CSR / SpMV / 行归属 / 排序（1103 断言的实测资产）─────
 # ⚠ 该测试**此前一直不在 ctest 里**（实现住在 build/wip-linalg 的临时副本中），
 #   ⇒ 其 1103 条断言从未被 CI 跑到。L2-ADOPT 把它接回受管位置并注册。
@@ -1096,6 +1097,39 @@ if(Python3_FOUND)
                          gate_xref_anchor gate_xref_anchor_selftest
                          gate_sanitizer_selftest gate_sanitizer_counterexample
                          PROPERTIES TIMEOUT 300)
+    # ⚠ **门禁超时余量（2026-10-23 · 负责人集成批）** —— **只改时限，不改判定**：
+    #   `gate_depscan` **实测 76.04 s**（优化前 **328.58 s** ⇒ 曾经**必然**撞 300 s
+    #   ⇒ `gate_depscan` 在常规 ctest 里**必然超时失败**（**假失败**：不是判据红了，
+    #   是门禁跑不完）⇒ ⇒ 一次「全绿」曾经只是**擦线侥幸**）。
+    #   ⚠ 根因是**量具自身的性能缺陷**（在每个公共头的循环里重复全量 `rglob`）
+    #   ⇒ 已修（`tools/depscan.py` · **判定语义逐字不变**）⇒ 但宿主是**共享** WSL2
+    #   （访问 `/mnt/e` 走 NTFS 慢路径）⇒ **仍需余量** ⇒ 单独给 900 s。
+    set_tests_properties(gate_depscan PROPERTIES TIMEOUT 900)
+    # ── G6 性能门禁（`tools/benchgate.py`）· 判定器自测 ───────────────────
+    # ⚠ **裁定 215 ⑥③ 的前置条件已解除**（`D-10` 裁定 219）：自检已具备
+    #   **负载鲁棒性** ⇒ 阴性对照只认**确定性类**判红；**挂钟类判红不计入失败**
+    #   但**必须显式打印** ⇒ ⇒ 常规 ctest 在并发构建下不再**必然误报**。
+    #   ⇒ 另：③ 已加**判别力断言**（挂钟红项必须引用**被篡改后**的基线读数 ⇒
+    #   ⇒ 「永远判红」的门禁会被抓住）⇒ 断言总数 **17**。
+    # ⚠ **受限档**：常规 ctest 跑 **dev 构型（-O0）** ⇒ 全档①单轮测量 ≈ 30 s
+    #   ⇒ 自检多轮 ⇒ 超时 ⇒ 只取 **4 族各 1 个套件** + `--repeats=3`。
+    #   实测（dev 构型）：**149.46 s / 17 项全过 / rc=0** ⇒ **TIMEOUT 900**
+    #   （余量 ≥5×；与仓内其它重测试一致：`gate_determinism` 1800、`gate_depscan` 900）。
+    # ⚠ **不用 `SKIP_RETURN_CODE`**：ctest 把 rc≠0 一律记失败 ⇒ 门禁的 rc=1（红）
+    #   正是要的语义；rc=2（基础设施错）也必须失败 ⇒ **禁止静默跳过**。
+    # ⚠ **不设环境变量、不设 `WORKING_DIRECTORY`**：与仓内其它门禁一致；
+    #   门禁内部把 `--root` / `--build-dir` / `--baseline` 全部**绝对化**。
+    # ⚠ 依赖 `xf_bench` 已构建（`XF_BUILD_BENCH` 默认 **ON** · `cmake/XFOptions.cmake:23`）。
+    add_test(NAME gate_bench_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/benchgate.py
+                     --selftest
+                     --root ${CMAKE_SOURCE_DIR}
+                     --build-dir ${CMAKE_BINARY_DIR}
+                     --tier ci
+                     --preset dev
+                     --suites=linalg/model/lap3d/k20,linalg/iter/lap3d/ic/k20,linalg/direct/lap3d/k10,linalg/compare/lap3d/ic/k12
+                     --repeats=3)
+    set_tests_properties(gate_bench_selftest PROPERTIES TIMEOUT 900)
 else()
     message(WARNING
         "XF: 未找到 Python3 解释器，门禁（lint/depscan/abi/plancheck/stubcheck/"

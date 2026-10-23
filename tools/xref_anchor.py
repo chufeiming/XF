@@ -3,11 +3,10 @@
 #  XF — 工业级 CAE 求解内核与引擎套件
 #------------------------------------------------------------------------------
 #  文件:   tools/xref_anchor.py
-#  模块:   tools / gate（跨文档引用锚点 · **只登记不判红**档）
+#  模块:   tools / gate（跨文档引用锚点 · **分批收口**档）
 #  职责:   普查全仓跨文档引用的**书写形态**与**可解引用性**，按既有口径分类
 #          （悬空 / 越界 / 内容漂移 / 时点不可复现 / 同名多候选 / 工作区引用 /
-#            无文件 / 历史归档），**默认只登记不判红**；判红集合**显式可配置**
-#          且**默认为空**
+#            无文件 / 历史归档）；判红**必须显式登记**且**分批上线**
 #  版权:   Copyright (c) 2026 XF Project, Apache-2.0
 #------------------------------------------------------------------------------
 #  说明:
@@ -17,19 +16,39 @@
 #      「这个行号是哪个版本的事实」。普查证据与形态清单见
 #      `docs/DEFECTS/evidence/xref_anchor_policy.md`（W22 普查件）。
 #
-#      **本档是「只登记不判红」档**（**本单最重要约束**）：
+#      **本档是「分批收口」档**（**本单最重要约束**）：
 #      W22 实测**硬判据 2473 处**（悬空 118 / 越界 34 / 内容漂移 2283 /
 #      时点不可复现 38）⇒ 一次上线就会立刻红一片 ⇒ ⇒ **必须先只登记、
 #      逐批收口** ⇒ ⇒ **判红集合必须显式可配置且默认为空**，
 #      **不许写死「全部判红」**。
-#      ⇒ 判红路径**只有两条**，都必须是**显式**动作：
-#         ① 把类别登记进 `REGISTERED_RED_CATEGORIES`（源码内 · 可审计）；
-#         ② 命令行 `--red-cat <类别>`（一次性 · 可审计）。
+#      ⇒ 判红路径**只有三条**，都必须是**显式**动作：
+#         ① 把类别登记进 `REGISTERED_RED_CATEGORIES`（**整类**判红 · 源码内
+#            · 可审计）；⚠ **本档仍为空** ⇒ 第一批「只登记不判红」承诺保留。
+#         ② 把类别登记进 `CATEGORY_DECLARATIONS` 且 `hard=True`
+#            （**分批收口** · **按该行声明的范围**判红 · 可审计）；
+#         ③ 命令行 `--red-cat <类别>`（**整类** · 一次性 · 可审计）。
+#      ⇒ **未登记的类别保持旧行为**（只登记、不判红）⇒ **零放松**。
 #      ⇒ 默认档（无 `--strict`、无 `--red-cat`）⇒ **rc=0**（除 X005 失明）。
 #
+#      **第二批（裁定 211 ⑦ · 本档新增）**：
+#      **每个类别自己声明判据**（`CATEGORY_DECLARATIONS`）⇒ 工具**只读声明、
+#      不猜** ⇒ 审计时看这张表即可知道「哪一类、按什么范围、凭什么上线」。
+#      **已上线批次 `XAR-B01`**（实测基线 = commit `658466c`）：
+#        X001 悬空目标 · X002 行号越界 · X006 时点不可复现（**各 1~2 行**）
+#        范围 = **正本面** = {目标类别 ∈ 正本（`txt/XF/**`）}
+#              ∪ {来源类别 ∈ 正本（正本作为引用方）} · **排除 D 轴保护面**
+#      ⇒ **本范围命中 = 0 处**（全档 0 · `--no-drift` 档 0）⇒ **真树仍绿**。
+#      ⚠ **为什么是「正本被引用面」**：正本是仓内最高价值的被引用对象，且
+#        **正本被改名**是本仓**已发生过的**事故（裁定 190 裁定 ⑥）⇒
+#        「引用正本必须可解引用 / 行号必须落在范围内」是**真会被踩**的判据。
+#      ⚠ **同范围但本批不收口的类别**（留作后续批次 · 见证据件 §10）：
+#        X003 内容漂移（本范围 **88** 处 ⇒ 须先迁移）· X004 不可复现
+#        （**770** 处 ⇒ 脆判据 · 只登记）。
+#
 #      **三条纪律**：
-#        ① **只许加严、不许放松**：本工具**不引入任何新的内容判红** ⇒
-#           默认档 rc=0 ⇒ 门禁上线**不会**让任何既有门禁变红。
+#        ① **只许加严、不许放松**：本工具**只扩大判红范围、不缩小** ⇒
+#           默认档 rc=0（已上线批次实测 0 命中）⇒ 门禁上线**不会**让任何
+#           既有门禁变红。
 #        ② **三要素**（自订正 I）：每处读数都带（**口径 · 时点 · 范围**）。
 #        ③ **时点可钉**：读数取自**钉住 commit 的 git 对象**（`cat-file --batch`）
 #           ⇒ 并行组员在途改动**不影响**读数 ⇒ 改前/改后读数可比。
@@ -57,11 +76,13 @@
 #           --selftest / --report / --limit / --out-tsv / --no-drift /
 #           --jobs / --git-dir）
 #  不变量: ① **只读仓库**（不写任何文件，除 `--out-tsv` 显式指定的落盘）
-#           ② **默认档 rc=0**（判红集合默认为空 ⇒ 不引入任何新的判红）
+#           ② **默认档 rc=0**（整类判红集合默认为空 + 已上线批次实测 0 命中
+#              ⇒ 不引入任何新的**已发生**判红）
 #           ③ **无兜底**：找不到就报「找不到」⇒ **绝不**「找不到就执行别的」
 #           ④ 读数取自**钉住 commit 的 git 对象** ⇒ 与工作树状态无关
 #           ⑤ 输出**不含时间戳 / 绝对路径** ⇒ 逐次相同（确定性）
 #           ⑥ 扫描面**排除**门禁自身与反例自测 ⇒ 门禁不自指
+#           ⑦ **判据只许变严**：登记 = 纳入判红集合，**不是**豁免
 #  线程:   单线程
 #------------------------------------------------------------------------------
 #  变更:
@@ -71,6 +92,13 @@
 #                          N-1 `--no-drift` 档自报口径边界（X004/X006 与全档不可比）
 #                          N-2 「**内容**判红集合」与「前提守卫 X005」措辞分离
 #                          N-3 URL 前缀口径说明（实测真树 0 处）
+#      2026-10-23  rev3  **第二批（裁定 211 ⑦）**：**逐类显式声明**判据
+#                          （`CATEGORY_DECLARATIONS` · 工具只读声明、不猜）
+#                          + **分批上线**（按声明范围判红）；**已上线批次
+#                          XAR-B01** = X001 / X002 / X006 × 目标类别 ∈ 正本
+#                          ⇒ 实测本范围命中 **0 处**（全档 0 · --no-drift 档 0）
+#                          ⇒ **真树仍绿** · **未登记类别保持旧行为**（零放松）
+#                          ⇒ 判据本体 / 扫描面 / 计数口径**一律未改**
 #===============================================================================
 from __future__ import annotations
 
@@ -135,13 +163,88 @@ PROTECTED_FILES = (
     "docs/BACKLOG/queue.json",
 )
 
-# ── 判红登记（**不是豁免**：照常打印、单列计数、`--strict` 判红；
-#    删掉一行即恢复「只登记」⇒ 这就是**逐批收口**的机制）────────────────────
-# ⚠ **默认为空** ⇒ `--strict` 也**不判红** ⇒ 「只登记不判红」档成立。
+# ── 判红登记 · 机制一（**整类判红** · 第一批语义，**保留不动**）──────────
+# ⚠ **默认为空** ⇒ `--strict` 也**不判红** ⇒ 「只登记不判红」承诺**原样保留**。
 # ⚠ 登记 = 把该类别**纳入判红集合**，**不是**把它从读数里抹掉。
+# ⚠ 本机制 = **整类**判红（全域）⇒ 真仓 182/40/2880/39 处 ⇒ **不可一次全开**。
 REGISTERED_RED_CATEGORIES: tuple[str, ...] = (
     # ⚠ **当前为空**：W22 实测硬判据 2473 处 ⇒ 一次上线就会红一片 ⇒
     #   ⇒ 按 `xref_anchor_policy.md` §4.5 的分批方案**先只登记、逐批收口**。
+)
+
+# ── 判红登记 · 机制二（**分批收口**：**逐类显式声明** + 按范围上线）────────
+# ⚠ **每个类别自己声明判据**（工具**只读本表**、**不猜**）：
+#   cat       类别号（沿用 W22 编号 · 不另起一套）
+#   name      类别名（沿用 W22）
+#   criterion 判据声明（观察什么 ⇒ 何时成立）
+#   hard      是否**已上线为硬判据**（False ⇒ 保持「只登记不判红」旧行为）
+#   scope     判红的**范围**（机械可判 · 工具不猜）：
+#             target_classes  —— 被引文件的**目标类别** ∈ 集合
+#             src_classes     —— 引用方文件的**来源类别** ∈ 集合
+#             exclude_protected —— 排除 D 轴保护面（P1/P2/P3 + 审计轨三文件）
+#   batch     批次号（可审计 · 落进报告与证据件）
+#   evidence  上线依据（实测：commit + 命中处数 + 口径）
+# ⚠ **未登记的类别保持旧行为**（只登记、不判红）⇒ **零放松**。
+# ⚠ **删掉一行 `hard=True` 即恢复「只登记」** ⇒ 这就是**逐批收口**的机制。
+CATEGORY_DECLARATIONS: tuple[dict[str, object], ...] = (
+    {"cat": "X001", "name": "悬空目标",
+     "criterion": "引用路径在仓内解析不到真实文件（门禁口径解析器）",
+     "hard": True,
+     "scope": {"target_classes": ("正本",), "exclude_protected": True},
+     "batch": "XAR-B01",
+     "evidence": "全档 @658466c · 本范围 0 处（整类 182 处）"},
+    {"cat": "X002", "name": "行号越界",
+     "criterion": "引用行号 > 目标文件行数",
+     "hard": True,
+     "scope": {"target_classes": ("正本",), "exclude_protected": True},
+     "batch": "XAR-B01",
+     "evidence": "全档 @658466c · 本范围 0 处（整类 40 处）"},
+    {"cat": "X002", "name": "行号越界",
+     "criterion": "引用行号 > 目标文件行数（**正本作为引用方**）",
+     "hard": True,
+     "scope": {"src_classes": ("正本",), "exclude_protected": True},
+     "batch": "XAR-B01",
+     "evidence": "全档 @658466c · 本范围 0 处（整类 40 处）"},
+    {"cat": "X003", "name": "内容漂移",
+     "criterion": "被引行内容在「写下时」与「现在」不同",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "整类 2880 处 · 本范围 88 处 ⇒ 须先迁移 ⇒ 本批不上线"},
+    {"cat": "X004", "name": "不可复现",
+     "criterion": "该行无时点标记（裸定位指针）⇒ 脆判据",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "整类 4014 处 · 本范围 770 处 ⇒ 脆判据 ⇒ 只登记"},
+    {"cat": "X005", "name": "门禁失明",
+     "criterion": "扫描基数 = 0（前提守卫 · 恒判红）",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "见 SELF_CHECK_CATEGORIES ⇒ 恒判红（不属内容判据）"},
+    {"cat": "X006", "name": "时点不可复现",
+     "criterion": "声明的时点下取不到目标文件 / 行号越界",
+     "hard": True,
+     "scope": {"target_classes": ("正本",), "exclude_protected": True},
+     "batch": "XAR-B01",
+     "evidence": "全档 @658466c · 本范围 0 处（整类 39 处）"},
+    {"cat": "X006", "name": "时点不可复现",
+     "criterion": "声明的时点下取不到目标文件 / 行号越界（**正本作为引用方**）",
+     "hard": True,
+     "scope": {"src_classes": ("正本",), "exclude_protected": True},
+     "batch": "XAR-B01",
+     "evidence": "全档 @658466c · 本范围 0 处（整类 39 处）"},
+    {"cat": "AMBIG", "name": "同名多候选",
+     "criterion": "同一路径在仓内有多个候选 ⇒ 须人工择一",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "整类 61 处 ⇒ 需人工择一 ⇒ 只登记"},
+    {"cat": "WORKSPACE", "name": "工作区引用",
+     "criterion": "引用指向 build/**（仓内临时区 · gitignored）",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "整类 6 处 ⇒ 指向临时区 ⇒ 只登记"},
+    {"cat": "NOFILE", "name": "无文件",
+     "criterion": "裸行号（无路径可解引用）",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "整类 380 处 ⇒ 不可解引用 ⇒ 只登记"},
+    {"cat": "HISTORICAL", "name": "历史归档",
+     "criterion": "P2 文档自述时点 ⇒ 历史归档（不是缺陷）",
+     "hard": False, "scope": None, "batch": None,
+     "evidence": "整类 2020 处 ⇒ 历史事实 ⇒ 只登记"},
 )
 
 # ── 工具自检判据（**始终判红**；与「内容判据」**分开**）───────────────────
@@ -364,6 +467,75 @@ def classify_target(t: str) -> str:
     if t in ("README.md", "CMakeLists.txt"):
         return "根件"
     return "其他"
+
+
+def classify_source(rel: str) -> str:
+    """来源类别（引用方文件落在哪一面）⇒ 判红范围的第二个维度。
+
+    ⚠ **与 `classify_target` 故意分开的两个口径**：一个是「被引文件在哪一面」，
+      一个是「引用方在哪一面」⇒ 范围声明里 `target_classes` / `src_classes`
+      各管一面 ⇒ **工具只读声明、不猜**。
+    """
+    if rel.startswith("docs/DEFECTS/evidence/"):
+        return "证据件"
+    if rel.startswith("docs/DEFECTS/D-"):
+        return "台账"
+    if rel.startswith("txt/XF/"):
+        return "正本"
+    if rel.startswith("include/"):
+        return "公共头"
+    if rel.startswith("src/"):
+        return "实现"
+    if rel.startswith("tests/"):
+        return "测试"
+    if rel.startswith("tools/"):
+        return "工具"
+    if rel.startswith("cmake/"):
+        return "构建"
+    if rel.startswith("docs/"):
+        return "文档"
+    return "根件"
+
+
+def scope_text(scope) -> str:
+    """范围声明的人读形式（打印进报告 ⇒ 登记可审计）。"""
+    if not scope:
+        return "（全域）"
+    parts = []
+    tc = scope.get("target_classes")
+    if tc:
+        parts.append("目标类别∈{%s}" % "、".join(tc))
+    sc = scope.get("src_classes")
+    if sc:
+        parts.append("来源类别∈{%s}" % "、".join(sc))
+    if scope.get("exclude_protected"):
+        parts.append("排除D轴保护面")
+    return " · ".join(parts) if parts else "（全域）"
+
+
+def scope_hit(f: "Finding", scope) -> bool:
+    """一处发现是否落在**该行声明的范围**内（机械判定 · 不猜）。"""
+    if not scope:
+        return True
+    if scope.get("exclude_protected") and (f.protect or f.src in PROTECTED_FILES):
+        return False
+    tc = scope.get("target_classes")
+    if tc and f.tclass not in tc:
+        return False
+    sc = scope.get("src_classes")
+    if sc and classify_source(f.src) not in sc:
+        return False
+    return True
+
+
+def cat_action(cat: str, red_set) -> str:
+    """一类的默认动作（报告列）：整类判红 > 批次（范围内）判红 > 只登记。"""
+    if cat in red_set:
+        return "**判红**"
+    for decl in CATEGORY_DECLARATIONS:
+        if decl.get("hard") and decl["cat"] == cat:
+            return "判红(范围内)"
+    return "登记"
 
 
 def container_tags(lines: list[str]):
@@ -822,6 +994,54 @@ def scan(repo: pathlib.Path, pinned: str, drift: bool = True, limit: int = 0,
                 sym_counts=s_count, queue_counts=q_count)
 
 
+# ── 判据收集（**逐类**）─────────────────────────────────────────────────
+def ambig_findings(data: dict) -> list:
+    """AMBIG（同名多候选）的伪发现（补充登记类 · 与报告口径一致）。"""
+    return [Finding(src=r["src"], line=r["line"], form=r["form"], raw=r["raw"],
+                    num=r["num"], target="", how="ambiguous", cross="unresolved",
+                    container="", tclass="未解析", cat="AMBIG", base=b,
+                    detail="同名多候选 %d：%s" % (len(amb), " | ".join(amb[:3])),
+                    protect="")
+            for r, amb, b in data["ambig_rows"]]
+
+
+def collect_by_cat(data: dict) -> dict:
+    """按类别归集全部发现（判红路径与报告路径**同源** ⇒ 不可能两套口径）。"""
+    cats: dict[str, list] = collections.defaultdict(list)
+    for f in data["findings"]:
+        cats[f.cat].append(f)
+    for f in ambig_findings(data):
+        cats["AMBIG"].append(f)
+    cats["HISTORICAL"] = [f for f in data["findings"] if f.protect == "P2"]
+    return cats
+
+
+def scoped_hits(data: dict) -> list:
+    """已上线批次（`hard=True` 的声明行）的判红命中。
+
+    ⚠ **只按声明的范围判**（`scope_hit`）⇒ 未登记 / 未上线的类别**不产生
+      任何命中** ⇒ 未登记类别**保持旧行为**（只登记、不判红）⇒ 零放松。
+    ⚠ **同一类别可有多行声明**（不同批次 / 不同范围）⇒ 同一处发现**只计一次**
+      （按声明行顺序取首次命中行）。
+    ⚠ 返回元素 = `(声明行序号, 批次号, 类别号, 发现)`。
+    """
+    cats = collect_by_cat(data)
+    seen = set()
+    out = []
+    for idx, decl in enumerate(CATEGORY_DECLARATIONS):
+        if not decl.get("hard"):
+            continue
+        for f in cats.get(decl["cat"], []):
+            if not scope_hit(f, decl.get("scope")):
+                continue
+            key = (decl["cat"], f.src, f.line, f.form, f.raw, f.num)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((idx, str(decl.get("batch")), str(decl["cat"]), f))
+    return out
+
+
 # ── 报告 ──────────────────────────────────────────────────────────────────
 def print_report(repo: pathlib.Path, pinned: str, short: str, data: dict,
                   red_set: set[str], strict: bool, report: bool,
@@ -831,7 +1051,7 @@ def print_report(repo: pathlib.Path, pinned: str, short: str, data: dict,
     surface = data["surface"]
     tracked = data["tracked"]
 
-    print("=== XF 跨文档引用锚点 · **只登记不判红**档 ===")
+    print("=== XF 跨文档引用锚点 · **分批收口**档（整类只登记 · 已上线批次按范围判红）===")
     print("口径：出现次数（每一处引用算一次）· 命中行数 · 唯一目标对数")
     print("时点：commit %s（%s）· 内容取自**该 commit 的 git 对象**（不是工作树）"
           % (pinned, short))
@@ -909,21 +1129,59 @@ def print_report(repo: pathlib.Path, pinned: str, short: str, data: dict,
             if not fs:
                 continue
             prot_n = sum(1 for f in fs if f.src in PROTECTED_FILES)
-            act = "**判红**" if cat in red_set else "登记"
+            act = cat_action(cat, red_set)
             print("%-10s %-14s %10d %10d %12s"
                   % (cat, CATEGORY_NAMES.get(cat, cat), len(fs), prot_n, act))
         n_amb = ambig_by_base.get(base, 0)
         if n_amb:
             print("%-10s %-14s %10d %10s %12s"
                   % ("AMBIG", CATEGORY_NAMES["AMBIG"], n_amb, "—",
-                     "**判红**" if "AMBIG" in red_set else "登记"))
+                     cat_action("AMBIG", red_set)))
         hist = sum(1 for f in findings if f.protect == "P2" and f.base == base)
         p1 = sum(1 for f in findings if f.protect == "P1" and f.base == base)
         p3 = sum(1 for f in findings if f.protect == "P3" and f.base == base)
         print("%-10s %-14s %10d %10s %12s"
               % ("HISTORICAL", CATEGORY_NAMES["HISTORICAL"], hist, "—",
-                 "**判红**" if "HISTORICAL" in red_set else "登记"))
+                 cat_action("HISTORICAL", red_set)))
         print("  · D 轴保护面：P1 = %d · P2 = %d · P3 = %d" % (p1, hist, p3))
+    # ── 三之二：判据登记（**逐类显式声明** · 工具只读声明、不猜）──────────
+    scoped = scoped_hits(data)
+    scoped_by_cat = collections.Counter(c for _i, _b, c, _f in scoped)
+    scoped_by_batch = collections.Counter(b for _i, b, _c, _f in scoped)
+    scoped_by_row = collections.Counter(i for i, _b, _c, _f in scoped)
+    print("")
+    print("── 三之二、判据登记（**逐类显式声明** · 工具只读声明、不猜）──")
+    print("-" * 96)
+    print("%-10s %-14s %-6s %-9s %-34s %10s"
+          % ("判据", "名称", "上线", "批次", "判红范围", "本范围命中"))
+    for idx, decl in enumerate(CATEGORY_DECLARATIONS):
+        cat = str(decl["cat"])
+        hard = bool(decl.get("hard"))
+        always = cat in SELF_CHECK_CATEGORIES
+        sc_txt = scope_text(decl.get("scope")) if hard else "（未上线 ⇒ 只登记）"
+        n = scoped_by_row.get(idx, 0) if hard else 0
+        print("%-10s %-14s %-6s %-9s %-34s %10s"
+              % (cat, decl.get("name", cat), "是" if hard else "恒" if always else "否",
+                 decl.get("batch") or "—",
+                 "（前提守卫 · 恒判红）" if always else sc_txt,
+                 "%d 处" % n if hard else "—"))
+    print("  · 判据声明（每个类别自己声明 · 工具不猜）：")
+    for decl in CATEGORY_DECLARATIONS:
+        print("    %-10s %s" % (decl["cat"], decl.get("criterion", "")))
+    print("  · 上线依据（实测 · 登记时）：")
+    for decl in CATEGORY_DECLARATIONS:
+        if not decl.get("hard"):
+            continue
+        print("    %-10s 批次 %s · %s"
+              % (decl["cat"], decl.get("batch"), decl.get("evidence", "")))
+    print("  ⚠ **同一类别可有多行声明**（不同范围）⇒ 同一处发现**只计一次**。")
+    if scoped_by_batch:
+        for b in sorted(scoped_by_batch):
+            print("  ⚠ **已上线批次 %s 命中 %d 处** ⇒ 判红"
+                  % (b, scoped_by_batch[b]))
+    else:
+        print("  · 已上线批次命中 = **0 处** ⇒ 本批不判红 ⇒ 真树仍绿")
+    print("  ⚠ **未登记 / 未上线的类别保持旧行为**（只登记、不判红）⇒ 零放松。")
     hist = sum(1 for f in findings if f.protect == "P2")
     p1 = sum(1 for f in findings if f.protect == "P1")
     p3 = sum(1 for f in findings if f.protect == "P3")
@@ -1003,10 +1261,20 @@ def print_report(repo: pathlib.Path, pinned: str, short: str, data: dict,
         print("     ⇒ **X004（不可复现）与 X006（时点不可复现）的计数与全档不可比**")
         print("     ⇒（X003 的早退会截胡 X004/X006 ⇒ 跳过它 ⇒ 这两项被**放大**）")
         print("     ⇒ **不得用本档的 X004 / X006 计数估算待修量**（会高估）。")
+    if scoped_by_batch:
+        print("  **已上线批次**（分批收口 · 按声明范围判红）= %s"
+              % " · ".join("%s %d 处" % (b, scoped_by_batch[b])
+                           for b in sorted(scoped_by_batch)))
+    else:
+        live = sorted({str(d.get("batch")) for d in CATEGORY_DECLARATIONS
+                       if d.get("hard")})
+        print("  **已上线批次**（分批收口 · 按声明范围判红）= %s · 本批命中 = 0 处"
+              % (" · ".join(live) if live else "（无）"))
     if red_set:
         print("  **内容**判红集合 = {%s}（`--strict` + **显式**登记）" % ", ".join(sorted(red_set)))
     else:
-        print("  **内容**判红集合 = ∅（**默认**：只登记不判红 ⇒ 本单**不引入任何新的内容判红**）")
+        print("  **内容**判红集合 = ∅（**整类**判红为空 ⇒ 第一批「只登记不判红」承诺保留；"
+              "**范围判红**见上方「已上线批次」）")
         print("  （前提守卫 **X005**「门禁失明」**单列**：扫描基数 0 ⇒ 恒判红；"
               "**不是**内容判据 ⇒ 真树实测基数 6290 ⇒ 不触发）")
     print("  时点可钉 ⇒ 改前/改后可比读数：同一 `--commit` 下读数**逐字相同**；")
@@ -1043,6 +1311,13 @@ def run(repo: pathlib.Path, commit: str, strict: bool, red_cats, report: bool,
     for c in sorted(red_set):
         for f in cats.get(c, []):
             red_hits.setdefault(c, collections.Counter())[f.base] += 1
+    # 机制二：**已上线批次**（按声明范围判红）
+    scoped = scoped_hits(data)
+    scoped_hits_by_cat = collections.defaultdict(collections.Counter)
+    scoped_hits_by_batch = collections.defaultdict(collections.Counter)
+    for _i, b, c, f in scoped:
+        scoped_hits_by_cat[c][f.base] += 1
+        scoped_hits_by_batch[b][f.base] += 1
     blind = []
     if not data["tracked"]:
         blind.append("跟踪文件集基数 0")
@@ -1076,8 +1351,26 @@ def run(repo: pathlib.Path, commit: str, strict: bool, red_cats, report: bool,
             parts.append("%s %d 处（%s）" % (c, sum(per_base.values()), detail))
         print("xref_anchor: **判红**（登记类别命中：%s）" % "；".join(parts))
         return 1
+    if scoped_hits_by_cat:
+        parts = []
+        for c in sorted(scoped_hits_by_cat):
+            per_base = scoped_hits_by_cat[c]
+            detail = " · ".join("%s %d 处" % (BASE_NAMES[b].split(" · ")[0], n)
+                                for b, n in sorted(per_base.items()))
+            parts.append("%s %d 处（%s）" % (c, sum(per_base.values()), detail))
+        batch_txt = " · ".join(
+            "%s 命中 %d 处" % (b, sum(scoped_hits_by_batch[b].values()))
+            for b in sorted(scoped_hits_by_batch))
+        print("xref_anchor: **判红**（已上线批次：%s ⇒ %s）"
+              % (batch_txt, "；".join(parts)))
+        return 1
+    live = sorted({str(d.get("batch")) for d in CATEGORY_DECLARATIONS
+                   if d.get("hard")})
     print("xref_anchor: 一致（**只登记不判红**档 · 判红集合 = %s）"
           % ("∅" if not red_set else "{" + ", ".join(sorted(red_set)) + "}"))
+    if live:
+        print("  （已上线批次 %s · 本批范围命中 = 0 处 ⇒ 不判红；"
+              "**整类**判红集合仍为 ∅）" % " · ".join(live))
     return 0
 
 
@@ -1229,20 +1522,83 @@ def selftest() -> int:
         print("阶段 3c（默认档 · 无 --strict）：rc = %d（期望 0）" % code)
         if code != 0:
             failures += 1
+
+        # ── 阶段 4：**已上线批次**的范围正控 / 阴控（证明有牙齿且不误报）──
+        # ⚠ **注入样本与参照物必须避开「被跳过 / 已裁决」的状态**：沙箱里
+        #   不含台账（P1）、不自述基线（P2）、不含 queue.json（P3）、不含
+        #   审计轨三文件 ⇒ 否则正控会被保护面静默跳过（阳性对照失效）。
+        ctrl = tmp / "ctrl"
+        ctrl.mkdir(parents=True, exist_ok=True)
+        _git(ctrl, "init", "-q")
+        _git(ctrl, "config", "user.email", "selftest@xf.local")
+        _git(ctrl, "config", "user.name", "xf selftest")
+        _write(ctrl / "txt" / "XF" / "01_sample_canon.md",
+               "".join("canon line %d\n" % k for k in range(1, 6)))
+        _write(ctrl / "include" / "XF" / "Core" / "Status.h",
+               "".join("line %d\n" % k for k in range(1, 10)))
+        _write(ctrl / "docs" / "ctrl_pos.md",
+               "正控：`txt/XF/01_sample_canon.md:9999` 越界（目标在正本 ⇒ 在批次范围内）。\n")
+        _write(ctrl / "docs" / "ctrl_neg.md",
+               "阴控：`include/XF/Core/Status.h:999` 越界（目标非正本 ⇒ 不在批次范围内）。\n")
+        _write(ctrl / "docs" / "ctrl_ok.md",
+               "正控：`txt/XF/01_sample_canon.md:2` 指向正本真实行。\n")
+        _git(ctrl, "add", "-A")
+        _git(ctrl, "commit", "-q", "-m", "batch scope fixture")
+        cdata = scan(ctrl, _run(["git", "rev-parse", "HEAD"], str(ctrl)).strip(),
+                     drift=True)
+        cscoped = scoped_hits(cdata)
+        cbycat = collect_by_cat(cdata)
+        pos = [x for x in cscoped if x[3].src == "docs/ctrl_pos.md"]
+        neg = [x for x in cscoped if x[3].src == "docs/ctrl_neg.md"]
+        okh = [x for x in cscoped if x[3].src == "docs/ctrl_ok.md"]
+        neg_reg = [f for f in cbycat.get("X002", []) if f.src == "docs/ctrl_neg.md"]
+        print("阶段 4（已上线批次的范围正控 / 阴控）：")
+        print("  正控（目标在正本 · 越界）：批次命中 = %d 处（期望 >= 1）" % len(pos))
+        if not pos:
+            failures += 1
+            print("  ✘ 正控失败（已上线批次没响 ⇒ 假绿）")
+        print("  阴控（目标非正本 · 越界）：批次命中 = %d 处（期望 0）" % len(neg))
+        if neg:
+            failures += 1
+            print("  ✘ 阴控失败（本批误报 ⇒ 范围过宽）")
+        print("  阴控仍被**整类**判据登记：X002 = %d 处（期望 1 ⇒ 只登记、不判红）"
+              % len(neg_reg))
+        if len(neg_reg) != 1:
+            failures += 1
+        print("  正控有效引用（正本真实行）：批次命中 = %d 处（期望 0）" % len(okh))
+        if okh:
+            failures += 1
+        code_pos = sweep(ctrl, "pos")
+        print("  默认档（含正控）：rc = %d（期望 1）" % code_pos)
+        if code_pos != 1:
+            failures += 1
+        ctrl2 = tmp / "ctrl_neg_only"
+        shutil.copytree(ctrl, ctrl2)
+        os.remove(ctrl2 / "docs" / "ctrl_pos.md")
+        _git(ctrl2, "add", "-A")
+        _git(ctrl2, "commit", "-q", "-m", "drop positive control")
+        code_neg = sweep(ctrl2, "neg")
+        print("  默认档（仅阴控 + 有效引用）：rc = %d（期望 0）" % code_neg)
+        if code_neg != 0:
+            failures += 1
+        asserts = len(exp) + 5 + 6
     finally:
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
 
-    print("selftest: 断言 %d 项，失败 %d 项" % (len(exp) + 5, failures))
+    print("selftest: 断言 %d 项，失败 %d 项" % (asserts, failures))
     return 1 if failures else 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="XF 跨文档引用锚点普查门禁（**只登记不判红**档）",
-        epilog=("判红集合默认为空 ⇒ 默认档 rc=0。判红须显式：\n"
-                "  ① 源码内 REGISTERED_RED_CATEGORIES 登记类别；\n"
-                "  ② 命令行 --red-cat <类别>（可重复）。\n"
+        description="XF 跨文档引用锚点普查门禁（**分批收口**档）",
+        epilog=("判红须显式（**三条路径**，都可在源码/命令行审计）：\n"
+                "  ① 源码内 REGISTERED_RED_CATEGORIES 登记类别（**整类**判红 · 本档为空）；\n"
+                "  ② 源码内 CATEGORY_DECLARATIONS 登记行 hard=True（**按该行声明的\n"
+                "     范围**判红 · 已上线批次见报告「三之二」）；\n"
+                "  ③ 命令行 --red-cat <类别>（**整类** · 一次性 · 可重复）。\n"
+                "未登记的类别只登记、不判红 ⇒ 默认档 rc=0（除 X005 失明）。\n"
                 "可复现：读数取自 --commit 钉住 commit 的 git 对象 ⇒ 与工作树无关。"))
     ap.add_argument("--root", default=".", help="仓库根（默认当前目录）")
     ap.add_argument("--commit", default="HEAD", help="钉住的 commit（时点）")

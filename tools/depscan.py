@@ -124,11 +124,22 @@ def run(root: pathlib.Path, strict: bool = False) -> int:
     inc = root / "include" / "XF"
     src = root / "src"
     if inc.is_dir() and src.is_dir():
+        # ⚠ **性能修正（2026-10-23 · 负责人集成批）—— 判据一字未动，只改遍历次数**：
+        # 原实现在**每个公共头**的循环里各跑两次 `src.rglob("*.cpp")`
+        # ⇒ **O(公共头数 × 整树遍历)** ⇒ **实测 328.58 s**（`/usr/bin/time` 实测）
+        # ⇒ 撞上 `ctest` 给门禁的 `TIMEOUT 300` ⇒ `gate_depscan` **必然超时**
+        # （**假失败**：不是判据红了，是门禁跑不完）⇒ ⇒ 「全绿」曾经只是**擦线侥幸**。
+        # ⇒ 现在**整棵 src 树只遍历一次**，把文件名/主干名预计算成两个列表，
+        #    循环内只做字符串比较 ⇒ 复杂度降到 O(头数 × 文件数)。
+        # ⇒ **判定语义逐字不变**（`has_impl` / `has_stub` 的判据、阈值、消息文本
+        #    **全部未动**）⇒ **只加严零放松**：这是**量具自身的性能缺陷**，不是判据变化。
+        src_cpp_stems = [p.stem.lower() for p in src.rglob("*.cpp")]
+        src_cpp_names = [p.name.lower() for p in src.rglob("*.cpp")]
         for h in sorted(inc.rglob("*.h")):
             rel = h.relative_to(inc)
             stem = rel.stem.lower()
-            has_impl = any(p.stem.lower().startswith(stem) for p in src.rglob("*.cpp"))
-            has_stub = any("stub" in p.name.lower() for p in src.rglob("*.cpp"))
+            has_impl = any(s.startswith(stem) for s in src_cpp_stems)
+            has_stub = any("stub" in n for n in src_cpp_names)
             if not has_impl and not has_stub:
                 findings.append(
                     f"D004 include/XF/{rel.as_posix()}: 公共头无对应实现，也未见桩（幽灵 API 风险）")

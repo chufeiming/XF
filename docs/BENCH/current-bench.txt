@@ -1,1 +1,42 @@
-suite=core/topo-probe best_ms=0.0000 median_ms=0.0000 samples=5 peak_bytes=0
+# XF Bench Baseline — 由 `tools/benchgate.py --accept` 生成，禁止手改
+# 口径（peak_bytes / 采样 / 判定阈值）见 `docs/BENCH/README.md`。
+# ⚠ 本文件是**首份可用于门禁的基线**：首份基线 ≠ 回归对比（裁定 212 ⑤）；它为**将来**的回归判定提供第一份参照物。
+env.preset = release
+env.build_type = Release
+env.compiler = GNU 15.2.0 (/usr/bin/c++)
+env.flags = -DXF_BUILD_COMPILER="GNU 15.2.0" -DXF_BUILD_SANITIZE="" -DXF_BUILD_TYPE="Release" -I$SRC/src -I$SRC/include -O3 -DNDEBUG -std=c++20 -flto=auto -fno-fat-lto-objects -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wdouble-promotion -Wcast-qual -Wcast-align -Wold-style-cast -Woverloaded-virtual -Wredundant-decls -Wnon-virtual-dtor -Wnull-dereference -Wformat=2 -Wundef -Werror -fno-fast-math -fno-finite-math-only -fno-associative-math -fno-reciprocal-math -ffp-contract=off -fno-omit-frame-pointer -msse2 -c
+env.lto = ON
+env.cpu_model = Intel(R) Xeon(R) CPU E5-2696 v3 @ 2.30GHz
+env.cores = 36 logical / 36 physical
+env.memory_gb = 31.3
+env.os = Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43
+env.commit = 658466c97db5ebd6dd0cbe427555a57fc22f4c15
+env.dirty = dirty: AGENTS.md, EADME.md, docs/BACKLOG/queue.json, docs/BENCH/README.md, docs/BENCH/current-bench.txt, docs/DEFECTS/evidence/abi_fl_owner_diag.md, docs/DEFECTS/evidence/abi_old_path_map.md, docs/DEFECTS/evidence/bench_gate_baseline.md, …（共 17 个文件）
+env.dirty_measured = clean
+env.timestamp = 2026-10-23T12:56:04+0800
+env.load_avg = 22.52
+env.peak_basis = rss_hwm_vmhwm
+env.binary_sha256 = c5f09a120ee753d103d6344a93450d10650f60dd79f6a51d90eb254ca000c3cc
+env.build_identity = XF 0.2.0 [Release GNU 15.2.0]
+meta.baseline_kind = first-gate-baseline
+meta.regression_baseline = false
+meta.sampling = min-of-N（每套件 N 见 samples=；N 按套件取 30/10/5/3，理由见 BenchMain.cpp 清单注释）；内层批处理见 inner=（一个样本 = inner 次迭代的归一化耗时，样本 ≥ 约 50 ms；预热轮不批处理 ⇒ cold_ms 是首触页读数）；median/cold/stddev 同报
+meta.judgement = 时间/内存回退 >15% 判红（复测确认）；迭代数/因子指纹逐位相同；resid_rel ≤ tol；rel_max_diff < 1e-10
+meta.metric_def = model=build(CSR 自建 + XF 两遍装配) · iter=precond+solve · direct=solve · compare=direct+iter
+meta.generated_by = tools/benchgate.py
+
+# --- suites ---
+suite=linalg/model/lap3d/k20 metric=build best_ms=0.2381 median_ms=0.2689 cold_ms=1.5283 stddev_pct=11.446 samples=30 inner=250 warmup=1 peak_bytes=5263360 peak_basis=rss_hwm_vmhwm arena_peak_bytes=465860 n=8000 target_n=1000000 target_gap=125 target_status=scale_probe t_build_ms=0.2285 t_precond_ms=0.0000 t_solve_ms=0.0000 det_stable=1 status=XF_OK
+suite=linalg/model/lap3d/k50 metric=build best_ms=8.1405 median_ms=10.3160 cold_ms=20.6500 stddev_pct=13.360 samples=30 inner=6 warmup=1 peak_bytes=22220800 peak_basis=rss_hwm_vmhwm arena_peak_bytes=3940072 n=125000 target_n=1000000 target_gap=8 target_status=scale_probe t_build_ms=10.6376 t_precond_ms=0.0000 t_solve_ms=0.0000 det_stable=1 status=XF_OK
+suite=linalg/model/cd3d/k20 metric=build best_ms=1.3794 median_ms=1.5417 cold_ms=2.9937 stddev_pct=5.595 samples=30 inner=40 warmup=1 peak_bytes=5820416 peak_basis=rss_hwm_vmhwm arena_peak_bytes=739460 n=8000 target_n=1000000 target_gap=125 target_status=scale_probe t_build_ms=1.4675 t_precond_ms=0.0000 t_solve_ms=0.0000 det_stable=1 status=XF_OK
+suite=linalg/iter/lap3d/ic/k20 metric=precond+solve best_ms=12.2188 median_ms=13.1030 cold_ms=16.9017 stddev_pct=6.737 samples=30 inner=5 warmup=1 peak_bytes=6160384 peak_basis=rss_hwm_vmhwm arena_peak_bytes=1028096 n=8000 target_n=1000000 target_gap=125 target_status=scale_probe t_build_ms=0.5902 t_precond_ms=1.0031 t_solve_ms=11.6326 iters=24 resid_rel=5.188554e-09 det_stable=1 status=XF_OK
+suite=linalg/iter/lap3d/ic/k50 metric=precond+solve best_ms=502.0149 median_ms=619.3686 cold_ms=640.4460 stddev_pct=15.811 samples=10 inner=1 warmup=1 peak_bytes=42139648 peak_basis=rss_hwm_vmhwm arena_peak_bytes=8000064 n=125000 target_n=1000000 target_gap=8 target_status=scale_probe t_build_ms=7.7792 t_precond_ms=16.9971 t_solve_ms=485.0177 iters=55 resid_rel=5.572415e-09 det_stable=1 status=XF_OK
+suite=linalg/iter/lap3d/sa_amg/k20 metric=precond+solve best_ms=66.4317 median_ms=74.8939 cold_ms=70.7615 stddev_pct=8.019 samples=30 inner=1 warmup=1 peak_bytes=9109504 peak_basis=rss_hwm_vmhwm arena_peak_bytes=1873280 n=8000 target_n=1000000 target_gap=125 target_status=scale_probe t_build_ms=0.9051 t_precond_ms=24.7006 t_solve_ms=59.9339 iters=21 resid_rel=5.929861e-09 det_stable=1 status=XF_OK
+suite=linalg/iter/cd3d/ilu0/k20 metric=precond+solve best_ms=10.7483 median_ms=11.2582 cold_ms=15.4115 stddev_pct=6.393 samples=30 inner=5 warmup=1 peak_bytes=7737344 peak_basis=rss_hwm_vmhwm arena_peak_bytes=1013568 n=8000 target_n=1000000 target_gap=125 target_status=scale_probe t_build_ms=0.8275 t_precond_ms=1.6163 t_solve_ms=11.9644 iters=15 resid_rel=5.801250e-09 det_stable=1 status=XF_OK
+suite=linalg/direct/lap3d/k10 metric=solve best_ms=317.6763 median_ms=337.9933 cold_ms=324.5643 stddev_pct=3.860 samples=10 inner=1 warmup=1 peak_bytes=7983104 peak_basis=rss_hwm_vmhwm arena_peak_bytes=657040 n=1000 target_n=1000000 target_gap=1000 target_status=scale_probe t_build_ms=0.1056 t_precond_ms=0.0000 t_solve_ms=320.5173 factor_nums=34570 factor_bytes=430848 det_stable=1 status=XF_OK
+suite=linalg/compare/lap3d/ic/k12 metric=direct+iter best_ms=1294.5555 median_ms=1431.9240 cold_ms=1233.1169 stddev_pct=4.740 samples=5 inner=1 warmup=1 peak_bytes=11452416 peak_basis=rss_hwm_vmhwm arena_peak_bytes=1007936 n=1728 target_n=1000000 target_gap=578 target_status=scale_probe t_build_ms=0.1188 t_precond_ms=0.0000 t_solve_ms=1456.9000 iters=24 resid_rel=6.248556e-13 factor_nums=79517 factor_bytes=981860 rel_max_diff=1.629067e-13 det_stable=1 status=XF_OK
+suite=linalg/model/lap3d/k100 metric=build best_ms=139.9724 median_ms=165.5225 cold_ms=264.4732 stddev_pct=16.889 samples=10 inner=1 warmup=1 peak_bytes=137412608 peak_basis=rss_hwm_vmhwm arena_peak_bytes=31760072 n=1000000 target_n=1000000 target_gap=1 target_status=met t_build_ms=157.9229 t_precond_ms=0.0000 t_solve_ms=0.0000 det_stable=1 status=XF_OK
+suite=linalg/iter/lap3d/ic/k100 metric=precond+solve best_ms=12975.3660 median_ms=13170.3005 cold_ms=14234.2935 stddev_pct=2.496 samples=3 inner=1 warmup=1 peak_bytes=312741888 peak_basis=rss_hwm_vmhwm arena_peak_bytes=64000064 n=1000000 target_n=1000000 target_gap=1 target_status=met t_build_ms=137.7985 t_precond_ms=153.4854 t_solve_ms=12821.8806 iters=98 resid_rel=9.356796e-09 det_stable=1 status=XF_OK
+suite=linalg/iter/lap3d/sa_amg/k100 metric=precond+solve best_ms=27654.1538 median_ms=51795.5448 cold_ms=45476.2588 stddev_pct=34.713 samples=3 inner=1 warmup=1 peak_bytes=682958848 peak_basis=rss_hwm_vmhwm arena_peak_bytes=206161856 n=1000000 target_n=1000000 target_gap=1 target_status=met t_build_ms=146.6048 t_precond_ms=3254.7997 t_solve_ms=24399.3541 iters=61 resid_rel=9.631509e-09 det_stable=1 status=XF_OK
+suite=linalg/direct/lap3d/k20 metric=solve best_ms=103674.0202 median_ms=114791.2533 cold_ms=99544.6880 stddev_pct=6.264 samples=3 inner=1 warmup=1 peak_bytes=68800512 peak_basis=rss_hwm_vmhwm arena_peak_bytes=7805416 n=8000 target_n=1000000 target_gap=125 target_status=not_met t_build_ms=0.6674 t_precond_ms=0.0000 t_solve_ms=116591.9120 factor_nums=975669 factor_bytes=11836036 det_stable=1 status=XF_OK
+suite=linalg/compare/lap3d/ic/k20 metric=direct+iter best_ms=99223.9717 median_ms=102764.0168 cold_ms=106862.4935 stddev_pct=2.785 samples=3 inner=1 warmup=1 peak_bytes=68849664 peak_basis=rss_hwm_vmhwm arena_peak_bytes=7805416 n=8000 target_n=1000000 target_gap=125 target_status=not_met t_build_ms=0.4990 t_precond_ms=0.0000 t_solve_ms=99223.9717 iters=36 resid_rel=3.431448e-13 factor_nums=975669 factor_bytes=11836036 rel_max_diff=9.353584e-14 det_stable=1 status=XF_OK

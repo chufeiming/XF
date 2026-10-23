@@ -209,19 +209,57 @@ txt/XF/          ★ 设计事实源（00–24 共 25 篇）
 
 ## 9. 当前状态（诚实登记）
 
-- **版本** `0.2.0`（接口先行批次 **B1–B11 全部冻结**）
-- **公共头** **69 个 / ABI 快照 `docs/ABI/XF_0.2.0-abi.txt`（**2688 行 / 2213 条条目**）⇒ ⚠ 下方**逐层分解的个数已过期**（本行只订正门脸事实；逐层分解待重算）
-  —— 覆盖 L0 Core(6) / L1 Math(4) / L2 Linalg(1) / L3 Mesh(1) / L4 Field(2) /
-  L5 Elem(1) / L6 Material(5) / L7 Form(4) / L8 Solver(11) / L9 Post(2) /
-  L10 Comp(1) / L11 Runtime(2) / L12 IO(4)
-- **全部 45 个头独立通过** `-Wall -Wextra -Werror -fsyntax-only`（FAIL=0）
-- **真实实现** L0 Core 全层 + `XfElem_AskInfo` 单元族静态表（23 族）
-- **桩实现** Mesh/Field/Linalg 其余入口返回 `XF_NOT_IMPLEMENTED`（**绝不伪成功**）；
-  B3–B11 新增头的桩实现随实现批落地
-- **测试** `Unit/Core` 单套件 67 断言，覆盖全部负路径
-- **门禁** `ctest` **5/5 全绿**（unit_core + lint + depscan + abi + plancheck）
+> **⚠ 本节于 2026-10-23 按实测刷新**（此前记的是 2026-10-11 的快照，已落后实现约 12 天）。
+> 复算命令见各行括号内；数字以实测为准。
+
+- **版本** `0.2.0`（接口先行批次 **B1–B14 + 逐头裁定冻结 ⇒ 69 头全部冻结**）
+- **公共头** **69** 个（`find include -name '*.h' | wc -l`）⇒ ABI 快照
+  `docs/ABI/XF_0.2.0-abi.txt`（**2688 行 / 2213 条条目**；`grep -cE '^(FL |FN |EN )'` = 2213）
+  —— 逐层分布：**L0 Core 7** / L1 Math 4 / L2 Linalg 10 / L3 Mesh 7 / L4 Field 3 /
+  L5 Elem 2 / L6 Material 5 / L7 Form 4 / L8 Solver 17 / L9 Post 2 / L10 Comp 1 /
+  L11 Runtime 2 / L12 IO 4 / 伞头 `XF.h` 1
+- **全部 69 个头独立通过** `-Wall -Wextra -Werror -fsyntax-only`（FAIL=0）
+- **实现** `src/` 共 **78** 个 `.cpp`（**37** 个 `gen_stub.py` 生成桩 + **41** 个真实实现文件，
+  25 261 行）⇒ 公共函数入口 **450** 个（ABI `FN` 条目），其中**非桩实现 253**、
+  **仍恒返 `XF_NOT_IMPLEMENTED` 的 231**（口径：`tools/gen_stub.py --check`；
+  ⚠ `tools/unimplscan.py` 另报「217 非桩」⇒ ⇒ **两工具口径不同，且不可直接相减**
+  ⇒ ⇒ **实测**：两者的**「非桩入口集合」**只差 **5 个**（`gen_stub` 多认 3 个返回类型在
+  `unimplscan` 正则白名单外的入口 —— `XfCsr_Arena`（`XfArena*`）/ `XfCsr_FactorBlock`（`void*`）/
+  `XfStatus_Severity`（`XfSeverity`）；`unimplscan` 多认 2 个在飞实现）⇒ ⇒ **253 与 217 的
+  大差额主要来自「基集不同」（gen_stub = 构建内 + 非生成文件；unimplscan = 全树 + 非哨兵文件），
+  **不是**「同一集合数出两个数」⇒ ⇒ ⇒ **禁止把两者相减当「差了多少」** ⇒ 已立
+  `GATE-UNIMPLSCAN-U000` 处置）
+  ⇒ ⚠ ★ **「非桩 253」的正确读法**（`D-10` 裁定 218 ②）：它 = 「**构建内、非生成文件所定义的入口数**」，
+  **不是**「已实现的能力数」⇒ ⇒ 它**包含手写桩文件里的入口**（`gen_stub.py:526-543` 只排除**生成物**）
+  ⇒ ⇒ **不可直接当进度读**；要读「已实现能力」用 `tools/unimplscan.py` 口径
+  ⇒ ⇒ **复算命令**：`python3 tools/gen_stub.py --check`（末行给出「真实实现 N / 桩 M」）·
+  `python3 tools/unimplscan.py`（给出「非桩实现覆盖 N / 仅桩 M」）· `find src -name '*.cpp' | wc -l`
+  ⇒ **已落地层**：L0 Core 全层 · L1 Math 全层 · L2 Linalg 基本全落地（稠密 / 稀疏 / 排序 /
+  迭代含 GMRES·BiCGSTAB / 预条件含 ILU·AMG / 特征含非对称四族 / 直解）·
+  L8 Solver 部分（Analysis / Convergence / Transient / Spectral / Heat / Fluid / Coupled / Fatigue）·
+  L9 Post 结果模型
+  ⇒ **仍为桩**：**L3 Mesh（52 入口）· L4 Field（26）· L5 Elem（13）· L6 Material（29）·
+  L7 Form（37）· L10 Comp（8）· L11 Runtime（13）· L12 IO（22）** ⇒ 共 **200** 个入口
+  （**S2 离散阶段的实现批已在队列中登记**，见 `docs/BACKLOG/queue.json` 的 `S2-*` 系列）
+- **测试** **46** 个测试目标 / **79** 个 ctest 用例（其中 **33** 个 `gate_*` 门禁用例）
+  ⇒ **复算命令**：`ctest --test-dir <build> -N | tail -1`（用例总数）· `ctest --test-dir <build> -N | grep -c '^  Test'`
+  ⇒ ⚠ **L3–L7 无任何专属测试套件**（`tests/` 内无 Mesh / Elem / Form / Material 套件）
+  ⇒ ⚠ **6 / 13 个层库从不被任何 ctest 可执行文件链接**（`xf_elem` / `xf_material` / `xf_form` /
+  `xf_comp` / `xf_runtime` / `xf_io`）—— 编译进库但**永不执行**
+- **门禁** `ctest` **79/79 全绿**（commit `658466c` · 2026-10-23）⇒ ⚠ **「全绿」本身没有信息量**：
+  已知 **13 条**「全绿但没在咬」缺口（已确证 11 条）⇒ 见 `docs/DEFECTS/evidence/cov_refresh_stable.md`
+  与 `docs/BACKLOG/queue.json` 的 `GATE-*` 系列（**登记 ≠ 豁免**）
+  ⇒ ⚠ **本节数字随实现波变动**（2026-10-23 起 `S2-*` 实现波在途）⇒ ⇒ **以实测为准**，复算命令见上。
 - **构建实测** WSL Ubuntu-26.04：dev / release / asan 三构型**零告警零错误**
-- **功能覆盖进度** 见 [`18 篇`](txt/XF/18_功能覆盖矩阵.md)（**唯一事实源**）
+  ⇒ `release` 构型**已真开 LTO**（`-flto=auto`，裁定 187）
+- **性能基线** `docs/BENCH/current-bench.txt` = **首份可用于门禁的基线**
+  （`tools/benchgate.py --accept` 生成；**首份基线 ≠ 回归对比**；已登记为「首份」）
+  ⇒ ⚠ **本轮不重采**（`D-10` 裁定 219 ⑤：重采 = 白采）⇒ 三项前置：① `S2-*` 实现波落地并集成验证通过
+  （`xf_bench` 链接 `xf_core xf_mesh xf_field xf_linalg` ⇒ 源码一变基线即失真）② `G6-LOAD-CLASS-BASELINE`
+  落地（基线要带**负载档**）③ **同负载档**下采基线并当场复跑 `--check` 验证
+  ⇒ ⇒ **「回归对比」语义尚未真正开始**（`17 篇` A-201 尾巴 ① 仍在）
+- **功能覆盖进度** 见 [`18 篇`](txt/XF/18_功能覆盖矩阵.md)（**唯一事实源**；
+  ⚠ 其 §1.4 / §16.1 已于 2026-10-23 按实测刷新：●0 / ▲9 / ◐39 / ◻136 / ✖9）
 
 ### 9.1 已知未修项
 

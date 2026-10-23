@@ -57,6 +57,9 @@
 #            定位**。rev2 用**按序对齐**（而非集合差）报出「类型 / 维数 /
 #            注释 / 改名 / 增删 / 顺序」，保证**诊断不为空**（不再是「打印
 #            0 行」）；但**跨结构体的归属**仍然不可知（owner 化**不在**本项）。
+#            ⇒ ⇒ **rev5 已用「owner 索引」补上结构体级定位**（见【rev5】段：
+#            归属按**位置**定 ⇒ 头内同名也能指名到结构体）⇒ 本段的「归属不可
+#            知」降格为**名字级**结论（仅凭字段名定位不到）。
 #          ⚠ **`FIELD_RE` 的类型白名单一字未动** ⇒ 失明的**非 const 指针字段**
 #            （`void*` 类 · `FIELD_RE` 的候选表里**没有 `void`**）**仍然失明**
 #            ⇒ 与 `tools/abi_ptr.py` 的**互补**关系不变
@@ -112,15 +115,40 @@
 #          （`--selftest` 用**正控 + 阴性对照**两条断言锁死）。
 #          ⚠ **口径不变**：rev4 只动**诊断层** ⇒ 快照采集口径**仍是 rev3**
 #          ⇒ ⇒ `docs/ABI/XF_0.2.0-abi.txt` **不需重基线**。
+#
+#      **【rev5】结构体级归属（owner 定位）——`FL` 快照**一字未动**：
+#          **为什么改**：rev4 把「归属不可知」**显式写出来**（不留白），但它
+#          只能写出「该名字被 N 处结构体共用」⇒ **仍然不知道改的是哪一个**。
+#          rev5 引入 **owner 索引**：**从公共头反查**每个 `FL` 条目属于哪个
+#          结构体 ⇒ ⇒ 判红时能**指名到结构体级**（`XfRegEntry::_pad0`）。
+#          **为什么能做到「快照逐字节不变」**：`FL` 行**仍然不记 owner**
+#          （裁定 179 裁定 ⑤：owner 化 +28 % 体积 ⇒ 暂不实施）⇒ owner 索引
+#          是**旁路的只读索引**（由公共头现算）⇒ ⇒ **快照采集口径一字未动**
+#          ⇒ ⇒ 基线**不需重基线**（`--check` 仍 rc=0）。
+#          **归属怎么定位（**不是**猜）**：公共头的结构体字段序列与该头的
+#          `FL` 条目序列**逐条相等**（实测 69/69 头**精确对齐**）⇒ ⇒ 归属是
+#          **按位置**的唯一映射 ⇒ **头内同名也不影响**（`_pad0` 在同一头里
+#          被两个结构体持有，仍能指名到 `XfRegEntry`）。
+#          **基线侧（已删除/已改名的旧字段）怎么定位**：用「逐条相等」的配对
+#          锚定邻居 ⇒ 邻居同属一个结构体 ⇒ 该字段即属该结构体；邻居分属两个
+#          结构体 ⇒ **归属不可知**（**不猜**，如实写「归属未能判定」）。
+#          **判据零放松**：只往诊断输出里**加块** ⇒ 退出码判定与快照采集口径
+#          **一字未动** ⇒ 变严 0 项、放松 0 项 ⇒ ⇒ **不进经验 6**。
+#          ⚠ **只解「定位」，不解「布局」**：仍**不记** `sizeof`/偏移 ⇒ 与
+#          `docs/DEFECTS/evidence/abi_layout_fingerprint.md` 的登记不冲突。
+#          ⚠ **rev4 的「归属不可知」块保留**：它说的是**名字级**不可知
+#          （仅凭字段名定位不到）——该事实**依然成立**（`FL` 行不记 owner）
+#          ⇒ rev5 只在其后**追加**结构体级结论 ⇒ **信息只增不减**。
 #------------------------------------------------------------------------------
 #  依赖:   Python 3.9+ 标准库（argparse/contextlib/difflib/io/pathlib/re/
 #          shutil/sys/tempfile）
-#  导出:   main()（CLI：--root / --check / --accept / --selftest）
+#  导出:   main()（CLI：--root / --check / --accept / --selftest /
+#          --fl-owner-diag）
 #  不变量: ① 零第三方依赖
 #          ② 幂等：同一棵树重复运行输出逐字节相同（不写时间戳/绝对路径）
 #          ③ 退出码语义不变：`0` = 一致（或未执行）/ `1` = 有漂移
-#          ④ **判据只许变严**（rev4）：只往诊断输出里**加行** ⇒ 退出码判定与
-#            快照采集口径**一字未动**（变严 0 项、放松 0 项）
+#          ④ **判据只许变严**（rev4/rev5）：只往诊断输出里**加行/加块** ⇒
+#            退出码判定与快照采集口径**一字未动**（变严 0 项、放松 0 项）
 #  线程:   immutable（纯读，无共享可变状态）
 #------------------------------------------------------------------------------
 #  变更:
@@ -144,6 +172,16 @@
 #                      放松 0 项** ⇒ **不进经验 6**）⇒ 名字**唯一**的字段
 #                      **绝不误伤**（阴性对照锁死）。`--selftest` 扩到
 #                      **正控 14 / 负控 8**（新增 1 正控 + 1 负控）。
+#      2026-10-23  rev5  **结构体级归属（owner 索引）**：新增**只读** owner
+#                      索引（由公共头现算：`struct_split()` + `FIELD_RE`
+#                      **同一套字段判据** ⇒ 头内**精确对齐**）⇒ 判红时能
+#                      **指名到结构体级**（`XfRegEntry::_pad0`）⇒ 修掉
+#                      rev4 留下的「归属不可知」缺口；**`FL` 快照一字未动**
+#                      （owner **不写进快照** ⇒ 基线**不需重基线**、`--check`
+#                      仍 rc=0）；新增**只读盘点** `--fl-owner-diag`（列出
+#                      全部歧义字段名 · 持有结构体 · 覆盖行数 · 严重度）。
+#                      `--selftest` 扩到**正控 19 / 负控 11**（新增 5 正控
+#                      + 3 负控；**既有断言一条未删**）。
 #===============================================================================
 from __future__ import annotations
 
@@ -157,7 +195,7 @@ import shutil
 import sys
 import tempfile
 
-TOOL_VERSION = "rev4"
+TOOL_VERSION = "rev5"
 
 VER_RE = re.compile(r"#define\s+XF_VERSION_(MAJOR|MINOR|PATCH)\s+(\d+)")
 SIG_RE = re.compile(r"^[A-Za-z_][\w \t\*]*\bXf[A-Za-z0-9_]+\s*\([^;{]*\)\s*;", re.M)
@@ -168,6 +206,13 @@ FIELD_RE = re.compile(
     r"^\s{4}(?P<type>int32_t|int64_t|uint32_t|uint64_t|double|float|char|"
     r"size_t|Xf\w+|const \w+\*?)\s+(?P<ptr>\**)(?P<name>\w+)\s*(?P<tail>\[|;)",
     re.M)
+
+# ── rev5：owner（所属结构体）索引用的结构体头识别 ────────────────────────
+# ⚠ **只认 `typedef struct <Tag> {`**（XF 公共头的**唯一**形态）：匿名
+#   `struct {` 与 `struct <Tag> {`（无 typedef）**不解析** ⇒ 退化安全
+#   （宁可少认，不可认错）。
+STRUCT_HEAD_RE = re.compile(r"typedef\s+struct\s+(?P<tag>\w+)\s*\{")
+STRUCT_TAIL_RE = re.compile(r"\s*(?:(?P<alias>\w+)\s*)?;")
 
 # ── rev3：维数**解析值**的纯文本解析（零编译、零表达式求值）────────────
 # ⚠ **只认「整数字面量」**：不做 sizeof、不做表达式求值、不引编译器依赖。
@@ -558,14 +603,16 @@ def owner_notes(touched: dict, counts_old: dict, counts_new: dict) -> list:
         if n < 2:
             continue
         where = "、".join(sorted(touched[name]))
-        bullets.append(f"    · 字段名 {name}：被 {n} 处结构体共用 ⇒ 归属不可知"
-                       f"（变更位于 {where}）")
+        bullets.append(f"    · 字段名 {name}：被 {n} 处结构体共用 ⇒ 名字级归属"
+                       f"不可知（变更位于 {where}）")
     if not bullets:
         return []
     if len(bullets) > 40:
         bullets = bullets[:40] + [f"    …（其余 {len(bullets) - 40} 条略）"]
     return ["  [归属不可知] 本次变更涉及的以下字段名在快照中被多个"
-            "结构体共用 ⇒ 归属不可知（`FL` 行不记 owner ⇒ 定位不到具体结构体）："
+            "结构体共用 ⇒ **名字级**归属不可知（`FL` 行不记 owner ⇒ 快照本身"
+            "定位不到具体结构体；**结构体级结论（若能判定）见下方 [字段·归属] "
+            "块**）："
             ] + bullets
 
 
@@ -757,6 +804,329 @@ def _window_findings(old_entries: list, new_entries: list,
     return findings
 
 
+# =============================================================================
+# rev5：**owner（所属结构体）索引** —— 结构体级归属（**诊断侧**；不改采集）
+# =============================================================================
+def struct_split(text: str) -> list:
+    """头文本 → [(结构体名, [字段名…])]（按出现序）。
+
+    ⚠ **字段判据必须复用 `FIELD_RE`**：快照的 `FL` 条目正是 `FIELD_RE` 的
+      产物 ⇒ owner 索引若用**另一套**字段判据 ⇒ 条数/次序会对不上 ⇒ 归属
+      就会**错位** ⇒ ⇒ **同一个正则 + 同一套过滤** ⇒ 头内对齐是**恒等**
+      而非近似 ⇒ ⇒ **同名也不影响归属**（归属按**位置**定，不按名字猜）。
+    ⚠ **括号配平**（不用 `.*?`）：正则遇嵌套 `{` 会**截断** ⇒ 计数配平取真正
+      的结构体体 ⇒ 不猜；未闭合 ⇒ **不解析**（退化安全）。
+    ⚠ **结构体名**：`}` 之后的 typedef 别名优先（`} XfFoo;`）⇒ 缺失时退回
+      tag（`typedef struct XfFoo { … };`）。
+    """
+    out: list = []
+    for m in STRUCT_HEAD_RE.finditer(text):
+        start = m.end() - 1
+        depth = 0
+        end = -1
+        for i in range(start, len(text)):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end < 0:
+            continue                      # 未闭合 ⇒ 不解析（退化安全）
+        body = text[start + 1:end]
+        tm = STRUCT_TAIL_RE.match(text, end + 1)
+        alias = tm.group("alias") if tm else None
+        name = alias or m.group("tag")
+        fields = [x.group("name") for x in FIELD_RE.finditer(body)]
+        out.append((name, fields))
+    return out
+
+
+def owner_index(root: pathlib.Path, texts: dict) -> dict:
+    """公共头 → [(结构体名, [字段名…])]（rev5 owner 索引 · **只读**）。
+
+    ⚠ **纯读**：**不改采集器** ⇒ 快照内容与基线**逐字节不变** ⇒ 不需重基线。
+    """
+    idx: dict = {}
+    for h in public_headers(root):
+        rel = h.relative_to(root).as_posix()
+        idx[rel] = struct_split(texts.get(h, ""))
+    return idx
+
+
+def header_owner_map(structs: list, fl_names: list) -> tuple:
+    """(结构体切分, `FL` 名字序列) → (逐条 owner 名单, 是否精确对齐)。
+
+    ⚠ **精确对齐** = 「各结构体字段按序拼接」**逐条等于**该头的 `FL` 名字
+      序列 ⇒ 归属**唯一**（按**位置**）⇒ **头内同名也不影响**。
+    ⚠ **对不齐 ⇒ 退化为「按名字」**：名字在该头**唯一**才给归属，否则留空
+      ⇒ ⇒ **宁可留空（未能判定）也不猜**。
+    """
+    flat = [f for _s, fs in structs for f in fs]
+    if flat == fl_names:
+        owners: list = []
+        for sname, fs in structs:
+            owners.extend([sname] * len(fs))
+        return owners, True
+    by_name: dict = {}
+    for sname, fs in structs:
+        for f in fs:
+            by_name.setdefault(f, []).append(sname)
+    owners = []
+    for n in fl_names:
+        cand = by_name.get(n, [])
+        owners.append(cand[0] if len(cand) == 1 else "")
+    return owners, False
+
+
+def _base_owners(b_lines: list, c_lines: list, c_owners: list) -> list:
+    """基线侧逐条 owner（**可核验**：配对 + 邻接推断）。
+
+    ⚠ **① 逐条相等 ⇒ owner 直接取当前侧**：该条目**没变** ⇒ 它的归属就是
+      当前树算出的归属 ⇒ **精确**。
+    ⚠ **② 未配对（已删除/已改名）⇒ 邻居推断**：取**最近的前/后**已配对条目
+      的 owner ⇒ 两侧**同属一个结构体** ⇒ 即该结构体；两侧**分属两个结构体**
+      ⇒ **留空**（归属未能判定，**不猜**）；只有一侧 ⇒ 取该侧。
+    """
+    owners = [""] * len(b_lines)
+    if not b_lines:
+        return owners
+    sm = difflib.SequenceMatcher(None, b_lines, c_lines, autojunk=False)
+    matched: dict = {}
+    for i, j, n in sm.get_matching_blocks():
+        for k in range(n):
+            matched[i + k] = j + k
+    for i, j in matched.items():
+        if j < len(c_owners) and c_owners[j]:
+            owners[i] = c_owners[j]
+    for i in range(len(b_lines)):
+        if owners[i]:
+            continue
+        prev = -1
+        for k in range(i - 1, -1, -1):
+            if k in matched:
+                prev = k
+                break
+        nxt = -1
+        for k in range(i + 1, len(b_lines)):
+            if k in matched:
+                nxt = k
+                break
+        po = owners[prev] if prev >= 0 else ""
+        no = owners[nxt] if nxt >= 0 else ""
+        if po and no:
+            if po == no:
+                owners[i] = po
+            # ⚠ 两侧**分属不同结构体** ⇒ 留空（**不猜**）
+        elif po:
+            owners[i] = po
+        elif no:
+            owners[i] = no
+    return owners
+
+
+def _owner_line(h: str, b_line: str, c_line: str,
+                b_owner: str, c_owner: str) -> str:
+    """一条**结构体级**归属诊断行。"""
+    bn = parse_fl_line(b_line)[0] if b_line else ""
+    cn = parse_fl_line(c_line)[0] if c_line else ""
+    if b_line and c_line:
+        if b_owner and c_owner:
+            if b_owner == c_owner:
+                return f"    · {h}：{b_owner}::{bn} → {c_owner}::{cn}"
+            return (f"    · {h}：{b_owner}::{bn} → {c_owner}::{cn}"
+                    f"（两侧归属不一致 ⇒ 请人工核对）")
+        if b_owner:
+            return f"    · {h}：{b_owner}::{bn} → {cn}（新侧归属未能判定）"
+        if c_owner:
+            return f"    · {h}：{bn}（旧侧归属未能判定）→ {c_owner}::{cn}"
+        return f"    · {h}：{bn} → {cn}（结构体归属未能判定）"
+    if b_line:
+        tail = "（当前侧已无该字段 ⇒ 已删除）"
+        if b_owner:
+            return f"    · {h}：{b_owner}::{bn}{tail}"
+        return f"    · {h}：{bn}{tail} · 结构体归属未能判定"
+    tail = "（当前侧新增）"
+    if c_owner:
+        return f"    · {h}：{c_owner}::{cn}{tail}"
+    return f"    · {h}：{cn}{tail} · 结构体归属未能判定"
+
+
+def _header_owner_lines(h: str, b_lines: list, c_lines: list,
+                        b_owners: list, c_owners: list) -> list:
+    """一个头的基线 vs 当前 ⇒ 结构体级归属诊断行。
+
+    ⚠ **配对规则**（与 `_window_findings` 同款）：窗口内**先按名字配对**
+      （同名 ⇒ 属性变化）⇒ 余下的**按位置配对**（改名）⇒ 配不上的分别记
+      「已删除」/「新增」。
+    """
+    out: list = []
+    if not b_lines and not c_lines:
+        return out
+    sm = difflib.SequenceMatcher(None, b_lines, c_lines, autojunk=False)
+    windows: list = []
+    prev_equal = True
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            prev_equal = True
+            continue
+        if windows and not prev_equal:
+            w = windows[-1]
+            windows[-1] = (min(w[0], i1), max(w[1], i2),
+                           min(w[2], j1), max(w[3], j2))
+        else:
+            windows.append((i1, i2, j1, j2))
+        prev_equal = False
+    for i1, i2, j1, j2 in windows:
+        b_by_name: dict = {}
+        c_by_name: dict = {}
+        for i in range(i1, i2):
+            b_by_name.setdefault(parse_fl_line(b_lines[i])[0], []).append(i)
+        for j in range(j1, j2):
+            c_by_name.setdefault(parse_fl_line(c_lines[j])[0], []).append(j)
+        pairs: list = []
+        used_b: set = set()
+        used_c: set = set()
+        for name, bids in b_by_name.items():
+            cids = c_by_name.get(name, [])
+            for bi, ci in zip(bids, cids):
+                pairs.append((bi, ci))
+                used_b.add(bi)
+                used_c.add(ci)
+        leftover_b = [i for i in range(i1, i2) if i not in used_b]
+        leftover_c = [j for j in range(j1, j2) if j not in used_c]
+        for bi, ci in zip(leftover_b, leftover_c):
+            pairs.append((bi, ci))
+        for bi, ci in pairs:
+            out.append(_owner_line(h, b_lines[bi], c_lines[ci],
+                                   b_owners[bi], c_owners[ci]))
+        for bi in leftover_b[len(leftover_c):]:
+            out.append(_owner_line(h, b_lines[bi], "", b_owners[bi], ""))
+        for ci in leftover_c[len(leftover_b):]:
+            out.append(_owner_line(h, "", c_lines[ci], "", c_owners[ci]))
+    return out
+
+
+def owner_localization(base_text: str, cur_text: str, idx: dict) -> list:
+    """基线 vs 当前 ⇒ **结构体级**归属诊断行（**只加诊断、不加判红**）。
+
+    ⚠ **逐头独立比对**（不做跨头配对）⇒ 归属**永不跨头** ⇒ 头被增删时也只是
+      该头的归属**未能判定**（不会把别头的结构体错安到本头上）。
+    """
+    base_by_h: dict = {}
+    for h, l in fl_entries(base_text):
+        base_by_h.setdefault(h, []).append(l)
+    cur_by_h: dict = {}
+    for h, l in fl_entries(cur_text):
+        cur_by_h.setdefault(h, []).append(l)
+    out: list = []
+    for h in sorted(set(base_by_h) | set(cur_by_h)):
+        b_lines = base_by_h.get(h, [])
+        c_lines = cur_by_h.get(h, [])
+        c_names = [parse_fl_line(l)[0] for l in c_lines]
+        c_owners, _exact = header_owner_map(idx.get(h, []), c_names)
+        b_owners = _base_owners(b_lines, c_lines, c_owners)
+        out.extend(_header_owner_lines(h, b_lines, c_lines, b_owners, c_owners))
+    return out
+
+
+# ── rev5：歧义盘点（**只读**；严重度分档阈值）──────────────────────────
+SEV_EXTREME = 32
+SEV_HIGH = 8
+SEV_MEDIUM = 4
+
+
+def severity_of(count: int) -> str:
+    """占用结构体数 → 严重度分档（**盘点口径**，不是判据）。"""
+    if count >= SEV_EXTREME:
+        return "极高"
+    if count >= SEV_HIGH:
+        return "高"
+    if count >= SEV_MEDIUM:
+        return "中"
+    return "低"
+
+
+def ambiguity_inventory(root: pathlib.Path, texts: dict,
+                        snap_text: str) -> tuple:
+    """盘点：`FL` 字段名的 owner 歧义（**只读**）⇒ (统计, 明细)。
+
+    ⚠ **盘点 ≠ 判红**：这是**快照格式的固有属性**（`FL` 行不记 owner ⇒ 同名
+      字段**仅凭名字**定位不到），**不是缺陷**、**不参与退出码判定**。
+    ⚠ **口径**：歧义 = 同一字段名被**≥2 个结构体**持有（同一结构体内不可能
+      有两个同名字段 ⇒ 占用数 = 持有它的结构体数）。
+    """
+    idx = owner_index(root, texts)
+    fl_by_h: dict = {}
+    cur_h = ""
+    for line in snap_text.splitlines():
+        if line.startswith("# "):
+            cur_h = line[2:].strip()
+        elif line.startswith("FL "):
+            fl_by_h.setdefault(cur_h, []).append(parse_fl_line(line)[0])
+    holders: dict = {}
+    for h in sorted(idx):
+        for sname, fields in idx[h]:
+            for f in fields:
+                holders.setdefault(f, []).append((h, sname))
+    amb_set = {n for n, o in holders.items() if len(o) >= 2}
+    amb_rows = 0
+    uniq_rows = 0
+    aligned = 0
+    for h in sorted(fl_by_h):
+        names = fl_by_h[h]
+        _owners, exact = header_owner_map(idx.get(h, []), names)
+        if exact:
+            aligned += 1
+        for n in names:
+            if n in amb_set:
+                amb_rows += 1
+            else:
+                uniq_rows += 1
+    fl_rows = sum(len(v) for v in fl_by_h.values())
+    stats = {
+        "headers": len(idx),
+        "headers_with_fl": len(fl_by_h),
+        "structs": sum(len(v) for v in idx.values()),
+        "fl_rows": fl_rows,
+        "aligned": aligned,
+        "amb_names": len(amb_set),
+        "amb_rows": amb_rows,
+        "uniq_rows": uniq_rows,
+    }
+    details = []
+    for n in sorted(amb_set, key=lambda x: (-len(holders[x]), x)):
+        owners = sorted(holders[n])
+        details.append((n, len(owners), owners))
+    return stats, details
+
+
+def fl_owner_diag(root: pathlib.Path, texts: dict, snap_text: str) -> int:
+    """**只读**盘点：`FL` 字段名的 owner 歧义（**恒 rc=0** · 不参与判红）。"""
+    stats, details = ambiguity_inventory(root, texts, snap_text)
+    print("abi --fl-owner-diag: `FL` 字段 owner（所属结构体）歧义盘点"
+          "（**只读** · 不参与判红）")
+    print(f"  公共头 {stats['headers']} 个（其中含 `FL` 条目的 "
+          f"{stats['headers_with_fl']} 个）· 结构体 {stats['structs']} 个 · "
+          f"`FL` 条目 {stats['fl_rows']} 条 · 头内精确对齐 "
+          f"{stats['aligned']}/{stats['headers_with_fl']}")
+    pct_a = (stats["amb_rows"] * 100.0 / stats["fl_rows"]) if stats["fl_rows"] else 0.0
+    pct_u = (stats["uniq_rows"] * 100.0 / stats["fl_rows"]) if stats["fl_rows"] else 0.0
+    print(f"  歧义字段名 {stats['amb_names']} 个 · 覆盖 `FL` 条目 "
+          f"{stats['amb_rows']} 条（{pct_a:.1f}%）· 名字唯一的 `FL` 条目 "
+          f"{stats['uniq_rows']} 条（{pct_u:.1f}%）")
+    print(f"  严重度分档（按持有该字段名的结构体数）：极高 ≥{SEV_EXTREME} · "
+          f"高 {SEV_HIGH}-{SEV_EXTREME - 1} · 中 {SEV_MEDIUM}-{SEV_HIGH - 1} · "
+          f"低 2-{SEV_MEDIUM - 1}")
+    for name, count, owners in details:
+        print(f"  [{severity_of(count)}] {name} · 被 {count} 个结构体持有 · "
+              f"覆盖 {count} 条 `FL`")
+        for h, s in owners:
+            print(f"    · {s} @ {h}")
+    return 0
+
+
 def baseline_is_legacy(old_text: str) -> bool:
     """基线里存在**只有名字**的 `FL` 行 ⇒ 基线是 rev1 的「名字级契约」。"""
     for line in old_text.splitlines():
@@ -775,7 +1145,19 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="与基线比对（漂移即红）")
     ap.add_argument("--accept", action="store_true", help="以当前快照覆盖基线")
     ap.add_argument("--selftest", action="store_true", help="跑门禁自测")
+    ap.add_argument("--fl-owner-diag", action="store_true",
+                    help="**只读**盘点：`FL` 字段名的 owner（所属结构体）歧义"
+                         "（恒 rc=0 · 不参与判红）")
     args = ap.parse_args()
+
+    # ⚠ **假绿守卫**：盘点入口**恒 rc=0** ⇒ 若与 `--check` / `--accept` 同时给出，
+    #   就会**跳过真正的比对**而返回 0 ⇒ ⇒ **显式判为「用法错误」（退出码 2）**，
+    #   **绝不**让「盘点」把「没比对」伪装成「通过」。
+    if args.fl_owner_diag and (args.check or args.accept):
+        print("abi: `--fl-owner-diag` 不能与 `--check` / `--accept` 同时使用"
+              "（盘点恒 rc=0 ⇒ 会把「没比对」伪装成「通过」）· "
+              "请分开两次调用。", file=sys.stderr)
+        return 2
 
     if args.selftest:
         return selftest()
@@ -789,6 +1171,10 @@ def main() -> int:
     texts = {h: h.read_text(encoding="utf-8", errors="replace") for h in headers}
     ver = version_of(texts)
     cur = snapshot(root)
+
+    # ⚠ **rev5：只读盘点入口**（**恒 rc=0** · 不参与判红 · 不改采集）。
+    if args.fl_owner_diag:
+        return fl_owner_diag(root, texts, cur)
 
     docs = root / "docs" / "ABI"
     baseline = docs / f"XF_{ver}-abi.txt"
@@ -827,6 +1213,16 @@ def main() -> int:
         # ⚠ **rev4：纯诊断块**（**只加诊断、不加判红**）⇒ 退出码判定一字未动。
         for line in notes:
             print(line)
+        # ⚠ **rev5：结构体级归属块**（**只加诊断、不加判红**）⇒ 退出码判定一字
+        #   未动 ⇒ ⇒ **快照采集口径一字未动**（变严 0 项、放松 0 项）。
+        loc = owner_localization(old, cur, owner_index(root, texts))
+        if loc:
+            print("  [字段·归属] 结构体级定位（rev5 owner 索引实测；`FL` 快照"
+                  "本身不记 owner ⇒ 本块由公共头反推）：")
+            for line in loc[:40]:
+                print(line)
+            if len(loc) > 40:
+                print(f"    …（其余 {len(loc) - 40} 条略）")
         print("abi: 公共头契约漂移。变更须走「提升 minor + 接口评审」。",
               file=sys.stderr)
         return 1
@@ -955,10 +1351,11 @@ def _make_tree(base: pathlib.Path, header: str) -> pathlib.Path:
 
 def selftest() -> int:
     """门禁自测：正控（新增检出 4 + 不放松 4 + 不回归 3 + **rev3 新增检出 2**
-    + **rev4 归属标记 1**）/ 负控（2 + **rev3 退化安全 5** + **rev4 不误伤 1**）
-    / 迁移自检。
+    + **rev4 归属标记 1** + **rev5 结构体归属 5**）/ 负控（2 + **rev3 退化安全 5**
+    + **rev4 不误伤 1** + **rev5 不误报/假绿守卫 3**）/ 迁移自检。
 
     ⚠ 沙箱落**系统临时目录**（`tempfile.mkdtemp`）⇒ 绝不写进仓库。
+    ⚠ **既有断言一条未删**（rev4 ⇒ rev5：asserts 47 ⇒ 67，**只增不减**）。
     """
     asserts = 0
     failed = 0
@@ -1281,6 +1678,99 @@ def selftest() -> int:
               "名字唯一的字段变更不应出现「归属不可知」标记（不许误伤）")
         check("共用" not in out,
               "名字唯一的字段变更不应出现「共用」字样（不许误伤）")
+
+        # ── 25 正控（rev5）：**重名字段**改名 ⇒ 诊断**指名到结构体** ──────
+        #   ⚠ **两个候选结构体在同一个头里** ⇒ 头文件级**不足以**定位
+        #     ⇒ 只有「指名到结构体」才算真的定位到了。
+        positives += 1
+        tree = tmp / "m_owner_rename"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(
+                MEM_DUP_COUNT_A,
+                "    int32_t     countA;     ///< 甲的计数\n"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"重名字段改名应 exit=1，实为 {code}")
+        contains(out, "XfDupA", "重名字段改名的诊断应指名到所属结构体")
+        contains(out, "countA", "重名字段改名的诊断应给出新字段名")
+        check("XfDupB::" not in out,
+              "改的是甲的结构体 ⇒ 诊断不应把乙的结构体安上")
+
+        # ── 26 正控（rev5）：**重名字段**删除 ⇒ 诊断**指名到结构体** ──────
+        positives += 1
+        tree = tmp / "m_owner_del"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(MEM_DUP_COUNT_A, ""),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"重名字段删除应 exit=1，实为 {code}")
+        contains(out, "XfDupA", "重名字段删除的诊断应指名到所属结构体")
+        contains(out, "字段·归属", "重名字段删除应给出结构体级归属块")
+
+        # ── 27 正控（rev5）：**重名字段**改类型 ⇒ 诊断**指名到结构体** ────
+        positives += 1
+        tree = tmp / "m_owner_type"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(
+                MEM_DUP_COUNT_A,
+                "    double      count;      ///< 甲的计数\n"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"重名字段改类型应 exit=1，实为 {code}")
+        contains(out, "XfDupA", "重名字段改类型的诊断应指名到所属结构体")
+
+        # ── 28 正控（rev5）：**名字唯一**的字段变 ⇒ 同样指名到结构体 ──────
+        positives += 1
+        tree = tmp / "m_owner_unique"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(
+                MEM_DUP_UNIQUE_A,
+                "    float       uniqueA;    ///< 甲独有\n"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 1, f"名字唯一的字段类型变应 exit=1，实为 {code}")
+        contains(out, "XfDupA::uniqueA", "唯一名字段的诊断也应指名到结构体")
+
+        # ── 29 负控（rev5）：**合法**改动（散文）⇒ 绿且**无归属诊断** ────
+        negatives += 1
+        tree = tmp / "m_owner_prose"
+        shutil.copytree(dup_base, tree)
+        (tree / "include" / "XF" / "Sample.h").write_text(
+            SELFTEST_HEADER_DUP.replace(
+                " * @brief", " * @brief（rev5 复核：合法散文改动）\n * @brief"),
+            encoding="utf-8")
+        code, out = _run(tree, ["--check"])
+        check(code == 0, f"合法散文改动应 exit=0，实为 {code}")
+        check("[字段·归属]" not in out,
+              "合法改动不得产生结构体归属诊断（不许误报为缺陷）")
+
+        # ── 30 负控（rev5）：盘点入口**只读** ⇒ 恒 rc=0 且给出实测数字 ───
+        negatives += 1
+        code, out = _run(dup_base, ["--fl-owner-diag"])
+        check(code == 0, f"只读盘点入口应恒 exit=0，实为 {code}")
+        contains(out, "歧义字段名 1 个", "盘点应给出实测的歧义字段名个数")
+        contains(out, "count", "盘点应列出歧义字段名")
+        contains(out, "头内精确对齐 1/1", "盘点应给出头内对齐的实测口径")
+
+        # ── 31 正控（rev5·采集侧零漂移）：快照**逐字节**等于已接受基线 ──
+        positives += 1
+        code, out = _run(dup_base, [])
+        base_bytes = (dup_base / "docs" / "ABI" / "XF_0.1.0-abi.txt").read_text(
+            encoding="utf-8")
+        check(out == base_bytes,
+              "owner 索引不得改变快照内容（逐字节等于已接受基线）")
+
+        # ── 32 负控（rev5·假绿守卫）：盘点 + `--check` 同用 ⇒ 用法错误 ────
+        negatives += 1
+        code, out = _run(dup_base, ["--fl-owner-diag", "--check"])
+        check(code == 2,
+              f"盘点与 `--check` 同用应 exit=2（用法错误），实为 {code}")
+        check("快照一致" not in out,
+              "盘点与 `--check` 同用时不得报「快照一致」（不许把没比对伪装成通过）")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
