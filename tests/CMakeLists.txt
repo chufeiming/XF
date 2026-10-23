@@ -1327,6 +1327,33 @@ if(Python3_FOUND)
                      --suites=linalg/model/lap3d/k20,linalg/iter/lap3d/ic/k20,linalg/direct/lap3d/k10,linalg/compare/lap3d/ic/k12
                      --repeats=3)
     set_tests_properties(gate_bench_selftest PROPERTIES TIMEOUT 900)
+    # ── 孤儿 `.cpp` 门禁（`tools/orphan_src.py`）· 判红档 + 自测档 ──────────
+    # ⚠ **裁定 227 首档「只报告不判红」→ 本项落判红档**（队列项 `GATE-ORPHAN-CPP-RED`）：
+    #   · **默认档 = 判红档（门禁档）**：未豁免的孤儿 / `[O000]` 基数塌 0 /
+    #     `[O003]` 清单声明但树内缺失 / 白名单缺失或格式错 ⇒ 退出码 1（真红）。
+    #   · **首档（`--report`）退出码恒 0** 仍保留为可选档 ⇒ 裁定 227 的口径**不丢**。
+    #   · ⚠ **白名单 = 「在飞实现」登记**（`docs/BACKLOG/inflight_allowlist.txt`）
+    #     每行带 `expires` + 登记裁定号 ⇒ **过期自动判红**（「登记 ≠ 豁免」）
+    #     ⇒ 白名单**自身**的过期条数走**软阈告警**（`[W001]`）⇒ **不判红**
+    #     ⇒ 避免「白名单过期」本身变成一个让 CI 恒红的理由。
+    #   · ⚠ **不设 `SKIP_RETURN_CODE`** ⇒ 与本文件既有纪律
+    #     （`:1315-1316`「rc=2 一律红 · 禁止静默跳过」）**一致**。
+    # ⚠ **判红档引入新的 ctest 失败源**：真树一旦出现未接线的 `.cpp` ⇒ 本条**红**
+    #   ⇒ 那是**暴露真实缺陷**（好事）⇒ ⇒ **不得**因此改判据或加宽豁免。
+    # ⚠ 判红档的「构建内」口径**必须**与 `tools/gen_stub.py` 的 `built_sources()`
+    #   **逐字一致**（工具内已用 `--cross-check` 自比对）⇒ 否则两个口径会打架。
+    add_test(NAME gate_orphan_cpp
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/orphan_src.py
+                     --root ${CMAKE_SOURCE_DIR})
+    add_test(NAME gate_orphan_cpp_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/orphan_src.py
+                     --selftest
+                     --root ${CMAKE_SOURCE_DIR})
+    # ⚠ **属性必须在 `add_test` 之后设置**（CMake：`set_tests_properties` 找不到
+    #   尚未注册的测试名会直接 **configure 失败**）⇒ ⇒ 本组**不并入上方那个
+    #   批量列表**（那个列表在更早的 `add_test` 之后已经闭合）⇒ 单独设。
+    set_tests_properties(gate_orphan_cpp gate_orphan_cpp_selftest
+                         PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
         "XF: 未找到 Python3 解释器，门禁（lint/depscan/abi/plancheck/stubcheck/"
