@@ -6429,9 +6429,9 @@
   {
    "id": "S2-MESH-CORE",
    "title": "S2 实现·批次 1（**真实实现批** · 排在 `S2-MESH-ELEMINFO` 之后）：`Mesh/Mesh.h` 的 **8 个**入口（`XfMesh_Create` `XfMesh_AskGen` `XfMesh_Stats` `XfMesh_Bounds` `XfMesh_DofMap` `XfDofMap_Count` `XfMesh_Destroy` `XfMesh_AskFaceAdjacency`）由**桩**转**真实实现**",
-   "status": "in-flight",
+   "status": "done",
    "priority": 2,
-   "owner": "mavis",
+   "owner": null,
    "source": "19 篇 S2 退出条件 2.1 / 2.3 + 22 篇 B-03/B-04/B-11 契约缺口台账 + 实测：9 入口全为桩",
    "owns": [
     "src/Mesh/Mesh/",
@@ -6451,7 +6451,7 @@
     "python3 tools/abi.py --check --root ."
    ],
    "acceptCriteria": "① 8 个入口**全部**由真实实现承担（`XfElem_AskInfo` 不在本项 —— 它在 `S2-MESH-ELEMINFO` 已真实）⇒ 给出**逐入口名**的「改前状态 → 改后状态」对照表（★ **不要只报总数** —— 总数受并行项干扰 · 裁定 218 ④）② 新建 `tests/Unit/Mesh/TestMesh.cpp`：断言锚对齐 18 篇 F1-10 / F1-11（`TestL3_Mesh_TopologyConsistency` / `TestL3_DofMap_TwoFieldSets`）⇒ 给出**断言数与失败数实测**③ ABI 快照**逐字节不变**（sha256 前后一致）④ 严格告警集**零告警**⑤ 交付 `xf_mesh` SOURCES 新片段（**逐行显式路径**）⇒ ⇒ **链接零重复符号**⑥ ⚠ **失败即「无此结果」**：所有可失败入口**失败时不写出参**；**绝不返回伪成功**；**禁异常 / RTTI / 裸 new/delete**⑦ ⚠ 归约按**域号升序串行**（禁并行归约树）⇒ 归约顺序是**契约**",
-   "notes": "⚠ **本项排在 `S2-MESH-ELEMINFO` 之后**（后者先做目录迁正与 CMake 一次换源）⇒ ⇒ 本项只做「桩 → 真实」。⚠ **CMake 接线由负责人在集成批统一做** ⇒ 组员在**隔离副本**（`git worktree add`，**不用 `git archive`**）里改接线并跑通；主树只交付**新实现文件** + **新测试文件** + **CMake 片段** ⇒ ⇒ **不要动主树的 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名。⚠ 公共面**零变化** ⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。⚠ ⚠ **读范围纪律**：上一个同岗位组员**死在阅读阶段**（读了 05 篇 + 18 篇 + 头文件全文 ⇒ 预算烧光 ⇒ 零产出）⇒ ⇒ **先 grep 定位再读片段**，**不要通读 05 篇**。⚠ **不要提交**（提交由负责人统一做）。　　📌 **2026-10-23 在飞登记**：组员 `S2-MESH-CORE` 在隔离副本 `E:\\MiniMax\\XF-worktree\\mesh-core-a`（worktree，基线 658466c + 主树 src/tests 拷贝）实施 ⇒ ⇒ **主树暂未落盘**，交稿后由负责人验收并落入主树。⚠ 该副本的 `tools/` 与 `txt/` **已陈旧**（基线旧于当前 HEAD）⇒ **跑门禁前必须先从主树同步**，否则量具测的是旧工具。",
+   "notes": "⚠ **本项排在 `S2-MESH-ELEMINFO` 之后**（后者先做目录迁正与 CMake 一次换源）⇒ ⇒ 本项只做「桩 → 真实」。⚠ **CMake 接线由负责人在集成批统一做** ⇒ 组员在**隔离副本**（`git worktree add`，**不用 `git archive`**）里改接线并跑通；主树只交付**新实现文件** + **新测试文件** + **CMake 片段** ⇒ ⇒ **不要动主树的 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名。⚠ 公共面**零变化** ⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。⚠ ⚠ **读范围纪律**：上一个同岗位组员**死在阅读阶段**（读了 05 篇 + 18 篇 + 头文件全文 ⇒ 预算烧光 ⇒ 零产出）⇒ ⇒ **先 grep 定位再读片段**，**不要通读 05 篇**。⚠ **不要提交**（提交由负责人统一做）。　　📌 **2026-10-23 在飞登记**：组员 `S2-MESH-CORE` 在隔离副本 `E:\\MiniMax\\XF-worktree\\mesh-core-a`（worktree，基线 658466c + 主树 src/tests 拷贝）实施 ⇒ ⇒ **主树暂未落盘**，交稿后由负责人验收并落入主树。⚠ 该副本的 `tools/` 与 `txt/` **已陈旧**（基线旧于当前 HEAD）⇒ **跑门禁前必须先从主树同步**，否则量具测的是旧工具。　　📌 **2026-10-23 拆批结案（裁定 224）**：本项**连续两任组员停滞**（本次 85 分钟零产出，死因 `stream interrupted`）⇒ ⇒ 判定为「**单批产出规模过大**」⇒ ⇒ 拆成两个互斥写面：**`S2-MESH-CORE-IMPL`**（`src/Mesh/Mesh/` · 7 入口实现）+ **`S2-MESH-CORE-TEST`**（`tests/Unit/Mesh/TestMesh.cpp` · 契约测试 · 对桩必红）。★ 本项作为**父项**结案，**不表示实现已完成**（真实工作在两个子项上）。★ 范围由 8 入口缩为 **7 入口**：`XfMesh_AskFaceAdjacency` **移入 `S2-MESH-SEW`**（面是缝合产物；且族参数缺失 ⇒ 面模板不可得）。",
    "blockedBy": [
     "S2-MESH-ELEMINFO"
    ]
@@ -6629,7 +6629,7 @@
     "python3 tools/abi.py --check --root ."
    ],
    "acceptCriteria": "① 7 个入口全部真实实现 ② 容差**唯一来源**是 `Math/Value.h` 的 `XfTolSet`（头注释明写）⇒ 不得自造容差 ③ 未缝合 ⇒ 报 `XF_MESH_NOT_SEWN` 且**不写出参** ④ 破面清单与自由边清单须**自洽**⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-   "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。",
+   "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　📌 **2026-10-23 承接（裁定 224 ②）**：本批**增列** `XfMesh_AskFaceAdjacency`（`include/XF/Mesh/Mesh.h:295`）—— 面邻接是**缝合产物**（`Create` 后无面）⇒ 且面模板需要**单元族** ⇒ 而 `XfMesh_Create` 的冻结签名**没有族参数**⇒ ⇒ 本批落地时若族参数仍未冻结 ⇒ 只能按**族无关**方式（通用面提取）或**继续挂起**。",
    "blockedBy": [
     "S2-MESH-CORE"
    ]
@@ -7070,7 +7070,7 @@
   {
    "id": "GATE-ORPHAN-CPP-REPORT",
    "title": "补门禁覆盖缺口（**目标未编**形态）：**无任何门禁核对 `src/` 下的 `.cpp` 是否都在 `src/CMakeLists.txt` 的 SOURCES 里** ⇒ 新增实现忘了接线 ⇒ **不被编译、不被链接**，而 lint / plancheck / depscan / ghostapi **全部照扫** ⇒ **全绿且什么都没发生**⇒ 这是 XK `targets=(zero_core)` 形态在本仓的对应物 ⇒ **首档只出报告不判红**",
-   "status": "ready",
+   "status": "done",
    "priority": 2,
    "owner": null,
    "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-2",
@@ -7088,7 +7088,7 @@
     "python3 tools/dispatch.py --check"
    ],
    "acceptCriteria": "① 新工具给出 `src/**/*.cpp` 与「构建内 .cpp」的**差集**（孤儿清单）② **首档只报告不判红**（退出码 0）⇒ 避免与「骨架期允许在飞实现留在树上」（`01 篇 §8`）冲突而大面积假红 ③ 报告里**分档**：`Data/` 等**孤儿目录**与**疑似在飞**的实现分开列 ④ 给出**判红档位的建议**（需要什么登记机制）⑤ 工具自身带 `--selftest`（阳性 + 阴性）",
-   "notes": "2026-10-23 由负责人登记（审计 G-2）。⚠ **首档只登记不判红**（与 `DOC-XREF-ANCHOR` 的第一批同款思路：先让缺口可见，再谈判红）。⚠ 实测**当前无孤儿 .cpp**（78 = 78）⇒ 本项是把**缺口**变成**可监看的门禁**，不是修现存缺陷。",
+   "notes": "2026-10-23 由负责人登记（审计 G-2）。⚠ **首档只登记不判红**（与 `DOC-XREF-ANCHOR` 的第一批同款思路：先让缺口可见，再谈判红）。⚠ 实测**当前无孤儿 .cpp**（78 = 78）⇒ 本项是把**缺口**变成**可监看的门禁**，不是修现存缺陷。　　✅ **2026-10-23 结案（裁定 227 · 负责人独立复核）**：交付 = `tools/orphan_src.py`（新建）+ `docs/DEFECTS/evidence/orphan_src_report.md`。**负责人亲跑**：`--root .` rc=0（**总数 78 / 构建内 78 / 差集 0**）· `--selftest` **20/0** · `--cross-check` **差异 0** · `lint` 0 · `plancheck` 0 · `dispatch --check` 通过。★ **冲突裁定**：首档**保持 rc 恒 0**（它是报告、未注册进 ctest）但「基数为 0」必须**显式判红位**（`[O000]` 结论不可信 + 逐条列缺失成员）⇒ ⇒ 判红档落地时转真红。★ **交叉验证范式**：本工具**不 import** `gen_stub` 而独立实现解析 ⇒ 逐项对照差异 0 ⇒ 采信为仓内范式。★ **正本锚点漂移**：`01 篇 §8` 已被「安全性设计」占用 ⇒ 新立 `DOC-01-SEC8-ANCHOR`。",
    "blockedBy": []
   },
   {
@@ -7142,7 +7142,7 @@
   {
    "id": "GATE-UNIMPLSCAN-U000",
    "title": "修**已确证**缺陷：`tools/unimplscan.py:92` 的「变量插值不可判」守卫 **U000 是死分支** ⇒ `EXE_RE`/`TEST_RE` 用 `\\w+` 捕获 ⇒ 截断名 `xf_tests_numeric_` / `numeric_` **仍是合法标识符** ⇒ `exes_var` **恒空** ⇒ `[U000]` **永不触发** ⇒ ⇒ 且该工具输出的「测试目标 46 个 / ctest 用例 78 个」**比实测少 1**（实测 47 个二进制 / 79 个用例，名单里还混进了幽灵名 `xf_tests_numeric_`）⇒ ⚠ **本仓的进度事实源正在少报**，且错因是**死分支**",
-   "status": "ready",
+   "status": "done",
    "priority": 2,
    "owner": null,
    "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-6（「全绿但没在咬」候选第 4 条）",
@@ -7160,7 +7160,7 @@
     "python3 tools/dispatch.py --check"
    ],
    "acceptCriteria": "① U000 改成**真能触发**（截断名/变量插值必须被判出）② 输出「测试目标数 / ctest 用例数」与**注册表实测一致**（47 / 79 以实测为准）③ **幽灵名** `xf_tests_numeric_` / `numeric_` 要么被正确识别为**两个**用例、要么被明确标注为「占位名」④ 工具带**阳性对照**（注入一个截断名 ⇒ 必须报出）⑤ **判据只许变严** ⑥ 改后**给出与改前的差分**（哪些数字变了、为什么）",
-   "notes": "2026-10-23 由负责人登记（审计 G-6）。⚠ 本仓纪律「**会过期的数字写死 = 自造缺陷**」⇒ 本项的输出数字**不得**被抄进文档当常量。⚠ 本项**不涉及**公共面 ⇒ 可与其它项并行。　　⚠ **2026-10-23 实测补记**（裁定 220 ⑨⑩）：两个工具的**「非桩入口集合」只差 5 个** —— `gen_stub` 多认 3 个（`XfCsr_Arena` 返回 `XfArena*` · `XfCsr_FactorBlock` 返回 `void*` · `XfStatus_Severity` 返回 `XfSeverity` ⇒ **全部落在 `unimplscan` 的返回类型正则白名单之外**（白名单仅 `void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`））· `unimplscan` 多认 2 个（在飞实现）⇒ ⇒ **大差额来自「基集不同」**（gen_stub = 构建内 + 非生成文件；unimplscan = 全树 + 非哨兵文件）⇒ ⇒ **禁止把两个数相减当「差了多少」** ⇒ ⇒ `README §9` 的原表述（「后者按文件名判」⇒ **与实现不符**，实为按哨兵 `XF_STUB_GENERATED` 判）**已订正**。⇒ 本项的处置方向：**统一两个工具的基集与入口识别口径**（`unimplscan` 的返回类型白名单应改为解析而非枚举）；另：工具应能识别**多台账裁定号**（D-08 / D-10 分台账 ⇒ 现有「裁定 30 / 84 悬空」属**已知误报类**，`ilu_sym_gate_proposal.md:27` 早已自记 ⇒ 常规档不判红 ⇒ 不改）。　　⚠ **2026-10-23 实测补记**（裁定 220 ⑨⑩）：两个工具的**「非桩入口集合」只差 5 个** —— `gen_stub` 多认 3 个（`XfCsr_Arena` 返回 `XfArena*` · `XfCsr_FactorBlock` 返回 `void*` · `XfStatus_Severity` 返回 `XfSeverity` ⇒ **全部落在 `unimplscan` 的返回类型正则白名单之外**（白名单仅 `void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`））· `unimplscan` 多认 2 个（在飞实现）⇒ ⇒ **大差额来自「基集不同」**（gen_stub = 构建内 + 非生成文件；unimplscan = 全树 + 非哨兵文件）⇒ ⇒ **禁止把两个数相减当「差了多少」** ⇒ ⇒ `README §9` 的原表述（「后者按文件名判」⇒ **与实现不符**，实为按哨兵 `XF_STUB_GENERATED` 判）**已订正**。⇒ 本项的处置方向：**统一两个工具的基集与入口识别口径**（`unimplscan` 的返回类型白名单应改为解析而非枚举）；另：工具应能识别**多台账裁定号**（D-08 / D-10 分台账 ⇒ 现有「裁定 30 / 84 悬空」属**已知误报类**，`ilu_sym_gate_proposal.md:27` 早已自记 ⇒ 常规档不判红 ⇒ 不改）。　　⚠ **2026-10-23 再补一条实测**（负责人亲跑核对）：`unimplscan` 报的「ctest 用例数」= **81**，而 **ctest 实际注册 = 82** ⇒ ⇒ 差 1 的成因**已定位**：`tests/CMakeLists.txt:579-585` 用 CMake `foreach` 展开注册 `add_test(NAME numeric_${_s} …)` ⇒ ⇒ 静态正则只抓到字面量 `numeric_`（1 个）⇒ ⇒ **展开出的 `numeric_analytic` / `numeric_convergence` 抓不到** ⇒ ⇒ **这是工具的解析缺口，不是注册缺陷**（工具自报的 U001「数量必须人工核对」正是这条）。⇒ ⇒ **处置方向**：解析须支持 CMake 变量/循环展开（或改用 `ctest -N` 的实际注册表作为权威数）⇒ ⇒ **正本里的「ctest 项数」一律以 `ctest -N` 实测为准**，不以本工具为准。　　📌 **2026-10-23 派工前订正**：① 判据里的「47 / 79」是**波次二之前**的实测值；波次二新增 `unit_field_core` / `unit_mem` / `gate_bench_selftest` ⇒ **当前实测 = 48 个二进制 / 82 个 ctest 用例**（以 `ctest -N` 实测为准，**不得写死**）；② 阳性对照用工具自带 `--selftest` ⇒ ⇒ **不得改 `tests/CMakeLists.txt`**；③ 处置方向已由本单 notes 定为「**统一两个工具的基集与入口识别口径**」⇒ `ENTRY_RE` 的返回类型白名单（`void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`）⇒ 须改为**解析式**而非枚举式。",
+   "notes": "2026-10-23 由负责人登记（审计 G-6）。⚠ 本仓纪律「**会过期的数字写死 = 自造缺陷**」⇒ 本项的输出数字**不得**被抄进文档当常量。⚠ 本项**不涉及**公共面 ⇒ 可与其它项并行。　　⚠ **2026-10-23 实测补记**（裁定 220 ⑨⑩）：两个工具的**「非桩入口集合」只差 5 个** —— `gen_stub` 多认 3 个（`XfCsr_Arena` 返回 `XfArena*` · `XfCsr_FactorBlock` 返回 `void*` · `XfStatus_Severity` 返回 `XfSeverity` ⇒ **全部落在 `unimplscan` 的返回类型正则白名单之外**（白名单仅 `void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`））· `unimplscan` 多认 2 个（在飞实现）⇒ ⇒ **大差额来自「基集不同」**（gen_stub = 构建内 + 非生成文件；unimplscan = 全树 + 非哨兵文件）⇒ ⇒ **禁止把两个数相减当「差了多少」** ⇒ ⇒ `README §9` 的原表述（「后者按文件名判」⇒ **与实现不符**，实为按哨兵 `XF_STUB_GENERATED` 判）**已订正**。⇒ 本项的处置方向：**统一两个工具的基集与入口识别口径**（`unimplscan` 的返回类型白名单应改为解析而非枚举）；另：工具应能识别**多台账裁定号**（D-08 / D-10 分台账 ⇒ 现有「裁定 30 / 84 悬空」属**已知误报类**，`ilu_sym_gate_proposal.md:27` 早已自记 ⇒ 常规档不判红 ⇒ 不改）。　　⚠ **2026-10-23 实测补记**（裁定 220 ⑨⑩）：两个工具的**「非桩入口集合」只差 5 个** —— `gen_stub` 多认 3 个（`XfCsr_Arena` 返回 `XfArena*` · `XfCsr_FactorBlock` 返回 `void*` · `XfStatus_Severity` 返回 `XfSeverity` ⇒ **全部落在 `unimplscan` 的返回类型正则白名单之外**（白名单仅 `void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`））· `unimplscan` 多认 2 个（在飞实现）⇒ ⇒ **大差额来自「基集不同」**（gen_stub = 构建内 + 非生成文件；unimplscan = 全树 + 非哨兵文件）⇒ ⇒ **禁止把两个数相减当「差了多少」** ⇒ ⇒ `README §9` 的原表述（「后者按文件名判」⇒ **与实现不符**，实为按哨兵 `XF_STUB_GENERATED` 判）**已订正**。⇒ 本项的处置方向：**统一两个工具的基集与入口识别口径**（`unimplscan` 的返回类型白名单应改为解析而非枚举）；另：工具应能识别**多台账裁定号**（D-08 / D-10 分台账 ⇒ 现有「裁定 30 / 84 悬空」属**已知误报类**，`ilu_sym_gate_proposal.md:27` 早已自记 ⇒ 常规档不判红 ⇒ 不改）。　　⚠ **2026-10-23 再补一条实测**（负责人亲跑核对）：`unimplscan` 报的「ctest 用例数」= **81**，而 **ctest 实际注册 = 82** ⇒ ⇒ 差 1 的成因**已定位**：`tests/CMakeLists.txt:579-585` 用 CMake `foreach` 展开注册 `add_test(NAME numeric_${_s} …)` ⇒ ⇒ 静态正则只抓到字面量 `numeric_`（1 个）⇒ ⇒ **展开出的 `numeric_analytic` / `numeric_convergence` 抓不到** ⇒ ⇒ **这是工具的解析缺口，不是注册缺陷**（工具自报的 U001「数量必须人工核对」正是这条）。⇒ ⇒ **处置方向**：解析须支持 CMake 变量/循环展开（或改用 `ctest -N` 的实际注册表作为权威数）⇒ ⇒ **正本里的「ctest 项数」一律以 `ctest -N` 实测为准**，不以本工具为准。　　📌 **2026-10-23 派工前订正**：① 判据里的「47 / 79」是**波次二之前**的实测值；波次二新增 `unit_field_core` / `unit_mem` / `gate_bench_selftest` ⇒ **当前实测 = 48 个二进制 / 82 个 ctest 用例**（以 `ctest -N` 实测为准，**不得写死**）；② 阳性对照用工具自带 `--selftest` ⇒ ⇒ **不得改 `tests/CMakeLists.txt`**；③ 处置方向已由本单 notes 定为「**统一两个工具的基集与入口识别口径**」⇒ `ENTRY_RE` 的返回类型白名单（`void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`）⇒ 须改为**解析式**而非枚举式。　　✅ **2026-10-23 结案（裁定 226 · 负责人独立复核）**：交付 = `tools/unimplscan.py`（+434/−42）+ `docs/DEFECTS/evidence/unimplscan_u000.md`。**负责人亲跑**：`--root .` rc=0（公共头入口 **449** / 非桩覆盖 **204** / 仅桩 **245** · 目标 **50** / 用例 **84** · 名单**无幽灵名**）· `--selftest` **6/6** · `lint` 0 · `plancheck` 0 · `dispatch --check` 通过。★ **口径闭合**：返回类型改解析式 ⇒ ⇒ **与 gen_stub 的集合差实测归零**（**204=204**）⇒ ⇒ 两个口径**第一次真正对齐** ⇒ ⇒ **但仍禁止相减**（口径仍不同源 ⇒ 今日相等是事实、不是授权）。★ 反向风险：解析器非完整 CMake（可能假红）· 不解析变量插值（假孤儿洪水）· 跨行声明仍漏 · 工具仍未注册进 ctest。",
    "blockedBy": []
   },
   {
@@ -7411,10 +7411,10 @@
   {
    "id": "GATE-GENSTUB-REAL-COUNT",
    "title": "`gen_stub --check` 增列「**手写文件内含 `XF_NOT_IMPLEMENTED` 的入口**」计数（**只加严 · 只增不减**）⇒ 拆开「真实实现 **253**」的构成（**当前 253 含手写桩** ⇒ 虚高）",
-   "status": "ready",
+   "status": "done",
    "priority": 3,
    "owner": null,
-   "source": "D-10 裁定 218 ②（负责人逐行复核 `tools/gen_stub.py:526-543`：`real_implementations()` 只排除**生成物** ⇒ **手写桩被计为真实实现**）",
+   "source": "D-10 裁定 218 ②（负责人逐行复核 `tools/gen_stub.py:529-546`：`real_implementations()` 只排除**生成物** ⇒ **手写桩被计为真实实现**）",
    "owns": [
     "tools/gen_stub.py",
     "docs/DEFECTS/evidence/gen_stub_real_count.md"
@@ -7432,7 +7432,7 @@
     "python3 tools/plancheck.py --root ."
    ],
    "acceptCriteria": "① `gen_stub --check` 的输出**增列一行**：「手写文件内的 `XF_NOT_IMPLEMENTED` 入口数 = N」⇒ ⇒ **只增不减**（**不得**删改现有任何一行输出）② 该 N **与实测一致**：逐入口名列出这 N 个入口 + 各自所在文件 ⇒ ⇒ **不得**只报一个数字③ 现有「真实实现 / 桩」两个计数的**口径写进输出**（例如「真实实现 N = 构建内非生成文件定义的入口数（**含手写桩**）」）⇒ ⇒ **消除误读**④ 与 `unimplscan` 的「非桩」口径做**交叉对照**：给出两个口径的**差值构成**（哪些入口在 A 里算真实、在 B 里算桩）⇒ ⇒ **差值必须被解释清楚**，不得只报差值⑤ **阳性对照**：故意在一个手写文件里加一个 `XF_NOT_IMPLEMENTED` 入口 ⇒ ⇒ 计数必须 **+1** ⇒ ⇒ 恢复后回到原值 ⇒ ⇒ **断言不恒真**⑥ 证据件 `docs/DEFECTS/evidence/gen_stub_real_count.md` 落盘并**登记进 `docs/DEFECTS/evidence/README.md`**⑦ ⚠ **判据只许变严**：本项**不得**降低任何现有计数口径的严格程度",
-   "notes": "⚠ **只许加列，不许改口径**：现有「真实实现 253 / 桩 231」两个数字的**定义**不变 ⇒ ⇒ 只**披露**构成，不**重定义**。⚠ **下游影响**：`19 篇 §2.1` 与 `README §9` 引用的「253」必须加口径旁注（「**含手写桩**」）⇒ ⇒ **正本订正由负责人做**，本项只交付工具与证据件。⚠ **不要提交**（提交由负责人统一做）。　　📌 **2026-10-23 派工前订正**：① readScope 里的两个手写桩样本 `src/Mesh/Data/Stub.cpp` / `src/Field/Data/Stub.cpp` **已在波次二目录树迁正中删除** ⇒ 现存手写桩样本改用 `src/Mesh/Quality/Stub.cpp` 等 ⇒ **不要去读已删除的文件**；② 阳性对照**用工具自带的 `--selftest` 实现** ⇒ ⇒ **不得改 `tests/CMakeLists.txt`**（共享文件，由负责人统一接线）；③ 交叉对照的 `unimplscan` 侧**以 HEAD 版为准**（该工具正被另一组员并行修改）⇒ 证据件须注明「对照基线 = commit <sha>」。",
+   "notes": "⚠ **只许加列，不许改口径**：现有「真实实现 253 / 桩 231」两个数字的**定义**不变 ⇒ ⇒ 只**披露**构成，不**重定义**。⚠ **下游影响**：`19 篇 §2.1` 与 `README §9` 引用的「253」必须加口径旁注（「**含手写桩**」）⇒ ⇒ **正本订正由负责人做**，本项只交付工具与证据件。⚠ **不要提交**（提交由负责人统一做）。　　📌 **2026-10-23 派工前订正**：① readScope 里的两个手写桩样本 `src/Mesh/Data/Stub.cpp` / `src/Field/Data/Stub.cpp` **已在波次二目录树迁正中删除** ⇒ 现存手写桩样本改用 `src/Mesh/Quality/Stub.cpp` 等 ⇒ **不要去读已删除的文件**；② 阳性对照**用工具自带的 `--selftest` 实现** ⇒ ⇒ **不得改 `tests/CMakeLists.txt`**（共享文件，由负责人统一接线）；③ 交叉对照的 `unimplscan` 侧**以 HEAD 版为准**（该工具正被另一组员并行修改）⇒ 证据件须注明「对照基线 = commit <sha>」。　　✅ **2026-10-23 结案（裁定 225 · 负责人独立复核）**：交付 = `tools/gen_stub.py`（+178/−6）+ `docs/DEFECTS/evidence/gen_stub_real_count.md`。**负责人亲跑**：`gen_stub --check` rc=0（既有两行逐字未变 · 真实实现 **239** / 桩 **245** 未变）· `lint` 247 文件 **0 处** · `plancheck` 208 文件 **0 处** · `abi --check` rc=0。★ **前提订正**：仓内**已无手写桩文件** ⇒ N2=0 ⇒ ⇒ **裁定 218 ②「253 虚高」的前提作废** · **裁定 220 ⑨⑨「两工具差 5」过期**（实测 |G−U|=|U−G|=**0**）⇒ ⇒ `README §9` 已按实测改写。★ **副作用**：工具净增 172 行 ⇒ 仓内 **26 处**行号引用已按内容定位订正 ⇒ **新体例**：改带行号的工具须同批订正引用。",
    "blockedBy": null
   },
   {
@@ -7544,6 +7544,137 @@
    "acceptCriteria": "① `src/Field/Field/FieldCore.cpp` 头注的「层归属」段改为**事实**：声明在 `include/XF/Field/Field.h:126`（L4）· 实现同在 L4 ⇒ ⇒ **同层 ⇒ 无错位** · 它是 ADR-0026 双通道的 **L4 转发器** ⇒ ⇒ **不得**再写「声明在 L0」（⚠ **实现体逐字未改** —— 只改头注散文 ⇒ ⇒ 行为零变化）② `txt/XF/21_架构决策记录.md:1028` 的行号 `:111` → **`:126`**（实测复核过）③ `txt/XF/21_架构决策记录.md:1095` 的实现路径 → **`src/Field/Field/FieldCore.cpp`**（实测复核过）④ `docs/BACKLOG/queue.json` 中 `ARCH-FIELD-DATA-LAYER` 的**标题与备注**改为「**前提不成立**」的表述⑤ ★ **订正处必须同写 L0 双通道**（`XfField_View` / `XfField_ViewMut` / `XfField_BindData` / `XfField_UnbindData`）⇒ ⇒ 否则「承认它属 L4」会被**误读**成「L0 没有取数能力」⇒ ⇒ 同类错判会再犯（裁定 221 ③ 反向风险 ①）⑥ **公共头零变化** ⇒ `abi.py --check` **逐字节零漂移**⑦ ⚠ **不得**改写台账**历史行**（裁定 218 ③ 的变更记录**已在裁定 221 内** ⇒ ⇒ 本单**不得**再动它）⑧ ⚠ **不要改 `src/Field/Field/FieldCore.cpp` 的实现体**（只改头注散文）⇒ ⇒ 行为零变化",
    "notes": "⚠ **本单不动公共头** ⇒ ⇒ **不需要安静窗口** ⇒ ⇒ 可随时派工。⚠ ⚠ **历史行不得改写**：裁定 218 ③ 的变更记录已由裁定 221 承载 ⇒ ⇒ 本单**不得**再触碰它（否则 diff 变大且易被误读为「改历史」）。⚠ **另一个待登记项**（组员顺带发现，**不在本单**）：`src/Linalg/Eigen/EigenAsym.cpp` 里 L2 调 `XfField_BindData` 的用途语境，与 `Core/Field.h:110-111`「只应由拥有层（L4）调用」的散文有落差 ⇒ ⇒ **另立小单**。⚠ `docs/BACKLOG/queue.json` 是**队列文件** ⇒ ⇒ **改它时**注意与负责人并发写入的冲突 ⇒ ⇒ **只改本项那两处**。⚠ **不要提交**（提交由负责人统一做）。",
    "blockedBy": null
+  },
+  {
+   "id": "S2-MESH-CORE-IMPL",
+   "title": "S2 实现·网格核心**实现批**（裁定 224 拆批）：`Mesh/Mesh.h` 的 **7 个**入口（`XfMesh_Create` `XfMesh_AskGen` `XfMesh_Stats` `XfMesh_Bounds` `XfMesh_DofMap` `XfDofMap_Count` `XfMesh_Destroy`）由**桩**转**真实实现** ⇒ ★ `XfMesh_AskFaceAdjacency` **不在本项**（移入 `S2-MESH-SEW`）",
+   "status": "ready",
+   "priority": 1,
+   "owner": null,
+   "source": "D-10 裁定 224（拆批 · 范围订正 8→7 入口 · `Stats` 六项口径定死 · `fieldSet` 临时约定）",
+   "owns": [
+    "src/Mesh/Mesh/"
+   ],
+   "readScope": [
+    "include/XF/Mesh/Mesh.h（**全文**，只读 —— 冻结契约，逐条实现，**不得改**）",
+    "include/XF/Core/Entity.h（**只读** 句柄类型定义）",
+    "include/XF/Core/Mem.h（**只读** arena 分配 API）",
+    "txt/XF/05_网格与离散化设计.md（**只 grep** 「XfMesh_Create」「XfMesh_Stats」「DofMap」相关段，**不得通读全篇**）",
+    "docs/DEFECTS/D-10-dense-rulings.md（**只 grep** 「裁定 224」「裁定 217」，**不得通读**）",
+    "src/Linalg/Sparse/Csr.cpp（**只读** 句柄表 slot+gen 的仓内先例）"
+   ],
+   "acceptance": [
+    "python3 tools/plancheck.py --root .",
+    "python3 tools/lint.py --root .",
+    "python3 tools/abi.py --check --root .",
+    "python3 tools/gen_stub.py --check"
+   ],
+   "acceptCriteria": "① 7 个入口全部真实实现（**逐入口名**给「改前状态 → 改后状态」对照表 · **不得只报总数** · 裁定 218 ④）② ★ **`XfMesh_Stats` 六项口径逐项符合裁定 224 ③**（nodeNums/elemNums 精确 · faceNums/edgeNums=0（缝合前）· dofNums=3×nodeNums（结构场）· fixedDofNums=0 · linalgNums=0）③ ★ **`fieldSet` 临时约定集中在一处常量块**（结构=1 · 温度=2 · 其它 ⇒ `XF_NOT_IMPLEMENTED`）④ 失败即「无此结果」：可失败入口**失败不写出参**、**绝不返回伪成功**；禁异常/RTTI/裸 new delete⑤ 归约按**域号升序串行**（禁并行归约树）⑥ ABI 快照**逐字节不变**⑦ 严格告警集**零告警**⑧ ★ **单轮产出上限**：每个 `.cpp` **≤ 280 行**、`MeshInternal.h` **≤ 120 行** ⇒ 超限则**再拆文件**并说明 ⇒ ★ **先落盘 `MeshCore.cpp`，再落 `MeshDof.cpp`**（先最小可用版本）⑨ 交付 `xf_mesh` SOURCES 新片段（**逐行显式路径**）⇒ 链接零重复符号",
+   "notes": "⚠ **CMake 接线由负责人在集成批统一做** ⇒ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**；只交**可粘贴的 CMake 片段**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件（`MeshCore.cpp` / `MeshDof.cpp` / `MeshInternal.h`）。⚠ **公共面零变化**⇒ 公共头只读。⚠ **本项已连续两任组员因产出过大而停滞**（裁定 224 ①）⇒ ⇒ **行数上限是硬约束**。⚠ **不要写 `XfMesh_AskFaceAdjacency`**（裁定 224 ②：面是缝合产物 ⇒ 属 `S2-MESH-SEW`）。⚠ **不要发明单元族语义**（`XfMesh_Create` 无族参数 ⇒ 族不可推断）。⚠ 组员在**隔离副本**里接线并跑自己的测试；主树只交付**新实现文件**。⚠ **不要提交**（提交由负责人统一做）。",
+   "blockedBy": []
+  },
+  {
+   "id": "S2-MESH-CORE-TEST",
+   "title": "S2 实现·网格核心**契约测试批**（裁定 224 拆批）：新建 `tests/Unit/Mesh/TestMesh.cpp` —— 对**冻结公共头**逐条断言（`XfMesh_Create` 参数校验 · `Stats` 六项口径 · `Bounds` · `DofMap` 场族约定 · `Destroy` 幂等）⇒ ★ **对着当前桩实现跑必须红**（阴性对照 ⇒ 断言有牙齿）⇒ 实现落地后转绿",
+   "status": "ready",
+   "priority": 1,
+   "owner": null,
+   "source": "D-10 裁定 224（拆批 · 与实现批并行 · 测试先行 ⇒ 阴性对照）",
+   "owns": [
+    "tests/Unit/Mesh/TestMesh.cpp"
+   ],
+   "readScope": [
+    "include/XF/Mesh/Mesh.h（**全文**，只读 —— 冻结契约，测试据此写）",
+    "docs/DEFECTS/D-10-dense-rulings.md（**只 grep** 「裁定 224」，**不得通读**）",
+    "tests/Unit/Core/TestMem.cpp（**只读** 仓内测试风格与报告惯例）",
+    "tests/Unit/Solver/TestAnalysis.cpp（**只读** 断言宏与 main 收尾惯例）"
+   ],
+   "acceptance": [
+    "python3 tools/plancheck.py --root .",
+    "python3 tools/lint.py --root ."
+   ],
+   "acceptCriteria": "① 断言锚对齐 18 篇 F1-10 / F1-11（`TestL3_Mesh_TopologyConsistency` / `TestL3_DofMap_TwoFieldSets`）的**判定标准**（面邻接部分**不在本项** ⇒ 只覆盖可满足的部分并**如实标注**哪些断言等 Sew 批）② ★ **阴性对照**：对着**当前桩实现**（`XfMesh_*` 全返 `XF_NOT_IMPLEMENTED`）跑 ⇒ 行为断言**必须失败** ⇒ 给出「asserts=N failed=M」的实测读数（M>0 ⇒ 断言有牙齿）③ 断言**按入口名**组织（每条失败能指到入口）④ 失败即「无此结果」：测试须验证**失败时出参保持原值**（哨兵值）⑤ 禁异常/RTTI/裸 new delete⑥ 严格告警集**零告警**⑦ 交付 ctest 注册片段（**逐行**）⑧ ⚠ **不得**为了让测试变绿而放宽断言",
+   "notes": "⚠ **本批与 `S2-MESH-CORE-IMPL` 并行** ⇒ **写面不重叠**（本项只写 `tests/Unit/Mesh/TestMesh.cpp`）⇒ ⇒ 测试**先于**实现落地时**必然红** ⇒ ⇒ 这是**设计如此**（阴性对照）⇒ **不得**改断言求绿。⚠ **CMake 接线由负责人在集成批统一做** ⇒ **不要动 `tests/CMakeLists.txt`** ⇒ 只交可粘贴片段。⚠ **不要写 `XfMesh_AskFaceAdjacency`** 的断言（裁定 224 ②）。⚠ 公共头只读（测试不得改公共头以求绿）。⚠ **不要提交**（提交由负责人统一做）。",
+   "blockedBy": []
+  },
+  {
+   "id": "PUBLIC-FIELDSET-ENUM",
+   "title": "公共面（**安静窗口单批**）：冻结 `XfFieldSet` 枚举 —— `XfMesh_DofMap(mesh, fieldSet, …)` 的 `fieldSet` 是**裸 `int32_t`**（22 篇 A-104 **至今未闭合**：B7 已冻结但未含该枚举）⇒ ⇒ 调用方只能传魔数 ⇒ ⇒ 冻结枚举（结构位移 / 温度 / 流体压力 / 涡量 …）并**回填**网格核心实现里那处**临时约定常量块**（结构=1 / 温度=2 · 裁定 224 ④）",
+   "status": "blocked",
+   "priority": 2,
+   "owner": null,
+   "source": "D-10 裁定 224 ④（网格核心实现采用的临时约定必须由正式枚举接管）· 22 篇 A-104 · 05 篇 G-05-2",
+   "owns": [
+    "include/XF/Mesh/Mesh.h",
+    "docs/ABI/XF_0.2.0-abi.txt",
+    "docs/BREAKING-CHANGES.md"
+   ],
+   "readScope": [
+    "include/XF/Mesh/Mesh.h（**只读** `XfMesh_DofMap` 的 `fieldSet` 现状）",
+    "docs/DEFECTS/D-10-dense-rulings.md（**只 grep** 「裁定 224」「裁定 217」）",
+    "txt/XF/22_接口先行与头文件冻结计划.md（**只读** A-104 行）"
+   ],
+   "acceptance": [
+    "python3 tools/abi.py --check --root .",
+    "python3 tools/plancheck.py --root .",
+    "python3 tools/lint.py --root ."
+   ],
+   "acceptCriteria": "① 冻结 `XfFieldSet` 枚举并**追加**到公共头（不改动既有成员 ⇒ ABI 只增不改）② 枚举值与**实现里的临时约定一致**（结构=1 / 温度=2 ⇒ 迁移零改动）或**同步改那一处常量块**（二者必须一致）③ ABI 重基线随头改**同批**④ BREAKING-CHANGES 记一笔（新增枚举 ⇒ 非破坏，但公共面变更）⑤ ★ **须安静窗口**（公共面 + 版本号）⑥ 枚举取值须与 12 篇耦合分块（结构/热/流）与 21 篇 ADR（结构 3/节点 + 温度 1/节点）**一致**",
+   "notes": "⚠ **公共面变更** ⇒ **安静窗口单批**（不与梁单元合批重叠，独占一波）。⚠ 与 `ELEM-BEAM-CONTRACT-BATCH`（裁定 217 的 13 项合批）**不重叠** ⇒ 可并行排队但**提交须错开**（公共面 + ABI 重基线同批 ⇒ 两批若同窗提交会互相覆盖基线）。⚠ 与 `S2-MESH-CORE-IMPL` 的关系：该实现先落**临时约定**，本项落地后**只改一处常量块**。⚠ **不降低任何判据**。　　📌 **2026-10-23 序列裁定**：本项**并入** ELEM-BEAM-CONTRACT-BATCH 的**那一笔公共面窗口**（同窗、同一次 ABI 重基线 ⇒ 避免两次重基线互相覆盖）⇒ ⇒ 故本项 blockedBy 该批；⚠ 且 include/XF/Mesh/Mesh.h 与 S2-FAILMATRIX-BATCH 也重叠 ⇒ **同一窗口内一并处理**。⚠ 在本项落地前，网格核心实现用**临时约定**（结构=1 / 温度=2 · 裁定 224 ④）⇒ **不冻结、不写进公共头**。",
+   "blockedBy": [
+    "ELEM-BEAM-CONTRACT-BATCH"
+   ]
+  },
+  {
+   "id": "GATE-ORPHAN-CPP-RED",
+   "title": "孤儿 `.cpp` 门禁**判红档**（承接 `GATE-ORPHAN-CPP-REPORT` 首档）：首档只报告 ⇒ 现要**判红** ⇒ ⇒ **必须先落地「在飞实现白名单」机制**（每行带 `expires` + 登记裁定号 · **过期自动判红** · 白名单自身的过期条数走软阈告警）⇒ ⇒ 否则判红第一天就会有人要求放宽 ⇒ ⇒ 另：`[O000]`（基数为 0 ⇒ 结论不可信）**转为真红**",
+   "status": "ready",
+   "priority": 2,
+   "owner": null,
+   "source": "D-10 裁定 227 ⑤（判红档位建议 · 判据只许变严 · 必须带阳性对照）",
+   "owns": [
+    "tools/orphan_src.py",
+    "docs/BACKLOG/inflight_allowlist.txt",
+    "docs/DEFECTS/evidence/orphan_src_red.md"
+   ],
+   "readScope": [
+    "tools/orphan_src.py（**全文**，只读 —— 被改对象）",
+    "docs/DEFECTS/evidence/orphan_src_report.md（**只读** §6.1 判红档位建议）",
+    "docs/DEFECTS/D-10-dense-rulings.md（**只 grep** 「裁定 227」）"
+   ],
+   "acceptance": [
+    "python3 tools/orphan_src.py --root .",
+    "python3 tools/dispatch.py --check"
+   ],
+   "acceptCriteria": "① 首档的**只报告**行为**保留**在 `--report` 档；判红行为**新增在默认档**（或显式 `--red` 档）⇒ ⇒ **两个档都要有**（报告档永久可用）② **白名单机制先落地**：`docs/BACKLOG/inflight_allowlist.txt`（**不放 `src/`** ⇒ 不被 lint/plancheck/depscan 扫到）· 每行带 `expires` + 登记裁定号 · **过期未删条目数 > 0 ⇒ 软阈告警**（白名单自身的防失效）③ **[O000]（基数为 0）转真红** ④ **阳性对照**：注入一个未接线 `.cpp` ⇒ 必须判红并点名该文件；登记进白名单 ⇒ 必须转绿；**白名单条目过期** ⇒ 必须转红 ⑤ **判据只许变严**：不得放宽首档任何检查 ⑥ 反向风险：**判红第一天就会有人要求放宽** ⇒ ⇒ 处置须走台账（**不得**改判据求绿）",
+   "notes": "⚠ **判红 = 改判据** ⇒ 必须带阳性对照与台账留痕。⚠ **白名单放 `docs/BACKLOG/`** ⇒ 不放 `src/`（避免被 lint/plancheck/depscan 扫到）。⚠ 与 `GATE-ORPHAN-CPP-REPORT` **共用 `tools/orphan_src.py`** ⇒ ⇒ **串行**（本项 blockedBy 该项）。⚠ **不要提交**（提交由负责人统一做）。",
+   "blockedBy": [
+    "GATE-ORPHAN-CPP-REPORT"
+   ]
+  },
+  {
+   "id": "DOC-01-SEC8-ANCHOR",
+   "title": "正本锚点订正：全仓多处以「`01 篇 §8`『实现未达标就不进构建』」引用该规则 ⇒ ⇒ **现行 `01 篇 §8` 标题是「安全性设计（面向生产环境）」，不含该条** ⇒ ⇒ 该规则的**真实载体**是 `docs/BACKLOG/README.md §5` 与 `tools/gen_stub.py` 的 `built_sources()` 说明 ⇒ ⇒ 二选一：01 篇补该条 / 全仓引用改指真实载体",
+   "status": "ready",
+   "priority": 3,
+   "owner": null,
+   "source": "D-10 裁定 227 ④（组员发现 · 负责人复核成立）· 性质 = 「章节语义被占用」，比行号漂移更重",
+   "owns": [
+    "txt/XF/01_工程与代码规范.md",
+    "docs/DEFECTS/evidence/sec8_anchor_audit.md"
+   ],
+   "readScope": [
+    "txt/XF/01_工程与代码规范.md（**只读** §8 现况 + 是否他处已有该条）",
+    "docs/BACKLOG/README.md（**只读** §5）",
+    "docs/DEFECTS/evidence/orphan_src_report.md（**只读** 该项的登记段）"
+   ],
+   "acceptance": [
+    "python3 tools/dispatch.py --check",
+    "python3 tools/lint.py --root ."
+   ],
+   "acceptCriteria": "① 核实 `01 篇` 是否**别处**已有该规则（若有 ⇒ 只改引用指过去；若无 ⇒ **补该条**并注明来源）② 全仓引用逐处列出并给出**新指**（证据件里逐处）③ **不改正本语义**（若补条 ⇒ 只补「在飞实现留在树上」这一条，不扩写）④ 复算命令与**逐处引用清单**落 `docs/DEFECTS/evidence/sec8_anchor_audit.md`",
+   "notes": "⚠ **纯文档**（不改公共面）⇒ 不需要安静窗口。⚠ 与 `DOC-LINE-REF-STALE` 同族但性质更重（**章节语义被占用**而非行号漂移）⇒ ⇒ 本项是那一族的**新形态**。⚠ **不要提交**（提交由负责人统一做）。",
+   "blockedBy": []
   }
  ]
 }

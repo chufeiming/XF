@@ -3870,7 +3870,7 @@
 - **✅ 裁定 ①（**补裁定 180 的一个缺口** —— 它的 6 子目录名单漏了一个头**）**：裁定 180 的名单只覆盖 **16** 个头 ⇒ ⇒ **漏了 `CycleSpectrum.h`**（它是裁定 138 / 181 载体下沉后才落地的）⇒ ⇒ 实测现状 = **17 个平铺头 / 4179 行**（裁定 180 记的「16 / 3847」**已过期**）⇒ ⇒ ⇒ **裁：`CycleSpectrum.h` 归入 `fatigue/`**（它是疲劳族的循环历程载体 ⇒ 与 `Fatigue.h` / `FatigueCurve.h` 同族）⇒ ⇒ ⇒ 6 子目录 × ≤4 头**仍满足**（`algo/` 恰好 4 ⇒ **余量 0**）⇒ ⇒ ⇒ ⇒ **裁定 180 的名单据此修订为 17 头**：`core/` 3（Analysis · Convergence · LayerCtx）· `fault/` 2（Fault · FaultText）· `algo/` 4（Explicit · Nonlinear · Optimization · Transient）· `coupled/` 2（Coupled · CoupledFault）· `physics/` 3（Fluid · Heat · Spectral）· `fatigue/` 3（Fatigue · FatigueCurve · CycleSpectrum）。
 - **✅ 裁定 ②（⚠ **订正我自己的认知** —— 「换头 ⇒ 同名字段算新增」是**错的**）**：我在裁定 179 / 180 里写过「ABI 条目**按头分组** ⇒ **换头文件 ⇒ 同名字段算新增**」⇒ ⇒ **两路独立实测推翻它**：`tools/abi.py` 的 `FIELD_RE` 要求 `^\s{4}` + 类型白名单、`SIG_RE` 要求**行首字母** ⇒ ⇒ ⇒ **`#include` 行根本不被采集** ⇒ ⇒ ⇒ ⇒ 换头文件 ⇒ **条目文本零变化**（实测 Solver 的 **FL 384 / EN 171 / FN 77 = 632 条**逐字不变）⇒ ⇒ ⇒ ⇒ ⇒ 变的只有 **17 条 `# <路径>` 标记行** + 快照内条目顺序 ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ ABI 只需 1 次重基线**（不是「每头一次」）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⚠ 同时推出一条硬约束：搬迁**不可分批** —— 任何中间态都让 `abi.py --check` 变红 ⇒ ⇒ 按 6 子目录分 6 批 = **6 次重基线** ⇒ ⇒ 违反裁定 180「只重基线一次」⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **裁：17 头单批原子搬迁**（一次 `git mv` + 一次 include 回写 + 一次 ABI 重基线）。
 - **✅ 裁定 ③（**两路独立复现 ⇒ 强证据**）**：① 搬迁组员实测「换头 ⇒ `FL`/`EN`/`FN` 文本零变化」；② `structSize` 组员（**另一路、互不相干的任务**）实测「给 38 个结构体加字段 ⇒ **`FL +38` / `FN +0`**」⇒ ⇒ ⇒ **两路同向** ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 这同时确认了**：ABI 的 `FN` 记的是**原型文本**（加字段不改原型）⇒ ⇒ **加字段也不动 `FN`** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 「按头分组」只影响**分组标记行**，不影响**条目内容**判定 —— 我此前的表述把这两件事混为一谈了** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **纪律新增：谈 ABI 变化时必须区分「分组标记行变」与「条目内容变」**（前者只影响重基线次数，后者才是真正的契约变更）。
-- **✅ 裁定 ④（**桩必须重生成 —— 但桩的目标目录不变**）**：`tools/gen_stub.py:609`（组员写 `:682` ⇒ ⚠ **实测在 `:609`**，以实测为准）把 `#include "XF/<头路径>"` **写进生成的桩正文** ⇒ ⇒ 搬迁后含 `XF/Solver/` 的生成桩**必须重生成**，否则 G11 判红 ⇒ ⇒ ⇒ **但 `gen_stub.py:82` 的 `module_dir(h) = h.rel.stem` 取的是**文件名**而非目录名** ⇒ ⇒ ⇒ ⇒ **桩的目标目录不变**（`src/Solver/Analysis/Stub.cpp` 仍在原处）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **这是搬迁可行性的关键点** ✓ ⇒ ⇒ ⇒ ⇒ 实测：含 `#include "XF/Solver/` 的文件 **19** 个（其中**生成桩** 5 个 ⇒ 两个口径不同，**不是矛盾**）。
+- **✅ 裁定 ④（**桩必须重生成 —— 但桩的目标目录不变**）**：`tools/gen_stub.py:770`（组员写 `:682` ⇒ ⚠ **实测在 `:609`**，以实测为准）把 `#include "XF/<头路径>"` **写进生成的桩正文** ⇒ ⇒ 搬迁后含 `XF/Solver/` 的生成桩**必须重生成**，否则 G11 判红 ⇒ ⇒ ⇒ **但 `gen_stub.py:85` 的 `module_dir(h) = h.rel.stem` 取的是**文件名**而非目录名** ⇒ ⇒ ⇒ ⇒ **桩的目标目录不变**（`src/Solver/Analysis/Stub.cpp` 仍在原处）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **这是搬迁可行性的关键点** ✓ ⇒ ⇒ ⇒ ⇒ 实测：含 `#include "XF/Solver/` 的文件 **19** 个（其中**生成桩** 5 个 ⇒ 两个口径不同，**不是矛盾**）。
 - **✅ 裁定 ⑤（**include 书写形态唯一 ⇒ 改写口径唯一**）**：实测 **尖括号形态 0 处 · 相对路径形态 0 处** ⇒ ⇒ `XF/Solver/` 的 include **只有 `"XF/Solver/X.h"` 一种形态** ⇒ ⇒ ⇒ 改写口径唯一 ⇒ ⇒ ⇒ （组员测全仓 **123 处 / 49 文件**；我用 `grep -rn` 限 `include/ src/ tests/ tools/` 得 **119 处** ⇒ ⇒ **差 4 处 = 口径差**（是否含 `docs/` 侧）⇒ ⇒ **两个口径都列出，不硬凑成一个数**）。
 - **✅ 裁定 ⑥（**队列解锁**）**：队列项 `SOLVER-HEADER-FANOUT` 的 **6 个 `blockedBy` 全部 `done`** ⇒ ⇒ **`pick_next` 只取 `ready`** ⇒ ⇒ **不翻状态就永远派不出去** ⇒ ⇒ ⇒ **裁：解锁**（→ `ready`）⇒ ⇒ ⇒ 且 **`owns` 须补全**（实测 M1 实际写入面含 `tests/**` · 4 份 ABI 基线 · `family_name_list.md` · `include/XF/{Runtime,IO,Post}/**`）⇒ ⇒ ⇒ ⇒ ⇒ **派工器目前判不出真实撞文件**（它只认 `owns` 里写明的路径）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 这是 `DISPATCH-OWNS-INDIRECT` 的第二个实证**（裁定 189 已记第一个）。
 - **⚠ 登记（**静默失能比判红更危险**）**：`tools/failmatrix.py:536` 的**活判据**硬编码了头路径（`到期判据=头rev:include/XF/Solver/Analysis.h>4`）⇒ ⇒ 搬迁后该路径不存在 ⇒ ⇒ 工具「不猜 ⇒ 永不到期」⇒ ⇒ ⇒ **不判红，但判据静默失能** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **它伪装成「还没到期」** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **登记 `GATE-TOOL-PATH-DEPENDENCY`**（工具里**硬编码头路径**的判据清单 · **未派**）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **纪律新增**：**门禁判据里一旦出现头路径，路径变更必须同步核对该判据是否还活着** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **否则「绿灯」是假的**。
@@ -3879,7 +3879,7 @@
 - **✅ 裁定 ⑦（`structSize` 分档的结论一并登记 · 裁定 182 的**基数漂移**与**判据表述**都要订正）**：`RESULT-STRUCTSIZE-BATCH` 组员交稿（620 行）⇒ ⇒ 实测**基数从 39 降到 38**（`XfFatigueResult` 已被裁定 185 批 C-2 补上 `structSize` ⇒ 实测 `include/XF/Solver/Fatigue.h:217-218`）⇒ ⇒ ⇒ **不是口径分歧，是时点漂移** ⇒ ⇒ ⇒ 分档（组员实测）：**必补 16** · **可缓 20** · **不该补 1** · **待定 1** ⇒ ⇒ ⇒ ⇒ **⚠ `XfSolverCtx` 判「不该补」**（三条**独立**证据：① 它**已有** `structSize`（`include/XF/Solver/LayerCtx.h:79` · 注释明写「**不占首字段**」）② 首字段被 `XfFaultCtx` **硬约定**占用（`include/XF/Solver/Fault.h` + `src/Solver/Fault/Fault.cpp:46` 的 `static_cast<XfFaultCtx*>(ctx)`）③ 补了会让 `abi_ptr.py` **退出码 2**）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 由此订正判据表述：出参结构体的判据不是「有没有 `structSize`」，而是「`structSize` 在不在**首字段**」** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⚠ 6 个结构体置首后 `sizeof` 不变 ⇒ 不是「无害」而是「静默错位」**（缓冲够大不越界，但首字段偏移 +4 ⇒ 旧宿主读到的全是错值）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ `structSize` 的价值 100 % 依赖宿主侧校验 ⇒ 补法必须与校验口径同批** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⚠ 与 `SOLVER-HEADER-FANOUT` 的 `owns` 必然撞**（它 owns 目录 `include/XF/Solver/` + ABI 基线 ⇒ `paths_conflict` 目录前缀即冲突）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 两批必须串行，「谁先」由我定** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 裁：先做 `structSize` 的「必补 16」（只动 16 个结构体 + 1 次 ABI 重基线）⇒ 再做目录搬迁（17 头单批原子）** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **（理由：先小面后大面 ⇒ 大面搬迁时 ABI 已是最新 ⇒ **只需重基线一次** ⇒ 与裁定 180「只重基线一次」相容）**。
 - **⚠ 登记（**一处组员数字订正**）**：搬迁组员称 Solver 条目 **FL 384 / FN 80 / EN 171 = 635** ⇒ ⇒ 我以**两种独立口径**（逐行分组 / 区间法）复算 ⇒ ⇒ ⇒ **实测 `FN` = 77** ⇒ ⇒ ⇒ ⇒ **正确值 = FL 384 / EN 171 / FN 77 = 632 条** ⇒ ⇒ ⇒ ⇒ ⚠ **差 3 条 FN** ⇒ ⇒ ⇒ ⇒ ⇒ **不改变任何结论**（条目文本仍零变化 ⇒ 仍 1 次重基线）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **⇒ 记录口径**：ABI 计数**必须两种方法互验**（逐行分组 vs 区间法）⇒ ⇒ 单方法可能被分组边界吃掉行。
 
-**关联章节**：`docs/DEFECTS/evidence/solver_header_fanout_plan.md`（**508 行** · 8 节 · 取证与计划）· `docs/DEFECTS/evidence/result_structsize_batch_scope.md`（**620 行** · 39 行判定表 + 分档）· `include/XF/Solver/`（**17** 个平铺头 / **4179** 行）· `include/XF/Solver/CycleSpectrum.h`（裁定 180 漏掉的那个）· `include/XF/Solver/LayerCtx.h:79`（`XfSolverCtx` 的 `structSize` **不占首字段**）· `src/Solver/Fault/Fault.cpp:46`（`static_cast<XfFaultCtx*>(ctx)` · 首字段硬约定）· `tools/gen_stub.py:609` / `:82`（桩正文写 include 路径 · `module_dir = rel.stem`）· `tools/failmatrix.py:536`（硬编码头路径的活判据）· `tools/abi.py`（`FIELD_RE` / `SIG_RE` 不采集 `#include` 行）。
+**关联章节**：`docs/DEFECTS/evidence/solver_header_fanout_plan.md`（**508 行** · 8 节 · 取证与计划）· `docs/DEFECTS/evidence/result_structsize_batch_scope.md`（**620 行** · 39 行判定表 + 分档）· `include/XF/Solver/`（**17** 个平铺头 / **4179** 行）· `include/XF/Solver/CycleSpectrum.h`（裁定 180 漏掉的那个）· `include/XF/Solver/LayerCtx.h:79`（`XfSolverCtx` 的 `structSize` **不占首字段**）· `src/Solver/Fault/Fault.cpp:46`（`static_cast<XfFaultCtx*>(ctx)` · 首字段硬约定）· `tools/gen_stub.py:770` / `:82`（桩正文写 include 路径 · `module_dir = rel.stem`）· `tools/failmatrix.py:536`（硬编码头路径的活判据）· `tools/abi.py`（`FIELD_RE` / `SIG_RE` 不采集 `#include` 行）。
 裁定 179、裁定 180、裁定 182、裁定 189、裁定 190。
 
 ## 裁定 192：**正本 `14 篇 §3.2` 的两处订正**（执行裁定 185 ④ + 裁定 181 ④ 的登记）—— ① **Goodman 公式漏写 `= 1`**（同表另两行都有 ⇒ 确证是漏写）② **裁定 1「默认 Goodman」与内核默认 `XF_MEAN_NONE` 冲突** ⇒ **默认不修正 · 宿主须显式选** · **零漂移做法**：**行数不变** ⇒ 14 篇的 **23** 处行号引用**零漂移** · **逐字引用块保持不动** ⇒ 「失配」是**订正留下的考古线索**
@@ -4604,13 +4604,13 @@
 
 ## 裁定 218：**波次二批次 1 派工裁决** —— 「**一个 CMake target 一个原子批**」（`xf_mesh` 与 `xf_field` ⇒ **可并行**）· ★ 并登记 **两处新发现**（`gen_stub`「真实实现」计数**把手写桩计入** ⇒ **253 虚高**；`XfField_Data` **层归属错位**）· ★ 并修正一处**验收判据形态**（总数判据在并行下不可判 ⇒ 改逐名判据）
 
-- **报出来源**：**负责人独立复核**（`src/CMakeLists.txt:186-195` 的 `xf_mesh` 与 `:200-205` 的 `xf_field` 两个 target 的 SOURCES · `tools/gen_stub.py:77-83`（头 → 桩目录映射「**头名即目录名**，不做任何特例」）· `:482-517` `built_sources` · `:526-543` `real_implementations` · `:824-838` `target_path` / `writable` · `src/Mesh/Data/Stub.cpp`（131 行 · **手写**）· `src/Field/Data/Stub.cpp`（81 行 · **手写**）· `src/Field/Data/Field.cpp`（49 行 · **手写**））。
+- **报出来源**：**负责人独立复核**（`src/CMakeLists.txt:186-195` 的 `xf_mesh` 与 `:200-205` 的 `xf_field` 两个 target 的 SOURCES · `tools/gen_stub.py:80-86`（头 → 桩目录映射「**头名即目录名**，不做任何特例」）· `:482-517` `built_sources` · `:526-543` `real_implementations` · `:824-838` `target_path` / `writable` · `src/Mesh/Data/Stub.cpp`（131 行 · **手写**）· `src/Field/Data/Stub.cpp`（81 行 · **手写**）· `src/Field/Data/Field.cpp`（49 行 · **手写**））。
 - **裁定 ①（拆分口径 —— 按 **CMake target** 切，不按「文件归属」切）**：
   - **事实**：`xf_mesh` 与 `xf_field` 是**两个独立 target**（`src/CMakeLists.txt:186` / `:200`）⇒ ⇒ **一个 target 内的「删旧文件 + 加新文件 + 改 SOURCES」必须原子**（否则出现**重复符号**或**链接断裂**）⇒ ⇒ **跨 target 则无此约束** ⇒ ⇒ **两项可并行**。
   - ⇒ **`S2-MESH-CORE` 的写面收窄为 `xf_mesh` 一个 target**（含 `src/Mesh/Data/` 孤儿目录清理 + `XfElem_AskInfo` 真实实现的**镜像迁正**）⇒ ⇒ **`CLEANUP-ORPHAN-DATA-STUB` 的写面收窄为 `xf_field` 一个 target**（`src/Field/Data/` 的**两个手写文件**的镜像迁正）⇒ ⇒ **两项写面互斥 ⇒ 并行**。
   - ⚠ **我实测纠正了队列项的前提（原表述有错，按实测改写）**：原队列项写「2 个**手写**文件却名为 `Stub.cpp`、且含**真实** `XfMesh_Destroy` / `XfField_Destroy`」⇒ ⇒ **前半对、后半错**：`src/Mesh/Data/Stub.cpp` 确为**手写**（无 `GEN_MARK`）且**确实含 1 个真实实现** —— `XfElem_AskInfo` 的 23 族编译期常量表（文件头自述「**单元族静态描述表是例外，它现在就是真的**」）—— 但 `XfMesh_Destroy` **是桩**（无操作 `void`）⇒ ⇒ `src/Field/Data/Stub.cpp` 的 7 个入口**全是桩**，`XfField_Destroy` **也是桩** ⇒ ⇒ **「含真实实现」只对 `XfElem_AskInfo` 成立** ⇒ ⇒ 台账与队列项按**实测**改写，不沿用旧表述。
 - **裁定 ②（★ 新发现：`gen_stub` 的「真实实现」计数**把手写桩也计入** ⇒ 「253」虚高）**：
-  - **事实（逐行读过 `tools/gen_stub.py:526-543`）**：`real_implementations()` 只排除**生成物**（`is_generated(f)`）⇒ ⇒ **手写的桩文件同样被计为「真实实现」** ⇒ ⇒ 现报的「**真实实现 253**」里**含手写桩入口** ⇒ ⇒ 这正是它与 `unimplscan` 的「非桩 **217**」口径**差 36** 的成因。
+  - **事实（逐行读过 `tools/gen_stub.py:529-546`）**：`real_implementations()` 只排除**生成物**（`is_generated(f)`）⇒ ⇒ **手写的桩文件同样被计为「真实实现」** ⇒ ⇒ 现报的「**真实实现 253**」里**含手写桩入口** ⇒ ⇒ 这正是它与 `unimplscan` 的「非桩 **217**」口径**差 36** 的成因。
   - ⇒ **「253」的正确读法**：「**构建内、非生成文件所定义的入口数**」，**不是**「已实现的能力数」⇒ ⇒ `19 篇 §2.1` 与 `README §9` 引用的 253 必须**加口径旁注**（此前已标 253 vs 217，但**未写清 253 的构成**）⇒ ⇒ **订正为「253（含手写桩）」**。
   - ★ **【2026-10-23 负责人自测订正】**本条原写「**这正是**它与 `unimplscan` 的「非桩 217」口径**差 36 的成因**」⇒ ⇒ **该归因经实测证伪**（订正内容见本条末尾的「订正记」）。**保留原文不改写**（已落盘的台账行不改写），以本条末尾的订正记为准。
   - **关闭条件**：`gen_stub --check` 增列「**手写文件内含 `XF_NOT_IMPLEMENTED` 的入口**」计数（**只加严 · 只增不减**）⇒ ⇒ 登记队列项 **`GATE-GENSTUB-REAL-COUNT`**。
@@ -4628,7 +4628,7 @@
   - **⚠ 与 G6 在途窗口的关系**：`MEM-ARENA-STAT-FIX` 会改 `arena_peak_bytes` 的**计量口径** ⇒ ⇒ **G6 基线必须排在它落地之后重采** ⇒ ⇒ 否则基线失真 ⇒ ⇒ 本裁定**不授权**任何基线重采。
 - **反向风险（本裁定整体）**：① 「按 target 切分」依赖 **`src/CMakeLists.txt` 的 SOURCES 解析** ⇒ ⇒ 组员若在自己副本里把新文件写成 `file(GLOB)` ⇒ ⇒ 集成批的换源会**失配** ⇒ ⇒ **CMake 片段必须逐行给出显式路径**（沿用 `src/CMakeLists.txt` 现有风格）⇒ ⇒ 集成批逐行比对；② 迁正后**手写桩转生成桩** ⇒ ⇒ 手写桩里的**注释与散文**（含设计理由）会**丢失**（生成器不复制散文）⇒ ⇒ **迁正前必须把有价值的设计散文搬进公共头注释或实现文件头注**（本仓的 `00 篇 §8` 口径）⇒ ⇒ **这是最容易在清理中被悄悄丢掉的东西**。
 
-**关联章节**：`src/CMakeLists.txt:186-207`（两个 target 的 SOURCES）· `tools/gen_stub.py:77-83` / `:482-543` / `:824-838` · `src/Mesh/Data/Stub.cpp` · `src/Field/Data/Stub.cpp` · `src/Field/Data/Field.cpp` · `include/XF/Core/Field.h`（`XfField_Data` 声明 · L0）· `docs/BACKLOG/queue.json`（`S2-MESH-CORE` / `CLEANUP-ORPHAN-DATA-STUB` / `MEM-ARENA-STAT-FIX` 改写 + 新立 `GATE-GENSTUB-REAL-COUNT` / `ARCH-FIELD-DATA-LAYER`）· `19 篇 §2.1` / `README §9`（253 的口径旁注）。
+**关联章节**：`src/CMakeLists.txt:186-207`（两个 target 的 SOURCES）· `tools/gen_stub.py:80-86` / `:482-543` / `:824-838` · `src/Mesh/Data/Stub.cpp` · `src/Field/Data/Stub.cpp` · `src/Field/Data/Field.cpp` · `include/XF/Core/Field.h`（`XfField_Data` 声明 · L0）· `docs/BACKLOG/queue.json`（`S2-MESH-CORE` / `CLEANUP-ORPHAN-DATA-STUB` / `MEM-ARENA-STAT-FIX` 改写 + 新立 `GATE-GENSTUB-REAL-COUNT` / `ARCH-FIELD-DATA-LAYER`）· `19 篇 §2.1` / `README §9`（253 的口径旁注）。
 裁定 217、裁定 216、裁定 215、裁定 214、裁定 180、裁定 156。
 
 ## 裁定 219：**G6 性能门禁二次验收** —— 主体**通过** · ③ 的判别力缺口**已堵上** · ★ **批准注册进常规 ctest**（受限档 · TIMEOUT 900）· ★ **不批准**「挂钟类降为报告项」 · ★ **本轮不重采基线**（重采 = 白采）· 登记 `G6-LOAD-CLASS-BASELINE`
@@ -4690,11 +4690,11 @@
 - **⚠ 裁定 ⑩（★ **订正裁定 218 ② 的归因** —— 我自己的归因被自己的实测证伪）**：
   - **裁定 218 ② 原写**：「『真实实现 253』里含手写桩入口 ⇒ ⇒ **这正是**它与 `unimplscan` 的『非桩 217』口径**差 36 的成因**」⇒ ⇒ **该归因被实测证伪**。
   - **实测（负责人亲跑，两集合逐名比对）**：两工具的**「非桩入口集合」**只差 **5 个** —— `gen_stub` 多认 **3** 个（`XfCsr_Arena` 返回 `XfArena*` · `XfCsr_FactorBlock` 返回 `void*` · `XfStatus_Severity` 返回 `XfSeverity` ⇒ **全部落在 `unimplscan` 的返回类型正则白名单之外**（白名单只有 `void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`）⇒ ⇒ **`unimplscan` 会漏数**）；`unimplscan` 多认 **2** 个（在飞实现）⇒ ⇒ **差 5 ≠ 差 36** ⇒ ⇒ **大差额来自「基集不同」**（`gen_stub` = **构建内** + 非生成文件；`unimplscan` = **全树** + 非哨兵文件）⇒ ⇒ **不是「同一集合数出两个数」** ⇒ ⇒ **禁止把 253 与 217 相减当「差了多少」**。
-  - **仍然成立的部分**：「253 = 构建内、非生成文件所定义的入口数」，**包含手写桩文件里的入口**（`gen_stub.py:526-543` 只排除**生成物**）⇒ ⇒ **不可直接当「已实现能力」读** ⇒ ⇒ **这一条不变**，且已落进 `README §9` 的口径旁注。
+  - **仍然成立的部分**：「253 = 构建内、非生成文件所定义的入口数」，**包含手写桩文件里的入口**（`gen_stub.py:529-546` 只排除**生成物**）⇒ ⇒ **不可直接当「已实现能力」读** ⇒ ⇒ **这一条不变**，且已落进 `README §9` 的口径旁注。
   - ⇒ **已改** `README §9`（原写「后者按**文件名**判」⇒ **与实现不符** —— `tools/unimplscan.py:36,69` 是按哨兵 `XF_STUB_GENERATED` 判 ⇒ ⇒ **原表述作废**）⇒ ⇒ 改为「两工具口径不同且**不可直接相减**」+ 实测差 5 的分解 + 复算命令。
   - ⇒ **纪律**：**「差异归因」必须先证明「差值可由归因解释」**（本例：归因说差 36，实测集合只差 5 ⇒ ⇒ 归因不成立 ⇒ **立即订正**）⇒ ⇒ 与已入册的「差异归因前先问『对方原先有这个能力吗』」同族 —— 这条是**「差异归因后要验算差值」**。
 
-**关联章节**：`src/Core/Service/Mem.cpp`（`NoteAlloc`/`NoteFree`/`ArenaTryAlloc`/`ArenaGrow`/`XfArena_Stat`/`XfArena_Reset`/`XfArena_Destroy`/`XfMem_Stats`）· `include/XF/Core/Mem.h:113`（**`liveBytes` 散文已漂移** ⇒ 待订正）· `docs/DEFECTS/evidence/mem_live_bytes_proposal.md` · `docs/DEFECTS/evidence/mem_free_pairing_census.md` · `tools/gen_stub.py:526-543`（口径构成）· `tools/unimplscan.py:36,69`（口径）· `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:27`（多台账裁定号的已知误报）· `docs/BACKLOG/queue.json`（`MEM-ARENA-STAT-FIX` 结案 · `DOC-MEM-RESETPEAK-PROSE` 扩写 · `CLEANUP-ORPHAN-DATA-STUB` 结案 · `S2-MESH-ELEMINFO` 结案）。
+**关联章节**：`src/Core/Service/Mem.cpp`（`NoteAlloc`/`NoteFree`/`ArenaTryAlloc`/`ArenaGrow`/`XfArena_Stat`/`XfArena_Reset`/`XfArena_Destroy`/`XfMem_Stats`）· `include/XF/Core/Mem.h:113`（**`liveBytes` 散文已漂移** ⇒ 待订正）· `docs/DEFECTS/evidence/mem_live_bytes_proposal.md` · `docs/DEFECTS/evidence/mem_free_pairing_census.md` · `tools/gen_stub.py:529-546`（口径构成）· `tools/unimplscan.py:36,69`（口径）· `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:27`（多台账裁定号的已知误报）· `docs/BACKLOG/queue.json`（`MEM-ARENA-STAT-FIX` 结案 · `DOC-MEM-RESETPEAK-PROSE` 扩写 · `CLEANUP-ORPHAN-DATA-STUB` 结案 · `S2-MESH-ELEMINFO` 结案）。
 裁定 219、裁定 218、裁定 217、裁定 216、裁定 215、裁定 214、裁定 211、裁定 180、裁定 156。
 
 ## 裁定 221：★ **订正裁定 218 ③ 的前提** —— `XfField_Data` **不存在层归属错位**（声明与实现**同在 L4**）⇒ ⇒ `ARCH-FIELD-DATA-LAYER` 结案为「**前提不成立**」⇒ ⇒ **不触发 ABI 重基线** · ★ 并登记**我自己的流程缺陷**（未复核组员报告 ⇒ 错误前提已传播到 3 处）
@@ -4723,7 +4723,7 @@
 - **裁定 ⑥（证据件入册）**：`docs/DEFECTS/evidence/field_data_layer.md` 登记进 `docs/DEFECTS/evidence/README.md`（裁定号 = **221**）⇒ ⇒ 「新增证据件 ⇒ 必须登记，否则不可检索 ⇒ 等于没入档」。
 
 **关联章节**：`include/XF/Field/Field.h:126`（**声明在 L4**）· `include/XF/Core/Field.h:15-17`（**早已写明「它住在 L4」且「上移会破 L2 的 D001」**）· `include/XF/Field/Field.h:36`（转发到 L0 只读视图 · 可写通道只在 L0）· `src/Field/Field/FieldCore.cpp:55-57`（错误前提的落点）· `txt/XF/21_架构决策记录.md:1028` / `:1095`（待订正）· `docs/DEFECTS/evidence/field_data_layer.md`（组员证据件 · 267 行）· `docs/BACKLOG/queue.json`（`ARCH-FIELD-DATA-LAYER` 结案 · 新立 `DOC-FIELD-DATA-PROSE` · 梁单元合批移除本前置）。
-裁定 223、裁定 222、裁定 220、裁定 219、裁定 218、裁定 217、裁定 216、裁定 215、裁定 214、裁定 211、裁定 180、裁定 156。
+裁定 225、裁定 226、裁定 227、裁定 224、裁定 223、裁定 222、裁定 220、裁定 219、裁定 218、裁定 217、裁定 216、裁定 215、裁定 214、裁定 211、裁定 180、裁定 156。
 
 ## 裁定 222：★ **正本规模数字订正** —— `18 篇 §1.4` 的「断言锚列共 **52** 个标识符」是**错的**（**「52」= 上一轮刷新的覆盖行数**，非锚列规模）⇒ ⇒ 真值 = **193 行 / 183 个互异锚 / 全部 0 命中** ⇒ ⇒ §1.3 判据①对**全列**不成立（不是 52 行）⇒ ⇒ 结论不变（`●` 仍为 0）但**依据已订正** ⇒ ⇒ 并登记**本轮第四次「把转述当事实」**（形态是新的：**口径被换掉，而量具查不出来**）⇒ ⇒ 对策落到机制：**规模型数字必须带「来源 + 范围口径 + 复算命令」三件套**（写入 `AGENTS.md §7` ⑯）
 
@@ -4792,3 +4792,97 @@
 - **裁定 ⑦（队列结案）**：`MEM-SIZED-FREE-IMPL` ⇒ **done**（notes 回填本裁定号与实测读数）；`DOC-MEM-RESETPEAK-PROSE` ⇒ **扩写为五处**（落地文本见该项 notes）。
 
 **关联章节**：`src/Core/Service/Mem.cpp`（rev4：前缀写/读 · 对称递减 · 溢出防护 · 诊断通道 · `XfArena_Destroy` 改走 `XfMem_Free`）· `tests/Unit/Core/TestMemSized.cpp`（新增 · 164/176 断言）· `tests/CMakeLists.txt`（`unit_mem_sized` + `unit_mem_sized_host` 接线）· `include/XF/Core/Mem.h:111-129`（**待订正散文**）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 220 ⑥②③ · 裁定 219 ⑤ · 裁定 212 ⑧。
+
+## 裁定 224：**网格核心批（S2-MESH-CORE）范围订正 + 拆批重派** —— ★ **本批由 8 个入口缩为 7 个**（`XfMesh_AskFaceAdjacency` **移入 `S2-MESH-SEW`**：面是**缝合产物**，且 CSR 面模板需要**单元族** ⇒ 而 `XfMesh_Create` 的冻结签名**没有族参数**）⇒ ★ **`XfMesh_Stats` 六项口径逐项定死**（面/边=0 是**缝合前**的正确值 · dofNums 取**结构场 3/节点** · fixed/linalg = 0 归上层）⇒ ★ **`XfMesh_DofMap` 的 `fieldSet` 用**临时约定**（结构=1 / 温度=2；其它 ⇒ `XF_NOT_IMPLEMENTED`）并登记**开口依赖 A-104** ⇒ ★ **拆成「实现 / 测试」两个互斥写面**并**新增单轮产出上限体例**（本项已连续两任组员停滞：本次 85 分钟零产出，死因 `stream interrupted`）
+
+- **报出来源**：**组员交稿**（`bg_98aa9833`）—— 该组员**在失败前留下了一个真发现**：「`XfMesh_Create` 的元素族参数缺失是**真实契约缺口**」⇒ ⇒ 它的失败不是白费：它把**范围问题**顶到了台面上。
+- **⚠ 裁定 ①（该组员的失败形态 —— 登记为体例，不是成员能力问题）**：
+  - 形态：单轮 **85 分钟**、**零工具活动**、**零落盘**，最终 `[failed] stream interrupted`。
+  - ⇒ ⇒ **同项第二任**（前一任零产出、未建副本）⇒ ⇒ **两次同形态 ⇒ 判定为「单批产出规模过大」**（8 入口 + 一整套测试 = 单轮输出量过大 ⇒ 流被截断）⇒ ⇒ **处置是拆批 + 限制单轮产出**，**不是**换更强的人。
+  - ⇒ ⇒ **新增体例（写入 `AGENTS.md §7` ⑰）**：**单批产出必须拆到「单文件 ≤ 300 行、单轮 ≤ 2 个文件」**；派工单须写明**行数上限**与**先落盘最小可用版本**的顺序。
+- **⚠ 裁定 ②（范围订正 —— 本批由 8 入口缩为 7 入口）**：
+  - **依据**：`XfMesh_Create(arena, nodeNums, coords, elemNums, elems, mesh)` 的冻结签名**没有单元族参数**；而 `coords` 只给节点、`elems` 只给连接 ⇒ ⇒ **族不可推断**（23 族里**存在同节点数族**，例：TET4 与 QUAD4 同为 4、PENTA6 与 WEDGE6 同为 6、PENTA15 与 PRISM15 同为 15 ⇒ ⇒ **按节点数反推族必然歧义**）⇒ ⇒ **面邻接所需的「族 → 面模板」在本批不可得**。
+  - ⇒ ⇒ 且**面/边本就是缝合产物**（`S2-MESH-SEW` 的职责）⇒ ⇒ `XfMesh_AskFaceAdjacency` **移入 `S2-MESH-SEW`**（连同「族参数」的公共面依赖，一起进梁单元合批那一波）。
+  - ⇒ ⇒ **本批 7 入口**：`XfMesh_Create` · `XfMesh_AskGen` · `XfMesh_Stats` · `XfMesh_Bounds` · `XfMesh_DofMap` · `XfDofMap_Count` · `XfMesh_Destroy`。
+  - ⇒ ⇒ ★ **这不是「放宽判据」**：是把**不可实现的入口**移到它真正所属的批次（**范围修正**，判据强度不变）。
+- **⚠ 裁定 ③（`XfMesh_Stats` 六项口径逐项定死 —— 由我裁定，组员照此实现）**：
+  | 字段 | 定死口径 | 依据 |
+  |---|---|---|
+  | `nodeNums` | 节点数（= `Create` 传入值） | 精确 |
+  | `elemNums` | 单元数（= `Create` 传入值） | 精确 |
+  | `faceNums` | **0**（**缝合前无面**） | 面由 `S2-MESH-SEW` 产出 |
+  | `edgeNums` | **0**（**缝合前无边**） | 同上 |
+  | `dofNums` | **结构场自由度 = 3 × nodeNums** | ADR（21 篇:611）「结构 3/节点」 |
+  | `fixedDofNums` | **0** | 约束属 L7，Mesh 层不知 |
+  | `linalgNums` | **0** | 线性无关性由求解层判定 |
+  ⇒ ⇒ ⚠ **诚实标注**：`dofNums` 的**场族归属未在公共头写明**（`XfMeshStat` 只写「约束前的自由度总数」）⇒ ⇒ **登记为新缺口**（A-104「`fieldSet` 无冻结枚举」的同族）⇒ ⇒ 随 `XfFieldSet` 枚举一并解决。
+- **⚠ 裁定 ④（`XfMesh_DofMap` 的 `fieldSet` —— 临时约定 + 开口依赖）**：
+  - `22 篇 A-104`（`fieldSet` 用裸 `int32_t`、无 `XfFieldSet` 枚举）**至今未闭合**（B7 已冻结但未含该枚举）⇒ ⇒ **实现不得自行发明「冻结语义」**。
+  - ⇒ ⇒ **本批采用集中式临时约定**（**只在一处常量块定义**，便于枚举冻结后一处改完）：**结构场 = 1（3/节点）· 温度场 = 2（1/节点）**；**其它任何值 ⇒ `XF_NOT_IMPLEMENTED`**（MILD，可换场族重试 —— 公共头 `@return` 明写该行为）。
+  - ⇒ ⇒ **登记开口依赖**：新立队列项 `PUBLIC-FIELDSET-ENUM`（公共面 · 安静窗口）⇒ ⇒ 枚举冻结后**只改那一处常量块**。
+- **⚠ 裁定 ⑤（拆批：两个互斥写面 ⇒ 可并行）**：
+  - **`S2-MESH-CORE-IMPL`**：写面 `src/Mesh/Mesh/`（`MeshCore.cpp` + `MeshDof.cpp` + `MeshInternal.h`）⇒ **7 个入口的真实实现**。
+  - **`S2-MESH-CORE-TEST`**：写面 `tests/Unit/Mesh/TestMesh.cpp` ⇒ **对冻结公共头的契约测试**（★ 对着**当前桩实现**跑 ⇒ 行为断言**必须失败**（这是**阴性对照**：断言有牙齿）⇒ 实现落地后才转绿）。
+  - ⇒ ⇒ **两者的写面不重叠 ⇒ 可并行**；★ **接线仍由负责人在集成批统一做**（`src/CMakeLists.txt` / `tests/CMakeLists.txt` 是共享文件 ⇒ 组员只交**可粘贴片段**）。
+- **⚠ 裁定 ⑥（反向风险）**：
+  ① **临时约定（结构=1 / 温度=2）与未来 `XfFieldSet` 枚举值不一致的风险** ⇒ ⇒ 对冲：常量**集中一处** + 台账登记开口项 `PUBLIC-FIELDSET-ENUM` ⇒ **不冻结、不写进公共头**。
+  ② **`Stats.dofNums` 的场族归属未写明** ⇒ ⇒ 对冲：本批在**实现文件头注**写明取「结构场 3/节点」，并登记缺口 ⇒ **不静默**。
+  ③ **本批交付后网格仍无面/边** ⇒ ⇒ `18 篇 F1-10` 的判定标准含「`XfMesh_AskFaceAdjacency` 邻接对称且无重复」⇒ ⇒ **该判定标准在本批后**仍**不可满足** ⇒ ⇒ **不改 18 篇符号**（不许升 `●`），等 Sew 批。
+  ④ **拆批的代价**：测试与实现**并行** ⇒ ⇒ 测试先于实现落地时**必然红** ⇒ ⇒ 这是**设计如此**（阴性对照）⇒ ⇒ **不得**为了让测试绿而放宽断言。
+  ⑤ **面邻接移出本批** ⇒ ⇒ 若后续发现面邻接可由**族无关**方式导出（例如只按连接表做通用面提取），则应**另立**批次提前做，不回头改本批范围。
+
+**关联章节**：`include/XF/Mesh/Mesh.h:210`（`XfMesh_Create` 冻结签名 · 无族参数）· `:175-183`（`XfMeshStat` 六字段）· `:227/:235/:245/:258/:266/:273`（本批 7 入口）· `:295`（`XfMesh_AskFaceAdjacency` ⇒ 移入 Sew 批）· `txt/XF/22_接口先行与头文件冻结计划.md:247`（A-104 · `fieldSet` 无枚举）· `:282`（B-11 · 无梁单元）· `txt/XF/21_架构决策记录.md:609-611`（`XfDofMap` 与场族规则）· `txt/XF/05_网格与离散化设计.md:380`（G-05-2）· `:1181`（G-05-1）· `docs/DEFECTS/D-10-dense-rulings.md` 裁定 217（梁单元合批）。
+
+## 裁定 225：**`GATE-GENSTUB-REAL-COUNT` 验收** —— **通过**（负责人**独立复核**）· ★ 采信「**只增不减**的构成披露」· ★★ **前提订正**：**仓内已无手写桩文件** ⇒ **N2 = 0** ⇒ ⇒ **裁定 218 ②「253 虚高」的前提已不成立** ⇒ ⇒ **裁定 220 ⑨⑩「两工具差 5」亦已过期**（实测 |G−U| = |U−G| = **0**）⇒ ⇒ `README §9` 按实测改写 · ★ 登记**副作用**：`gen_stub.py` 净增 172 行 ⇒ 仓内 **26 处**行号引用失效 ⇒ 已按**内容逐字比对**订正 ⇒ ⇒ **新增体例**：工具改动须**同批**订正行号引用（或在证据件里给**内容定位表**）
+
+- **报出来源**：**组员交稿**（`bg_722e395f`）⇒ ⇒ **负责人独立复核**（主树 + 常规档）：`gen_stub --check` rc=0（既有两行**逐字未变** · 真实实现 239 / 桩 245 未变）· `lint` 247 文件 **0 处** · `plancheck` 208 文件 **0 处** · `abi --check` rc=0。
+- **⚠ 裁定 ①（采纳披露机制 · 只增不减）**：`--check` 增列 ① 口径行（「真实实现 N = 构建成员内非生成文件所定义的入口数（**含手写桩**）」）② 构成行（N2 纯桩形态 / N-N2 真实现）③ N1 行（字面含 `XF_NOT_IMPLEMENTED`）④ 差值构成行 ⑤ **逐入口清单** ⇒ ⇒ **既有「真实实现 / 桩」两个数字的定义、读数、退出码语义全部未动**（`stub_return` 改为委托同源 `stub_return_for` ⇒ **生成物逐字不变** ⇒ `--check` 报 0 处「桩与头不同步」即证 ⇒ `GEN_VERSION` 不动 ⇒ 避免全部桩文件变旧而假红）。
+- **⚠ 裁定 ②（★ 前提订正 —— 我的 brief 已被实测推翻）**：
+  - 我 brief 里点名的 6 个「手写桩样本」（`src/Mesh/{Quality,Topology,Renumber,Repair,Symmetry,Sew}/Stub.cpp`）在 `a66900f` 上**全部已是生成物**（带哨兵 `XF_STUB_GENERATED`）⇒ ⇒ **本树 N2 = 0** ⇒ ⇒ **「真实实现 N 里含手写桩」这一前提已不成立**（波次二目录树迁正把最后一批手写桩转成了生成物）⇒ ⇒ 数字随之由 253 变为 **239**。
+  - ⇒ ⇒ **裁定 218 ②（「253 虚高」）的前提作废**（**历史行不改写**，以本裁定为其变更记录）⇒ ⇒ **裁定 220 ⑨⑩ 的「两个数只差 5」也已过期**：实测 |G−U| = |U−G| = **0**（G = 239 · U = 239 · 公共头交集 **204 = 204**）⇒ ⇒ **README §9 已按实测改写**（253/231/217/差 5 → 239/245 与「实测已相等但**仍禁止相减**」）。
+  - ⇒ ⇒ **共因登记**：这与裁定 222 是**同族**（我又一次把**已过期**的组员报告/自己的记忆当成事实写进 brief 与台账）⇒ ⇒ 对策已落到 `AGENTS.md §7` ⑯（规模型数字必须带**来源 + 范围口径 + 复算命令**）⇒ ★ 本条即其**第二次**生效。
+- **⚠ 裁定 ③（披露机制仍是必要的 —— 不要因「当前 N2=0」而废掉它）**：N2=0 是**当前**事实，**不是**「机制无用」⇒ ⇒ 机制的价值在于**任何时刻可查**（若将来又出现手写桩，计数会立刻 +1 ⇒ 阳性对照已实测：注入 4 种桩形态 ⇒ **N2 +4 而 N1 只 +1** ⇒ **实证「字面计数 ≠ 构成分解」**）。
+- **⚠ 裁定 ④（副作用：行号漂移 —— 已处理，并立新体例）**：`gen_stub.py` 净增 **172 行**（1031 → 1203）⇒ 仓内 `gen_stub.py:NNN` 引用失效 ⇒ ⇒ **按内容逐字比对**（不是算术）逐条订正 **26 处**（表见 `docs/DEFECTS/evidence/gen_stub_real_count.md §7.1`）⇒ ⇒ **体例**：**任何改动带行号的工具，必须同批订正仓内引用**（或在证据件里给**内容定位表**）⇒ ⇒ 否则「改了工具 ⇒ 引用全漂」会成为每轮都要重扫的暗债。
+- **⚠ 裁定 ⑤（反向风险 · 逐条）**：
+  ① ★ **N1 的 42 个全是「真实实现」**（哨兵出现在错误分支或 `case` 标签里）⇒ ⇒ **不可**读成「42 个桩」⇒ 输出标签已写明「仅 N1（**不是桩**）」⇒ 但**数字本身易被误读** ⇒ 读数时**必须连标签一起看**。
+  ② **N2 判据存在假阳性边界**（某个真实实现恰由 `(void)形参;` + 哨兵返回构成时会被判成桩）⇒ ⇒ 只用于**披露**、不参与判定 ⇒ **不致红**；当前实测无此情形。
+  ③ **假阴性边界**：手写桩若写了生成器不会写的形态（如加了日志）⇒ 不算「纯桩形态」⇒ **偏保守**（宁可说它不是桩）。
+  ④ `--report` 档**未**增列披露（只 `--check` 有）⇒ ⇒ 读数口径**以 `--check` 为准**。
+  ⑤ 本项**未跑编译 / ctest**（纯 Python 侧；生成物逐字未变 ⇒ 编译面不受影响，但**未实测**）。
+- **裁定 ⑥（队列）**：`GATE-GENSTUB-REAL-COUNT` ⇒ **done**；证据件 `gen_stub_real_count.md` 登记进索引（裁定号 **225**）。
+
+**关联章节**：`tools/gen_stub.py`（口径行 + N1/N2 构成 + `stub_return_for`）· `docs/DEFECTS/evidence/gen_stub_real_count.md`（26005 B · 含 §7.1 行号定位表）· `README.md §9`（数字改写）· 裁定 218 ② · 裁定 220 ⑨⑩ · 裁定 222（同类教训）。
+
+## 裁定 226：**`GATE-UNIMPLSCAN-U000` 验收** —— **通过**（负责人**独立复核**）· ★ **根因**：判据落在「名字是否合法 Python 标识符」⇒ **恒假** ⇒ `[U000]` 死分支 ⇒ 工具少报 1 且名单混入截断幽灵名 · ★ **口径闭合**：返回类型白名单改**解析式** ⇒ ⇒ **实测与 `gen_stub` 的集合差归零**（|G−U| = |U−G| = **0** · 公共头交集 **204 = 204**）⇒ ⇒ 两个口径**第一次真正对齐** ⇒ ⇒ **但仍禁止相减**（今日相等是**事实**，不是「口径相同」的**授权**）· ★ 登记**四条反向风险**（解析器不是完整 CMake ⇒ 可能假红 / 不解析变量插值 ⇒ 假孤儿洪水 / 跨行声明仍漏 / 工具仍未注册进 ctest）
+
+- **报出来源**：**组员交稿**（`bg_b410c9d5`）⇒ ⇒ **负责人独立复核**（主树 + 常规档）：`unimplscan --root .` rc=0（公共头入口 449 / 非桩覆盖 204 / 仅桩 245 · 测试目标 50 / ctest 用例 84 · **名单无幽灵名**）· `--selftest` **6/6** rc=0（注入插值名 ⇒ `[U000]` 报出 rc=1 ⇒ 恢复后回基线）· `lint` 0 · `plancheck` 0 · `dispatch --check` 通过。
+- **⚠ 裁定 ①（根因 —— 判据本身恒假，不是参数问题）**：旧判据 `exes_var = {e for e in exes if not e.isidentifier()}` ⇒ 而 `\w+` 捕获在 `$` 处截断出的 `xf_tests_numeric_` / `numeric_` **恰好都是合法标识符** ⇒ ⇒ `exes_var`/`tests_var` **恒空** ⇒ ⇒ `[U000]` **永不触发** ⇒ ⇒ 工具少报（注册表 82 / 工具 81）且名单混入截断名 ⇒ ⇒ **处置**：判据改到**源文本是否含 CMake 变量插值 `${...}`** + 名字记号改捕获整枚 + 新增 `foreach`/`list(GET)` 展开解析 + 新增 `--ctest-root`（以 `ctest -N` 实际注册表做**逐名**权威对照）。
+- **⚠ 裁定 ②（★ 口径闭合 —— 本轮最实质的进展）**：`ENTRY_RE` 的返回类型白名单（`void`/`int32_t`/`int64_t`/`double`/`const char*`/`XfStatus`）改**解析式** ⇒ ⇒ 此前被漏掉的 3 个入口（`XfCsr_Arena` → `XfArena*` · `XfCsr_FactorBlock` → `void*` · `XfStatus_Severity` → `XfSeverity`）不再漏 ⇒ ⇒ **负责人亲跑集合差**（**禁止相减**，实测集合）：**|G| = |U| = 239**（G = gen_stub 真实实现 · U = unimplscan 非桩）· **|G−U| = |U−G| = 0** · 公共头声明交集 **204 = 204** ⇒ ⇒ ⇒ **两个工具的「非桩入口集合」第一次真正对齐**（此前差 5 = 3 个白名单外 + 2 个在飞实现）⇒ ⇒ ⇒ **但「禁止相减」的纪律不变**：口径仍不同源（gen_stub = 构建内非生成物 · unimplscan = 全树非哨兵）⇒ **今日恰好相等是实测事实，不是口径相同的证明** ⇒ ⇒ 仍禁止「A 减 B = 差多少」。
+- **⚠ 裁定 ③（改判据后必须重跑阳性对照 —— 已做且成立）**：注入 `add_test(NAME trunc_${_undefined} …)` ⇒ `[U000]` **报出**（rc=1）且截断名**未**混入用例名单 ⇒ ⇒ 恢复后回到注入前读数 ⇒ ⇒ **断言不恒真** ⇒ ⇒ 同时 `[U004]` 用「HEAD 注册表 82 vs 当前树 84」做了故意失配对照 ⇒ 判红并点名 ⇒ ⇒ 另有**两个已注册门禁直接断言本工具的 CLI 语义**（`gate_premise` 21/0 · `gate_premise_exempt` 30/0）⇒ **零回归**；且 `docs/DEFECTS` 引用面**行号零漂移**（9 锚点全 OK）。
+- **⚠ 裁定 ④（反向风险 · 逐条）**：
+  ① **解析器不是完整 CMake**：只实现 `foreach`（引号实参按一枚记号取值，已用 CMake 实测定死）+ `list(GET)`/`list(APPEND)`/`set` ⇒ 遇 `function()`/`if()` 包裹的注册 ⇒ **解不开 ⇒ 判红** ⇒ ⇒ **反向风险是「将来可能假红」**（不是假绿）⇒ 须改写法或扩解析器。
+  ② **不解析 CMake 变量插值**：清单若改 `${VAR}` 形式 ⇒ ⇒ **假孤儿洪水**（**不是假绿**）⇒ 判红前必须先确认清单形态未变。
+  ③ **跨行声明仍漏**（只认行首声明，与旧版同款）。
+  ④ **本工具仍未注册进 ctest**（属 `GATE-REGISTER-MISSING`）⇒ `--selftest` 暂只能手工跑 ⇒ ⇒ **「已注册门禁直接断言本工具语义」只覆盖 CLI 契约，不覆盖本工具自身的输出**。
+  ⑤ **基集口径未统一**（gen_stub = 构建内非生成物 vs 全树非哨兵）⇒ **仍是开口项**（`tools/gen_stub.py` 与本工具的基集统一需另立项）。
+- **裁定 ⑤（队列）**：`GATE-UNIMPLSCAN-U000` ⇒ **done**；证据件 `unimplscan_u000.md` 登记进索引（裁定号 **226**）。
+
+**关联章节**：`tools/unimplscan.py`（`EXE_RE`/`TEST_RE`/`ENTRY_RE` · `exes_var` · `U000`/`U001`/`U002`/`U003`/`U004` · `--selftest`）· `tests/CMakeLists.txt`（`foreach` 展开注册处）· `docs/DEFECTS/evidence/unimplscan_u000.md`（347 行）· `docs/DEFECTS/evidence/gen_stub_real_count.md §4`（交叉对照）· 裁定 220 ⑨⑩ · 裁定 225 ②。
+
+## 裁定 227：**`GATE-ORPHAN-CPP-REPORT` 验收** —— **通过**（负责人**独立复核** · **首档只报告不判红**）· ★ 采信「**扫描基数必打印**」（78 / 78 / 0 ⇒ 空差集 + 非零基数 = 可信；基数塌 0 ⇒ `[O000]` **结论不可信**）· ★ **与 brief 的冲突裁定**：首档**保持退出码恒 0**（它是**报告**不是门禁）但「基数为 0」必须**显式判红位** ⇒ ⇒ **判红档落地时该条转真红** · ★ **两份独立实现的解析口径逐项对照差异 0**（跨检有效）· ★ **正本锚点漂移**（`01 篇 §8` 已被占用 ⇒ 该规则的可核验载体是 `docs/BACKLOG/README.md §5` 与 `gen_stub.py` 的 `built_sources()` 说明）⇒ 新立 `DOC-01-SEC8-ANCHOR`
+
+- **报出来源**：**组员交稿**（`bg_e041cdd2`）⇒ ⇒ **负责人独立复核**：`orphan_src --root .` rc=0（**总数 78 / 构建内 78 / 差集 0** · 显式成员 74 · GLOB 前缀 1（`Math`）· 树内缺失 0）· `--selftest` **20/0** rc=0 · `--cross-check` **差异 0** rc=0 · `lint` 0 · `plancheck` 0 · `dispatch --check` 通过。
+- **⚠ 裁定 ①（为什么这道门禁存在）**：**无任何门禁核对 `src/` 下的 `.cpp` 是否都在 `src/CMakeLists.txt` 的 SOURCES 里** ⇒ ⇒ 新增实现忘了接线 ⇒ **不被编译、不被链接**，而 `lint`/`plancheck`/`depscan`/`ghostapi` **全部照扫它** ⇒ ⇒ **全绿且什么都没发生** ⇒ ⇒ 这是「**目标未编**」形态 ⇒ ★ 首档把缺口变成**可监视**的报告。
+- **⚠ 裁定 ②（★ 与 brief 的冲突裁定 —— 我错一半，组员对一半）**：我的 brief 写「首档退出码恒为 0」，而仓内硬纪律是「**门禁输出基数为 0 时一律判红**」⇒ ⇒ **裁定**：首档**保持恒 0**（它**未注册进 ctest** ⇒ 退出码**不承载门禁职责** ⇒ 不构成「门禁假绿」）**但**「基数为 0」必须**显式判红位** ⇒ ⇒ 组员已实现为 `[O000] …结论不可信` + 逐条列出「声明了但树内没有」的成员 ⇒ ⇒ **实测过**：把清单放进只有 `CMakeLists.txt` 的临时根 ⇒ 打出两条 `[O000]` 并列全 74 个缺失成员 ⇒ ⇒ **不会**输出「一切正常」⇒ ⇒ ⇒ **判红档落地时，`[O000]` 转为真红**（已在证据件 §6.1 写明）⇒ ⇒ ⇒ **「只报告」不等于「可以静默」**。
+- **⚠ 裁定 ③（两份独立实现的交叉验证 —— 有效）**：本工具**不 import** `gen_stub`，而是**独立实现**一份清单解析（规则照抄）⇒ ⇒ 与 `gen_stub.built_sources()` 逐项对照：**显式成员 74 = 74**（仅本工具 0 / 仅参照 0）· **GLOB 前缀 `['Math']` = `['Math']`** ⇒ ⇒ **差异 0** ⇒ ⇒ 且对照了**三份参照**（HEAD 冻结 / `a66900f` 冻结 / 工作树在飞）⇒ ⇒ ⇒ **「改一边，另一边会响」这条防漂移机制成立** ⇒ ⇒ **重复实现 + 交叉对照**比「共用一份实现」更能防口径漂移 ⇒ ★ 采信为**仓内范式**（G12/G14 族后续同类工具照此办理）。
+- **⚠ 裁定 ④（★ 正本锚点漂移 —— 组员发现，我已复核成立）**：派工 brief 与仓内多处以「`01 篇 §8`『实现未达标就不进构建』」引用该规则 ⇒ ⇒ **现行 `txt/XF/01_工程与代码规范.md:256` 的 §8 标题是「安全性设计（面向生产环境）」，不含该条** ⇒ ⇒ ⇒ **该规则的可核验载体是** `docs/BACKLOG/README.md §5` 与 `tools/gen_stub.py` 的 `built_sources()` 说明 ⇒ ⇒ ⇒ **登记为正本锚点缺陷**（新立 `DOC-01-SEC8-ANCHOR`：要么在 01 篇补该条、要么把全仓引用改指到真实载体）⇒ ⇒ ★ **这与已登记的 `DOC-LINE-REF-STALE`（「活指针漂移」）同族，但性质更重**：它不是行号漂移，而是**章节语义已被占用**。
+- **⚠ 裁定 ⑤（反向风险 · 逐条）**：
+  ① **只覆盖 `src/`** ⇒ `tests/` / `bench/` 的接线缺口**仍无门禁**（另立项）。
+  ② **不解析 CMake 变量插值** ⇒ 清单若改 `${VAR}` ⇒ **假孤儿洪水**（不是假绿）。
+  ③ **GLOB 只认 `*.cpp` 一种模式**。
+  ④ **不判「接线了但只有桩」** ⇒ 那是 G12 口径 ⇒ **不重复判据**（避免两条门禁互相打架）。
+  ⑤ **判红档必须先有「在飞实现白名单」机制**（含 `expires` + 裁定号 + **过期自动判红** + 白名单自身的过期软阈）⇒ ⇒ **否则判红第一天就会有人要求放宽** ⇒ ⇒ 判红属**改判据**，必须带阳性对照（现有 20 项断言可原样复用）⇒ ⇒ 新立 `GATE-ORPHAN-CPP-RED`。
+  ⑥ **`--cross-check` 需要 `gen_stub.py` 可导入** ⇒ 工具改名/移位时会报错 ⇒ 这是**有意的耦合**（防漂移），但须在文档里写明。
+- **裁定 ⑥（队列）**：`GATE-ORPHAN-CPP-REPORT` ⇒ **done**；证据件 `orphan_src_report.md` 登记进索引（裁定号 **227**）；新立 `GATE-ORPHAN-CPP-RED`（判红档）与 `DOC-01-SEC8-ANCHOR`（正本锚点）。
+
+**关联章节**：`tools/orphan_src.py`（新建 · `--selftest` 20 断言 · `--cross-check`）· `src/CMakeLists.txt`（层库 + SOURCES + `Math` GLOB）· `docs/DEFECTS/evidence/orphan_src_report.md`（新建）· `txt/XF/01_工程与代码规范.md:256`（§8 已被占用）· `docs/BACKLOG/README.md §5`（真实载体）· `tools/gen_stub.py`（`built_sources()`）。

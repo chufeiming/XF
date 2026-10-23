@@ -536,7 +536,7 @@ grep -rniE 'fatigue|rainflow|basquin|miner|fatemi|dirlik|morrow|criticalplane|cy
 
 #### ① 「已实现」的判据 = **在构建里**（这是接线波次最关键的一条）
 
-- `built_sources(root)`（**[工作区]** `gen_stub.py:482-516` / **[HEAD]** 同函数）解析 `src/CMakeLists.txt`：
+- `built_sources(root)`（**[工作区]** `gen_stub.py:485-519` / **[HEAD]** 同函数）解析 `src/CMakeLists.txt`：
   - 逐行列出的 `*.cpp` = 显式成员（`:508` 正则）
   - `file(GLOB_RECURSE …)` 的模式 = 目录前缀规则（`:509-511`）
   - **解析失败 ⇒ raise `BuildManifestError` ⇒ 不写盘、退出码 2**（`:512-515`、`:888-892`）

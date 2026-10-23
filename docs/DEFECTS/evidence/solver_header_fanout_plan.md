@@ -14,7 +14,7 @@
 | 1 | 现状是 **17 个平铺头 / 4179 行**。裁定 180 写的是「16 个 / 3847 行」⇒ **裁定 180 的 6 子目录名单漏了 `CycleSpectrum.h`**（该头是裁定 138/181「载体下沉」后新增的） | R1 |
 | 2 | 裁定 180 的 6 子目录 + `CycleSpectrum.h` 补位 ⇒ **「每目录 ≤4 头」在数学上可满足**（最大 4，余量 0 的目录是 `algo/`） | R1 |
 | 3 | 全仓指向 Solver 头的 `#include` 指令共 **123 处 / 49 个文件**，且**全部是 `"XF/Solver/X.h"` 这一种形态** —— 无尖括号形态、无相对路径形态、无 `Solver/X.h` 裸形态 ⇒ **改写口径唯一**。⚠ **另有一条同批改写面**：include 守卫宏名**按路径派生**（`tools/plancheck.py:128`）⇒ ⇒ 头下沉后 **17 个头的守卫必须同批改名**（**51 行**）⇒ ⇒ 见 §3.1 的 **A2** 与 §5 批 M1 **步骤 2** | R2 + R1（守卫段） |
-| 4 | 搬迁后 **5 个生成的 `Stub.cpp` 必须重新生成**：`tools/gen_stub.py:682` 把 `#include "XF/<头路径>"` **写进桩正文** ⇒ 不重生成则 G11 判红 | R3 |
+| 4 | 搬迁后 **5 个生成的 `Stub.cpp` 必须重新生成**：`tools/gen_stub.py:843` 把 `#include "XF/<头路径>"` **写进桩正文** ⇒ 不重生成则 G11 判红 | R3 |
 | 5 | **ABI 条目文本零变化**：Solver 族 **635 条**（FL 384 / FN 80 / EN 171）逐字不动；变的是 **17 条 `# <路径>` 标记行** + **快照内条目顺序** ⇒ `abi.py --check` 退出码 1 ⇒ **需 1 次重基线** | R4 / R5 |
 | 6 | ⚠ **搬迁不可按子目录分批**：任何中间态都会让 `abi.py --check` 变红 ⇒ 每批一次重基线 ⇒ 违反裁定 180「头路径只搬一次 ⇒ 基线只重基线一次」⇒ **17 个头必须单批原子搬迁** | R5 |
 | 7 | 有 **5 份「路径键入型」基线/清单**会因搬迁漂移（`abi.txt` / `abi-ptr.txt` / `handle-outdepth.txt` / `typedef-prose.txt` / `family_name_list.md` §5.2）⇒ 需 **5 次定向重基线** | R6 |
@@ -289,8 +289,8 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 
 ### 3.2 B 类：**生成的桩** —— 5 个文件（**必须重新生成，否则 G11 判红**）
 
-`tools/gen_stub.py:682` 在桩正文里写 `a(f'#include "{inc_path}"')`，其中 `inc_path = f"XF/{h.rel.as_posix()}"` ⇒ **桩的 include 行随公共头路径变化**。
-`tools/gen_stub.py:825` 的桩目标路径 = `src/<层>/<h.rel.stem>/Stub.cpp` ⇒ **用文件名而非目录名** ⇒ 搬迁**不会**把桩挪到 `src/Solver/core/`（**这一点是搬迁可行性的关键**，已逐处核对）。
+`tools/gen_stub.py:843` 在桩正文里写 `a(f'#include "{inc_path}"')`，其中 `inc_path = f"XF/{h.rel.as_posix()}"` ⇒ **桩的 include 行随公共头路径变化**。
+`tools/gen_stub.py:995` 的桩目标路径 = `src/<层>/<h.rel.stem>/Stub.cpp` ⇒ **用文件名而非目录名** ⇒ 搬迁**不会**把桩挪到 `src/Solver/core/`（**这一点是搬迁可行性的关键**，已逐处核对）。
 
 | 需重生成的桩 | 对应公共头 | 桩内 include 行现状 | 搬迁后应为 |
 |---|---|---|---|

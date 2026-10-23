@@ -243,7 +243,7 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && bash build/_w19_scan.sh'
 | E6 | `tools/ruling_ref_check.py:86` | `docs/DEFECTS/D-10-dense-rulings.md` | 台账 —— 撞号 / 悬空引用的**唯一来源** | **报错** | `:564-567` `return 2` + stderr「门禁不可用」 |
 | E7 | `tools/ruling_ref_check.py:191` | `docs/DEFECTS/D-*.md`（glob，F8） | 台账集合 | **报错**（被 E6 兜住） | `:564` 先查 E6 |
 | E8 | `tools/dispatch.py:79` | `docs/BACKLOG/queue.json` | 派活队列 | **报错** | `:428-430` `return 2` + stderr |
-| E9 | `tools/gen_stub.py:55` / `:498` | `src/CMakeLists.txt` | **构建清单** ——「在构建里」的唯一来源 | **报错** | `:499-502` `raise BuildManifestError` ⇒ 退出码 2、**不写盘** |
+| E9 | `tools/gen_stub.py:58` / `:498` | `src/CMakeLists.txt` | **构建清单** ——「在构建里」的唯一来源 | **报错** | `:502-505` `raise BuildManifestError` ⇒ 退出码 2、**不写盘** |
 | E10 | `tools/abi.py:804` | ABI 快照基线（`docs/ABI/*.txt`） | ABI 契约快照 | **报错** | `:804-808` `return 1` + stderr |
 | E11 | `tools/abi_ptr.py:676` | 指针槽位基线 | ABI 指针契约 | **报错** | `:676-681` `return 2` + stderr |
 | E12 | `tools/handle_outdepth.py:914` / `tools/typedef_prose.py:830` / `tools/family_name.py:986` | 各自基线 | 句柄族 / 回调 typedef / 族名 基线 | **报错** | 三处均 `return 2` + stderr |
@@ -255,14 +255,14 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && bash build/_w19_scan.sh'
 | R1 | `tools/ruling_ref_check.py:121-134`（F6 集合） | `("docs/DEFECTS/D-10-dense-rulings.md", 3611, 41, …)` 等 8 条 | **悬空引用的「消音」登记** —— 文件被搬走 ⇒ 登记**不再匹配** ⇒ 该悬空引用**从登记栏回到活动栏** | **判红**（误报） | `:323-331` `_registered_reason` 逐处精确匹配 |
 | R2 | `tools/deadopts.py:1995` | `docs/DEFECTS/deadopts_known.txt` | 外部登记名单（**补登记**） | **判红**（误报：被补登记的项回归） | `:1615-1618` `if not path.is_file(): return reg` |
 | R3 | `tools/depscan.py:130` | `p.stem.lower().startswith(stem)`（**stem 前缀匹配**，非字面量） | D004「公共头无对应实现」 | **判红**（头改名后误报）；**反向**也危险：短名会被长名 stem 掩盖 | `:127-134` |
-| R4 | `tools/gen_stub.py:50` | `tools/gen_stub.py`（`GEN_MARK`） | 生成物哨兵 —— 工具改名后**认不出自己的产物** | **判红**（误报） | `:838` `is_generated(path)` |
+| R4 | `tools/gen_stub.py:53` | `tools/gen_stub.py`（`GEN_MARK`） | 生成物哨兵 —— 工具改名后**认不出自己的产物** | **判红**（误报） | `:1008` `is_generated(path)` |
 | R5 | `tools/lint.py:206` | `pathlib.Path(__file__).name` | 自身豁免 —— 工具改名后豁免失效 | **判红**（误报） | `:206-207` |
 
 #### X 类 —— **报错（编译 / 链接层）**（2 条）
 
 | # | 文件:行 | 字面量原文 | 服务的判据 | 失效形态 | 证据 |
 |---|---|---|---|---|---|
-| X1 | `tools/gen_stub.py:683` | `a('#include "XF/Core/Diag.h"')` | **生成代码**里写死的 include —— 头被搬走 ⇒ 生成的桩**编译不过** | **报错** | 编译期 |
+| X1 | `tools/gen_stub.py:844` | `a('#include "XF/Core/Diag.h"')` | **生成代码**里写死的 include —— 头被搬走 ⇒ 生成的桩**编译不过** | **报错** | 编译期 |
 | X2 | `tools/determinism.py:993-1003` + `:1004` + `:1467` | 8 个 `Linalg/…/*.cpp` 相对路径 | 逐位确定性探针的**编译源文件清单** | **报错**（rc=2），**但症状误导**（报「编译探针失败」而非「清单里的路径失效」）；**清单层面** `:1004` 的 `if s.is_file()` **静默丢文件**、`:1467` 的「基数为 0」守卫**查不出个别丢失** | §4.2 |
 
 ### 3.3 **不驱动判据**的路径字面量 —— 逐条（判定一律「**无影响**」）
@@ -389,15 +389,15 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && bash build/_w19_scan.sh'
   tools/family_name.py:96            F1完整相对路径       docs/DEFECTS/evidence/family_name_list.md
   tools/family_name.py:97            F1完整相对路径       include/XF/Core/Status.h
   tools/family_name.py:989           F1完整相对路径       tools/family_name.py
-  tools/gen_stub.py:408              F1完整相对路径       Linalg/Ordering.h
-  tools/gen_stub.py:483              F1完整相对路径       docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md
-  tools/gen_stub.py:483              F1完整相对路径       src/CMakeLists.txt
-  tools/gen_stub.py:50               F1完整相对路径       tools/gen_stub.py
-  tools/gen_stub.py:520              F1完整相对路径       Linalg/Eigen/Eigen.cpp
-  tools/gen_stub.py:55               F1完整相对路径       src/CMakeLists.txt
-  tools/gen_stub.py:683              F1完整相对路径       XF/Core/Diag.h
-  tools/gen_stub.py:829              F1完整相对路径       Mesh/Mesh.h
-  tools/gen_stub.py:829              F1完整相对路径       src/Mesh/Data/Stub.cpp
+  tools/gen_stub.py:411              F1完整相对路径       Linalg/Ordering.h
+  tools/gen_stub.py:486              F1完整相对路径       docs/DEFECTS/D-04-linalg-eigen-precond-rulings.md
+  tools/gen_stub.py:486              F1完整相对路径       src/CMakeLists.txt
+  tools/gen_stub.py:53               F1完整相对路径       tools/gen_stub.py
+  tools/gen_stub.py:523              F1完整相对路径       Linalg/Eigen/Eigen.cpp
+  tools/gen_stub.py:58               F1完整相对路径       src/CMakeLists.txt
+  tools/gen_stub.py:844              F1完整相对路径       XF/Core/Diag.h
+  tools/gen_stub.py:999              F1完整相对路径       Mesh/Mesh.h
+  tools/gen_stub.py:999              F1完整相对路径       src/Mesh/Data/Stub.cpp
   tools/ghostapi.py:121              F1完整相对路径       docs/BACKLOG/queue.json
   tools/ghostapi.py:508              F1完整相对路径       src/Linalg/Sparse/CsrInternal.h
   tools/ghostapi.py:618              F1完整相对路径       src/Linalg/Sparse/CsrInternal.h

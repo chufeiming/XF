@@ -220,20 +220,25 @@ txt/XF/          ★ 设计事实源（00–24 共 25 篇）
   L11 Runtime 2 / L12 IO 4 / 伞头 `XF.h` 1
 - **全部 69 个头独立通过** `-Wall -Wextra -Werror -fsyntax-only`（FAIL=0）
 - **实现** `src/` 共 **78** 个 `.cpp`（**37** 个 `gen_stub.py` 生成桩 + **41** 个真实实现文件，
-  25 261 行）⇒ 公共函数入口 **450** 个（ABI `FN` 条目），其中**非桩实现 253**、
-  **仍恒返 `XF_NOT_IMPLEMENTED` 的 231**（口径：`tools/gen_stub.py --check`；
-  ⚠ `tools/unimplscan.py` 另报「217 非桩」⇒ ⇒ **两工具口径不同，且不可直接相减**
-  ⇒ ⇒ **实测**：两者的**「非桩入口集合」**只差 **5 个**（`gen_stub` 多认 3 个返回类型在
-  `unimplscan` 正则白名单外的入口 —— `XfCsr_Arena`（`XfArena*`）/ `XfCsr_FactorBlock`（`void*`）/
-  `XfStatus_Severity`（`XfSeverity`）；`unimplscan` 多认 2 个在飞实现）⇒ ⇒ **253 与 217 的
-  大差额主要来自「基集不同」（gen_stub = 构建内 + 非生成文件；unimplscan = 全树 + 非哨兵文件），
-  **不是**「同一集合数出两个数」⇒ ⇒ ⇒ **禁止把两者相减当「差了多少」** ⇒ 已立
-  `GATE-UNIMPLSCAN-U000` 处置）
-  ⇒ ⚠ ★ **「非桩 253」的正确读法**（`D-10` 裁定 218 ②）：它 = 「**构建内、非生成文件所定义的入口数**」，
-  **不是**「已实现的能力数」⇒ ⇒ 它**包含手写桩文件里的入口**（`gen_stub.py:526-543` 只排除**生成物**）
+  25 261 行）⇒ 公共函数入口 **450** 个（ABI `FN` 条目），其中**非桩实现 239**、
+  **仍恒返 `XF_NOT_IMPLEMENTED` 的 245**（口径：`tools/gen_stub.py --check`；
+  ⚠ `tools/unimplscan.py` 另报「公共头入口 **449** / 非桩覆盖 **204** / 仅桩 **245**」
+  ⇒ ⇒ **两工具口径不同，且不可直接相减**
+  ⇒ ⇒ **实测（2026-10-23，负责人亲跑**集合差**，非相减**）**：两者的**「非桩入口集合」现已完全一致**
+  （|G−U| = |U−G| = **0**；G = gen_stub 真实实现集合 **239** · U = unimplscan 非桩集合 **239**；
+  公共头声明交集 **204 = 204**）⇒ ⇒ **「只差 5 个」的历史说法作废**（那 5 个 = 3 个返回类型在
+  `unimplscan` 旧白名单外的入口 + 2 个在飞实现 ⇒ 前者已由 `unimplscan` 改**解析式**入口识别闭合、
+  后者已接线进构建）⇒ ⇒ **仍禁止相减**（口径仍不同：gen_stub = 构建内非生成物；
+  unimplscan = 全树非哨兵 ⇒ **今日恰好相等是实测事实，不是口径相同的证明**）
+  ⇒ ⇒ **复算命令**见本节末
+  ⇒ ⚠ ★ **「非桩 239」的正确读法**（`D-10` 裁定 218 ②）：它 = 「**构建内、非生成文件所定义的入口数**」，
+  **不是**「已实现的能力数」⇒ ⇒ 它**曾**包含手写桩文件里的入口（`gen_stub.py:529-546` 只排除**生成物**）
+  ⇒ ⇒ ★ **2026-10-23 订正**：波次二目录树迁正后，仓内**已无手写桩文件**（全部 `Stub.cpp` 均带哨兵
+  `XF_STUB_GENERATED` ⇒ 全是生成物）⇒ ⇒ 实测「纯桩形态」计数 **= 0** ⇒ ⇒ 「253 虚高」的**前提已不成立**
+  （数字随迁正变为 239）⇒ ⇒ **披露机制仍在**（`gen_stub --check` 已增列 N1/N2 构成 ⇒ 随时可查）
   ⇒ ⇒ **不可直接当进度读**；要读「已实现能力」用 `tools/unimplscan.py` 口径
-  ⇒ ⇒ **复算命令**：`python3 tools/gen_stub.py --check`（末行给出「真实实现 N / 桩 M」）·
-  `python3 tools/unimplscan.py`（给出「非桩实现覆盖 N / 仅桩 M」）· `find src -name '*.cpp' | wc -l`
+  ⇒ ⇒ **复算命令**：`python3 tools/gen_stub.py --check`（末行给出「真实实现 N / 桩 M」+ **构成披露**）·
+  `python3 tools/unimplscan.py`（给出「公共头入口 N / 非桩实现覆盖 N / 仅桩 M」）· `find src -name '*.cpp' | wc -l`
   ⇒ **已落地层**：L0 Core 全层 · L1 Math 全层 · L2 Linalg 基本全落地（稠密 / 稀疏 / 排序 /
   迭代含 GMRES·BiCGSTAB / 预条件含 ILU·AMG / 特征含非对称四族 / 直解）·
   L8 Solver 部分（Analysis / Convergence / Transient / Spectral / Heat / Fluid / Coupled / Fatigue）·
