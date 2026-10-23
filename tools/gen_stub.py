@@ -1604,6 +1604,10 @@ def main() -> int:
     if args.selftest:
         # ⚠ 自检的**树级**对照（第 ⑧ 项）固定用**现行口径**；旧口径只由自检
         #   自己 spawn 的子进程显式带 `--legacy-pp` 触发 ⇒ 两种口径永远可比。
+        err = selftest_root_error(root)
+        if err:
+            print(err, file=sys.stderr)
+            return 2
         return selftest(root)
     if args.legacy_pp:
         _PP_MODE = "legacy"
@@ -1616,6 +1620,26 @@ def main() -> int:
     if args.dry_run:
         args.check = True
     return run(root, args.check, args.strict_gaps)
+
+
+# ── `--root` 前置校验（**只**服务于 `--selftest` 分支）─────────────────────
+# ⚠ **为什么放在 `main()` 之后**：本文件的行号被 `docs/DEFECTS/**` 与
+#   `tests/CMakeLists.txt` 引用（如 `gen_stub.py:1603-1611` ⇒ `selftest(root)`）
+#   ⇒ ⇒ 新增代码必须落在**最后一行引用之后**（XF 纪律：行号是移动靶）。
+def selftest_root_error(root: pathlib.Path) -> str:
+    """`--root` 前置校验（返回空串 = 通过；否则返回**明确**的报错文案）。
+
+    ⚠ **为什么要有这一道**（裁定 235 · 批 2）：`--selftest` 缺 `--root` 时，
+      旧行为报的是「判据前提缺失」/ 桩数对不上 ⇒ **像真缺陷** ⇒ 归因极易
+      误判（实测踩到：ctest 的默认工作目录是 `build/dev/tests` ⇒ `root`
+      落到那里）。⇒ ⇒ 改成明确报「`--root` 未给或给错」。
+      ⚠ **不是**放宽判据：判据一字未动，只是**症状**说真话。
+    """
+    if (root / "include" / "XF").is_dir():
+        return ""
+    return ("gen_stub: ✘ `--root` 未给或给错："
+            f"{root} 不是仓库根（缺 include/XF）⇒ 本自检不成立"
+            "（这不是真缺陷：请显式给 `--root <仓库根>`）")
 
 
 if __name__ == "__main__":

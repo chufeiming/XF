@@ -150,9 +150,74 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # ── G7 消毒器**平台探测**门禁（`24 篇 §8.4` 固定格式 · SKIP ≠ PASS）──
+      # ⚠ **为什么单跑一步**（裁定 235 ③ · 方案 B）：该门禁**恒必跑**、正文显式
+      #   打印 `SKIPPED(2) reason=…` 且 rc=0（⇒ ctest 报告显示 PASS，但**该条
+      #   自带 SKIPPED 标记** ⇒ 不得计为「已通过」，见 `24 篇 §8.4` 末段）。
+      #   ⚠ **本步骤只消费门禁自己的结论行**（`gate_sanitizer_platform <MARK>
+      #   (reason: …)`）⇒ **不另写一份判据** ⇒ 改判据只改工具一处。
+      # ⚠ **每个矩阵项各探一次**（`CXX` 随 `matrix.cc` 走）⇒ gcc / clang 两条
+      #   链路的「平台能力探测」各自独立取证。
+      # ⚠ `if: always()` ⇒ 前面的步骤失败时**本条仍跑**（如实登记不能被别的
+      #   失败吞掉 —— 同 `windows` job 的既有纪律）。
+      - name: G7 消毒器平台探测（gate_sanitizer_platform · 24 篇 §8.4 固定格式）
+        id: sanplat
+        if: always()
+        env:
+          CXX: ${{ matrix.cc == 'clang' && 'clang++' || 'g++' }}
+        run: |
+          set -uo pipefail
+          mkdir -p build
+          rc=0
+          python3 tools/sanitizer_platform.py --root . --build-dir build/dev \
+            > build/sanitizer-platform.log 2>&1 || rc=$?
+          cat build/sanitizer-platform.log
+          mark=PASS
+          if grep -q '^gate_sanitizer_platform FAIL ' build/sanitizer-platform.log; then
+            mark=FAIL
+          elif grep -q '^gate_sanitizer_platform SKIP ' build/sanitizer-platform.log; then
+            mark=SKIP
+          elif ! grep -q '^gate_sanitizer_platform PASS ' build/sanitizer-platform.log; then
+            # ⚠ **不可推定为绿**（同 `tools/lint.py` / `plancheck.py` 的「基数为 0 ⇒
+            #   判红」纪律）：门禁没给出结论行 ⇒ 该条视为**未验证** ⇒ 判红。
+            mark=FAIL
+          fi
+          {
+            echo "### G7 消毒器平台探测（24 篇 §8.4 固定格式）"
+            echo
+            echo '```'
+            grep -E '^gate_sanitizer_platform (PASS|FAIL|SKIP) ' build/sanitizer-platform.log \
+              || echo "(无门禁结论行)"
+            grep -E '^SKIPPED\(2\) reason=' build/sanitizer-platform.log || true
+            if [ "$mark" = "SKIP" ]; then
+              echo "⚠ 本平台无消毒器 ⇒ 该条**自带 SKIPPED 标记** ⇒ **不得计为「已通过」**"
+              echo "  （24 篇 §8.4：必需门禁的 SKIP 应导致 CI 整体标黄（不得标绿））"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "mark=$mark" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::gate_sanitizer_platform 判红（rc=$rc）⇒ 基础设施错或检出违规"
+            exit "$rc"
+          fi
+          if [ "$mark" = "FAIL" ]; then
+            echo "::error::gate_sanitizer_platform 未给出 PASS/SKIP 结论行 ⇒ 不可推定为绿 ⇒ 判红"
+            exit 1
+          fi
+          if [ "$mark" = "SKIP" ]; then
+            echo "::warning::gate_sanitizer_platform 报 SKIP（24 篇 §8.3/§8.4：SKIP != PASS）"
+          fi
+
       - name: 判定
         if: success()
-        run: echo "verdict=PASS(gates/${{ matrix.cc }})" >> "$GITHUB_OUTPUT"
+        run: |
+          mark="${{ steps.sanplat.outputs.mark }}"
+          if [ "$mark" = "SKIP" ]; then
+            echo "verdict=SKIP(gates/${{ matrix.cc }};gate_sanitizer_platform SKIP)" \
+              >> "$GITHUB_OUTPUT"
+          else
+            echo "verdict=PASS(gates/${{ matrix.cc }})" >> "$GITHUB_OUTPUT"
+          fi
 
   # ── T1 + T2 + T3 + T4（G2）· dev 构型 ────────────────────────────
   # `16 篇 §10.1`：test · push/PR · dev · 60 min。

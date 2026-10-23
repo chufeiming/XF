@@ -1644,9 +1644,35 @@ def main() -> int:
         return 2
 
     if args.selftest:
+        err = selftest_root_error(root)
+        if err:
+            print(err, file=sys.stderr)
+            return 2
         return selftest(root, workdir, cc, args.verbose)
     return run_gate(root, workdir, cc, threads, args.repeats, domains, CASES,
                     args.verbose)
+
+
+# ── `--root` 前置校验（**只**服务于 `--selftest` 分支）─────────────────────
+# ⚠ **为什么放在 `main()` 之后**：本文件的行号被 `docs/DEFECTS/**` 与
+#   `tests/CMakeLists.txt` 引用（如 `determinism.py:1614-1616` ⇒ `root` 决定
+#   编译产物目录与探针的 `-I`）⇒ ⇒ 新增代码必须落在**最后一行引用之后**
+#   （XF 纪律：行号是移动靶）。
+def selftest_root_error(root: pathlib.Path) -> str:
+    """`--root` 前置校验（返回空串 = 通过；否则返回**明确**的报错文案）。
+
+    ⚠ **为什么要有这一道**（裁定 235 · 批 2）：`--selftest` 缺 `--root` 时，
+      旧行为报的是「编译探针失败：XF/Core/Mem.h: No such file or directory」
+      ⇒ **像环境坏** ⇒ 归因极易误判（实测踩到：ctest 的默认工作目录是
+      `build/dev/tests` ⇒ `root` 落到那里）。⇒ ⇒ 改成明确报「`--root`
+      未给或给错」。
+      ⚠ **不是**放宽判据：判据一字未动，只是**症状**说真话。
+    """
+    if (root / "include" / "XF").is_dir():
+        return ""
+    return ("determinism: ✘ `--root` 未给或给错："
+            f"{root} 不是仓库根（缺 include/XF）⇒ 本自测不成立"
+            "（这不是真缺陷：请显式给 `--root <仓库根>`）")
 
 
 if __name__ == "__main__":
