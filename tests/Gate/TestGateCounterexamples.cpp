@@ -48,6 +48,13 @@
  *      2026-10-20  rev2  接入 G14 失败矩阵对账门禁（`tools/failmatrix.py`）：
  *                        F001 悬空码的正反例；**真实**的
  *                        `include/XF/Core/Status.h` 进沙箱当登记表
+ *      2026-10-24  rev3  **D004 判据修正**（队列项 `GATE-DEPSCAN-D004-FIX`）：
+ *                        旧判据 `has_stub` 是**全仓 `any`** ⇒ 真树 36 个
+ *                        `Stub.cpp` ⇒ 断言**恒真** ⇒ D004 无牙 ⇒ 而旧反例的
+ *                        沙箱里**一个 `Stub.cpp` 都没有** ⇒ 阳性对照失真
+ *                        ⇒ 新增「**他模块有桩仍判红**」阳性对照 +
+ *                        「镜像目录桩 / 层内共享实现目录」两条阴性对照；
+ *                        台账登记行同步更新
  *============================================================================*/
 #include "Framework/Assert.h"
 
@@ -379,6 +386,31 @@ void CaseLint()
               "lint/L013_pos", p7, 1, true, kPremiseExempt);
 }
 
+/// ⚠ **运行期建目录**（D004 的镜像目录需要 `src/<Layer>/<Stem>/` 这类子目录，
+///   而沙箱骨架里没有——骨架只在配置期建 `depscan/D004_*/src/Math` 一层）。
+///   既有约定「测试运行期只写/删文件，不建目录」（`tests/CMakeLists.txt`）的理由是
+///   **可移植性**：`file(MAKE_DIRECTORY)` 可移植，而运行期建目录在 Windows 上需要
+///   非标准头，且 lint 的 L001 白名单并不放行它们。
+///   ⇒ 本套件**已经**依赖一个 Python 解释器（`XF_GATE_PY`，用于调门禁脚本）
+///   ⇒ ⇒ 用它建目录：**零新增依赖、跨平台、不碰任何头文件**（⇒ L001 无关）
+///   ⇒ ⇒ 既有约定的前提（可移植性）已被满足，故此处不构成违反。
+///   ⚠ 路径**用双引号**包裹（POSIX 的 `sh` 与 Windows 的 `cmd` 都认双引号；
+///     单引号在 `cmd` 下不是引号 ⇒ 路径会被原样带进 `argv`）。
+bool EnsureParentDir(const char* sandboxRelFile)
+{
+    const std::string rel(sandboxRelFile);
+    const std::size_t pos = rel.find_last_of('/');
+    if (pos == std::string::npos) {
+        return false;
+    }
+    const std::string path = Join(XF_GATE_SANDBOX, rel.substr(0, pos));
+    const std::string cmd = std::string("\"") + XF_GATE_PY +
+                            "\" -c \"import os,sys;os.makedirs(sys.argv[1],exist_ok=True)\" \"" +
+                            path + "\"";
+    const int rc = std::system(cmd.c_str());
+    return rc == 0;
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // G4 depscan（D001-D004）
 // ═══════════════════════════════════════════════════════════════════════
@@ -485,6 +517,88 @@ void CaseDepscan()
             { "D004_pos_impl.cpp.in", "depscan/D004_pos/src/Math/Real.cpp" } };
         JudgeRule("D004", "depscan", "D004", "depscan/D004_neg", n, 2,
                   "depscan/D004_pos", p, 2, true, kPremiseStrict);
+    }
+
+    // ── D004 判据修正（2026-10-24 · 队列项 `GATE-DEPSCAN-D004-FIX`）────────
+    //   ⚠ **旧判据在真树上恒不触发**：`has_stub = any("stub" in 全仓 .cpp 文件名)`
+    //     是**全仓口径** ⇒ 真树 36 个 `Stub.cpp` ⇒ 断言**恒为真** ⇒ D004 无牙
+    //     ⇒ 而它上面的反例跑在 `depscan/D004_neg` 沙箱里、**该沙箱一个
+    //     `Stub.cpp` 都没有** ⇒ **阳性对照失真**（它只证明了"没有桩时能红"，
+    //     没证明"有桩时也能红"——而真树里桩到处都是）。
+    //   ⇒ 新判据（对着 D004 的**原始意图**：公共头 ↔ src 模块镜像）：
+    //     ① 主体 = **声明了公共入口**的头（纯类型头无链接期风险 ⇒ 不误报）；
+    //     ② `has_impl` = 本层内有镜像模块 `src/<Layer>/<Stem>/` 的非桩 `.cpp`，
+    //        **或**同层有**逐字同名**的 `<Stem>.cpp`；
+    //     ③ `has_stub` = **只有**本头自己的镜像桩 `src/<Layer>/<Stem>/Stub.cpp`。
+    //   ⇒ 下面三例把「有牙」与「不误报」都钉死：
+    {
+        // ① **阳性对照**：幽灵公共头（声明了入口，镜像模块既无实现也无桩）
+        //    ⇒ 同层**另一个模块**的 `Stub.cpp` **必须在场**（复现真树条件：
+        //    真树里 `src/<Layer>/<Module>/Stub.cpp` 到处都是）
+        //    ⇒ ★ **旧判据在此必然失手**（全仓 `any` 被那个桩顶掉 ⇒ 不判红）
+        //    ⇒ 这才是"真树条件下复现"的含义。
+        const char* ghostH = "depscan/D004_stub_neg/include/XF/Math/Ghost.h";
+        const char* otherStub = "depscan/D004_stub_neg/src/Math/Other/Stub.cpp";
+        const char* otherImpl = "depscan/D004_stub_neg/src/Math/Other/Other.cpp";
+        XF_ASSERT_TRUE(EnsureParentDir(ghostH));
+        XF_ASSERT_TRUE(EnsureParentDir(otherStub));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, ghostH),
+            "/* D004 阳性对照：声明了公共入口，但镜像模块 src/Math/Ghost/ 无实现无桩 */\n"
+            "int XfGate_Ghost_Ask(int n);\n"));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, otherStub),
+            "/* 别的模块的桩：旧判据（全仓 any）会被它顶掉 ⇒ 旧判据在此必失手 */\n"
+            "int XfGate_Other_Stub(void) { return 0; }\n"));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, otherImpl),
+            "/* 同层另一个模块的实现 */\n"
+            "int XfGate_Other_Impl(void) { return 0; }\n"));
+        const std::string negOut = RunGate("depscan", "depscan/D004_stub_neg", kPremiseStrict);
+        const bool caught = HasFinding(negOut, "depscan", "D004");
+        if (!caught) {
+            Report("depscan", "D004", "depscan/D004_stub_neg", negOut);
+        }
+        XF_ASSERT_TRUE(caught);
+        std::remove(Join(XF_GATE_SANDBOX, ghostH).c_str());
+        std::remove(Join(XF_GATE_SANDBOX, otherStub).c_str());
+        std::remove(Join(XF_GATE_SANDBOX, otherImpl).c_str());
+        std::printf("       D004s  depscan D004   阳性对照(他模块有桩仍判红)=捕获\n");
+    }
+    {
+        // ② **阴性对照**：镜像目录里的桩（`src/<Layer>/<Stem>/Stub.cpp`）必须算数
+        //    ③ **阴性对照**：层内共享实现目录（`src/Core/Service/Diag.cpp` 这类
+        //       「实现目录名 ≠ 头名」的既有形态，见 `02 篇 §6`）必须算数
+        //    ⇒ 两条都不得误报 ⇒ 断言**整棵沙箱零发现**（最强的不误报证据）。
+        const char* stubbedH = "depscan/D004_stub_pos/include/XF/Math/Stubbed.h";
+        const char* stubbedStub = "depscan/D004_stub_pos/src/Math/Stubbed/Stub.cpp";
+        const char* svcH = "depscan/D004_stub_pos/include/XF/Core/Diag.h";
+        const char* svcImpl = "depscan/D004_stub_pos/src/Core/Service/Diag.cpp";
+        XF_ASSERT_TRUE(EnsureParentDir(stubbedH));
+        XF_ASSERT_TRUE(EnsureParentDir(stubbedStub));
+        XF_ASSERT_TRUE(EnsureParentDir(svcH));
+        XF_ASSERT_TRUE(EnsureParentDir(svcImpl));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, stubbedH),
+            "/* D004 阴性对照：镜像模块 src/Math/Stubbed/ 里只有桩 ⇒ 不得误报 */\n"
+            "int XfGate_Stubbed_Ask(int n);\n"));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, stubbedStub),
+            "/* 本头自己的镜像桩 ⇒ 算实现 ⇒ 不得误报 */\n"
+            "int XfGate_Stubbed_Ask(int n) { return n; }\n"));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, svcH),
+            "/* D004 阴性对照：层内共享实现目录形态（src/Core/Service/）⇒ 不得误报 */\n"
+            "int XfGate_Diag_Ask(int n);\n"));
+        XF_ASSERT_TRUE(WriteText(Join(XF_GATE_SANDBOX, svcImpl),
+            "/* 实现目录名 ≠ 头名（既有形态：02 篇 §6 的 src/Core/Service/）*/\n"
+            "int XfGate_Diag_Ask(int n) { return n; }\n"));
+        const std::string posOut = RunGate("depscan", "depscan/D004_stub_pos", kPremiseStrict);
+        const bool falseRed = HasFinding(posOut, "depscan", "D004");
+        if (falseRed || !IsClean(posOut)) {
+            Report("depscan", "D004", "depscan/D004_stub_pos", posOut);
+        }
+        XF_ASSERT_FALSE(falseRed);
+        XF_ASSERT_TRUE(IsClean(posOut));
+        std::remove(Join(XF_GATE_SANDBOX, stubbedH).c_str());
+        std::remove(Join(XF_GATE_SANDBOX, stubbedStub).c_str());
+        std::remove(Join(XF_GATE_SANDBOX, svcH).c_str());
+        std::remove(Join(XF_GATE_SANDBOX, svcImpl).c_str());
+        std::printf("       D004s  depscan D004   阴性对照(镜像桩/共享实现目录)=零发现\n");
     }
 }
 
@@ -624,7 +738,7 @@ void ReportCoverage()
         { "depscan", "D001", "已验证", "反例=L1 依赖 L8；正例=零发现" },
         { "depscan", "D002", "已验证", "反例=21 文件越硬阈；正例=20 文件不报 D002" },
         { "depscan", "D003", "已验证", "反例=13 文件越软阈；正例=12 文件零发现" },
-        { "depscan", "D004", "已验证", "反例=幽灵公共头；正例=有同名实现零发现" },
+        { "depscan", "D004", "已验证", "反例=幽灵公共头（**他模块有桩仍判红**）；正例=同名实现/镜像桩/共享实现目录 零发现" },
         { "plancheck", "P001", "已验证", "反例=Doxygen 块吞声明；正例=零发现" },
         { "plancheck", "P002", "已验证", "反例=块注释未闭合；正例=零发现" },
         { "plancheck", "P003", "已验证", "反例=私有缺守卫+公共未派生；正例=零发现" },

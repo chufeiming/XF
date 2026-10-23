@@ -53,6 +53,39 @@ FANOUT_HARD = 20
 
 INCLUDE_RE = re.compile(r'#\s*include\s*"XF/([A-Za-z0-9_/]+)\.h"')
 
+# ── D004 的主体判定：该头是否**声明了公共入口**（函数原型）──────────────
+# ⚠ **为什么要这一层**（2026-10-24 · 队列项 `GATE-DEPSCAN-D004-FIX`）：
+#   D004 的真命题是「**声明了却链接不到**」（幽灵 API）。纯类型头（只有
+#   `typedef` / `enum` / `struct`，**没有任何入口**）在链接期不可能缺符号
+#   ⇒ 拿它判红是**假红**（假红会让门禁被整体忽略 —— 本仓 `24 篇 §8.3` 的教训）。
+#   真树上的两个纯类型头：`include/XF/Core/Entity.h`（不透明句柄登记表）、
+#   `include/XF/Solver/CycleSpectrum.h`（纯数据载体）⇒ 两者**都不需要** .cpp。
+#   ⚠ **探测器与 `tools/gen_stub.py` 的 C++ 声明解析器交叉校验过**：真树
+#     **69/69 个公共头口径一致**（口径 = 「是否至少有一个入口」）
+#     ⇒ 两道门禁对「什么算入口」的认定不会分叉。
+# ⚠ **只认原型（`...);`）不认定义（`...) {`）**：头内 `static inline` 的定义
+#   **自带实现** ⇒ 不需要 src 侧的 .cpp ⇒ 判它「声明了入口」是错的。
+_COMMENT_BLOCK = re.compile(r"/\*.*?\*/", re.S)
+_COMMENT_LINE = re.compile(r"//[^\n]*")
+_PROTO_RE = re.compile(
+    r"^[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*[ \t*&]+)+"
+    r"[A-Za-z_][A-Za-z0-9_]*[ \t]*\([^;{]*\)[ \t]*;",
+    re.MULTILINE)
+
+
+def declares_entry(text: str) -> bool:
+    """该公共头是否声明了至少一个**函数原型**（= 公共入口）。
+
+    ⚠ **剥注释时必须保留换行**（`\\n` 计数不变）：否则块注释被替换成单个空格
+      会把两行并成一行 ⇒ 行首的原型被挤到行中 ⇒ 探测器漏判 ⇒ **假绿**。
+    ⚠ 正则剥注释在本仓是安全的：公共头里**没有**字符串字面量含 `//` 或 `/*`
+      （实测 `include/XF/**` 零命中）⇒ 无需字面量状态机（`gen_stub.py` 有，
+      因为它还要处理 `.cpp` 里的路径字面量）。
+    """
+    body = _COMMENT_BLOCK.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    body = _COMMENT_LINE.sub(" ", body)
+    return _PROTO_RE.search(body) is not None
+
 
 def layer_of(rel: str) -> int | None:
     """由相对路径取层号。⚠ **必须剥掉 `include/XF/` 与 `src/` 两级前缀**。
@@ -123,6 +156,10 @@ def run(root: pathlib.Path, strict: bool = False) -> int:
     # ── include/src 镜像（公共头必须有一处实现或桩）─────────────────────
     inc = root / "include" / "XF"
     src = root / "src"
+    d004_subjects = 0
+    d004_skipped = 0
+    d004_hits = 0
+    d004_probe_failed = False
     if inc.is_dir() and src.is_dir():
         # ⚠ **性能修正（2026-10-23 · 负责人集成批）—— 判据一字未动，只改遍历次数**：
         # 原实现在**每个公共头**的循环里各跑两次 `src.rglob("*.cpp")`
@@ -131,18 +168,85 @@ def run(root: pathlib.Path, strict: bool = False) -> int:
         # （**假失败**：不是判据红了，是门禁跑不完）⇒ ⇒ 「全绿」曾经只是**擦线侥幸**。
         # ⇒ 现在**整棵 src 树只遍历一次**，把文件名/主干名预计算成两个列表，
         #    循环内只做字符串比较 ⇒ 复杂度降到 O(头数 × 文件数)。
-        # ⇒ **判定语义逐字不变**（`has_impl` / `has_stub` 的判据、阈值、消息文本
-        #    **全部未动**）⇒ **只加严零放松**：这是**量具自身的性能缺陷**，不是判据变化。
-        src_cpp_stems = [p.stem.lower() for p in src.rglob("*.cpp")]
-        src_cpp_names = [p.name.lower() for p in src.rglob("*.cpp")]
+        #
+        # ⚠ **D004 判据修正（2026-10-24 · 队列项 `GATE-DEPSCAN-D004-FIX`）**：
+        #   旧判据 `has_stub = any("stub" in 文件名 for 全仓 .cpp)` 是**全仓口径**
+        #   ⇒ 真树 **36 个 `Stub.cpp`** ⇒ 断言**恒为真** ⇒ D004 **在真树上永不
+        #   触发**（断言恒真 ⇒ 规则无牙 ⇒ 台账却把它标成「已验证」）。
+        #   旧 `has_impl` 亦是**全树前缀匹配** ⇒ 跨层的同名文件也能顶替。
+        #   ⇒ 新判据**对着 D004 的原始意图**修（公共头 ↔ src 模块镜像；幽灵 API
+        #     = 声明了却链接不到），不是对着症状打补丁：
+        #     ① **主体**：只管**声明了公共入口**的头（纯类型/聚合头无链接期风险
+        #        ⇒ 不误报）；
+        #     ② `has_impl`：**本层内**存在镜像模块 `src/<Layer>/<Stem>/` 的非桩
+        #        `.cpp`，**或**同层存在**逐字同名**的 `<Stem>.cpp`
+        #        （`src/Core/Service/Diag.cpp` 这类「层内共享实现目录」是既有形态，
+        #          见 `02 篇 §6`；`src/Linalg/Sparse/Csr.cpp` 这类「实现文件名不随
+        #          头名」的形态由镜像目录分支覆盖 ⇒ **文件名不必等于头名**）；
+        #     ③ `has_stub`：**只有**本头自己的镜像桩 `src/<Layer>/<Stem>/Stub.cpp`
+        #        算数（与 `tools/gen_stub.py` 的桩落点 `module_dir(h) = h.rel.stem`
+        #        **同源** ⇒ 两道门禁对「镜像」的认定不会分叉）。
+        #   ⇒ **真命题**：*「声明了公共入口的公共头，其镜像模块在 src 侧必须存在
+        #     实现或桩。」*
+        #   ⇒ **一条能证伪它的输入**：*「公共头声明了入口，镜像模块
+        #     `src/<Layer>/<Stem>/` 下既无 `.cpp` 也无 `Stub.cpp` ⇒ 必须判红。」*
+        #   ⇒ **伞头**（`include/XF/XF.h`）**显式跳过**：它无层号 ⇒ 无镜像目录 ⇒
+        #     `gen_stub.py`（`UMBRELLA_REL`）同款处置（**不产桩**）；其入口级覆盖
+        #     是 G11 的职守 ⇒ D004 不重复红（队列项 acceptCriteria ⑥）。
+        layer_stems: dict[str, set[str]] = {}      # 层 → 该层内所有 .cpp 主干名
+        mirror_impl: dict[str, set[str]] = {}      # "层/模块" → 镜像目录内的非桩主干名
+        mirror_stub: set[str] = set()              # "层/模块" → 该镜像目录有 Stub.cpp
+        for p in src.rglob("*.cpp"):
+            parts = p.relative_to(src).parts
+            if len(parts) < 2:
+                continue                            # src/ 根下的 .cpp：无层 ⇒ 不参与镜像
+            layer = parts[0]
+            if layer not in LAYERS:
+                continue
+            layer_stems.setdefault(layer, set()).add(p.stem.lower())
+            if len(parts) >= 3:
+                mod = f"{layer}/{parts[1]}"        # 镜像目录 = 层下的第一个子目录
+                if p.name == "Stub.cpp":
+                    mirror_stub.add(mod)
+                else:
+                    mirror_impl.setdefault(mod, set()).add(p.stem.lower())
+
+        d004_subjects = 0
+        d004_skipped = 0
+        d004_hits = 0
         for h in sorted(inc.rglob("*.h")):
             rel = h.relative_to(inc)
-            stem = rel.stem.lower()
-            has_impl = any(s.startswith(stem) for s in src_cpp_stems)
-            has_stub = any("stub" in n for n in src_cpp_names)
+            parts = rel.parts
+            if len(parts) < 2 or parts[0] not in LAYERS:
+                d004_skipped += 1                  # 伞头 / 层号表外 ⇒ 无镜像目录
+                continue
+            layer = parts[0]
+            stem = h.stem
+            try:
+                text = h.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if not declares_entry(text):
+                continue                            # 纯类型/聚合头 ⇒ 无链接期风险
+            d004_subjects += 1
+            mirror = f"{layer}/{stem}"
+            has_impl = (bool(mirror_impl.get(mirror)) or
+                        stem.lower() in layer_stems.get(layer, ()))
+            has_stub = mirror in mirror_stub
             if not has_impl and not has_stub:
+                d004_hits += 1
                 findings.append(
-                    f"D004 include/XF/{rel.as_posix()}: 公共头无对应实现，也未见桩（幽灵 API 风险）")
+                    f"D004 include/XF/{rel.as_posix()}: 公共头声明了公共入口，"
+                    f"但镜像模块 src/{mirror}/ 既无实现也无桩（幽灵 API 风险）")
+        # ⚠ **防假绿守卫**：若一个「声明了入口」的头都没探测到 ⇒ 探测器失效
+        #   （或 include/ 下被清空）⇒ 此时门禁**什么都没检查**却要显示「通过」
+        #   ⇒ 最恶劣的假绿（同 `scanned == 0` 的既有范式）⇒ 一律判红。
+        #   ⚠ 守卫在**打印之后**才判红（与既有 `scanned == 0` 守卫同位置）⇒
+        #   ⇒ 读者仍能看到本轮**其它**规则的发现，不被这条守卫截断输出。
+        d004_probe_failed = (d004_subjects == 0)
+        if d004_probe_failed:
+            print("depscan: D004 探测到 0 个「声明了公共入口」的公共头 —— "
+                  "探测器失效（门禁未检查任何东西）", file=sys.stderr)
 
     for x in findings:
         print(f"  {x}")
@@ -151,6 +255,9 @@ def run(root: pathlib.Path, strict: bool = False) -> int:
             print(f"  {x}")
         print(f"  ⚠ 告警 {len(warnings)} 处（软阈项：**只告警不判红**；"
               f"`--strict` 可令其判红，删掉登记行即恢复判红）")
+    if d004_subjects > 0:
+        print(f"depscan: D004: 检查 {d004_subjects} 个声明了入口的公共头"
+              f"（跳过 {d004_skipped} 个无镜像目录的头），命中 {d004_hits} 处")
     print(f"depscan: 扫描 {scanned} 文件，发现 {len(findings)} 处违规"
           f"（软阈告警 {len(warnings)} 处）")
     # ⚠ **扫描基数为 0 必须判红**：此时门禁没有检查任何东西却要显示"通过"，
@@ -159,6 +266,8 @@ def run(root: pathlib.Path, strict: bool = False) -> int:
     if scanned == 0:
         print("depscan: 扫描基数为 0 —— 门禁未检查任何文件（路径解析错误？）",
               file=sys.stderr)
+        return 1
+    if d004_probe_failed:
         return 1
     return 1 if (findings or (strict and warnings)) else 0
 
