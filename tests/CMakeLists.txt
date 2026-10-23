@@ -1212,7 +1212,7 @@ if(Python3_FOUND)
     #   旧口径** · 覆盖面更小 · 工具自己写明「**不得**用于门禁」，仅供 `--selftest`
     #   做对照）。同样**不接** `--strict-gaps`（诊断档）。
     # ⚠ **必须带 `--root ${CMAKE_SOURCE_DIR}`**（**实测踩到**）：`--selftest` 分支
-    #   **照样读 `args.root`**（`gen_stub.py:1603-1607` ⇒ `selftest(root)`；第 ⑧ 项
+    #   **照样读 `args.root`**（`gen_stub.py:1603-1611` ⇒ `selftest(root)`；第 ⑧ 项
     #   的树级对照用 `root/include/XF` 与 `root/tools/unimplscan.py`）⇒ 缺 `--root`
     #   ⇒ `root` 落到 ctest 的默认工作目录 `build/dev/tests` ⇒ 第 ⑧ 项报
     #   「判据前提缺失」⇒ **假红**。⇒ ⇒ **注册必须显式给绝对根**。
@@ -1353,6 +1353,30 @@ if(Python3_FOUND)
     #   尚未注册的测试名会直接 **configure 失败**）⇒ ⇒ 本组**不并入上方那个
     #   批量列表**（那个列表在更早的 `add_test` 之后已经闭合）⇒ 单独设。
     set_tests_properties(gate_orphan_cpp gate_orphan_cpp_selftest
+                         PROPERTIES TIMEOUT 300)
+    # ── G7 消毒器**平台探测**门禁（`tools/sanitizer_platform.py`）· 方案 B ─────
+    # ⚠ **裁定 235 ③ 的方案 B**（**不是** ctest 原生 `SKIP_RETURN_CODE`）：
+    #   · **恒必跑**（无 `SKIP_RETURN_CODE`）⇒ 与既有纪律（`:1315-1316`
+    #     「rc=2 一律红 · 禁止静默跳过」）**一致**。
+    #   · **无消毒器** ⇒ 正文显式打印 `SKIPPED(2) reason=…` 且 **rc=0**
+    #     （该条判据 = 「如实上报」⇒ 做对了 ⇒ 绿）⇒ **ctest 报告显示 PASS，
+    #     但该条自带 SKIPPED 标记 ⇒ 不得计为「已通过」**（`24 篇 §8.4` 口径）。
+    #   · **有消毒器** ⇒ 真跑探针整档 ⇒ 违规 ⇒ **rc=1 红**。
+    #   · **探测自身失败**（找不到编译器等）⇒ **rc=2 红** ⇒ 基础设施错
+    #     **不得**当作「本平台不可用」跳过。
+    # ⚠ 探测**不依赖**整档结论（独立探针）⇒ 不是循环论证。
+    # ⚠ 自测档用**假编译器**替换工具链（判据一行未动）⇒ 恒必跑、不随平台变形。
+    #   ⚠ `--selftest` 仅 POSIX 可用（假编译器是 `sh` 脚本）⇒ 原生 Windows 上
+    #     返回 rc=2「门禁不可用」（**不静默放行**）⇒ CI 的 `gates` 在 ubuntu ⇒ 不受影响。
+    add_test(NAME gate_sanitizer_platform
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/sanitizer_platform.py
+                     --root ${CMAKE_SOURCE_DIR}
+                     --build-dir ${CMAKE_BINARY_DIR})
+    add_test(NAME gate_sanitizer_platform_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/sanitizer_platform.py
+                     --selftest
+                     --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_sanitizer_platform gate_sanitizer_platform_selftest
                          PROPERTIES TIMEOUT 300)
 else()
     message(WARNING
