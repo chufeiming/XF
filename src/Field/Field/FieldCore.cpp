@@ -52,9 +52,13 @@
  *                        `src/Field/Field/FieldCore.cpp`（头目录镜像纪律 ·
  *                        `02 篇 §3`）⇒ ⇒ **实现体逐字未动**（迁移前后逐字节
  *                        相同 ⇒ 行为不变），**仍在 `xf_field` target 内**。
- *                        ⚠ **层归属错位不在本单裁决**：`XfField_Data` 的声明在
- *                        L0（`XF/Core/Field.h`）而实现在 L4 ⇒ 另立
- *                        `ARCH-FIELD-DATA-LAYER`。
+ *                        ⚠ **层归属澄清（2026-10-23 · 裁定 221 订正）**：`XfField_Data` 的声明在
+ *                        **`include/XF/Field/Field.h:126`（L4）**，实现也在 L4（本文件 · `xf_field`
+ *                        target）⇒ ⇒ **同层 ⇒ 不存在层归属错位**；它是 ADR-0026 双通道设计里的
+ *                        **L4 转发器**（转发 L0 的 `XfField_View` 只读视图；可写通道 `XfField_ViewMut`
+ *                        只在 L0）⇒ ⇒ `XF/Core/Field.h:15-17` **本就写明**「取数器 `XfField_Data`
+ *                        **住在 L4**……L2 include 它就是**依赖向上**（depscan D001 判红）」
+ *                        ⇒ ⇒ ⚠ 本行原写「声明在 L0」**是错的**（未经复核的转述）⇒ ⇒ 已订正。
  *============================================================================*/
 #include "XF/Field/Field.h"
 #include "XF/Core/Field.h"

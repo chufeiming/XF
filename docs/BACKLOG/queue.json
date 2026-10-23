@@ -7404,8 +7404,7 @@
    "blockedBy": [
     "S2-MESH-CORE",
     "SOLVER-HEADER-FANOUT",
-    "S2-FAILMATRIX-BATCH",
-    "ARCH-FIELD-DATA-LAYER"
+    "S2-FAILMATRIX-BATCH"
    ]
   },
   {
@@ -7438,7 +7437,7 @@
   {
    "id": "ARCH-FIELD-DATA-LAYER",
    "title": "**架构级裁决**：`XfField_Data` 的**层归属错位** —— 声明在 `include/XF/Core/Field.h`（**L0**）而实现在 `src/Field/Data/Field.cpp`（**L4** `xf_field` target）⇒ 该归位到 L0 还是承认它属 L4？",
-   "status": "ready",
+   "status": "done",
    "priority": 2,
    "owner": null,
    "source": "D-10 裁定 218 ③（负责人实测：`src/Field/Data/Field.cpp` 头注自述「取数能力随 **ADR-0025** 下移 L0（`XF/Core/Field.h`）」⇒ **实现位置与声明层次错位**）",
@@ -7457,7 +7456,7 @@
     "python3 tools/depscan.py --root ."
    ],
    "acceptCriteria": "① 出**裁决建议 + 依据 + 反向风险**（**由负责人裁定**，组员只出建议）② 若归位 L0：给出**依赖方向影响**（`xf_core` ← `xf_field` 的现有依赖链是否受影响）、**ABI 影响**、**迁移步骤**与**回滚方案**③ 若承认它属 L4：给出**如何消除「声明在 L0、实现在 L4」的错位**（改声明位置 or 改 ADR-0025 的口径）④ 明确**这是否触发 ABI 重基线**（⇒ 影响 `docs/ABI/XF_0.2.0-abi.txt` 与 `ELEM-BEAM-CONTRACT-BATCH` 的合批窗口）⑤ 调研结论落 `docs/DEFECTS/evidence/field_data_layer.md` ⇒ ⇒ **只写这一个文件**，不改任何源码或公共头",
-   "notes": "⚠ **架构级** ⇒ 属负责人裁定范围 ⇒ 本项只出**建议 + 依据 + 反向风险**。⚠ 与 `CLEANUP-ORPHAN-DATA-STUB` 的关系：该项只做**路径镜像迁正**（实现**仍在 `xf_field`**）⇒ ⇒ 本项的结论**不阻塞**它。⚠ 与 `ELEM-BEAM-CONTRACT-BATCH` 的关系：若结论是「归位 L0 且需动 `include/XF/Core/Field.h`」⇒ ⇒ 那是**公共面变更** ⇒ ⇒ **必须并入该合批窗口**（**不得**单独落）⇒ ⇒ **本项结论会推迟该合批** ⇒ ⇒ **尽早出结论**。⚠ **不要提交**。",
+   "notes": "⚠ **架构级** ⇒ 属负责人裁定范围 ⇒ 本项只出**建议 + 依据 + 反向风险**。⚠ 与 `CLEANUP-ORPHAN-DATA-STUB` 的关系：该项只做**路径镜像迁正**（实现**仍在 `xf_field`**）⇒ ⇒ 本项的结论**不阻塞**它。⚠ 与 `ELEM-BEAM-CONTRACT-BATCH` 的关系：若结论是「归位 L0 且需动 `include/XF/Core/Field.h`」⇒ ⇒ 那是**公共面变更** ⇒ ⇒ **必须并入该合批窗口**（**不得**单独落）⇒ ⇒ **本项结论会推迟该合批** ⇒ ⇒ **尽早出结论**。⚠ **不要提交**。　　✅ **2026-10-23 结案：前提不成立**（裁定 221）—— 组员交稿**证伪**了本项的登记前提：`XfField_Data` 的声明在 **`include/XF/Field/Field.h:126`（L4）**，实现同在 L4 ⇒ ⇒ **同层 ⇒ 无错位**；且 `XF/Core/Field.h:15-17` **本就写明**「它住在 L4 …… L2 include 它就是**依赖向上**（depscan D001 判红）」⇒ ⇒ **上移到 L0 会破 L2** ⇒ ⇒ 方案 A0 **实测不可行**、A1 代价 ≫ 收益 ⇒ ⇒ **采纳方案 B（维持现状 + 订正散文）**。⇒ ⇒ **不触发 ABI 重基线** ⇒ ⇒ **不推迟** `ELEM-BEAM-CONTRACT-BATCH` 的合批窗口。⚠ **错误前提的根因在负责人**（未复核组员报告 ⇒ 已传播到 brief / 实现头注 / 裁定 / 队列 4 处）⇒ ⇒ 已全部订正。⇒ ⇒ 5 处散文/台账订正转 **`DOC-FIELD-DATA-PROSE`**。",
    "blockedBy": null
   },
   {
@@ -7514,6 +7513,35 @@
    ],
    "acceptCriteria": "① `src/Mesh/Data/` 已删除（整个目录）② `kElemInfo` **23 族静态表逐字未改**（该表**发布后即 ABI**）⇒ 给出迁移前后**逐字节比对**结论③ `src/Mesh/Mesh/ElemInfo.cpp` 实现 `XfElem_AskInfo`（按头契约；失败即「无此结果」· 不得写出参 · 不得返回伪成功）④ `src/Mesh/Mesh/Stub.cpp` 由**生成器**产出，覆盖**除 `XfElem_AskInfo` 外的 8 个** Mesh.h 入口 ⇒ 给出**逐入口名**清单⑤ `python3 tools/gen_stub.py --check` rc=0⑥ 副本内**完整构建 + 链接**通过 ⇒ **零重复符号**；严格告警集**零告警**⑦ ABI 快照**逐字节不变**（sha256 前后一致）⑧ 交付 `xf_mesh` SOURCES **新全文片段**（逐行显式路径，不得改成 `file(GLOB)`）⑨ ⚠ **散文保全**：原手写文件头注里的设计散文（骨架期纪律 / 绝不返回伪成功 / 单元族表是例外 / 失败即无此结果）搬进 `ElemInfo.cpp` 头注",
    "notes": "⚠ **CMake 换源与文件创建必须同批原子**：`gen_stub.real_implementations()` **只认在构建清单里的实现** ⇒ ⇒ 新文件若不在 SOURCES 里，生成器看不见它 ⇒ ⇒ 会生成出**重复符号**的桩。⚠ **CMake 接线由负责人在集成批统一做** ⇒ 组员在**隔离副本**（`git worktree add`，**不用 `git archive`**）里改接线并跑通 ⇒ 主树只交付**新实现文件** + **刷新后的生成桩** + **CMake 片段** ⇒ ⇒ **不要动主树的 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ 公共面**零变化** ⇒ 公共头只读。⚠ **判据只许变严**。⚠ **不要提交**。⚠ **这是 `S2-MESH-CORE` 的前置** ⇒ 真实实现批（`XfMesh_Create` 等 8 个入口）在本项之后。　　✅ **2026-10-23 负责人验收通过**：23 族表**逐字节一致**（sha256 `788de13d…` · 1947 B · 0 CRLF）⇒ ⇒ **ABI 表未改**；`src/Mesh/Data/` 已删（经 `mavis-trash` 可恢复）；`src/Mesh/Mesh/ElemInfo.cpp` 新增（102 行）；`src/Mesh/Mesh/Stub.cpp` 由生成器刷新（44 → 89 行 · 覆盖 8 个待桩入口）；**符号唯一性实测**（`nm libxf_mesh.a`）：`XfElem_AskInfo` 定义**恰好 1 次** · 8 个桩各恰好 1 次 ⇒ **零重复符号**；零告警；ABI 快照 sha256 不变。⇒ ⇒ **CMake 换源由负责人集成批完成**。★ **散文 10 行中 1 行被改写**（组员主动申报）：原文「本文件所有入口只返回 XF_NOT_IMPLEMENTED 且不写出参」描述的是桩文件 ⇒ 逐字搬进**真实实现**文件会**让头注撒谎** ⇒ 改写为只描述本文件实际实现的范围 ⇒ ⇒ **采信**（符合「诚实优先于体面」）⇒ 其余 9 行**逐字保留**。　　✅ **2026-10-23 负责人验收通过**：23 族表**逐字节一致**（sha256 `788de13d…` · 1947 B · 0 CRLF）⇒ ⇒ **ABI 表未改**；`src/Mesh/Data/` 已删（经 `mavis-trash` 可恢复）；`src/Mesh/Mesh/ElemInfo.cpp` 新增（102 行）；`src/Mesh/Mesh/Stub.cpp` 由生成器刷新（44 → 89 行 · 覆盖 8 个待桩入口）；**符号唯一性实测**（`nm libxf_mesh.a`）：`XfElem_AskInfo` 定义**恰好 1 次** · 8 个桩各恰好 1 次 ⇒ **零重复符号**；零告警；ABI 快照 sha256 不变。⇒ ⇒ **CMake 换源由负责人集成批完成**。★ **散文 10 行中 1 行被改写**（组员主动申报）：原文「本文件所有入口只返回 XF_NOT_IMPLEMENTED 且不写出参」描述的是桩文件 ⇒ 逐字搬进**真实实现**文件会**让头注撒谎** ⇒ 改写为只描述本文件实际实现的范围 ⇒ ⇒ **采信**（符合「诚实优先于体面」）⇒ 其余 9 行**逐字保留**。",
+   "blockedBy": null
+  },
+  {
+   "id": "DOC-FIELD-DATA-PROSE",
+   "title": "散文/台账订正（**5 处 · 不动公共头**）：`XfField_Data` 的**层归属**表述订正 —— 实现文件头注 · `21 篇` 行号与实现路径 · 队列项标题与备注（另：裁定 218 ③ 的变更记录已在裁定 221 内）",
+   "status": "ready",
+   "priority": 3,
+   "owner": null,
+   "source": "D-10 裁定 221 ④（组员列 5 处 · 负责人复核 3 处均成立）· 证据件 `docs/DEFECTS/evidence/field_data_layer.md`（267 行）",
+   "owns": [
+    "src/Field/Field/FieldCore.cpp",
+    "txt/XF/21_架构决策记录.md",
+    "docs/BACKLOG/queue.json"
+   ],
+   "readScope": [
+    "docs/DEFECTS/evidence/field_data_layer.md（**只读** §2 / §6（订正清单）—— **不得通读 267 行**）",
+    "include/XF/Field/Field.h（**只读 `:120-130`** —— 声明位置）",
+    "include/XF/Core/Field.h（**只读 `:10-20`** —— 「它住在 L4」那段）",
+    "docs/DEFECTS/D-10-dense-rulings.md（**只 grep**「裁定 221」「裁定 218」，**不得通读**）"
+   ],
+   "acceptance": [
+    "python3 tools/dispatch.py --check",
+    "python3 tools/lint.py --root .",
+    "python3 tools/plancheck.py --root .",
+    "python3 tools/abi.py --check --root .",
+    "python3 tools/ruling_ref_check.py --root ."
+   ],
+   "acceptCriteria": "① `src/Field/Field/FieldCore.cpp` 头注的「层归属」段改为**事实**：声明在 `include/XF/Field/Field.h:126`（L4）· 实现同在 L4 ⇒ ⇒ **同层 ⇒ 无错位** · 它是 ADR-0026 双通道的 **L4 转发器** ⇒ ⇒ **不得**再写「声明在 L0」（⚠ **实现体逐字未改** —— 只改头注散文 ⇒ ⇒ 行为零变化）② `txt/XF/21_架构决策记录.md:1028` 的行号 `:111` → **`:126`**（实测复核过）③ `txt/XF/21_架构决策记录.md:1095` 的实现路径 → **`src/Field/Field/FieldCore.cpp`**（实测复核过）④ `docs/BACKLOG/queue.json` 中 `ARCH-FIELD-DATA-LAYER` 的**标题与备注**改为「**前提不成立**」的表述⑤ ★ **订正处必须同写 L0 双通道**（`XfField_View` / `XfField_ViewMut` / `XfField_BindData` / `XfField_UnbindData`）⇒ ⇒ 否则「承认它属 L4」会被**误读**成「L0 没有取数能力」⇒ ⇒ 同类错判会再犯（裁定 221 ③ 反向风险 ①）⑥ **公共头零变化** ⇒ `abi.py --check` **逐字节零漂移**⑦ ⚠ **不得**改写台账**历史行**（裁定 218 ③ 的变更记录**已在裁定 221 内** ⇒ ⇒ 本单**不得**再动它）⑧ ⚠ **不要改 `src/Field/Field/FieldCore.cpp` 的实现体**（只改头注散文）⇒ ⇒ 行为零变化",
+   "notes": "⚠ **本单不动公共头** ⇒ ⇒ **不需要安静窗口** ⇒ ⇒ 可随时派工。⚠ ⚠ **历史行不得改写**：裁定 218 ③ 的变更记录已由裁定 221 承载 ⇒ ⇒ 本单**不得**再触碰它（否则 diff 变大且易被误读为「改历史」）。⚠ **另一个待登记项**（组员顺带发现，**不在本单**）：`src/Linalg/Eigen/EigenAsym.cpp` 里 L2 调 `XfField_BindData` 的用途语境，与 `Core/Field.h:110-111`「只应由拥有层（L4）调用」的散文有落差 ⇒ ⇒ **另立小单**。⚠ `docs/BACKLOG/queue.json` 是**队列文件** ⇒ ⇒ **改它时**注意与负责人并发写入的冲突 ⇒ ⇒ **只改本项那两处**。⚠ **不要提交**（提交由负责人统一做）。",
    "blockedBy": null
   }
  ]

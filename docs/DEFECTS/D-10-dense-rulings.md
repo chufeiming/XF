@@ -4618,6 +4618,7 @@
 - **裁定 ③（登记：`XfField_Data` 的**层归属错位**）**：
   - **事实**：`src/Field/Data/Field.cpp` 实现 `XfField_Data`，其声明在 `include/XF/Core/Field.h`（**L0 底座**）⇒ ⇒ 该文件自述「取数能力随 **ADR-0025** 下移 L0（`XF/Core/Field.h`）」⇒ ⇒ **实现在 L4 target `xf_field` 内** ⇒ ⇒ **实现位置与声明层次错位**。
   - **裁决（**本波不动**）**：归位到 `xf_core` 技术上可行（`xf_field` → `xf_core` 的依赖已存在，反向不存在）⇒ ⇒ 但它改的是 **L0/L4 的职责边界** ⇒ ⇒ 属**架构级裁决** ⇒ ⇒ **不塞进波次二** ⇒ ⇒ 本批只做「**路径镜像迁正**」（`src/Field/Data/Field.cpp` → `src/Field/Field/FieldCore.cpp`，**仍在 `xf_field` target**）⇒ ⇒ 层归属另立队列项 **`ARCH-FIELD-DATA-LAYER`**。
+  - ⚠ ★ **【变更记录 · 2026-10-23 · 裁定 221】本条「事实」栏与「裁决」栏均已作废** ⇒ ⇒ **独立复核结论**：`XfField_Data` 的声明在 **`include/XF/Field/Field.h:126`（L4）**，实现也在 L4（`xf_field` target）⇒ ⇒ **同层 ⇒ 不存在层归属错位**；且 `include/XF/Core/Field.h:15-17` **本就写明**「取数器 `XfField_Data` **住在 L4**……L2 include 它就是**依赖向上**（depscan D001 判红）」⇒ ⇒ ⇒ **仓里早已写明「上移会破 L2」** ⇒ ⇒ **把它当错位是读反了**。⇒ ⇒ 「层归属另立队列项」的落地方式亦随之作废 ⇒ ⇒ 改由 **裁定 221 ③④** 处置（结案为「前提不成立」⇒ 转散文订正小单）。⇒ ⇒ ★ **错误前提的根因在负责人**：我**未经复核**地转述了组员报告里的一句 ⇒ ⇒ 详见裁定 221 ②。
 - **裁定 ④（★ 验收判据的形态修正：**计数判据必须按入口名核对，不能只看总数**）**：
   - **理由（并行下的真实失效模式）**：`gen_stub` 的两个计数**跨项耦合** —— `S2-MESH-CORE` 把 `XfElem_AskInfo` 从手写文件迁到镜像路径（**真实实现数不变**）；`CLEANUP-ORPHAN-DATA-STUB` 把 7 个**手写桩**转为**生成桩**（**真实实现数 −7**、**桩数 +7**）⇒ ⇒ 两项**并行** ⇒ ⇒ **任何一项单独看总数都会被另一项干扰** ⇒ ⇒ 「真实实现 **+9** / 桩 **−9**」这种**总数判据在并行下不可判**。
   - ⇒ **判据改法（只加严，不放宽）**：以**逐入口名对照表**核对（组员给出**逐入口**的「改前状态 → 改后状态」清单）+ `gen_stub --check` 的**逐头**报告（`待桩数` / `已有真实实现`）⇒ ⇒ **总数判据被替换为更强的逐名判据**。
@@ -4695,3 +4696,31 @@
 
 **关联章节**：`src/Core/Service/Mem.cpp`（`NoteAlloc`/`NoteFree`/`ArenaTryAlloc`/`ArenaGrow`/`XfArena_Stat`/`XfArena_Reset`/`XfArena_Destroy`/`XfMem_Stats`）· `include/XF/Core/Mem.h:113`（**`liveBytes` 散文已漂移** ⇒ 待订正）· `docs/DEFECTS/evidence/mem_live_bytes_proposal.md` · `docs/DEFECTS/evidence/mem_free_pairing_census.md` · `tools/gen_stub.py:526-543`（口径构成）· `tools/unimplscan.py:36,69`（口径）· `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:27`（多台账裁定号的已知误报）· `docs/BACKLOG/queue.json`（`MEM-ARENA-STAT-FIX` 结案 · `DOC-MEM-RESETPEAK-PROSE` 扩写 · `CLEANUP-ORPHAN-DATA-STUB` 结案 · `S2-MESH-ELEMINFO` 结案）。
 裁定 219、裁定 218、裁定 217、裁定 216、裁定 215、裁定 214、裁定 211、裁定 180、裁定 156。
+
+## 裁定 221：★ **订正裁定 218 ③ 的前提** —— `XfField_Data` **不存在层归属错位**（声明与实现**同在 L4**）⇒ ⇒ `ARCH-FIELD-DATA-LAYER` 结案为「**前提不成立**」⇒ ⇒ **不触发 ABI 重基线** · ★ 并登记**我自己的流程缺陷**（未复核组员报告 ⇒ 错误前提已传播到 3 处）
+
+- **报出来源**：**组员交稿**（`bg_99b658c8` · `docs/DEFECTS/evidence/field_data_layer.md` · 267 行 · **只写这一个文件**，零实施）⇒ ⇒ **组员直接推翻了本裁定的前提** ⇒ ⇒ **我独立复核后确认组员正确、我错误**。
+- **⚠ 裁定 ①（★ 核心订正 —— 裁定 218 ③ 的「事实」栏**不成立**）**：
+  - **裁定 218 ③ 原写**：「`src/Field/Data/Field.cpp` 实现 `XfField_Data`，其声明在 `include/XF/Core/Field.h`（**L0 底座**）⇒ ⇒ **实现在 L4 target `xf_field` 内** ⇒ ⇒ **实现位置与声明层次错位**」⇒ ⇒ **该「事实」栏是错的**。
+  - **我的独立复核（三条硬证据，逐条回源码核过）**：
+    ① **声明在 L4**：`include/XF/Field/Field.h:126` = `XfStatus XfField_Data(XfField field, const void** data);` ⇒ ⇒ **L4 公共头**；`include/XF/Core/Field.h`（L0）**全文无该声明**（其导出只有 `View` / `ViewMut` / `BindData` / `UnbindData`）⇒ ⇒ **声明与实现同在 L4 ⇒ 无错位**。
+    ② ★ **L0 头里本就写明了正确口径**：`include/XF/Core/Field.h:15-17` 原文：「取数器 `XfField_Data` **住在 L4**（`include/XF/Field/Field.h`）⇒ L2 include 它就是**依赖向上**（depscan D001 判红），L2 因而**根本无法实现这组成组入口**」⇒ ⇒ ⇒ **仓里早已写明「上移会破 L2」** ⇒ ⇒ **把它当错位是读反了**。
+    ③ ★ **正本与 ADR 同向**：`21 篇:1028` 写「`XfField_Data` **只存在于 L4**（`include/XF/Field/Field.h`）」；`include/XF/Field/Field.h:36` 写「`XfField_Data` 改为**转发**到 L0 的只读视图；可写通道（`XfField_ViewMut`）只在 L0」⇒ ⇒ **这是 ADR-0026 的双通道设计，不是错位** ⇒ ⇒ ABI 基线把它归在 `# include/XF/Field/Field.h` 段、22 篇 B-14 记「L4 转发」，**四路旁证同向**。
+  - ⇒ ⇒ **裁定 218 ③ 的「事实」栏作废**（**历史行不改写**，按本轮体例新增变更记录，见下文）。
+- **⚠ 裁定 ②（★ 根因是**我的流程缺陷** —— 如实登记，不回避）**：
+  - **形态**：Field 组员的交稿里有一句「`XfField_Data` 声明在 L0（`include/XF/Core/Field.h`）而实现在 L4」⇒ ⇒ **我把它**未经复核**直接抄进了裁定 218 ③ 与队列项** ⇒ ⇒ ⇒ **违反「组员报告必须由主审用自己的路径复现一次」** ⇒ ⇒ 而该纪律**本来就是为了防这一条**。
+  - **错误前提的传播链（3 处，全部要改）**：① **我的派工 brief**（把它当事实传给 Field 组员）⇒ ② **实现文件头注** `src/Field/Field/FieldCore.cpp:55-57`（「⚠ 层归属错位不在本单裁决：……」）⇒ ③ **裁定 218 ③ + 队列项 `ARCH-FIELD-DATA-LAYER`** ⇒ ⇒ ⇒ **一处未核 ⇒ 三处扩散**。
+  - **对策（写进正本，供后续轮次执行）**：① 凡组员报告里的**「事实性陈述**（不是「建议/方案」）⇒ ⇒ **必须由负责人回源码核一次**才能进台账/派工单 ⇒ ⇒ **派工单里的事实**同样适用（我在 brief 里写的也是核过的，但**这次是抄组员的**）；② **组员若纠正了负责人的前提** ⇒ ⇒ **优先当作「负责人的前提可能有错」来处理**（本次正是如此：组员说「前提不成立」⇒ ⇒ 复核后确实是我错）⇒ ⇒ 不得因为「裁定已经落盘」就回避订正。
+  - ⇒ ⇒ **本轮我自纠四处**：U+FFFD（自己写坏）· 253 口径的归因（被自己的实测证伪）· README 的「按文件名判」（与实现不符）· **本条前提（抄了组员未核）** ⇒ ⇒ 四处**都是**「凭印象/凭转述 ⇒ 未经回源核验」这一类 ⇒ ⇒ **共因是同一件事：把「转述」当「事实」**。
+- **裁定 ③（`ARCH-FIELD-DATA-LAYER` 结案 —— **前提不成立** ⇒ 转散文订正小单）**：
+  - **采纳组员的建议（方案 B：维持现状 + 订正散文）** ⇒ ⇒ **不动公共头、不跨 target、不触发 ABI 重基线** ⇒ ⇒ **不推迟** `ELEM-BEAM-CONTRACT-BATCH` 的合批窗口 ⇒ ⇒ 从该项的 `blockedBy` **移除**本项。
+  - **顺带作废的方案 A**：组员实测 **A0（实现搬 L0、公共头不动）不可行** —— L0 源文件必须 include L4 头 ⇒ ⇒ `depscan` **D001「依赖向上」判红** ⇒ ⇒ 该变体无 ABI 结论可言；**A1（真归位）**则要**删除已冻结 B2 头的公开入口**（破 ADR-0016）⇒ ⇒ 须重基线 + BREAKING-CHANGES + 三篇台账同步 ⇒ ⇒ 而「让 L2 能取数」**已被 ADR-0026 双通道满足**（L0 的 `View`/`ViewMut`/`BindData`）⇒ ⇒ **A 的真实收益 ≈ 0、代价 ≫ 0** ⇒ ⇒ **B 正确**。
+  - **组员登记的不可得项（采信）**：① 前提误判的**原始出处**（仓内只有结果无判据链）② 合批窗口推迟时长（无排期日历）③ A1 的实际工时/回归面（未做副本实验）④ `18 篇` F9-01 第 4 列 `B4` 的列义 ⑤ `EigenAsym.cpp` 里 L2 调 `XfField_BindData` 的用途语境（顺带发现与 `Core/Field.h:110-111`「只应由拥有层（L4）调用」的散文有落差 ⇒ **另立小单**）。
+  - **组员登记的反向风险（采信）**：① 「承认属 L4」被**误读**成「L0 没有取数能力」⇒ ⇒ 订正处**必须同写** L0 双通道，否则同类错判再犯；② 方案 B 留下一个**冻结面里的死入口**（`XfField_Data` **生产调用方 = 0**，唯一调用方是 `tests/Unit/Field/TestFieldCore.cpp` 的 11 处）⇒ ⇒ 将来若要删须走 ADR-0016 正式弃用流程；③ 台账订正体例风险（历史行不得改写 ⇒ diff 变大易被误读为「改历史」）。
+- **裁定 ④（**5 处订正清单** —— 组员列出，**我逐条复核过 3 处**，均成立）**：① `docs/DEFECTS/D-10-dense-rulings.md` 裁定 218 ③ 的「事实」栏 ⇒ ⇒ **历史行不改写** ⇒ ⇒ **本裁定即其变更记录**；② `src/Field/Field/FieldCore.cpp:55-57` 头注（我已逐字读过并复核 ⇒ 确认写着错误前提）；③ `docs/BACKLOG/queue.json` 中 `ARCH-FIELD-DATA-LAYER` 的标题与备注（⇒ ⇒ 本裁定已改）；④ `txt/XF/21_架构决策记录.md:1028`（行号 `:111` **过时** ⇒ 现行 `:126`，我已复核）；⑤ `txt/XF/21_架构决策记录.md:1095`（实现路径 `src/Field/Data/Field.cpp` **过时** ⇒ 现为 `src/Field/Field/FieldCore.cpp`，我已复核）。
+  - ⇒ ⇒ 落地另立队列项 **`DOC-FIELD-DATA-PROSE`**（**纯散文 + 台账**，**不动公共头** ⇒ ⇒ **不需要安静窗口**）。
+- **★ 裁定 ⑤（工具行为事实 —— 值得入册）**：`tools/xref_anchor.py` 的读数取自 `--commit` 钉住的 **git 对象**（其 `--help` 明写「与工作树无关」）⇒ ⇒ **未提交的新文件不在其扫描面** ⇒ ⇒ **任何「该证据件已被 xref 覆盖」的说法，在提交前都不成立** ⇒ ⇒ ⇒ **提交是 xref 覆盖的前提**（⇒ ⇒ 本证据件须先提交，才谈得上被 xref 扫到）。
+- **裁定 ⑥（证据件入册）**：`docs/DEFECTS/evidence/field_data_layer.md` 登记进 `docs/DEFECTS/evidence/README.md`（裁定号 = **221**）⇒ ⇒ 「新增证据件 ⇒ 必须登记，否则不可检索 ⇒ 等于没入档」。
+
+**关联章节**：`include/XF/Field/Field.h:126`（**声明在 L4**）· `include/XF/Core/Field.h:15-17`（**早已写明「它住在 L4」且「上移会破 L2 的 D001」**）· `include/XF/Field/Field.h:36`（转发到 L0 只读视图 · 可写通道只在 L0）· `src/Field/Field/FieldCore.cpp:55-57`（错误前提的落点）· `txt/XF/21_架构决策记录.md:1028` / `:1095`（待订正）· `docs/DEFECTS/evidence/field_data_layer.md`（组员证据件 · 267 行）· `docs/BACKLOG/queue.json`（`ARCH-FIELD-DATA-LAYER` 结案 · 新立 `DOC-FIELD-DATA-PROSE` · 梁单元合批移除本前置）。
+裁定 220、裁定 219、裁定 218、裁定 217、裁定 216、裁定 215、裁定 214、裁定 211、裁定 180、裁定 156。
