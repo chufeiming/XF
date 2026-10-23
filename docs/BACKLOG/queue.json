@@ -156,7 +156,7 @@
         "MATH-QUAD",
         "MATH-TENSOR"
       ],
-      "notes": "D-01 篇 §8『实现未达标就不进构建』：未通过自己测试的实现不得进 SOURCES。⚠ 2026-10-19 起 ctest 增列 unit_math / unit_math_pred（W3-O100：L1 Math 单测长期未注册 ⇒ 缺陷隐形），接回 L2 的前提是这两项先转绿。 **阻塞源全部关闭（2026-10-19，W3-O106）**：blockedBy 的 D02-B / D02-F / OPER-SYM / MATH-PRED / MATH-QUAD / MATH-TENSOR **已全部 done** ⇒ 状态改为 **ready**。⚠ 本项由**负责人执行集成**（不是派工）：①同步 `build/wip-linalg/{Csr,Oper,Ordering,TestSparse}.cpp` → 受管位置 `src/Linalg/Sparse/Csr.cpp`、`src/Linalg/Oper/Oper.cpp`、`src/Linalg/Ordering/Ordering.cpp`、`tests/Unit/Linalg/TestSparse.cpp`；②CMake 接线（`src/CMakeLists.txt` 的 L2 段 + `tests/CMakeLists.txt` 新增 `unit_linalg_sparse`）；③**删多余 Stub**（`Linalg/Sparse/Stub.cpp`、`Linalg/Oper/Stub.cpp`、`Linalg/Ordering/Stub.cpp` 里的公共入口若已被真实实现覆盖⇒ 必须删，否则链接期重复符号）；④**冻结头的句柄级入口仍留桩**（`XfMat_SpMV` 等取不到数据段的部分 ⇒ 按 ADR-0024 返 `XF_NOT_IMPLEMENTED`，**不伪装成功**）；⑤同步证据快照到 `docs/DEFECTS/evidence/`。⚠ **依赖顺序**：`src/Linalg/Eigen/Stub.cpp` 与 `src/Linalg/Precond/Stub.cpp` 的删除要等 EIGEN-SYM / PRECOND-ILU 收工后一起做 ⇒ 本项分两段落地。 **已关闭（2026-10-20，W3-O107，负责人亲自集成）**：L2 稀疏三件套（`Csr.cpp`/`Oper.cpp`/`Ordering.cpp`）已从 `build/wip-linalg/` **逐字节**搬进受管位置并进 `src/CMakeLists.txt` 的 SOURCES；`gen_stub` 重生成后 `Sparse/Stub.cpp`/`Oper/Stub.cpp` 只保留未实现入口、`Ordering/Stub.cpp` 删除；ctest 新增 `unit_linalg_sparse` ⇒ **asserts=1103 failed=0**（RCM 805/10、ND 758/95、AMD 656/82、COLAMD 656/97、Apply 误差 8.882e-16）。⚠ **PRECOND 段同期完成**（见 PRECOND-ILU 条目）。⚠ **EIGEN 段未完成**：组员死于 TPM 限流，特征判据尚有 15 处断言未过 ⇒ 按 `01 篇 §8` 留在构建外，其公共入口仍由 `Linalg/Eigen/Stub.cpp` 承担（恒返 XF_NOT_IMPLEMENTED，不伪装成功）。"
+      "notes": "01 篇 §8『实现未达标就不进构建』：未通过自己测试的实现不得进 SOURCES。⚠ 2026-10-19 起 ctest 增列 unit_math / unit_math_pred（W3-O100：L1 Math 单测长期未注册 ⇒ 缺陷隐形），接回 L2 的前提是这两项先转绿。 **阻塞源全部关闭（2026-10-19，W3-O106）**：blockedBy 的 D02-B / D02-F / OPER-SYM / MATH-PRED / MATH-QUAD / MATH-TENSOR **已全部 done** ⇒ 状态改为 **ready**。⚠ 本项由**负责人执行集成**（不是派工）：①同步 `build/wip-linalg/{Csr,Oper,Ordering,TestSparse}.cpp` → 受管位置 `src/Linalg/Sparse/Csr.cpp`、`src/Linalg/Oper/Oper.cpp`、`src/Linalg/Ordering/Ordering.cpp`、`tests/Unit/Linalg/TestSparse.cpp`；②CMake 接线（`src/CMakeLists.txt` 的 L2 段 + `tests/CMakeLists.txt` 新增 `unit_linalg_sparse`）；③**删多余 Stub**（`Linalg/Sparse/Stub.cpp`、`Linalg/Oper/Stub.cpp`、`Linalg/Ordering/Stub.cpp` 里的公共入口若已被真实实现覆盖⇒ 必须删，否则链接期重复符号）；④**冻结头的句柄级入口仍留桩**（`XfMat_SpMV` 等取不到数据段的部分 ⇒ 按 ADR-0024 返 `XF_NOT_IMPLEMENTED`，**不伪装成功**）；⑤同步证据快照到 `docs/DEFECTS/evidence/`。⚠ **依赖顺序**：`src/Linalg/Eigen/Stub.cpp` 与 `src/Linalg/Precond/Stub.cpp` 的删除要等 EIGEN-SYM / PRECOND-ILU 收工后一起做 ⇒ 本项分两段落地。 **已关闭（2026-10-20，W3-O107，负责人亲自集成）**：L2 稀疏三件套（`Csr.cpp`/`Oper.cpp`/`Ordering.cpp`）已从 `build/wip-linalg/` **逐字节**搬进受管位置并进 `src/CMakeLists.txt` 的 SOURCES；`gen_stub` 重生成后 `Sparse/Stub.cpp`/`Oper/Stub.cpp` 只保留未实现入口、`Ordering/Stub.cpp` 删除；ctest 新增 `unit_linalg_sparse` ⇒ **asserts=1103 failed=0**（RCM 805/10、ND 758/95、AMD 656/82、COLAMD 656/97、Apply 误差 8.882e-16）。⚠ **PRECOND 段同期完成**（见 PRECOND-ILU 条目）。⚠ **EIGEN 段未完成**：组员死于 TPM 限流，特征判据尚有 15 处断言未过 ⇒ 按 `01 篇 §8` 留在构建外，其公共入口仍由 `Linalg/Eigen/Stub.cpp` 承担（恒返 XF_NOT_IMPLEMENTED，不伪装成功）。"
     },
     {
       "id": "MATH-PRED",
@@ -7019,7 +7019,7 @@
     },
     {
       "id": "GATE-REGISTER-MISSING",
-      "title": "补门禁注册缺口（**已确证**）：**G14 `failmatrix.py` / G12 `unimplscan.py` / G7 消毒器整档** 三道门禁**本体从未注册进 ctest**（只注册了它们自己的反例自测）⇒ ⇒ G14 的判红维度（F001 悬空码 / F002 歧义 / F003 无归属码行）在标准 ctest 运行中**一次都不执行** ⇒ **讽刺**：F001 的反例在 `gate_counterexamples` 里跑着，**正向判定却没跑**",
+      "title": "补门禁注册缺口（**已确证**）：**G14 `failmatrix.py` / G12 `unimplscan.py` / G7 消毒器整档** 三道门禁**本体从未注册进 ctest**（只注册了它们自己的反例自测）⇒ ⇒ G14 的判红维度（F001 悬空码 / F002 歧义 / F003 无归属码行）在标准 ctest 运行中**一次都不执行** ⇒ **讽刺**：F001 的反例在 `gate_counterexamples` 里跑着，**正向判定却没跑**。⚠ **2026-10-23 负责人补充（裁定 213）**：本项的标题**已覆盖「G7 消毒器整档」**，故负责人复核 CI 流水线时发现的「**正本 `24 篇 §8.3` 的『消毒器 SKIPPED(2) 如实上报』在仓内无执行点**」**并入本项**（**不新建重复项**）：实测 `tests/CMakeLists.txt` 的全部 `add_test(NAME gate_*)` 里**没有** `gate_asan`/`gate_ubsan`/`gate_tsan`（消毒器覆盖由 asan/ubsan/tsan **构型下的全量 ctest** 承载 ⇒ 那是「构型」不是「可 SKIP 的门禁条目」）⇒ 且 `tools/sanitizer_gate.py` 全文**无** SKIP/`return 2` 机制 ⇒ ⇒ 仓内**没有任何条目**能在「本平台无消毒器」时**产出 SKIP(2)** ⇒ 正本 §8.3 / `16 篇 §10.1`（windows 行「消毒器 SKIPPED(2) 如实上报」）/ `16 篇 §10.2④`（覆盖率必须说明）**三处口径当前只能靠 CI 里的文字模拟**（`.github/workflows/ci.yml` 的 windows job 打印 SKIP 行）⇒ ⇒ **无机制、只有输出** ⇒ 本项的判据须含「为消毒器整档建立**可 SKIP 的门禁条目**」这一条",
       "status": "ready",
       "priority": 1,
       "owner": null,
@@ -7094,7 +7094,7 @@
     {
       "id": "GATE-CI-PIPELINE",
       "title": "补**生态**缺口：仓库内**无任何 CI 配置**（`find . -name '*.yml'` ⇒ 空；无 `.github/`）⇒ 而 `txt/XF/16:560-563` 描述了 `gates/test/determinism/perf` 四个 CI job ⇒ ⇒ **所有门禁只在有人手跑 `ctest` 时才存在** ⇒ `24 篇 §8.3`「必需门禁的 SKIP 应导致CI 整体标黄」**无处落地** ⇒ 补一份 CI 流水线（**先只跑 Linux/WSL**，消毒器**仅 Linux 可用** ⇒ 不得在 Windows 侧静默放行）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-10",
@@ -7112,7 +7112,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① YAML **语法有效**（给出校验命令与输出）② 四个 job 与 `16 篇` 描述的**gates / test / determinism / perf** 对齐 ③ **消毒器仅 Linux** ⇒ Windows job **不得**标绿（按 `24 篇 §8` 的 SKIP≠PASS 口径**如实标 SKIP**）④ **SKIP 必须使整体标黄**（不得静默通过）⑤ **不得**引入任何第三方依赖（零依赖不变式）⑥ 记录**未经真实运行验证**的事实（远端推送暂缓 ⇒ 本项**无法在本轮实跑**） ⑦ ⚠ **硬约束**：CI **不得**使用 `depscan --strict` ⇒ D003 是**软阈告警**（`include/XF/Solver` 扇出 17 > 软阈 12，已登记为**已知项**，见裁决 D）⇒ 引入 `--strict` 会让该告警**即刻变红** ⇒ 制造**假红** ⇒ CI 只用默认档",
-      "notes": "2026-10-23 由负责人登记（审计 G-10）。⚠ **远端推送暂缓**（项目所有者 2026-10-20 指示）⇒ 本项**无法在本轮实跑**⇒ 交付时必须**显式登记「未经真实运行验证」**（本仓纪律：不拿目标值冒充实测值）。⚠ 本项**不构成对外发布**（推送仍暂缓）。 ⚠ **2026-10-23 裁决 E**：`depscan --strict` **禁用**（D003 软阈告警登记为已知项）。",
+      "notes": "2026-10-23 由负责人登记（审计 G-10）。⚠ **远端推送暂缓**（项目所有者 2026-10-20 指示）⇒ 本项**无法在本轮实跑**⇒ 交付时必须**显式登记「未经真实运行验证」**（本仓纪律：不拿目标值冒充实测值）。⚠ 本项**不构成对外发布**（推送仍暂缓）。 ⚠ **2026-10-23 裁决 E**：`depscan --strict` **禁用**（D003 软阈告警登记为已知项）。\n✅ **2026-10-23 结案（负责人独立复核 · D-10 裁定 213）**：交付 = `.github/workflows/ci.yml`（**559 行** · **9 个 job**：`gates`/`test`/`determinism`/`perf`/`sanitize`/`sanitize-undefined`/`sanitize-thread`/`windows`/`verdict`）+ 证据件 `docs/DEFECTS/evidence/ci_pipeline_note.md`（528 行 · 判据①~⑧逐条对账 + 复算脚本）。★ **超出 brief 但与正本一致**：brief 的判据②只要求「四个 job」（`16 篇:560-563`）⇒ 交付按 `16 篇 §10.1` **完整九 job** 实现 ⇒ **超集**，非偏离。★ **负责人独立复核的硬依赖全部成立**：`CMakePresets.json` 的 `dev`/`release`/`asan`/`ubsan`/`tsan` **五个预设都在**；`XF_SANITIZE`（`cmake/XFOptions.cmake:96` CACHE STRING）+ `XF_BUILD_TESTS`/`XF_BUILD_BENCH`/`XF_BUILD_SNAPSHOT`/`XF_WITH_GTEST` **全是合法选项**（`cmake/XFOptions.cmake:22-24,76`）⇒ windows job 的 `-D` 全部合法；`tools/benchgate.py` 的 `--root`/`--build-dir`/`--baseline`/`--preset`/`--tier`/`--suites`/`--repeats` **全部存在**（`benchgate.py:1118-1132`）；`gate_determinism` TIMEOUT **1800**（`tests/CMakeLists.txt:995`）· `gate_depscan` TIMEOUT **900**（`:1173`）⇒ 与文件内注释一致。★ **设计正确处（负责人复核认可）**：**双层** SKIP≠PASS（Windows job 自身收尾 `exit 1` + verdict job 汇总判红）· **未调度 job 记 NOT-RUN 不算 SKIP**（⇒ 每夜档不拖红 PR ⇒ 噪声与信号分离）· G6 **三分类**（`ENV_CHANGED` / `[红][确定性]` 判红 / `[红][挂钟]` 不判定但显式打印 · 与裁定 219 一致）· **绝不 `--accept`**（CI 不得改写入库基线）· `bash -e` 下用 `|| rc=$?` 修掉「取退出码被提前中止」的**真缺陷**（组员自曝并修复）· `permissions: contents: read`（最小权限）· 消毒器 SKIP 置于 windows job **最前**（不被后续构建失败吞掉）。⚠ **负责人订正①（超时推理失准 · 须订正注释）**：文件把 ctest 的 **TIMEOUT 上限**当作**实际占用**来推理超时（depscan 上限 900 s ⇒ 「单它一项就占 15 min」⇒ 30 min 不够），而 `tests/CMakeLists.txt:1167` 明载**实测 76.04 s**（优化前 328.58 s）⇒ **上调时限本身无害**（更保守），但**因果陈述不准确** ⇒ 违反「散文必须描述实现的事实」⇒ 登记待订正。⚠ **负责人订正②（正本示例失真被继承）**：`24 篇 §8.3` 的「CI 输出格式固定」示例里的 `gate_asan`/`determinism_g8` **在仓内 ctest 注册中都不存在**（真实名 `gate_determinism`；消毒器覆盖由 asan/ubsan/tsan 构型的**全量 ctest** 承载 ⇒ 仓内**无可 SKIP 的消毒器门禁条目**；`tools/sanitizer_gate.py` 亦无 SKIP 机制）⇒ M-A **照抄正本**（忠实）却**继承了正本的失真** ⇒ ⇒ 「消毒器 SKIPPED(2) 无执行点」**并入既有项 `GATE-REGISTER-MISSING`**（不新建重复项）。⚠ **与 `16 篇 §10.1` 的偏离（登记待对齐 · 新项 `CI-SCHEDULE-ALIGN`）**：3 处超时上调（30→45 / 45→60 / 90→120×3）· `fuzz` job 未接（语料为空 · A-104）· `windows` 只做 MSVC 未做 **MSVC2** · `perf` 的「PR 触热路径」未实现 · PR 档实际跑**全量** `gate_*` + release 全量（超出 §10.2①「PR 只跑 T1–T4 + G8 · 目标 ≤15 min」）· §10.2④「消毒器不可用时覆盖率必须说明（§5.3 规则 + §9.2 `live` 归零断言）」**未实现**。⚠ **裁定 D1（维持「SKIP ⇒ 整体红」）**：GHA **无黄色终态**（job 终态只有 success/failure/cancelled/skipped）⇒ `24 篇 §8.3`「必需门禁的 SKIP 应导致 CI 整体标黄（**不得标绿**）」的**唯一合规映射是「红」** ⇒ 维持；⇒ 「每夜档整体红」是**口径要求的必然结果**（**不是**配置缺陷）⇒ PR 档因不含 windows/perf/sanitize **仍可绿** ⇒ 噪声被隔离在每夜档 ⇒ **风险可控**。反向风险：长期每夜红会削弱 CI 信号价值 ⇒ 缓解 = 归因以汇总行 `SKIP(MSVC)` 标记为准 + PR 档保持绿。⚠ **裁定 D8（接受 `actions/checkout@v4`）**：GitHub **平台管道**，**不进构建面** ⇒ XF「零第三方依赖」不变式（针对内核/构建面）**不变** ⇒ 接受并**登记为已知例外**；若将来要求「连 action 都不用」⇒ 需自建 runner 脚本（另立项）。⚠ **裁定 D3/D4/D5（认可）**：G6 跨机绝对速度**不可比** ⇒ CI 改为验证「判定器**有牙齿**」（`--selftest` 走真实 CLI 路径）⇒ **诚实降级**（可判范围收窄并如实登记，**判据未放宽**）；三处超时上调**认可**（只放宽时限、不放宽判定），但**须订正其因果陈述**（订正①）。⚠ **本流水线「从未真实运行」**：远端推送暂缓 ⇒ 首跑必然暴露环境差异（如 runner 工具链 ≠ 本机 gcc 15.2 ⇒ 告警集差异可能致红）⇒ 已在证据件登记为 **D2**，**不得**在首跑红时默认「是本文件写错了就改判据」（`24 篇 §8.2`「未配反例测试的规则不得被标为通过」）。",
       "blockedBy": []
     },
     {
@@ -7665,7 +7665,7 @@
     {
       "id": "DOC-01-SEC8-ANCHOR",
       "title": "正本锚点订正：全仓多处以「`01 篇 §8`『实现未达标就不进构建』」引用该规则 ⇒ ⇒ **现行 `01 篇 §8` 标题是「安全性设计（面向生产环境）」，不含该条** ⇒ ⇒ 该规则的**真实载体**是 `docs/BACKLOG/README.md §5` 与 `tools/gen_stub.py` 的 `built_sources()` 说明 ⇒ ⇒ 二选一：01 篇补该条 / 全仓引用改指真实载体",
-      "status": "in-flight",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "D-10 裁定 227 ④（组员发现 · 负责人复核成立）· 性质 = 「章节语义被占用」，比行号漂移更重",
@@ -7683,7 +7683,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 核实 `01 篇` 是否**别处**已有该规则（若有 ⇒ 只改引用指过去；若无 ⇒ **补该条**并注明来源）② 全仓引用逐处列出并给出**新指**（证据件里逐处）③ **不改正本语义**（若补条 ⇒ 只补「在飞实现留在树上」这一条，不扩写）④ 复算命令与**逐处引用清单**落 `docs/DEFECTS/evidence/sec8_anchor_audit.md`",
-      "notes": "⚠ **纯文档**（不改公共面）⇒ 不需要安静窗口。⚠ 与 `DOC-LINE-REF-STALE` 同族但性质更重（**章节语义被占用**而非行号漂移）⇒ ⇒ 本项是那一族的**新形态**。⚠ **不要提交**（提交由负责人统一做）。",
+      "notes": "⚠ **纯文档**（不改公共面）⇒ 不需要安静窗口。⚠ 与 `DOC-LINE-REF-STALE` 同族但性质更重（**章节语义被占用**而非行号漂移）⇒ ⇒ 本项是那一族的**新形态**。⚠ **不要提交**（提交由负责人统一做）。\n✅ **2026-10-23 结案（负责人独立复核 · D-10 裁定 213）**：交付 = `txt/XF/01_工程与代码规范.md` **+7 行纯增**（`git diff --numstat` = `7 0`；§8 表末行「实现准入」+ 表下来源注 5 行；**§8 标题行未动** ⇒ `D-10:4889` 的 `01 篇:256` 行号锚仍有效）+ 证据件 `docs/DEFECTS/evidence/sec8_anchor_audit.md`。★ **负责人独立复现（UTF-8 精确脚本，非跨层 grep）**：工作树 **19 行 / 11 文件 / 21 处出现**、HEAD `a6f7bf9` **18 行 / 10 文件 / 20 处** ⇒ 与组员自报**逐项吻合**；分类守恒自检 A4+B8+C7=19 ✓；`01 篇` 全文检索 10 个语义变体在 HEAD 上 **0 命中** ⇒ 「正本全文不存在该纪律」成立 ⇒ 路线②（补条）唯一可行。⚠ **负责人亲历的复算陷阱（已写入证据件追加段）**：经 `wsl -e bash -lc` 跨层时模式里的 `§` **被吞** ⇒ 同一模式实测得 **55**（假象）⇒ 证据件 §5.1 的 (b) 写法**跨层不可靠** ⇒ 该件已**追加**订正段（不改原行），改用 UTF-8 脚本复算。✅ 门禁亲跑：`lint` **252 文件 0 处** rc=0 · `plancheck` **213 文件 0 处** rc=0 · `prose_matrix_check` rc=0（PM001 0 / PM002 11 / PM003 1 / PM004 302 · 总 314）。⚠ **未决项处置（裁定 213）**：`queue.json:159` 的「D-01 篇 §8」笔误**已在本批改为「01 篇 §8」**；裁定 227 ④ 的过时表述**已在 D-10 追加变更记录**（不改历史行）；`evidence/orphan_src_report.md` 与 `evidence/README.md` **写面归属并发执行流** ⇒ 本批**未触碰**（不双写）。⚠ **本项登记时点**：本项由**并发执行流**在裁定 227 ④ 中登记（`source` 字段即指该裁定）⇒ 本批由负责人**代为收口**（组员交稿）⇒ 结案口径以盘上产物 + 负责人自跑为准。",
       "blockedBy": []
     },
     {
@@ -7739,6 +7739,58 @@
       "acceptCriteria": "① **集合相等（实测，不许相减）**：修正后 `gen_stub --check` 的「入口」= **449**，且它与 `unimplscan --root .` 的 449 **名字集合逐个相等**（两个方向的集合差**都为空**，用真集合运算判定并把差集打印出来 —— 空差集本身要有输出，不能只报一个布尔值）。② **桩数不变**：修正后「桩」仍 = **238**、「真实实现」仍 = **249** ⇒ ⇒ **211 + 238 = 449** ⇒ 工具自身输出**首次自洽**（修正前 443 与 449 不自洽）。③ **阳性对照**：自检里必须含**最小样本**「宏体后紧跟声明」⇒ 断言该声明**被认出来**；且必须**先跑未修改的旧版证明该样本判红**（阳性对照本身有效），再跑新版证明判绿。④ **`.cpp` 路径也要有阳性对照**：构造「宏体后紧跟函数定义」的样本 ⇒ 断言 `defined_in()` 能认出它（这条对应链接期 multiple definition 的潜伏风险）。⑤ **伞头处置**：伞头 `XF.h` 的 3 个入口必须进入 G11 覆盖面，但**不得**产出 `src/XF/XF/Stub.cpp`（那是不在层号表内的新目录 ⇒ 违反头目录镜像纪律）⇒ 若伞头声明了**未实现**的入口，必须**显式报出**（不得静默忽略）⇒ 你自己定一个**明确**的处置并写进 evidence。⑥ **既有桩文件逐字不变**：`gen_stub --check` 不得报告任何「桩与头不同步」（若你的修改导致既有桩需重生成，**同批**在 evidence 里逐字说明差异与理由）。⑦ **rc 语义不变**：无缺失实现时 `--check` 仍 rc=0。⑧ **不得**改动 `tools/gen_stub.py` 之外的任何 `tools/*.py`。",
       "notes": "2026-10-23 由负责人登记（根因已由负责人**逐条实测定位**，不是猜测）。\n\n⚠ **本项是「静默缺口」类缺陷** ⇒ 优先级高于一般工具改进：**公共入口对 G11 不可见** ⇒ 若其实现丢失，G11 **不会判红** ⇒ 链接期才炸。\n\n★ **根因（已实测，不是推测）**：`tools/gen_stub.py` 的 `split_statements()`（约 169 行起）**只在深度 0 的 `;` 处断句** ⇒ 公共头里**没有 `;` 的多行预处理指令**（`#define` 宏体）会把**其后的真实声明粘进同一条语句** ⇒ 该语句随后被 `parse_decls()` 的某条守卫分支**整条丢弃** ⇒ **公共入口从 G11 的视野里消失**。\n\n★ **实测受影响的 3 个公共入口**（三者**当前都已有真实实现** ⇒ 暂无链接期故障，属**潜伏**）：\n  ① `XfDiag_FillText`（`include/XF/Core/Diag.h:95`）—— 被 `Diag.h:76` 起的 `#define XF_DIAG_REPORT(...)` 粘连 ⇒ 命中守卫「头尾无名字」；\n  ② `XfDiag_AssertFail`（`include/XF/Core/Diag.h:205`）—— 被 `Diag.h:197` 起的 `#define XF_STRINGIFY_` 粘连 ⇒ 命中守卫「名字 `while` 不匹配 `FUNC_NAME_RE`」；\n  ③ `XfStatus_Segment`（`include/XF/Core/Status.h:273`）—— 被 `Status.h:68` 起的 `#define XF_MAKE_STATUS(...)` 粘连 ⇒ 命中守卫「含 `=`」。\n  ⇒ 三者的真实实现均在 `src/Core/Service/`（`Diag.cpp` / `Status.cpp`）⇒ **实现没丢，是量具看不见**。\n\n★ **第二个盲区（伞头）**：`include/XF/XF.h` **不在 `LAYERS` 层号表内**（`LAYERS` = Core/Math/…/IO，见 `tools/gen_stub.py:65`）⇒ `collect_headers()` 整份跳过它 ⇒ 它的 3 个公共入口（`XfVersion_Ask` / `XfAbi_Version` / `XfBuild_Ask`）对 G11 的「缺失的实现」判据**同样不可见**。⇒ 修正后伞头的 3 个入口必须**进入覆盖面**，但**不得**为伞头生成桩文件（`module_dir()` = 头名 ⇒ 会产出 `src/XF/XF/Stub.cpp`，那是个**不在层号表内的新目录** ⇒ 违反「头目录镜像」纪律，见 `tools/gen_stub.py:80-86` 的注释与事故记述）。\n\n★ **口径证据（负责人实测，勿相减）**：`gen_stub --check` 自报「公共头 68 / **入口 443**」；`unimplscan --root .` 自报「公共头入口 **449**」⇒ **443 ≠ 449** ⇒ 差 **6** 个 = 上面的 3 个粘连丢失 + 伞头的 3 个。⇒ 修正后的目标态：**两工具的公共入口名字集合逐个相等**（**集合差实测为空**，禁止用计数相减断言）。\n\n★ **潜伏的链接期风险（必须一并覆盖）**：`defined_in()` / `real_implementations()` / `generated_definitions()` **共用 `split_statements`** ⇒ 同一缺陷作用在 `.cpp` 上时，**真实实现会被漏认** ⇒ 生成器会给**已实现**的入口再出一份桩 ⇒ **链接期 multiple definition**（这正是 `tools/gen_stub.py` 头部记述的那类事故）。⇒ 修复必须**同一处**覆盖头与源两条路径，并**各配一条阳性对照**。\n\n★ **判据只许变严**：修正后 G11 的「缺失的实现」覆盖面**扩大** ⇒ 这是**收紧**，合法。但**不得**顺手改变 `--check` 的退出码语义（无缺失实现时仍 rc=0）。\n\n⚠ **写面**：仅 `tools/gen_stub.py` + `docs/DEFECTS/evidence/gen_stub_ppd_boundary.md`（新建）。⚠ **禁止**改 `src/**` · `include/**` · `tests/**` · `docs/BACKLOG/queue.json` · `txt/XF/**` · **其它 `tools/*.py`**（`tools/unimplscan.py` **只读**）。⚠ **不提交**（由负责人统一提交）。\n\n⚠ **必须在隔离副本里做**（`git worktree add`，**不用 `git archive`**）：主树此刻有**未提交的网格核心批** ⇒ 在主树改 `tools/gen_stub.py` 会让负责人的门禁读数变成**混合态**（假红/假绿都可能出现）。⚠ 工作副本起点 = `HEAD`（`181bc97`）⇒ 此时 `src/Mesh/Mesh/Stub.cpp` 仍含 8 个网格桩 ⇒ 你看到的桩数与主树不同 ⇒ **报告须写明你测的是哪个提交态**。\n✅ **2026-10-23 负责人验收通过**（裁定 229）：隔离副本交付 ⇒ 负责人**独立复核**并整合入主树 ⇒ `gen_stub --check` rc=0（公共头 **69**（含伞头）/ **入口 449** / 真实实现 **249** / 桩 **238** · **桩同步问题 0 处**）· `--selftest` **8/8** rc=0 · `unimplscan` rc=0（449 / 211 / 238）· ★ **负责人自算集合相等**（两向差集**均为空** ⇒ 逐名相等 ⇒ **211 + 238 = 449** ⇒ 工具输出**首次自洽**）· ★ **6 个原盲区入口全部可见** · ★ **`src/` 工作树零差异** ⇒ **既有 36 个生成桩逐字节未变**。★ **体例再犯**：工具 1203 → 1623 行 ⇒ 仓内 **37 处** `gen_stub.py:NNN` 引用漂移 ⇒ README 活指针**直接订正**、台账与证据件由**裁定 229 附内容定位表**覆盖 ⇒ **体例升级**：工具改动后**必须**同批产出**内容定位表**。",
       "blockedBy": null
+    },
+    {
+      "id": "PM003-STREAM-CLOSE-PROSE",
+      "title": "散文层契约缺口：**`include/XF/IO/Stream.h` 的 `XfStream_Close` 在失败矩阵块里有行，但本头找不到它的 `@return` 散文** ⇒ ⇒ `prose_matrix_check` 报 **PM003**（失败矩阵块列了该入口，但无散文可对账 ⇒ 该入口的失败语义**只存在于矩阵、不存在于散文**）⇒ ⇒ 全仓**唯一**一条 PM003（其余 314 处差异全是 PM002/PM004 的「矩阵宽于散文」形态 ⇒ 方向安全）⇒ ⇒ 这一条是**方向不安全**的：**只读 `@return` 的调用方拿不到任何失败语义** ⇒ 与 `G15-PM001-LEDGER` / `G15-PM002-CLASS` 同族但**更重**（PM002 是「矩阵比散文宽」⇒ 安全；PM003 是「矩阵有、散文完全没有」）⇒ ⇒ **归属：散文侧补 `@return`**（与 `Runtime/Session.h` 的 `XfSession_AskCheckpoint` 那条 PM002 的处置方向一致：矩阵比散文宽 ⇒ 补散文）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "负责人 2026-10-23 复核 CI 流水线交稿时的门禁读数复算（`tools/prose_matrix_check.py`）· PM003 命中 1 处 · 全仓唯一",
+      "owns": [
+        "include/XF/IO/Stream.h"
+      ],
+      "readScope": [
+        "include/XF/IO/Stream.h（**只读** XfStream_Close 的矩阵行 + 邻近入口的散文体例）",
+        "docs/DEFECTS/D-10-dense-rulings.md（**只读** 裁定 156⑥「共同纪律段」口径与裁定 50 的承诺集口径）",
+        "include/XF/Runtime/Session.h（**只读** XfSession_AskCheckpoint 的散文补法范例）"
+      ],
+      "acceptance": [
+        "python3 tools/prose_matrix_check.py --root .",
+        "python3 tools/failmatrix.py --root .",
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/abi.py --check --root ."
+      ],
+      "acceptCriteria": "① 只改 `include/XF/IO/Stream.h`（**唯一可写文件**）：为 `XfStream_Close` 补 `@return`/`@retval` 散文，**承诺集**须覆盖其失败矩阵行所列的**每一个**状态码（以该矩阵行为准，不多不少）② **散文侧补齐 ⇒ 不改矩阵行**（矩阵行是契约的另一面，改它就是改契约）③ **同批改**（裁定 51③：失败矩阵块与散文同批改）④ 变更记录补 rev（2026-10-23），措辞用「**失败矩阵块**」（**不得**写「入口失败矩阵」六字 ⇒ 门禁按全文首次出现锚定块 ⇒ 会假绿）；行号引用须与**当前 rev 的实际位置**一致 ⑤ **纯注释** ⇒ ABI 零漂移（剥掉 C 注释后代码与 HEAD **逐字节相同**）⑥ `prose_matrix_check` 的 **PM003 由 1 → 0**，且 **PM001 仍 0 / PM002 仍 11 / PM004 仍 302 / 总数由 314 → 313**（**逐项不得变**，除 PM003 自身）⑦ `failmatrix` 违规 **0** / 登记项逐项不变 ⑧ `lint 0` · `plancheck 0` · `abi --check` 快照一致（**零漂移**）⑨ ⚠ **不要 commit / 不要 git add / 不要 push**（提交由负责人统一做）⑩ ⚠ 若核实后发现该矩阵行**本身**就是错的（例如该入口不返状态码）⇒ **不要自行改矩阵行** ⇒ 交负责人裁定",
+      "notes": "⚠ **与 `G15-PM002-CLASS`（已 done · 裁定 54）不同族**：PM002 的处置是「单列一类、不判红」；本项的 PM003 **不可用分类消音**（它不是「噪声形态」而是**真的缺散文**）⇒ ⇒ 必须**补散文**，不得登记为「已知项」了事。⚠ 登记前已按主题搜既有项：`queue.json` 全文检索 `XfStream_Close` / `PM003` / `散文缺失` **零命中** ⇒ 本主题**无既有项覆盖** ⇒ 本项为**唯一**新立（不是重复项）。⚠ **PM002 11 处**为**存量**（方向安全、不判红、已在多处 notes 登记）⇒ **不另立项**；**PM002 14→11 / PM004 314→302 的基线漂移**（裁定 61 批与 `GATE-CODENAME-PROSE` 批之后未回写台账）**已由裁定 213 登记当前基线** ⇒ 本项**不负责**回改历史项的 acceptCriteria 快照（**历史不改写**）。",
+      "blockedBy": []
+    },
+    {
+      "id": "CI-SCHEDULE-ALIGN",
+      "title": "CI 调度对齐：仓内**第一份** CI 流水线（`.github/workflows/ci.yml` · 裁定 213 结案项 `GATE-CI-PIPELINE`）已落地，但它与正本 `txt/XF/16_测试与验证方法学.md §10.1` 的调度表**有 6 处未对齐** ⇒ ⇒ ① 三个 sanitize job 超时 90→**120** min（= 上调，可保留）② `fuzz` job **未接**（`16 篇 §10.1` 有它 · 语料为空 ⇒ `16 篇 A-104`）③ `windows` 只做 **MSVC**、未做 **MSVC2**（`16 篇 §10.1` 的 windows 行写「MSVC / MSVC2」）④ `perf` 的「**PR 触热路径**」**未实现**（只 schedule + workflow_dispatch）⑤ PR 档实际跑**全量** `gate_*` + release 全量 ⇒ 超出 `16 篇 §10.2①`「PR 门禁只跑 T1–T4 + G8（目标 ≤15 min）」⑥ `16 篇 §10.2④`「**消毒器不可用时，门禁的覆盖率必须说明**（§5.3 的规则 + §9.2 的 `live` 归零断言构成 Windows 侧的兜底）」**未实现**（windows job 只打印 SKIP 行，**未跑** `live` 归零断言、**未说明**覆盖率）⇒ ⇒ 本项是**对齐批**，不是重写批",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "负责人 2026-10-23 独立复核 `GATE-CI-PIPELINE` 交稿（裁定 213）· 逐条比对 `16 篇 §10.1` 调度表 + `§10.2` 分层原则",
+      "owns": [
+        ".github/workflows/ci.yml",
+        "docs/DEFECTS/evidence/ci_schedule_align_note.md"
+      ],
+      "readScope": [
+        ".github/workflows/ci.yml（**全文**）",
+        "txt/XF/16_测试与验证方法学.md（**只读** §10.1 调度表 + §10.2 分层原则 + §5.3 + §9.2）",
+        "txt/XF/24_安全与健壮性设计.md（**只读** §8.2/§8.3）",
+        "docs/DEFECTS/evidence/ci_pipeline_note.md（**只读** 上批交稿与偏离登记）"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "python3 tools/plancheck.py --root .",
+        "python3 tools/dispatch.py --check"
+      ],
+      "acceptCriteria": "① **逐项对齐 `16 篇 §10.1` 的九个 Job 行**（`gates`/`test`/`determinism`/`perf`/`sanitize`/`sanitize-undefined`/`sanitize-thread`/`fuzz`/`windows`）⇒ 缺的补上、触发条件与构型对齐；⚠ **超时只许放宽不放紧**（判据只许变严 ⇒ 超时上调是**放宽** ⇒ **须逐项登记理由**：只可写「实测耗时 × 余量」，**不得**再写「TIMEOUT 上限当作实际占用」那种失准因果（裁定 213 订正①））② `fuzz` job：**若语料仍为空**（`16 篇 A-104`）⇒ **按 `A-104` 的口径登记为「未验证」而不是造一个空跑 job**（`24 篇 §8.2`：未配反例测试的规则不得标为「通过」）③ `windows` 的 **MSVC2** 通道：若仓内无 MSVC2 构型可复用 ⇒ 登记为「依赖项缺失」并指明它依赖哪一项 ④ `perf` 的「PR 触热路径」：**要么实现**（路径级触发）**要么**按 `16 篇 §10.1` 原文订正触发条件（**改正本须走「正文 + 台账 + 变更记录」三处落地**）⑤ `16 篇 §10.2①`「PR 只跑 T1–T4 + G8（目标 ≤15 min）」：**要么**收窄 PR 档门禁集**要么**登记为「已知偏离 + 理由」⇒ ⚠ **收窄会降低覆盖 ⇒ 属判据放宽 ⇒ 须负责人裁定**（不得由组员自行决定）⑥ `16 篇 §10.2④`：windows job 必须**跑** `§9.2` 的 `live` 归零断言（若该断言已由仓内某个已注册门禁承载 ⇒ 指明它并让它在 windows 档真跑）**并**在汇总里**说明覆盖率**（哪几条门禁在 Windows 侧未覆盖、由什么兜底）⑦ **不改任何门禁工具与判据**（只改流水线 + 必要时改正本措辞）⑧ ⚠ **本流水线「从未真实运行」**（远端推送暂缓）⇒ 交付时必须**显式登记「未经真实运行验证」**，**不得**声称 CI 已绿 ⑨ ⚠ **不要 commit / 不要 git add / 不要 push**",
+      "notes": "⚠ **本项是 `GATE-CI-PIPELINE` 的后续对齐批**（流水线已建 ⇒ 但与正本调度表未对齐）⇒ **不是重复项**（主题 = 「调度对齐」，非「建流水线」）。⚠ **与 `GATE-REGISTER-MISSING` 的分工**：消毒器**可 SKIP 的门禁条目**由那项负责（`owns: tests/CMakeLists.txt`）；本项只管**流水线侧**（`.github/workflows/ci.yml`）⇒ ⇒ **写面不重叠** ⇒ ⇒ **可并行**。⚠ 判据⑤的「收窄 PR 门禁集」= **降低覆盖** = 放宽 ⇒ **须负责人裁定**，组员**不得**自行收窄。⚠ 远端推送暂缓 ⇒ 本项同样**无法实跑**。",
+      "blockedBy": []
     }
   ]
 }
