@@ -39,10 +39,17 @@
 #      2026-10-23  rev2  增列「真实实现 N」的构成披露（逐入口判桩形态）；
 #                    生成物逐字不变 ⇒ `GEN_VERSION` 仍为 rev1（改它会让
 #                    全部桩文件变旧 ⇒ `--check` 报「桩与头不同步」而假红）
+#      2026-10-23  rev3  修复「预处理指令跨行」盲区：① 指令按**逻辑行**整条
+#                    丢弃（`strip_directives`，含反斜杠续行）⇒ 宏体不再把
+#                    其后的声明/定义粘进同一条语句；② 头路径与源路径**同一处**
+#                    覆盖（`split_statements` 内部统一处理）；③ 伞头
+#                    `include/XF/XF.h` 进入覆盖面（但不产出桩文件）。
+#                    生成物逐字不变 ⇒ `GEN_VERSION` 仍为 rev1
 #==============================================================================
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import pathlib
 import re
 import sys
@@ -52,6 +59,13 @@ from dataclasses import dataclass, field
 GEN_VERSION = "rev1"
 GEN_MARK = "tools/gen_stub.py"      # 盒式头「生成」行的识别标记
 STUB_MARK = "XF_STUB_GENERATED"     # 文件内哨兵：--check 区分"生成的桩"与"真实实现"
+
+# ── 预处理指令的处置口径（模块级；`--legacy-pp` 可切到修复前的旧口径）────
+# ⚠ `"logical"` = 现行口径：指令按**逻辑行**整条丢弃（含反斜杠续行）。
+#   `"legacy"` = **修复前**口径：只丢指令的**首行**，续行留作「代码」⇒
+#   宏体会把其后的声明/定义粘进同一条语句 ⇒ 入口被吞。
+#   ⇒ 仅供 `--selftest` 做**阴性对照**（证明新口径的判别力来自修复本身）。
+_PP_MODE = "logical"
 
 
 class BuildManifestError(RuntimeError):
@@ -76,6 +90,15 @@ LAYER_CN: dict[str, str] = {
     "Post": "后处理", "Comp": "组件", "Runtime": "运行时",
     "IO": "数据交换",
 }
+
+# ── 伞头（聚合头）：`include/XF/XF.h` ────────────────────────────────────
+# ⚠ 伞头**不在层号表内**（它不属于任何一层，只是聚合 Core 契约）⇒ 不能按
+#   「头名即目录名」给它生成 `src/XF/XF/Stub.cpp`：那会造出一个**不在层号
+#   表内的新目录**，违反头目录镜像纪律（见 `module_dir` 上方的事故记述）。
+# ⇒ **处置（明确）**：伞头**进入覆盖面**（它的公共入口一样受「缺失的实现」
+#   判据约束），但**不产出桩文件**；伞头声明了未实现的入口 ⇒ **显式报出
+#   并判红**（不得静默忽略：那正是链接期 undefined reference 的来源）。
+UMBRELLA_REL = "XF.h"
 
 # ── 头 → 桩文件的目录映射：**一律用头名**，不做任何特例。
 #    早期版本给 `Mesh/Mesh.h`、`Field/Field.h` 映射到既有的 `Data/` 目录，
@@ -166,9 +189,94 @@ def strip_comments(text: str) -> str:
     return "".join(out)
 
 
-def split_statements(code: str) -> list:
+def strip_directives(text: str) -> str:
+    """删掉全部**预处理指令**（含反斜杠续行），**保持行数与列位置不变**。
+
+    ⚠ **为什么必须按「逻辑行」删**：一条 `#define` 的宏体可以跨多行（行尾
+      `\\` 续行）。若只删掉指令的**首行**，宏体就以「代码」身份留在语句
+      缓冲区里，把**其后的真实声明粘进同一条语句** ⇒ 那条声明随后被
+      `parse_decls` 的某条守卫**整条丢弃** ⇒ **公共入口从门禁视野里消失**。
+      症状链：实现丢了也不判红 → 推迟到链接期才炸 undefined reference。
+      ⇒ 实测受影响的入口（修前）：`XfDiag_FillText` / `XfDiag_AssertFail` /
+        `XfStatus_Segment`（见 `docs/DEFECTS/evidence/gen_stub_ppd_boundary.md`）。
+    ⚠ **保持行数与列位置**：声明的行号与报错定位都依赖原文位置；删字符会让
+      所有行号漂移，门禁报错指向错误的行 ⇒ 用**等长空格**替换被删内容。
+    ⚠ **字符串字面量里的 `#` 不是指令**（如 `"#define"`）⇒ 必须先做字面量
+      状态机，再判指令。
+    ⚠ 续行判定按「行末非空白字符是**奇数**个反斜杠」——偶数个反斜杠是
+      字面量里的**一个**反斜杠，不是续行符（C 的规则）。
+    """
+    out: list[str] = []
+    i, n = 0, len(text)
+    line_start_ws = True        # 本物理行至今只有空白 ⇒ 下一个非空白可能是指令
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            out.append(c)
+            line_start_ws = True
+            i += 1
+            continue
+        if c == "\"'":
+            quote = c
+            out.append(c)
+            i += 1
+            while i < n:
+                ch = text[i]
+                out.append(ch)
+                if ch == "\\" and i + 1 < n:
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                i += 1
+                if ch == quote:
+                    break
+                if ch == "\n":
+                    break
+            line_start_ws = False
+            continue
+        if c == "#" and line_start_ws:
+            # 整条**逻辑行**（首行 + 全部续行）抹成等长空格
+            j = i
+            while True:
+                k = j
+                while k < n and text[k] != "\n":
+                    k += 1
+                seg = text[j:k]
+                out.append(" " * len(seg))
+                tail = seg.rstrip()
+                nb = 0
+                while nb < len(tail) and tail[len(tail) - 1 - nb] == "\\":
+                    nb += 1
+                cont = (nb % 2) == 1            # 奇数个反斜杠 ⇒ 续行
+                if k >= n:
+                    j = k
+                    break
+                out.append("\n")
+                j = k + 1
+                if not cont:
+                    break
+            i = j
+            line_start_ws = True
+            continue
+        out.append(c)
+        if not c.isspace():
+            line_start_ws = False
+        i += 1
+    return "".join(out)
+
+
+def split_statements(code: str, pp_mode: str = "") -> list:
     """切成顶层语句（括号/花括号深度均为 0 处以 `;` 或 `}` 断句）。
 
+    ⚠ `pp_mode`：**预处理指令的处置口径**（默认取模块级 `_PP_MODE`）。
+      · `"logical"`（现行口径）= 指令按**逻辑行**整条丢弃（`strip_directives`）
+        ⇒ 宏体不再把其后的声明/定义粘进同一条语句 ⇒ 公共入口与真实实现
+        **都不再被吞**（修前实测漏 3 个公共入口 + 漏认 .cpp 里的真实实现 ⇒
+        后者会让生成器给**已实现**的入口再出一份桩 ⇒ 链接期 multiple
+        definition）。
+      · `"legacy"` = **修复前**口径（逐字保留旧行为：只丢指令的**首行**，
+        续行留作代码）⇒ **仅供 `--selftest` 做阴性对照**，用来证明新口径
+        的判别力来自修复本身，而不是夹具写错。
     ⚠ `extern "C" {` 的花括号**不计入深度**：XF 公共头全部函数声明都在
       `extern "C" {` 内，若把它当普通块，那些声明的深度恒为 1，一条都切
       不出来——而症状是"生成 0 个桩且不报错"，即最恶劣的假绿。
@@ -178,6 +286,9 @@ def split_statements(code: str) -> list:
       definition。故顶层 `}` 也是断点。
     ⚠ 结构体成员声明（`int64_t nodeNums;`）处深度 > 0，天然被排除。
     """
+    mode = pp_mode or _PP_MODE
+    if mode == "logical":
+        code = strip_directives(code)
     stmts: list = []
     buf: list[str] = []
     depth = 0
@@ -246,7 +357,9 @@ def split_statements(code: str) -> list:
             i += 1
             continue
         if c == "#" and at_stmt_start:
-            # 预处理指令整行丢弃（include/define/macro），它们不是声明
+            # **兜底**：指令的正式处置已上移到 `strip_directives`（逻辑行口径）。
+            # 这里只在 `pp_mode="legacy"`（修复前口径）下真正生效，或遇到
+            # `strip_directives` 未能覆盖的畸形输入 ⇒ 至少不把 `#` 当代码。
             while i < n and code[i] != "\n":
                 i += 1
             continue
@@ -466,8 +579,11 @@ def defined_in(path: pathlib.Path) -> set:
         code = strip_comments(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, OSError):
         return set()
-    code = "\n".join(ln for ln in code.splitlines()
-                     if not ln.lstrip().startswith("#"))
+    # ⚠ **不再按行首 `#` 过滤指令**：那会把一条宏的**续行**留成「代码」，
+    #   把其后的**函数定义**粘进同一条语句 ⇒ `statement_head` 截出来的签名
+    #   不对 ⇒ 真实实现被漏认 ⇒ 生成器给**已实现**的入口再出一份桩 ⇒
+    #   链接期 multiple definition。指令的处置已统一到 `split_statements`
+    #   （`strip_directives`，逻辑行口径）⇒ 头路径与源路径**同一处**覆盖。
     names: set = set()
     for stmt, _ in split_statements(code):
         head = statement_head(stmt)
@@ -609,8 +725,8 @@ def definitions_with_body(path: pathlib.Path) -> dict:
         code = strip_comments(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, OSError):
         return out
-    code = "\n".join(ln for ln in code.splitlines()
-                     if not ln.lstrip().startswith("#"))
+    # ⚠ 同 `defined_in`：指令**不在此**按行首 `#` 过滤（那会留下续行 ⇒ 粘连）。
+    #   统一交给 `split_statements` 的 `strip_directives`（逻辑行口径）。
     for stmt, _ in split_statements(code):
         head = statement_head(stmt)
         if not head.endswith(")") or "(" not in head:
@@ -968,12 +1084,18 @@ class Header:
     layer: int
     decls: list
     gaps: list = field(default_factory=list)
+    aggregate: bool = False     # 伞头：进覆盖面，但**不产出桩文件**（无层 ⇒ 无镜像目录）
 
 
 def collect_headers(inc: pathlib.Path) -> list:
     raw = {}
     for f in sorted(inc.rglob("*.h")):
         rel = f.relative_to(inc)
+        if rel.as_posix() == UMBRELLA_REL:
+            # 伞头：**单独收纳**，不按「层目录」过滤掉（它不在层号表内）。
+            # ⚠ 伞头进覆盖面但**不产出桩文件**（见 `UMBRELLA_REL` 的处置说明）。
+            raw[rel.as_posix()] = f.read_text(encoding="utf-8")
+            continue
         if rel.parts[0] not in LAYERS:
             print(f"  gen_stub: 跳过 {rel.as_posix()}（层目录不在层号表内）",
                   file=sys.stderr)
@@ -986,8 +1108,9 @@ def collect_headers(inc: pathlib.Path) -> list:
     for rel, text in raw.items():
         decls, gaps = parse_decls(text, opaque)
         headers.append(Header(rel=pathlib.PurePosixPath(rel),
-                              layer=LAYERS[rel.split("/")[0]],
-                              decls=decls, gaps=gaps))
+                              layer=LAYERS.get(rel.split("/")[0], -1),
+                              decls=decls, gaps=gaps,
+                              aggregate=(rel == UMBRELLA_REL)))
     return headers
 
 
@@ -1021,6 +1144,12 @@ def render_all(root: pathlib.Path, headers: list) -> tuple:
     dupes: set = set()
     conflicts: set = set()
     for h in headers:
+        if h.aggregate:
+            # 伞头：**不产出桩文件**（伞头无层 ⇒ 无「头目录镜像」位置 ⇒ 生成
+            # `src/XF/XF/Stub.cpp` 会造出一个**不在层号表内的新目录**）。
+            # 它的入口照样进入覆盖面：由 `run()` 的「缺失的实现」判据点名，
+            # 并由伞头披露行显式报出（**不静默忽略**）。
+            continue
         stubs: list = []
         for d in h.decls:
             if d.name in real or d.gap:
@@ -1054,6 +1183,11 @@ def report(root: pathlib.Path, headers: list) -> int:
     for h in headers:
         done = [d for d in h.decls if d.name in real]
         todo = [d for d in h.decls if d.name not in real]
+        if h.aggregate:
+            print(f"  {h.rel.as_posix():<34} 声明 {len(h.decls):>3} / "
+                  f"真实 {len(done):>3} / 待实现 {len(todo):>3}  → "
+                  f"（伞头：进覆盖面，**不产出桩文件**）")
+            continue
         path = target_path(root, h)
         mark = "—" if not todo else path.relative_to(root).as_posix()
         if todo:
@@ -1090,6 +1224,23 @@ def run(root: pathlib.Path, check: bool, strict_gaps: bool = False) -> int:
     total_entries = sum(len(h.decls) for h in headers)
     real = real_implementations(root / "src")
     stubbed = sum(len(names) for _, names in wanted.values())
+
+    # ── 伞头披露（**显式**，不静默）：伞头进覆盖面，但**不产出桩文件** ─────
+    # ⚠ 声明归属表：用于「缺失的实现」的报错点名**声明在哪个头**（伞头的
+    #   未实现入口据此单独点名 ⇒ 不得静默忽略）。
+    decl_owner: dict = {}
+    for h in headers:
+        for d in h.decls:
+            decl_owner.setdefault(d.name, h.rel.as_posix())
+    _prefix = "gen_stub --check: " if check else "gen_stub: "
+    for h in [x for x in headers if x.aggregate]:
+        _todo = sorted(d.name for d in h.decls if d.name not in real)
+        print(f"{_prefix}伞头 {h.rel.as_posix()}：{len(h.decls)} 个入口**进入覆盖面**；"
+              f"已实现 {len(h.decls) - len(_todo)} 个 / 待实现 {len(_todo)} 个；"
+              f"**伞头不产出桩文件**（伞头无层 ⇒ 无「头目录镜像」位置）"
+              + (f"；待实现入口：{'、'.join(_todo)}"
+                 f"（须在层内公共头声明并随该层实现，或补上真实实现）"
+                 if _todo else ""))
 
     if not check:
         changed, stale = 0, []
@@ -1156,8 +1307,12 @@ def run(root: pathlib.Path, check: bool, strict_gaps: bool = False) -> int:
     for name in sorted(set(generated) - declared - set(real)):
         sync_problems.append(f"多余的桩函数 {name}（公共头已无该声明）")
     for name in sorted(declared - have - gap_names):
+        extra = ""
+        if decl_owner.get(name) == UMBRELLA_REL:
+            extra = ("；**伞头声明**（伞头不产出桩文件 ⇒ 该入口须在层内公共头"
+                     "声明并随该层实现，或补上真实实现）")
         sync_problems.append(
-            f"缺失的实现 {name}（公共头有声明、无真实实现、也无桩）")
+            f"缺失的实现 {name}（公共头有声明、无真实实现、也无桩）{extra}")
     for p in sync_problems:
         print(f"  {p}")
     for p in gaps:
@@ -1177,7 +1332,255 @@ def run(root: pathlib.Path, check: bool, strict_gaps: bool = False) -> int:
     return 1 if (sync_problems or (gaps and strict_gaps)) else 0
 
 
+# =============================================================================
+# 量具自检（阳性对照 + 阴性对照）
+# =============================================================================
+# ⚠ 走**真实 CLI 路径**（子进程跑本脚本自身），与 `tools/unimplscan.py
+#   --selftest` / `tools/orphan_src.py --selftest` 同款 ⇒ 判据不靠
+#   「直接调函数」蒙混。
+# ⚠ 沙箱只落**系统临时目录**；**不写仓内任何受管基线**（`docs/ABI/`、
+#   `docs/BENCH/` 一律不碰）。
+
+# ── 夹具：最小样本「宏体后紧跟声明 / 函数定义」 ─────────────────────────
+# ⚠ 形态逐字照抄真树里出问题的那类（`include/XF/Core/Diag.h` 的
+#   `#define XF_DIAG_TEXT(rec, ...)` + 其后的 `XfDiag_FillText` 声明）：
+#   宏体**跨行**（行尾 `\` 续行）且**无分号** ⇒ 修复前把声明/定义粘走。
+_FIX_HEADER = (
+    "#ifndef XF_FIXTURE_H\n"
+    "#define XF_FIXTURE_H\n"
+    "\n"
+    "#define XF_FIXTURE_TEXT(rec, ...)                                            \\\n"
+    "    (XfFixture_FillText((rec)->text, sizeof((rec)->text), __VA_ARGS__))\n"
+    "\n"
+    "int32_t XfFixture_FillText(char* buf, int32_t cap, const char* fmt, ...);\n"
+    "\n"
+    "int32_t XfFixture_Plain(int32_t v);\n"
+    "\n"
+    "int32_t XfFixture_Src(int32_t v);\n"
+    "\n"
+    "#endif /* XF_FIXTURE_H */\n"
+)
+
+# ⚠ 源路径夹具：`XfFixture_Plain` 的**定义**被宏体粘住（头路径侧被粘的是
+#   `XfFixture_FillText` 的**声明**）⇒ 旧口径认不出这个真实实现 ⇒ 生成器
+#   会给**已实现**的入口再出一份桩 ⇒ 链接期 multiple definition。
+#   `XfFixture_Src` 是**正常**声明 + **正常**定义 ⇒ 阴性对照（两种口径下
+#   都不得被判成待桩 ⇒ 证明对照不是恒真）。
+_FIX_SOURCE = (
+    "#define XF_FIXTURE_SHIFT(x)                                                  \\\n"
+    "    ((x) + 1)\n"
+    "\n"
+    "int32_t XfFixture_Plain(int32_t v)\n"
+    "{\n"
+    "    return XF_FIXTURE_SHIFT(v);\n"
+    "}\n"
+    "\n"
+    "int32_t XfFixture_Src(int32_t v)\n"
+    "{\n"
+    "    return v;\n"
+    "}\n"
+)
+
+# 伞头夹具：伞头声明了一个**未实现**的入口（⇒ 必须被显式报出，不得静默忽略）
+_FIX_UMBRELLA = (
+    "#ifndef XF_XF_H\n"
+    "#define XF_XF_H\n"
+    "\n"
+    "#ifdef __cplusplus\n"
+    "extern \"C\" {\n"
+    "#endif\n"
+    "\n"
+    "int32_t XfFixture_Version(void);\n"
+    "\n"
+    "#ifdef __cplusplus\n"
+    "}\n"
+    "#endif\n"
+    "\n"
+    "#endif /* XF_XF_H */\n"
+)
+
+# 层内头夹具（伞头沙箱用）：声明一个未实现入口 ⇒ 应当**照常**产出层内桩
+_FIX_LAYER_HEADER = (
+    "#ifndef XF_FIXTURE_LAYER_H\n"
+    "#define XF_FIXTURE_LAYER_H\n"
+    "\n"
+    "int32_t XfFixture_Layer(int32_t v);\n"
+    "\n"
+    "#endif /* XF_FIXTURE_LAYER_H */\n"
+)
+
+_FIX_LAYER_SOURCE = (
+    "int32_t XfFixture_Other(int32_t v)\n"
+    "{\n"
+    "    return v;\n"
+    "}\n"
+)
+
+
+def _selftest_sandbox(base: pathlib.Path, umbrella: bool = False) -> pathlib.Path:
+    """造一份最小树（沙箱只落系统临时目录）。
+
+    ⚠ 夹具必须让 `built_sources()` 读得出构建成员，否则 `run()` 走
+      `BuildManifestError` 分支（rc=2）⇒ 断言全部落空、看不出是判据问题。
+    """
+    (base / "include" / "XF" / "Core").mkdir(parents=True, exist_ok=True)
+    (base / "src" / "Core").mkdir(parents=True, exist_ok=True)
+    (base / "include" / "XF" / "Core" / "Fixture.h").write_text(
+        _FIX_HEADER, encoding="utf-8")
+    (base / "src" / "Core" / "Fixture.cpp").write_text(
+        _FIX_SOURCE, encoding="utf-8")
+    (base / "src" / "CMakeLists.txt").write_text(
+        "Core/Fixture.cpp\n", encoding="utf-8")
+    if umbrella:
+        (base / "include" / "XF" / "XF.h").write_text(
+            _FIX_UMBRELLA, encoding="utf-8")
+        (base / "include" / "XF" / "Core" / "Layer.h").write_text(
+            _FIX_LAYER_HEADER, encoding="utf-8")
+        (base / "src" / "Core" / "Layer.cpp").write_text(
+            _FIX_LAYER_SOURCE, encoding="utf-8")
+        (base / "src" / "CMakeLists.txt").write_text(
+            "Core/Fixture.cpp\nCore/Layer.cpp\n", encoding="utf-8")
+    return base
+
+
+def selftest(root: pathlib.Path) -> int:
+    """量具自检：**阳性对照**（宏体后紧跟声明/定义 ⇒ 必须认得出）
+    + **阴性对照**（修复前的旧口径 ⇒ 必须认不出 ⇒ 证明对照有判别力）。
+
+    ⚠ 走**真实 CLI 路径**（子进程跑本脚本自身）⇒ 判据不靠「直接调函数」
+      蒙混；旧口径用 `--legacy-pp` 走**同一条 CLI 路径**（不是另写一份
+      模拟器）⇒ 对照公平。
+    ⚠ 沙箱只落**系统临时目录**；**不写仓内任何受管基线**。
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    results: list = []
+
+    def check(name: str, ok: bool, detail: str) -> None:
+        results.append((name, ok, detail))
+        print(f"[selftest] {'✔' if ok else '✘'}  {name}：{detail}")
+
+    def cli(base: pathlib.Path, extra: list = ()) -> tuple[int, str]:
+        cmd = [sys.executable, str(pathlib.Path(__file__).resolve()),
+               "--root", str(base)] + list(extra)
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+    def stub_names(out: str) -> list:
+        """从「缺失的桩文件 …（本应含 N 个入口的桩：a、b）」里取出入口名。
+
+        ⚠ 取**待桩名单**而不是「缺失的实现」名单：待桩名单 = 「头有声明
+          **且** 当前没有真实实现」的入口 ⇒ **已实现却被漏认**的入口正好
+          落在这里（那正是 multiple definition 的来源）。
+        """
+        names: list = []
+        for m in re.finditer(r"缺失的桩文件[^\n]*（本应含 \d+ 个入口的桩：([^）]*)）",
+                             out):
+            names += [s for s in m.group(1).split("、") if s]
+        return names
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="xf-genstub-selftest-"))
+    try:
+        # ① **旧口径（修复前）**：宏体后的声明**认不出** ⇒ 阳性对照有判别力
+        rc_old, out_old = cli(_selftest_sandbox(tmp / "old"),
+                              ["--check", "--legacy-pp"])
+        old_stubs = stub_names(out_old)
+        check("① 旧口径判红（头路径 · 阳性对照的判别力）",
+              "XfFixture_FillText" not in out_old and "XfFixture_Plain" in out_old,
+              f"旧口径**漏认** XfFixture_FillText（宏体粘连）；"
+              f"同一夹具里的普通声明 XfFixture_Plain 仍认得出 ⇒ 对照不是恒真"
+              f"（rc={rc_old}）")
+
+        # ② **新口径**：同一夹具 ⇒ 必须认得出
+        rc_new, out_new = cli(_selftest_sandbox(tmp / "new"), ["--check"])
+        new_stubs = stub_names(out_new)
+        check("② 新口径判绿（头路径）",
+              "缺失的实现 XfFixture_FillText" in out_new,
+              f"新口径**认出** XfFixture_FillText（宏体不再粘连）；"
+              f"待桩名单 = {new_stubs}（rc={rc_new}）")
+
+        # ③ **旧口径在源路径上也漏认真实实现** ⇒ 生成器会给**已实现**的入口
+        #    再出一份桩 ⇒ 链接期 multiple definition（修前事故形态）
+        check("③ 旧口径漏认真实实现（源路径）",
+              "XfFixture_Plain" in old_stubs and "真实实现 1 个" in out_old,
+              f"旧口径把**已实现**的 XfFixture_Plain 判成待桩（待桩名单 = "
+              f"{old_stubs}）⇒ 会再出一份桩 ⇒ 链接期 multiple definition")
+
+        # ④ **新口径在源路径上认得出真实实现** ⇒ 不再误报、也不再多出桩
+        check("④ 新口径认出真实实现（源路径）",
+              "XfFixture_Plain" not in new_stubs and "真实实现 2 个" in out_new,
+              f"新口径认出 XfFixture_Plain 的真实实现（待桩名单 = {new_stubs}，"
+              f"真实实现 2 个）⇒ 不再多出桩（rc={rc_new}）")
+
+        # ⑤ 阴性对照：**正常**声明 + **正常**定义 ⇒ 两种口径下都不得被判成
+        #    待桩（证明上面几条不是恒真）
+        check("⑤ 阴性对照（正常声明/定义不受影响）",
+              "XfFixture_Src" not in old_stubs and "XfFixture_Src" not in new_stubs,
+              f"正常实现 XfFixture_Src 在两种口径下都不被判成待桩"
+              f"（旧 {old_stubs} / 新 {new_stubs}）")
+
+        # ⑥ 伞头：进入覆盖面 **且** 未实现的入口被**显式报出**（不静默忽略）
+        rc_umb, out_umb = cli(_selftest_sandbox(tmp / "umb", umbrella=True),
+                              ["--check"])
+        check("⑥ 伞头进入覆盖面并显式报出未实现入口",
+              "XfFixture_Version" in out_umb and "伞头" in out_umb,
+              f"伞头入口 XfFixture_Version 被显式点名（rc={rc_umb}）")
+
+        # ⑦ 伞头**不得**产出桩文件（无层 ⇒ 无「头目录镜像」位置）
+        gen_base = _selftest_sandbox(tmp / "gen", umbrella=True)
+        rc_gen, out_gen = cli(gen_base)
+        src_root = gen_base / "src"
+        stray = sorted(p.relative_to(gen_base).as_posix()
+                       for p in src_root.rglob("*")
+                       if p.is_file()
+                       and any(part.upper().startswith("XF")
+                               for part in p.relative_to(src_root).parts[:-1]))
+        layer_stub = src_root / "Core" / "Layer" / "Stub.cpp"
+        check("⑦ 伞头不产出桩文件（层内头照常产出）",
+              not stray and layer_stub.is_file(),
+              f"无 src/XF*/ 桩文件（stray={stray}）；层内头仍产出 "
+              f"{layer_stub.relative_to(gen_base).as_posix()}（rc={rc_gen}）")
+
+        # ⑧ **树级集合相等**：gen_stub 入口集合 == unimplscan 入口集合
+        #    ⚠ **集合相等**（不是计数相等）：两个方向的差集都**打印出来**，
+        #      空差集本身也要有输出（不能只报一个布尔值）。
+        inc = root / "include" / "XF"
+        us_path = root / "tools" / "unimplscan.py"
+        if not inc.is_dir() or not us_path.is_file():
+            check("⑧ 集合相等（gen_stub ↔ unimplscan）", False,
+                  f"判据前提缺失：{inc.as_posix()} 或 {us_path.as_posix()} 不存在")
+        else:
+            spec = importlib.util.spec_from_file_location(
+                "xf_selftest_unimplscan", us_path)
+            us = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(us)
+            gs_names = {d.name for h in collect_headers(inc) for d in h.decls}
+            us_names = us.collect_entries(inc)
+            only_gs = sorted(gs_names - us_names)
+            only_us = sorted(us_names - gs_names)
+            print(f"[selftest]   gen_stub 入口 {len(gs_names)} 个 / "
+                  f"unimplscan 入口 {len(us_names)} 个")
+            print(f"[selftest]   差集 gen_stub - unimplscan = {only_gs}"
+                  f"（{len(only_gs)} 个）")
+            print(f"[selftest]   差集 unimplscan - gen_stub = {only_us}"
+                  f"（{len(only_us)} 个）")
+            check("⑧ 集合相等（gen_stub ↔ unimplscan）",
+                  not only_gs and not only_us,
+                  f"两向差集均为空（gen_stub {len(gs_names)} / "
+                  f"unimplscan {len(us_names)}）")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    failed = sum(1 for _, ok, _ in results if not ok)
+    print(f"[selftest] 合计 {len(results)} 项，失败 {failed}")
+    return 1 if failed else 0
+
+
 def main() -> int:
+    global _PP_MODE
     ap = argparse.ArgumentParser(
         description="XF G11：按公共头生成骨架期桩（恒返回 XF_NOT_IMPLEMENTED）")
     ap.add_argument("--root", default=".", help="仓库根目录")
@@ -1188,8 +1591,24 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="等同 --check")
     ap.add_argument("--strict-gaps", action="store_true",
                     help="把「公共头契约缺口」也按判红处理（默认只告警）")
+    ap.add_argument("--legacy-pp", action="store_true",
+                    help="**修复前的旧口径**（预处理指令只丢首行 ⇒ 宏体把其后的"
+                         "声明/定义粘走 ⇒ 覆盖面更小）——**不得**用于门禁；"
+                         "仅供 `--selftest` 做对照")
+    ap.add_argument("--selftest", action="store_true",
+                    help="量具自检：阳性对照（宏体后紧跟声明/定义 ⇒ 必须认得出）"
+                         "+ 阴性对照（修复前旧口径 ⇒ 必须认不出）"
+                         "+ 伞头处置 + gen_stub↔unimplscan 集合相等")
     args = ap.parse_args()
     root = pathlib.Path(args.root).resolve()
+    if args.selftest:
+        # ⚠ 自检的**树级**对照（第 ⑧ 项）固定用**现行口径**；旧口径只由自检
+        #   自己 spawn 的子进程显式带 `--legacy-pp` 触发 ⇒ 两种口径永远可比。
+        return selftest(root)
+    if args.legacy_pp:
+        _PP_MODE = "legacy"
+        print("gen_stub: ⚠ **旧口径**（预处理指令只丢首行）——覆盖面比修复前小，"
+              "**不得**用于门禁；仅供自检对照。", file=sys.stderr)
     if args.report:
         inc = root / "include" / "XF"
         headers = collect_headers(inc) if inc.is_dir() else []

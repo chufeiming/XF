@@ -4910,3 +4910,59 @@
 - **裁定 ⑥（队列）**：`S2-MESH-CORE-IMPL` / `S2-MESH-CORE-TEST` ⇒ **done**；新立 `GATE-GENSTUB-PPD-BOUNDARY`（工具盲区 · 已派工）；`05 篇 G-05-12` 登记（**族参数 + 连接长度**随 `ELEM-BEAM-CONTRACT-BATCH` 公共面合批兑现）。
 
 **关联章节**：`src/Mesh/Mesh/{MeshCore,MeshQuery,MeshDof}.cpp` + `MeshInternal.h`（新建 · 层内接缝私有头）· `src/Mesh/Mesh/Stub.cpp`（生成器重生成 · 8 → 1 入口）· `tests/Unit/Mesh/TestMesh.cpp`（新建 · 135 断言 · 4 项 PENDING）· `tests/Unit/TestCore.cpp:317-347`（`CaseStubContract` 修订 rev4）· `include/XF/Mesh/Mesh.h:210`（`XfMesh_Create` 冻结签名）· `:175-183`（`XfMeshStat` 六字段）· `:233`（`XfMesh_Stats` 的 `XF_BAD_PARAM` 承诺）· `:243` vs `:188-192`（互斥散文）· `include/XF/Core/{Diag,Status}.h`（宏粘连点）· `include/XF/XF.h`（伞头 · 不在 `LAYERS`）· `tools/gen_stub.py:65`（`LAYERS`）· `tools/gen_stub.py:169`（`split_statements`）· `txt/XF/05_网格与离散化设计.md:1191`（G-05-12）· 裁定 224（网格核心拆批）· 裁定 227（G11 盲区同族）。
+
+## 裁定 229：**`GATE-GENSTUB-PPD-BOUNDARY` 验收** —— **通过**（负责人**独立复核** · 隔离副本落地）· ★ **G11 盲区关闭**：6 个公共入口重新进入 G11 覆盖面 ⇒ ⇒ **工具输出首次自洽**（**211 + 238 = 449**）· ★ **既有 36 个生成桩文件逐字节未变** · ★ **体例再犯**：工具改动 ⇒ 仓内 **37 处** `gen_stub.py:NNN` 行号引用漂移 ⇒ ⇒ 附**内容定位表**
+
+- **报出来源**：**组员交稿**（`bg_c4dc7705` · 隔离副本 `E:\MiniMax\XF-worktree\genstub-ppd`）⇒ ⇒ **负责人独立复核**（主树整合后亲跑）：`gen_stub --check` rc=0（**公共头 69**（含伞头）/ **入口 449** / 真实实现 **249** / 桩 **238** · **桩同步问题 0 处**）· `--selftest` **8/8** rc=0 · `unimplscan --root .` rc=0（公共头入口 449 / 非桩覆盖 211 / 仅桩 238）· ★ **负责人自算集合相等**（**不采信组员脚本**）：两向差集 **均为空** ⇒ **集合逐名相等** ⇒ ⇒ **211 + 238 = 449** ⇒ **工具输出首次自洽**（修正前 443 与 449 不自洽）· ★ **6 个原盲区入口全部可见**（`XfDiag_FillText` · `XfDiag_AssertFail` · `XfStatus_Segment` · `XfVersion_Ask` · `XfAbi_Version` · `XfBuild_Ask`）· ★ **`src/` 工作树零差异** ⇒ **既有 36 个生成桩文件逐字节未变**（`GEN_VERSION` 保持 `rev1` ⇒ 不触发「全部桩变旧」假红）· ★ **真实实现 249 = 公共面命中 211 + 非公共面 38**（后者含 3 个层内接缝 `XfMeshInt_Resolve` / `XfDofMapInt_Resolve` / `XfMeshInt_InvalidateDofMaps`）⇒ ⇒ **README §9 的「非桩实现」数是这两个数的和**，读时须注明。
+- **⚠ 裁定 ①（根因修复的形状 —— 一处改动同时覆盖头路径与源路径）**：新增 `strip_directives()`（`gen_stub.py:192-267` · 按**逻辑行**整条丢弃预处理指令，含 `\` 续行，等长空格替换 ⇒ **行号不变**）⇒ ⇒ `split_statements()`（`gen_stub.py:268-380`）内部统一调用 ⇒ ⇒ **头路径与源路径同一处覆盖** ⇒ ⇒ 删掉 `defined_in()` / `definitions_with_body()` 里「按行首 `#` 过滤」的旧代码（**它正是留下续行的元凶**）⇒ ⇒ **链接期 multiple definition 的潜伏风险同时消除**。
+- **⚠ 裁定 ②（伞头处置 —— 采信组员方案）**：伞头 `XF.h` **进入覆盖面**（3 个入口）但**不生成桩** ⇒ ⇒ `module_dir()` = 头名 ⇒ 若为伞头出桩会产出 `src/XF/XF/Stub.cpp`（**不在层号表内的新目录** ⇒ 违反「头目录镜像」纪律）⇒ ⇒ 采信「**跳过伞头的桩生成**」；⇒ ⇒ 伞头若声明**未实现**的入口 ⇒ **显式报出**（**判红，不静默**）⇒ ⇒ **「只报告不判红」不可接受**（否则又是一个静默缺口）。
+- **⚠ 裁定 ③（★ 体例再犯：工具改动 ⇒ 行号引用漂移 —— 已处理）**：`gen_stub.py` 由 **1203 行增至 1623 行**（+420）⇒ ⇒ 仓内 **37 处** `gen_stub.py:NNN` 引用**全部漂移**（README 1 · 台账 12 · 证据件 24）⇒ ⇒ **处置**：① **README 是活指针 ⇒ 直接订正**（`gen_stub.py:529-546` ⇒ `:645-664`）；② **台账历史行不改写**（纪律）⇒ ⇒ 在本裁定附**内容定位表**（下表）供逐处复核；③ **证据件**同理 ⇒ 由本表覆盖 ⇒ ⇒ ★ **这是裁定 225 ④ 立下的体例的**第二次**生效** ⇒ ⇒ ⇒ **体例升级**：工具改动后，**必须**同批产出**内容定位表**（不只是「同批订正行号」）⇒ ⇒ **登记为开口项**（见裁定 ⑤ ⑧）。
+- **⚠ 裁定 ④（四口径对齐完成 —— 本裁定的收口）**：ABI `FN` **450** 条（含 1 条函数指针 typedef ⇒ **普通函数声明 449**）= `unimplscan` **449** = `gen_stub`（修正后）**449** ⇒ ⇒ **三个口径首次对齐到 449** ⇒ ⇒ **仍禁止相减**（基集与识别规则各不相同，今日相等是**实测事实**不是授权）。
+- **⚠ 裁定 ⑤（反向风险 · 逐条）**：
+  ① ★ **`--selftest` 未注册进 ctest**（`tests/CMakeLists.txt` 不在本批写面）⇒ ⇒ 该自检目前**只能手工跑** ⇒ ⇒ **另立接线项**（登记 `GATE-GENSTUB-SELFTEST-CTEST`）。
+  ② ★ **`--legacy-pp` 是诊断档**（覆盖面更小 · 旧口径）⇒ ⇒ 已打印「不得用于门禁」⇒ ⇒ **禁止**把它接进 ctest 当门禁。
+  ③ ★ **伞头不入层号表 ⇒ `depscan` 等按层分组的工具看不见它** ⇒ ⇒ 本轮**未**改 `LAYERS`（改它会牵动 `depscan` 的层号表 ⇒ 跨工具口径）⇒ ⇒ **开口项**（登记见 ⑧）。
+  ④ ★ **工具行数 +420** ⇒ ⇒ 除行号外，**函数签名也变了**（`split_statements(code, pp_mode="")`）⇒ ⇒ 任何**外部调用** `gen_stub` 内部函数的脚本都需复核（仓内 `orphan_src.py --cross-check` import 了 `gen_stub` ⇒ **已实测 rc=0**）。
+  ⑤ ★ **本批未跑消毒器**（Python 侧不适用）⇒ ⇒ 未实测项如实标注。
+  ⑥ ★ **6 个入口的实现本来就都在** ⇒ ⇒ 本修复**不改变任何实现**，只恢复**可见性** ⇒ ⇒ ⇒ **「盲区」≠「缺陷」**：实现没丢，是**量具看不见** ⇒ ⇒ 这正是「静默缺口」形态的典型（问题本会在链接期才暴露）。
+  ⑦ ★ **`GEN_VERSION` 未提升**（保持 `rev1`）⇒ ⇒ 既有桩文件**逐字节不变** ⇒ ⇒ 这是**有意的**：提升它会让 36 个桩全部变旧 ⇒ 假红。
+  ⑧ ★ **体例缺口**：工具改动后的「内容定位表」目前是**人工产出**（本次 27 个锚点）⇒ ⇒ 未工具化 ⇒ ⇒ **开口项**：应为 `gen_stub.py` 加一个「输出自身锚点定位表」的子命令 ⇒ ⇒ 否则每次工具改动都要重做一次人工表（本次成本高）⇒ ⇒ **登记为开口项**。
+- **裁定 ⑥（队列）**：`GATE-GENSTUB-PPD-BOUNDARY` ⇒ **done**；证据件 `gen_stub_ppd_boundary.md` 登记进索引（裁定号 **229**）；★ **自检接线并入既有项** `GATE-REGISTER-MISSING`（**不另立** —— 与该项**同文件同性质**：把工具注册进 ctest）⇒ ⇒ 该项判据增补「⑦ `gen_stub --selftest` 一并注册」。⇒ ⇒ **本轮我曾两次新建重复队列项**（版本三元组 · 自检接线）⇒ ⇒ ⇒ **新立体例**（`AGENTS.md §7` ⑱）：**登记队列项前必须先按「主题」搜既有项**（不能只按 id 搜）⇒ ⇒ 两次都是「既有项已覆盖同一主题」⇒ ⇒ **合并**而非新建。
+
+### 附表（属裁定 229）· `tools/gen_stub.py` **内容定位表**（旧行号 ⇒ 新行号）
+
+⚠ 本表**按符号定义内容搜索**生成，**不靠算术** ⇒ 工具再次改动时本表**同样会过期** ⇒ ⇒ **复算命令**：
+`python3 - <<'PY'` + 逐个 `re.search(r'^def <名字>', 内容)` ⇒ 取行号（见 `%TEMP%\xf_refmap.py` 形态）。
+
+| 锚点 | 旧引用 | 新行号 |
+|---|---|---|
+| `GEN_VERSION` / `GEN_MARK` | `:52-53` | **59** |
+| `STUB_MARK` | `:55` | **61** |
+| `LAYERS`（层号表） | `:65-69` | **79-84** |
+| `module_dir()` | `:85-86` | **108-110** |
+| `strip_comments()` | `:120` | **143** |
+| `class Decl` | `:99` | **122** |
+| `strip_directives()`（**新增**） | — | **192-267** |
+| `split_statements()` | `:169` | **268-380** |
+| `fnptr_typedef_names()` | `:268` | **381** |
+| `parse_decls()` | `:349` | **462-512** |
+| `opaque_types()` | `:400` | **513** |
+| `by_value_opaque()` | `:410` | **523** |
+| `is_generated()` | `:435` | **548** |
+| `defined_in()` | `:463` | **576-600** |
+| `built_sources()` | `:485` | **601-637** |
+| `in_build()` | `:522` | **638** |
+| `real_implementations()` | `:529-546` | **645-664** |
+| `generated_definitions()` | `:549` | **665** |
+| `real_composition()` | `:655` | **771-798** |
+| `report_real_composition()` | `:683` | **799** |
+| `render_stub()` | `:764` | **880** |
+| `class Header` | `:966` | **1082** |
+| `collect_headers()` | `:973` | **1090** |
+| `target_path()` | `:994` | **1117** |
+| `render_all()` | `:1011` | **1134** |
+| `report()` | `:1046` | **1175** |
+| `run()` | `:1071` | **1205** |
+| `main()` | `:1180` | **1582** |
+
+**关联章节**：`tools/gen_stub.py`（`strip_directives` · `split_statements` · `collect_headers` · `render_all` · `run`）· `docs/DEFECTS/evidence/gen_stub_ppd_boundary.md`（新建 · 291 行）· `docs/DEFECTS/evidence/mesh_core_stat.md`（§2 根因证据 · §3 四口径）· `README.md §9`（数字刷新 + 活指针订正）· 裁定 225 ④（体例首次生效）· 裁定 228 ④（盲区登记）· 裁定 228 ⑦（四口径）。
