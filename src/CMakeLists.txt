@@ -184,7 +184,7 @@ target_include_directories(xf_linalg PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Linalg)
 
 # ── L3 Mesh：数据模型 / 拓扑 / 缝合 / 修复 / 编号 / 质量 / 对称化 ─────────
 xf_add_library(xf_mesh SOURCES
-    Mesh/Data/Stub.cpp
+    Mesh/Mesh/ElemInfo.cpp
     Mesh/Mesh/Stub.cpp
     Mesh/Quality/Stub.cpp
     Mesh/Renumber/Stub.cpp
@@ -198,8 +198,8 @@ target_compile_definitions(xf_mesh PRIVATE XF_LAYER=3)
 
 # ── L4 Field：场量描述 / DOF 映射 / 边界条件 ─────────────────────────────
 xf_add_library(xf_field SOURCES
-    Field/Data/Stub.cpp
-    Field/Data/Field.cpp
+    Field/Field/Stub.cpp
+    Field/Field/FieldCore.cpp
     Field/Boundary/Stub.cpp
     Field/DofReorder/Stub.cpp
 )

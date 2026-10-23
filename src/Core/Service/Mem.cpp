@@ -22,11 +22,25 @@
  *
  *      **峰值统计是 O(1) 的**：used 与 peak 都存内存，每次分配只做两次整数
  *      比较。若改成"查询时遍历统计"，基准工具就会把统计成本算进被测时间。
+ *
+ *      **计量口径（rev3 · D-10 裁定 214 ①）—— 三个口径必须互相对齐**：
+ *          · **宿主字节口径**（`XfMem_Stats`）：记**实际向宿主要到的字节**
+ *            （`RoundUp` 之后）⇒ 单次少记量归零；arena **块**在 `ArenaGrow`
+ *            记入、在 `XfArena_Destroy` **对称递减**（堆侧递减仍缺尺寸 ⇒ 仍
+ *            是已知能力缺口，见 `Mem.h` 的 `@warning`）。
+ *          · **Arena 全域口径**（`XfArena_Stat`）：`used` = **各块 `used`
+ *            之和**、`peak` = **全域已用峰值** ⇒ 与 `capacity` **同口径** ⇒
+ *            ⇒ **扩块时 `used` 不再下降**（旧口径取 head 单块 ⇒ 扩块瞬间
+ *            3648 → 576 ⇒ 多块场景低报 57%~72%）。
+ *          · ⚠ **载荷不重复计入宿主字节口径**：载荷字节**已含在**块的宿主
+ *            字节里（块记 / 块减）⇒ 再记一次 = **双计** ⇒ 载荷计入的是
+ *            **Arena 全域口径**（`used` / `peak`）。
  *------------------------------------------------------------------------------
  *  依赖:   core/mem、core/status、core/diag
  *  导出:   XfMem_SetHost、XfMem_Alloc、XfMem_Free、XfMem_Stats、
  *          XfMem_ResetPeak、XfMemHost_Count、XfArena_* 全族
- *  不变量: Arena 块全部 64 字节对齐；used 单调不减（Reset 时归零）
+ *  不变量: Arena 块全部 64 字节对齐；**全域 `used` 单调不减**（`Reset` 时回到
+ *          「各块块头之和」—— **不是 0**：载荷必须跳过块头，见 D-01）
  *  线程:   XfMem_Stats/XfMemHost_Count thread-safe；XfArena 为 ctx-confined
  *------------------------------------------------------------------------------
  *  变更:
@@ -41,6 +55,30 @@
  *                        曲线表」时首次撞上（族私有状态块约 19 KB ≫ 分析 Arena
  *                        首块）⇒ **不修则分析级族私有块无法分配**。
  *                        ⚠ **公共面零变化**（纯实现内）⇒ ABI 零贡献。
+ *      2026-10-23  rev3  **计量口径三处订正**（D-10 裁定 214 ① · **纯实现内 ·
+ *                        ABI 零漂移** —— 公共头 `Mem.h` 一字未动）：
+ *                        ① `XfArena_Stat` 的 `used` 改为**全域已用**（各块
+ *                          `used` 之和，O(1) 维护于 `usedTotal`）、`peak` 改为
+ *                          **全域已用峰值**（跨块累加维护于 `peakUsed`）⇒ ⇒ 与
+ *                          `capacity`（各块容量之和）**同口径** ⇒ ⇒ **扩块时
+ *                          `used` 不再下降**（旧口径取 head 单块 ⇒ 扩块瞬间
+ *                          3648 → 576 ⇒ 多块场景低报 57%~72%）。
+ *                        ② `NoteAlloc` 记的字节改为**实际向宿主要到的字节**
+ *                          （`HostBytes()` = `RoundUp` 之后）⇒ ⇒ **单次少记量
+ *                          归零**（旧口径记请求字节 ⇒ 每次少记 ∈ [0,63] B）。
+ *                        ③ arena **载荷**计入 **Arena 全域口径**（`usedTotal` /
+ *                          `peakUsed` ⇒ 非 head 块的载荷不再「看不见」）；
+ *                          ⚠ **不**单独记进宿主字节口径 —— 载荷字节已含在块的
+ *                          宿主字节里 ⇒ 再记一次 = **双计**（反向风险：峰值虚高）。
+ *                        ④ `XfArena_Destroy` 对**对称递减**（块按 `HostBytes(
+ *                          b->capacity)` 减、Arena 对象按 `HostBytes(sizeof(
+ *                          XfArena))` 减 ⇒ 与 `ArenaGrow` / `XfMem_Alloc` 的
+ *                          记账**同源同量**）⇒ ⇒ arena 块字节不再「只进不出」。
+ *                        ⚠ **反向风险**：堆级 `liveBytes` 的语义因此**改变**
+ *                          （不再是纯累计：arena 部分会随销毁回落）⇒ 公共头
+ *                          `Mem.h` 的散文**须按落地后的实现改写**
+ *                          （`DOC-MEM-RESETPEAK-PROSE` 单批 · 本单不碰公共面）。
+ *                        ⚠ **公共面零变化**（纯实现内）⇒ ABI 零漂移。
  *============================================================================*/
 #include "XF/Core/Mem.h"
 #include "XF/Core/Diag.h"
@@ -70,6 +108,20 @@ constexpr size_t RoundUpConst(size_t v)
     return (v + (kAlign - 1)) & ~(kAlign - 1);
 }
 
+/// **向宿主要到的字节数**（宿主字节口径的**唯一来源**）：请求字节向上取整到对齐。
+///
+/// ⚠ **为什么必须先取整再记账**：`DefaultAlloc` 内部向 `malloc` 要的是
+///   `RoundUp(size)` ⇒ 若记账记**请求字节** `size`，则**每次少记**
+///   `RoundUp(size) − size` ∈ [0, 63] B（实测 `alloc(1)` ⇒ 记 1、实取 64）
+///   ⇒ ⇒ 本函数把「**要多少**」与「**记多少**」绑成同一个数 ⇒ 少记量恒为 0。
+///
+/// ⚠ 宿主注入路径（`XfMem_SetHost`）下，`alloc` 回调收到的也是**取整后**的
+///   字节数 ⇒ 契约「**至少** `size` 字节」仍然成立（要得更多 ⇒ 宿主给得更多）。
+inline size_t HostBytes(size_t size)
+{
+    return RoundUp(size);
+}
+
 // ── 宿主分配器注入 ──────────────────────────────────────────────────────
 std::atomic<void*>   g_hostAlloc{nullptr};
 std::atomic<void*>   g_hostFree{nullptr};
@@ -85,6 +137,9 @@ std::atomic<uint64_t> g_allocNums{0};
 void* DefaultAlloc(size_t size, size_t align)
 {
     // 三平台各取其可用接口，理由见函数上方注释（portable 且无额外分配）。
+    // ⚠ 调用方（`HostAlloc`）传入的**已是** `HostBytes()` 取整后的字节数 ⇒
+    //   此处的 `RoundUp` 是**幂等**的（取整后再取整 = 原值）⇒ 保留它是为了让
+    //   本函数**自洽**：任何调用方都拿到满足对齐的块。
     const size_t rounded = RoundUp(size);
     void* p = nullptr;
 #if defined(_MSC_VER)
@@ -110,15 +165,18 @@ void DefaultFree(void* p)
 #endif
 }
 
-void* HostAlloc(size_t size)
+/// 向宿主要一块内存。
+/// @param[in] bytes **已取整**的字节数（= `HostBytes(size)`）⇒ **要多少与记
+///            多少同数**（记账口径见文件头「计量口径」段）。
+void* HostAlloc(size_t bytes)
 {
     void* fn = g_hostAlloc.load(std::memory_order_acquire);
     if (fn != nullptr) {
         g_hostAllocCalls.fetch_add(1, std::memory_order_relaxed);
         return reinterpret_cast<XfAllocFn>(fn)(
-            g_hostCtx.load(std::memory_order_relaxed), size, kAlign);
+            g_hostCtx.load(std::memory_order_relaxed), bytes, kAlign);
     }
-    return DefaultAlloc(size, kAlign);
+    return DefaultAlloc(bytes, kAlign);
 }
 
 void HostFree(void* p)
@@ -133,15 +191,47 @@ void HostFree(void* p)
     DefaultFree(p);
 }
 
-void NoteAlloc(size_t size)
+/// 记一次**向宿主要到**的分配。
+/// @param[in] bytes **实际向宿主要到的字节**（必须是 `HostBytes()` 的结果）
+///            ⇒ 记账与实取**同数** ⇒ 单次少记量恒为 0。
+///
+/// ⚠ **口径**：`allocNums` 记的是**向宿主要内存的次数**；arena **载荷**分配
+///   **不经**此路（载荷是从块内切出来的，不向宿主要内存）⇒ 不计入此处。
+void NoteAlloc(size_t bytes)
 {
-    const size_t live = g_liveBytes.fetch_add(size, std::memory_order_relaxed) + size;
+    const size_t live = g_liveBytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
     g_allocNums.fetch_add(1, std::memory_order_relaxed);
     // 峰值用 CAS 循环维护，保证单调（见文件头"O(1) 峰值"）。
     size_t peak = g_peakBytes.load(std::memory_order_relaxed);
     while (live > peak &&
            !g_peakBytes.compare_exchange_weak(peak, live, std::memory_order_relaxed)) {
         // CAS 失败时 peak 已被刷新，循环条件用新值重判。
+    }
+}
+
+/// 释放侧的**对称递减**（与 `NoteAlloc` 对称）。
+/// @param[in] bytes **当初记入的同一个数**（同源 ⇒ 恰好抵消）。
+///
+/// ⚠ **必须防下溢**：`size_t` 的减法下溢会变成天文数字 ⇒ 计数从此**静默失真**
+///   （不报错、不崩）⇒ ⇒ 只在「当前计数 ≥ 待减字节」时才减；否则**拒绝递减**
+///   （计数宁可偏高，不可失真）并走断言通道报告（**不静默**）。
+/// ⚠ 递减**不影响峰值**（峰值是历史高水位，只在 `NoteAlloc` 时前进）。
+void NoteFree(size_t bytes)
+{
+    size_t cur = g_liveBytes.load(std::memory_order_relaxed);
+    for (;;) {
+        // ⚠ 计数不足只可能源于「记账与释放不对称」的**编程错误**（见文件头
+        //   「计量口径」段）⇒ 断言通道报告 + 拒绝递减。
+        XF_ASSERT(cur >= bytes, XF_INVALID_DATA);
+        if (cur < bytes) {
+            return;
+        }
+        if (g_liveBytes.compare_exchange_weak(cur, cur - bytes,
+                                             std::memory_order_relaxed,
+                                             std::memory_order_relaxed)) {
+            return;
+        }
+        // CAS 失败 ⇒ `cur` 已被刷新为当前值 ⇒ 循环重判（下溢检查必须重做）。
     }
 }
 
@@ -179,7 +269,8 @@ struct XfArena {
     XfArenaBlock* head;       ///< 最新块（分配从它开始）
     XfArenaBlock* first;      ///< 首块（Reset/释放从它开始）
     size_t        blockBytes; ///< 下一块的请求尺寸
-    size_t        peakUsed;
+    size_t        usedTotal;  ///< **全域已用**（各块 `used` 之和 · O(1) 维护）
+    size_t        peakUsed;   ///< **全域已用峰值**（跨块累加维护）
     uint32_t      allocNums;
     uint32_t      blockNums;
 };
@@ -216,12 +307,15 @@ XfStatus XfMem_Alloc(size_t size, void** out)
         *out = nullptr;
         return XF_OK;
     }
-    void* p = HostAlloc(size);
+    // ⚠ **要多少 vs 记多少**：先取整（`HostBytes`）⇒ 向宿主要的就是记账的
+    //   那个数 ⇒ 单次少记量归零（见文件头「计量口径」段）。
+    const size_t bytes = HostBytes(size);
+    void* p = HostAlloc(bytes);
     if (p == nullptr) {
         *out = nullptr;
         return XF_OOM;
     }
-    NoteAlloc(size);
+    NoteAlloc(bytes);
     *out = p;
     return XF_OK;
 }
@@ -282,6 +376,7 @@ XfStatus XfArena_Create(size_t hintBytes, XfArena** arena)
     a->head = nullptr;
     a->first = nullptr;
     a->blockBytes = RoundUp(hintBytes);
+    a->usedTotal = 0;
     a->peakUsed = 0;
     a->allocNums = 0;
     a->blockNums = 0;
@@ -302,11 +397,15 @@ XfStatus ArenaGrow(XfArena* a, size_t need)
     if (cap < need + kBlockHeaderPad) {
         cap = RoundUp(need + kBlockHeaderPad);
     }
-    XfArenaBlock* blk = static_cast<XfArenaBlock*>(HostAlloc(cap));
+    // ⚠ **要多少 vs 记多少**：向宿主要 `HostBytes(cap)`（取整后）字节 ⇒ 记账
+    //   与实取同数（单次少记量归零）。块的**可用容量**仍是 `cap`（宿主给的
+    //   字节数 ≥ `cap` ⇒ 载荷判定用 `cap` 不受影响）。
+    const size_t hostBytes = HostBytes(cap);
+    XfArenaBlock* blk = static_cast<XfArenaBlock*>(HostAlloc(hostBytes));
     if (blk == nullptr) {
         return XF_OOM;
     }
-    NoteAlloc(cap);
+    NoteAlloc(hostBytes);
 
     blk->capacity = cap;
     blk->used = kBlockHeaderPad;   // ← 跳过块头；写 0 会让载荷压住 {next,capacity,used}
@@ -322,6 +421,14 @@ XfStatus ArenaGrow(XfArena* a, size_t need)
     a->head = blk;
     a->blockNums += 1;
 
+    // ⚠ **全域已用**：新块的块头（`kBlockHeaderPad`）进入全域已用 ⇒ 旧块的
+    //   `used` 不变 ⇒ ⇒ **增块后全域已用继续单调不减**（旧口径取 head 单块 ⇒
+    //   扩块瞬间 `used` 从 3648 掉到 576）。
+    a->usedTotal += kBlockHeaderPad;
+    if (a->usedTotal > a->peakUsed) {
+        a->peakUsed = a->usedTotal;
+    }
+
     // 增长倍率：块数越多、单块越小，故按已用块数递增放缓。
     const size_t next = static_cast<size_t>(static_cast<double>(cap) * kGrow);
     a->blockBytes = (next > cap) ? next : cap;
@@ -329,6 +436,13 @@ XfStatus ArenaGrow(XfArena* a, size_t need)
 }
 
 /// Arena 内部取一块（不增长；不足返回 nullptr）
+///
+/// ⚠ **计量（rev3 · 裁定 214 ①③）**：本函数是 arena **载荷**的唯一入口 ⇒
+///   载荷字节计入 **Arena 全域口径**（`usedTotal` / `peakUsed`）⇒ ⇒ **非 head
+///   块的载荷不再「看不见」**（旧口径只报 head 单块 ⇒ 多块场景低报 57%~72%）。
+///   ⚠ 载荷**不**单独记进宿主字节口径：载荷是从**块内**切出来的 ⇒ 其字节
+///   **已含**在块的宿主字节里（`ArenaGrow` 记 / `XfArena_Destroy` 减）⇒ 再记
+///   一次 = **双计**（且会让峰值虚高）⇒ ⇒ 宿主字节口径只记块。
 inline void* ArenaTryAlloc(XfArena* a, size_t size)
 {
     if (a->head == nullptr) {
@@ -338,10 +452,13 @@ inline void* ArenaTryAlloc(XfArena* a, size_t size)
     if (off + size > a->head->capacity) {
         return nullptr;
     }
+    // 本次占用的字节 = 新 `used` − 旧 `used`（含对齐填充）⇒ 全域已用同增。
+    const size_t delta = (off + size) - a->head->used;
     a->head->used = off + size;
+    a->usedTotal += delta;
     a->allocNums += 1;
-    if (a->head->used > a->peakUsed) {
-        a->peakUsed = a->head->used;
+    if (a->usedTotal > a->peakUsed) {
+        a->peakUsed = a->usedTotal;
     }
     return reinterpret_cast<char*>(a->head) + off;
 }
@@ -389,7 +506,13 @@ XfStatus XfArena_Reset(XfArena* arena)
         b->used = kBlockHeaderPad;   // ← 同样必须跳过块头（`ArenaGrow` 同源缺陷）
     }
     arena->head = arena->first;
-    arena->peakUsed = 0;
+    // ⚠ **全域已用**：每块只剩块头 ⇒ 全域已用 = 块头 × 块数（**不是 0**：载荷
+    //   必须跳过块头 ⇒ 块头字节始终被占用 ⇒ 归零会让首个载荷压住块头，D-01
+    //   原样复现）。
+    arena->usedTotal = static_cast<size_t>(arena->blockNums) * kBlockHeaderPad;
+    // ⚠ **峰值纪元重启**：复位后**当前已用**即新纪元的峰值起点 ⇒ ⇒ 恒有
+    //   `peak ≥ used`（旧口径复位后 `peak = 0 < used = 64` ⇒ 读数自相矛盾）。
+    arena->peakUsed = arena->usedTotal;
     arena->allocNums = 0;
     return XF_OK;
 }
@@ -403,11 +526,26 @@ XfStatus XfArena_Stat(const XfArena* arena, XfArenaStat* stat)
     for (const XfArenaBlock* b = arena->first; b != nullptr; b = b->next) {
         capSum += b->capacity;
     }
+    // ⚠ **三口径必须同源**（rev3 · 裁定 214 ①）：
+    //   `capacity` = 各块容量之和（**全域**）· `used` = **各块 `used` 之和**
+    //   （**全域已用**，O(1) 维护于 `usedTotal`）· `peak` = **全域已用峰值**
+    //   （跨块累加维护于 `peakUsed`）⇒ ⇒ 扩块时 `used` **不再下降**（旧口径
+    //   取 head 单块 ⇒ 扩块瞬间 3648 → 576 ⇒ 多块场景低报 57%~72%）。
     stat->capacity  = capSum;
-    stat->used      = (arena->head != nullptr) ? arena->head->used : 0;
+    stat->used      = arena->usedTotal;
     stat->peak      = arena->peakUsed;
     stat->allocNums = arena->allocNums;
     stat->blockNums = arena->blockNums;
+#ifndef NDEBUG
+    // ⚠ **自洽守卫**（仅非 release 构型）：O(1) 维护的 `usedTotal` 必须恒等于
+    //   各块 `used` 之和 ⇒ 不等 ⇒ 维护逻辑有漏 ⇒ 属**编程错误** ⇒ 走断言
+    //   通道（诊断计数可见）⇒ release 不做这次遍历（保持统计 O(1) 的设计意图）。
+    size_t usedSum = 0;
+    for (const XfArenaBlock* b = arena->first; b != nullptr; b = b->next) {
+        usedSum += b->used;
+    }
+    XF_ASSERT(usedSum == arena->usedTotal, XF_INVALID_DATA);
+#endif
     return XF_OK;
 }
 
@@ -419,9 +557,21 @@ void XfArena_Destroy(XfArena* arena)
     XfArenaBlock* b = arena->first;
     while (b != nullptr) {
         XfArenaBlock* next = b->next;
+        // ⚠ **对称递减**（rev3 · 裁定 214 ④）：块的宿主字节在 `ArenaGrow` 记入
+        //   ⇒ 释放时**必须**等量减掉 ⇒ 否则 arena 块字节**只进不出**（旧实现
+        //   的 `HostFree` 旁路 ⇒ 永不递减）。
+        //   ⚠ 递减数与记账数**同源**：`ArenaGrow` 记的是 `HostBytes(cap)` ⇒
+        //   此处减 `HostBytes(b->capacity)`（`b->capacity` 是块头里存的可用
+        //   容量 ⇒ 取整规则与记账时一致 ⇒ 恰好抵消）。
+        //   ⚠ 读 `b->capacity` 必须在 `HostFree(b)` **之前**（块头随块消失）。
+        NoteFree(HostBytes(b->capacity));
         HostFree(b);
         b = next;
     }
+    // Arena 对象本身由 `XfArena_Create` → `XfMem_Alloc(sizeof(XfArena))` 分配 ⇒
+    //   其字节已在宿主字节口径里记过 ⇒ 此处**对称递减**（口径与上面同源：
+    //   `HostBytes(sizeof(XfArena))`）。
+    NoteFree(HostBytes(sizeof(XfArena)));
     HostFree(arena);
 }
 

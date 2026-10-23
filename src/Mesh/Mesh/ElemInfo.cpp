@@ -1,17 +1,19 @@
 /*==============================================================================
  *  XF — 工业级 CAE 求解内核与引擎套件
  *------------------------------------------------------------------------------
- *  文件:   src/Mesh/Data/Stub.cpp
- *  模块:   mesh（L3） / data（网格数据模型 · 桩实现）
- *  职责:   接口先行批次的桩实现；恒返回 XF_NOT_IMPLEMENTED
- *          （`txt/XF/05_网格与离散化设计.md`）
+ *  文件:   src/Mesh/Mesh/ElemInfo.cpp
+ *  模块:   mesh（L3） / mesh（单元族静态描述表 · 真实实现）
+ *  职责:   `XfElem_AskInfo` 的**唯一真实实现**：查询 23 个单元族的编译期
+ *          常量静态表（与具体网格实例无关，可全局缓存）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
  *      **骨架期纪律：绝不返回伪成功**。若未实现的入口返回 XF_OK 并写出参
-#      （哪怕是全零），并行开发期就会出现"编译过、测试过、结果错"的假绿灯——
-#      而这类假绿灯往往在几十个批次之后才暴露，代价是整条时间线。
- *      故本文件所有入口**只返回 XF_NOT_IMPLEMENTED 且不写出参**。
+ *      （哪怕是全零），并行开发期就会出现"编译过、测试过、结果错"的假绿灯——
+ *      而这类假绿灯往往在几十个批次之后才暴露，代价是整条时间线。
+ *      故本文件**只**实现 `XfElem_AskInfo` 一条真实路径；其余 Mesh 入口的桩
+ *      由生成器持有（`src/Mesh/Mesh/Stub.cpp`），**恒返回 XF_NOT_IMPLEMENTED
+ *      且不写出参**。
  *
  *      **单元族静态描述表是例外，它现在就是真的**：`XfElem_AskInfo` 查询的是
  *      编译期常量表，不依赖任何运行时设施，实现它零风险且立刻产生价值
@@ -20,15 +22,30 @@
  *
  *      **不写出参的理由**（继承 XK 的两段式查询失败契约）：失败即"无此结果"，
  *      写 0 与"结果为空"不可区分，调用方无从分辨。
+ *
+ *      **本文件为何从 `src/Mesh/Data/Stub.cpp` 迁来**：`src/Mesh/Data/`
+ *      不对应任何公共头（`include/XF/Mesh/` 下无 `Data.h`）⇒ 违反「头目录
+ *      镜像」纪律 ⇒ 属非镜像孤儿目录。实现文件须按**头目录镜像**放置
+ *      （`Math/<头名>/<头名>.cpp`），否则同一头会有「真实实现 + 生成桩」
+ *      两份定义 ⇒ 链接期重复符号。故 23 族静态表随其唯一实现迁至
+ *      `src/Mesh/Mesh/ElemInfo.cpp`（`Mesh.h` 的镜像路径），同批删除
+ *      `src/Mesh/Data/`。
+ *
+ *      **散文为何必须写在这里**：生成器（`tools/gen_stub.py`）只刷新带自己
+ *      哨兵的桩文件，**不复制散文** ⇒ 手写文件一旦删除，其头注里的纪律条款
+ *      就会静默丢失 ⇒ 故迁档时逐段搬运（见下方「变更」）。
  *------------------------------------------------------------------------------
- *  依赖:   core/status、core/handle、mesh/data
- *  导出:   本文件实现的全部 Mesh 入口（见下方 §6）
- *  不变量: 除 XfElem_AskInfo 外，本文件所有入口恒返回 XF_NOT_IMPLEMENTED
- *          且**不写任何出参**
- *  线程:   immutable
+ *  依赖:   core/status、core/handle、core/diag、mesh/mesh
+ *  导出:   XfElem_AskInfo
+ *  不变量: kElemInfo 恒为 23 项、索引与 XfElemType 一一对应；表内容**发布后
+ *          即 ABI** ⇒ 一字不改、顺序不改、注释不改；失败时**不写出参**
+ *  线程:   immutable（静态只读表，无可变全局）
  *------------------------------------------------------------------------------
  *  变更:
- *      2026-10-11  rev1  初版（接口先行批次 B2 对应桩实现）
+ *      2026-10-11  rev1  单元族静态表与 `XfElem_AskInfo` 真实实现初版
+ *                      （原置于 src/Mesh/Data/Stub.cpp，接口先行批次 B2）
+ *      2026-10-23  rev2  迁入镜像路径 src/Mesh/Mesh/ElemInfo.cpp（23 族表
+ *                      逐字迁移、头部散文保全）；同批删除 src/Mesh/Data/
  *============================================================================*/
 #include "XF/Mesh/Mesh.h"
 #include "XF/Core/Diag.h"
@@ -80,52 +97,6 @@ XfStatus XfElem_AskInfo(XfElemType type, XfElemInfo* info)
     }
     *info = kElemInfo[idx];
     return XF_OK;
-}
-
-// ── 以下为接口先行批次的桩实现（`txt/XF/22 篇` B2 批次台账）─────────────
-
-XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords,
-                       int64_t elemNums, const int32_t* elems, XfMesh* mesh)
-{
-    (void)arena; (void)nodeNums; (void)coords;
-    (void)elemNums; (void)elems; (void)mesh;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMesh_Stats(XfMesh mesh, XfMeshStat* stat)
-{
-    (void)mesh; (void)stat;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMesh_Bounds(XfMesh mesh, double min[3], double max[3])
-{
-    (void)mesh; (void)min; (void)max;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfMesh_DofMap(XfMesh mesh, int32_t fieldSet, XfDofMap* dofMap)
-{
-    (void)mesh; (void)fieldSet; (void)dofMap;
-    return XF_NOT_IMPLEMENTED;
-}
-
-XfStatus XfDofMap_Count(XfDofMap dofMap, int64_t* n)
-{
-    (void)dofMap; (void)n;
-    return XF_NOT_IMPLEMENTED;
-}
-
-void XfMesh_Destroy(XfMesh mesh)
-{
-    (void)mesh;   // 桩期无对象可释放，空操作是安全的
-}
-
-XfStatus XfMesh_AskFaceAdjacency(XfMesh mesh, const int64_t** rowPtr,
-                                 const int64_t** faceElem, int64_t* faceElemNums)
-{
-    (void)mesh; (void)rowPtr; (void)faceElem; (void)faceElemNums;
-    return XF_NOT_IMPLEMENTED;
 }
 
 }  // extern "C"

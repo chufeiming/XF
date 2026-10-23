@@ -45,6 +45,34 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_field_view CACHE INTERNAL "" FORCE)
 add_test(NAME unit_field_view COMMAND xf_tests_field_view)
 set_tests_properties(unit_field_view PROPERTIES TIMEOUT 120)
 
+# ── L4 场取数转发（ADR-0025）· 镜像迁正后的行为锚（CLEANUP-ORPHAN-DATA-STUB）──
+# ⚠ 本套件**依赖 L4**（`XfField_Data` 在 L4 target 内）⇒ 与上的
+#   `xf_tests_field_view`（只依赖 L0）是**两条不同的通道**，不可合并。
+add_executable(xf_tests_field_core Unit/Field/TestFieldCore.cpp)
+target_link_libraries(xf_tests_field_core PRIVATE xf_field)
+target_include_directories(xf_tests_field_core PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_field_core CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_field_core COMMAND xf_tests_field_core)
+set_tests_properties(unit_field_core PROPERTIES TIMEOUT 120)
+
+# ── 内存计量口径回归（D-10 裁定 214 ① · 裁定 220）─────────────────────────
+# ⚠ `XfArena_Stat` 的 `used`/`peak` 改为**全域**口径、`NoteAlloc` 改记**宿主实取字节**、
+#   arena 销毁**对称递减** ⇒ ⇒ 本套件锁住这三项口径。
+#   ⚠ **阳性对照已实测**：回退到旧实现 ⇒ failed=45/459（rc=1）；新实现 ⇒ failed=0（rc=0）
+#   ⇒ ⇒ 判据有牙齿（不是恒真断言）。
+add_executable(xf_tests_mem Unit/Core/TestMem.cpp)
+target_link_libraries(xf_tests_mem PRIVATE xf_core)
+target_include_directories(xf_tests_mem PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mem CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mem COMMAND xf_tests_mem)
+set_tests_properties(unit_mem PROPERTIES TIMEOUT 120)
+
 
 # ── L2 稀疏实现单测：CSR / SpMV / 行归属 / 排序（1103 断言的实测资产）─────
 # ⚠ 该测试**此前一直不在 ctest 里**（实现住在 build/wip-linalg 的临时副本中），
