@@ -33,11 +33,11 @@
  *      非 `XF_FAT_SN` 档位 / 非临界平面方法 / 要平均应力修正 ⇒
  *      `XF_NOT_IMPLEMENTED`（裁定 139 的 G-5 / G-6）。
  *
- *      **诚实边界（本套件钉不住的东西）**：① 三个入口**都没有判定通道**
- *      （`Defaults` / `Damage` 的原型没有 `ctx`；`CriticalPlane` 的 `ctx` 按
- *      裁定不消费）⇒ ⇒ **判定纪律不适用**；② 临界平面在 **σ̄ 退化**（各向同性）
- *      时**扫描族依赖任意基** ⇒ 结果**不是**旋转等变的
- *      （`CaseCriticalPlaneDegenerateBasis` 把这条盲区显式钉住）。
+ *      **诚实边界（本套件钉不住的东西）**：① 判定通道**只适用于**
+ *      `XfFatigue_Life`（`Defaults` / `Damage` 无 `ctx`；`CriticalPlane` 的 ctx
+ *      按裁定不消费）⇒ ⇒ 其余入口**判定纪律不适用**；② 临界平面在 **σ̄ 退化**时
+ *      **扫描族依赖任意基** ⇒ 结果**不是**旋转等变的；③ **编排路径未接线**（归
+ *      负责人）⇒ 本套件**直调族入口**验判定通道。
  *------------------------------------------------------------------------------
  *  依赖:   xf/solver/analysis.h、xf/solver/fatigue.h、xf/solver/fatiguecurve.h、
  *          tests/framework/assert
@@ -58,10 +58,30 @@
  *                      ⑦ 循环谱结构非法 ⑧ **确定性**（整个结果结构逐位相同）
  *                      ⑨ **矩阵块另两条码**（`XF_STALE_HANDLE` 分析已销毁 ·
  *                      `XF_INVALID_DATA` `logN[]` 非严格递减）—— **出参保持原值**。
+ *      2026-10-23  rev3  **批 D：判定通道的契约测试**（`L8-FAM-FATIGUE-VERDICT` ·
+ *                      裁定 78 的 D9/D10 + 裁定 106 的族层翻译义务）：新增 3 个用例
+ *                      —— ① **收敛路径**：族**每次返回 `XF_OK` 都写一次判定**
+ *                      （`XF_STEP_CONVERGED` + **故障为空**；族没跑过时读回是
+ *                      MILD 未实现）② **不收敛路径**：「算不出寿命」⇒ **返
+ *                      `XF_OK`**（**不是** MATH 段码 ⇒ 裁定 106）+ 判定「合法
+ *                      终止（无解）」+ **有判别类别**的故障（建议动作 = 检查材料
+ *                      曲线 · 相对欠量 > 0 · 无迭代/无增量/无场字段恒 0 · 步级
+ *                      记账 −1）+ 出参**哨兵 `−1`** ③ **族私有状态走
+ *                      `XF_FAMILY_FATIGUE` 槽**：用故障的 `tryNums`（族内累计
+ *                      评估次数）从**公共读出口**看计数（两次评估 ⇒ 1、2）⇒ 并
+ *                      钉住**跨分析隔离**（另一分析从 1 起）。
+ *                      ⚠ **读回的槽与分析层读回的是同一个**（族经载荷里的分析
+ *                      句柄借出该分析自己的 ctx ⇒ 与 `RunStep` 的
+ *                      `XfSolver_AskVerdict(ctx, &v)` 同一对象）⇒ ⇒ 本套件**直调
+ *                      族入口**即可验判定通道（编排接线归负责人）。
+ *                      ⚠ **逐条口径与取舍**（含 5 组隔离变异的咬红点）见
+ *                      `docs/DEFECTS/evidence/l8_fatigue_verdict.md`。
  *============================================================================*/
 #include "XF/Solver/Analysis.h"
 #include "XF/Solver/Fatigue.h"
 #include "XF/Solver/FatigueCurve.h"
+#include "XF/Solver/Fault.h"
+#include "XF/Solver/LayerCtx.h"
 
 #include "XF/Core/Handle.h"
 
@@ -997,6 +1017,204 @@ void CaseLifeStaleAndInvalidData()
     XfAnalysis_Destroy(&ana2);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  批 D：判定通道（`L8-FAM-FATIGUE-VERDICT` · 裁定 78 的 D9/D10 + 裁定 106）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// ★ **收敛路径**：族**每次返回 `XF_OK` 都写一次判定**（**故障为空**）
+///
+/// ⚠ **读回路径**：族把判定写进**该分析自己的层内上下文**（由载荷里的**分析句柄**
+///   借出）⇒ ⇒ 宿主用 `XfSolver_AskVerdict` 读回 ⇒ ⇒ 与分析层步驱动读回的是
+///   **同一个槽**（一分析一 ctx ⇒ 不跨分析串台）。
+void CaseLifeVerdictConverged()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    const XfCycleSpectrum spectrum = MakeSpectrum();
+    XfFatigueLoad load = MakeLoad(ana, &spectrum);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    // 借出**本分析自己的**层内上下文（判定与故障的公共槽在**偏移 0**）
+    XfSolverCtx* ctx = nullptr;
+    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
+    XF_ASSERT_TRUE(ctx != nullptr);
+
+    // 族**还没跑过** ⇒ 本上下文**尚无判定** ⇒ 读回是 MILD 未实现（**不是**失败）
+    {
+        XfFaultVerdict v{};
+        std::memset(&v, 0, sizeof(v));
+        XF_ASSERT_ST(XfSolver_AskVerdict(ctx, &v), XF_NOT_IMPLEMENTED);
+    }
+
+    XfFatigueResult res = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res));
+    XF_ASSERT_TRUE(RelDiff(res.lifeMin, 1.0e9) <= 1.0e-12);
+
+    // 族写了判定：收敛 ⇒ 「已收敛」+ **故障为空**（判定与故障**成对**解读）
+    XfFaultVerdict v{};
+    std::memset(&v, 0, sizeof(v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
+    XF_ASSERT_EQ(v.hasVerdict, 1);
+    XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_CONVERGED));
+    XF_ASSERT_EQ(v.hasFault, 0);
+    XF_ASSERT_TRUE(v.fault == nullptr);
+
+    // ctx 级故障槽：收敛 ⇒ **没有故障**（MILD 未实现，**不是**失败）
+    const XfConvergeFault* fault = nullptr;
+    XF_ASSERT_ST(XfSolver_AskFaultCtx(ctx, &fault), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_TRUE(fault == nullptr);
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **不收敛路径**：「算不出寿命」⇒ **返 `XF_OK`** + 判定「合法终止（无解）」
+///   + **有判别类别**的结构化故障 ⇒ ⇒ **族不把 MATH 段码返给编排层**
+///   （裁定 106 的族层翻译义务）
+///
+/// ⚠ **出参仍是哨兵 `−1`**（裁定 181 裁定⑥ ⑤）⇒ 判定与故障说的是「**为什么**」
+///   ⇒ ⇒ **两处都要读**（本用例两处都读）。
+void CaseLifeVerdictNotComputable()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+
+    // 幅值 400 Pa（**超出**曲线表上限 300 Pa）⇒ 修正档与不修正档**都**不可算
+    XfCycleSpectrum out = MakeSpectrum();
+    out.binLo = 400.0;
+    XfFatigueLoad load = MakeLoad(ana, &out);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfFatigueResult res = MakeResult();
+    const XfStatus st = XfFatigue_Life(&load, &cfg, "sn", &res);
+    // ★ **裁定 106**：族层**不把 MATH 段码直接返给编排层** ⇒ 「算不出来」
+    //   **不是**状态码 ⇒ ⇒ 编排层拿到的是 `XF_OK` + 判定。
+    XF_ASSERT_OK(st);
+    XF_ASSERT_NE(static_cast<int32_t>(st), static_cast<int32_t>(XF_MATH_DOMAIN));
+    // 出参：**哨兵 `−1`**（不是 0、不是 NaN）
+    XF_ASSERT_TRUE(res.lifeMin == -1.0);
+    XF_ASSERT_TRUE(res.damage == -1.0);
+
+    XfSolverCtx* ctx = nullptr;
+    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
+    XfFaultVerdict v{};
+    std::memset(&v, 0, sizeof(v));
+    XF_ASSERT_OK(XfSolver_AskVerdict(ctx, &v));
+    XF_ASSERT_EQ(v.hasVerdict, 1);
+    XF_ASSERT_NE(v.outcome, static_cast<int32_t>(XF_STEP_CONVERGED));
+    XF_ASSERT_EQ(v.outcome, static_cast<int32_t>(XF_STEP_TERM_NOSOLUTION));
+    XF_ASSERT_EQ(v.hasFault, 1);
+    XF_ASSERT_TRUE(v.fault != nullptr);
+    // ⚠ **探针纪律**：断言失败后**不得**再解引用可能为空的指针（否则进程崩溃 ⇒
+    //   失败报告被截断 ⇒ 读不到失败数）⇒ ⇒ 全部字段断言都在**非空**分支里。
+    if (v.fault != nullptr) {
+        const XfConvergeFault* fault = v.fault;
+        // 故障**有判别类别**（否则 `XfSolver_ReportVerdict` 拒收 ⇒ 写不出故障）
+        XF_ASSERT_NE(static_cast<int32_t>(fault->code),
+                     static_cast<int32_t>(XF_CONV_F_NONE));
+        // 建议动作 = **检查材料曲线**（根因 = S-N 曲线不覆盖该等效幅值）
+        XF_ASSERT_EQ(static_cast<int32_t>(fault->action),
+                     static_cast<int32_t>(XF_ACT_REVIEW_MATERIAL));
+        XF_ASSERT_EQ(static_cast<int32_t>(fault->contactMode),
+                     static_cast<int32_t>(XF_CMODE_NONE));
+        // 相对欠量：正（超出曲线定义域的相对幅度）· 判据容差 = 0（零容差判据）
+        XF_ASSERT_GT(fault->residRatio, 0.0);
+        XF_ASSERT_EQ(fault->residTolerance, 0.0);
+        // 本族**无迭代 / 无增量 / 无场 / 无网格 / 无接触** ⇒ 恒 0（**不编造**）
+        XF_ASSERT_EQ(fault->iterNums, 0);
+        XF_ASSERT_EQ(fault->maxIterNums, 0);
+        XF_ASSERT_EQ(fault->incSize, 0.0);
+        XF_ASSERT_EQ(fault->dominantDofNums, 0);
+        XF_ASSERT_EQ(fault->elementMinJac, 0.0);
+        XF_ASSERT_EQ(fault->contactPairNums, 0);
+        // 步级记账：族不知道 ⇒ −1（交给分析层二次合并）
+        XF_ASSERT_EQ(fault->stepId, -1);
+        XF_ASSERT_EQ(fault->incId, -1);
+        // 文字补充非空（说明**为什么**算不出来）
+        XF_ASSERT_TRUE(fault->actionHint[0] != '\0');
+    }
+
+    // ctx 级故障槽与判定**成对**：按 ctx 读故障 ⇒ 与判定里的是**同一份**
+    const XfConvergeFault* f2 = nullptr;
+    XF_ASSERT_OK(XfSolver_AskFaultCtx(ctx, &f2));
+    XF_ASSERT_TRUE(f2 != nullptr);
+    if (f2 != nullptr && v.fault != nullptr) {
+        XF_ASSERT_EQ(static_cast<int32_t>(f2->code), static_cast<int32_t>(v.fault->code));
+    }
+
+    XfAnalysis_Destroy(&ana);
+}
+
+/// ★ **族私有状态走 `XF_FAMILY_FATIGUE` 槽**（可观察口径：故障的 `tryNums` 填
+///   **族内累计评估次数** ⇒ 宿主从**公共读出口**看到族私有计数）
+///
+/// ⚠ **为什么这能咬住判据**：族私有状态块是**内核私有**（宿主不得解引用）⇒ ⇒
+///   唯一的公共可见口径 = 族把它写进**公共故障**的字段 ⇒ ⇒ 若族不取自己的槽
+///   （或取错族槽），计数就不对 ⇒ ⇒ 本用例**咬**得住「私有状态走 `XF_FAMILY_FATIGUE`
+///   槽」这条判据。
+/// ⚠ **跨分析隔离**（裁定 78 的 D6）：另一个分析的计数**从 1 起** ⇒ 不串台。
+void CaseLifeVerdictPrivateState()
+{
+    XfAnalysis ana = XF_HANDLE_NULL;
+    const XfFatigueCurve curve = MakeSnCurveWithStrength(400.0, 250.0);
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana, "sn", curve));
+    XfCycleSpectrum out = MakeSpectrum();
+    out.binLo = 400.0;                      // ⇒ 不可算 ⇒ 才有故障可读计数
+    XfFatigueLoad load = MakeLoad(ana, &out);
+
+    XfFatigueConfig cfg{};
+    std::memset(&cfg, 0, sizeof(cfg));
+    XF_ASSERT_OK(XfFatigue_Defaults(&cfg));
+
+    XfSolverCtx* ctx = nullptr;
+    XF_ASSERT_OK(XfSolver_AskCtx(&ana, &ctx));
+
+    // 第 1 次评估 ⇒ 族内计数 1
+    XfFatigueResult res = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res));
+    const XfConvergeFault* f1 = nullptr;
+    XF_ASSERT_OK(XfSolver_AskFaultCtx(ctx, &f1));
+    XF_ASSERT_TRUE(f1 != nullptr);
+    if (f1 != nullptr) {
+        XF_ASSERT_EQ(f1->tryNums, 1);
+    }
+
+    // 第 2 次评估 ⇒ 族内计数 2（**分析级、跨步累积、不随步清**）
+    XfFatigueResult res2 = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load, &cfg, "sn", &res2));
+    const XfConvergeFault* f2 = nullptr;
+    XF_ASSERT_OK(XfSolver_AskFaultCtx(ctx, &f2));
+    XF_ASSERT_TRUE(f2 != nullptr);
+    if (f2 != nullptr) {
+        XF_ASSERT_EQ(f2->tryNums, 2);
+    }
+
+    // 跨分析隔离：另一个分析 ⇒ 计数**从 1 起**（**不串台**）
+    XfAnalysis ana2 = XF_HANDLE_NULL;
+    XF_ASSERT_TRUE(MakeAnalysisWithCurve(&ana2, "sn", curve));
+    XfFatigueLoad load2 = MakeLoad(ana2, &out);
+    XfSolverCtx* ctx2 = nullptr;
+    XF_ASSERT_OK(XfSolver_AskCtx(&ana2, &ctx2));
+    XfFatigueResult res3 = MakeResult();
+    XF_ASSERT_OK(XfFatigue_Life(&load2, &cfg, "sn", &res3));
+    const XfConvergeFault* f3 = nullptr;
+    XF_ASSERT_OK(XfSolver_AskFaultCtx(ctx2, &f3));
+    XF_ASSERT_TRUE(f3 != nullptr);
+    if (f3 != nullptr) {
+        XF_ASSERT_EQ(f3->tryNums, 1);
+    }
+
+    XfAnalysis_Destroy(&ana);
+    XfAnalysis_Destroy(&ana2);
+}
+
 }  // namespace
 
 int main()
@@ -1025,6 +1243,9 @@ int main()
     CaseLifeSpectrumInvalid();
     CaseLifeDeterminism();
     CaseLifeStaleAndInvalidData();
+    CaseLifeVerdictConverged();
+    CaseLifeVerdictNotComputable();
+    CaseLifeVerdictPrivateState();
     XfTest::Report("Unit/Solver/Fatigue");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }

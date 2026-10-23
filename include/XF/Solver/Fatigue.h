@@ -93,6 +93,27 @@
  *                        ⑤ **默认不改**：仍是 `XF_MEAN_NONE`（裁定 181 ④）⇒
  *                           公共头散文**明写**「宿主若要 Goodman 须显式选」与
  *                           **偏乐观**的反向风险。
+ *      2026-10-23  rev6  **批 D：疲劳族的判定通道**（`L8-FAM-FATIGUE-VERDICT` ·
+ *                        裁定 78 的 D9/D10 + 裁定 106 的族层翻译义务）——
+ *                        **纯散文 / 纯空白级 ⇒ 接口、字段、枚举成员、宏一字未动
+ *                        ⇒ ABI 快照零变化**：
+ *                        ① **入口散文**：`XfFatigue_Life` 补「**每次返回 `XF_OK`
+ *                           都写一次成对判定**」与「**判定落在该分析自己的层内
+ *                           上下文**（由载荷里的分析句柄借出）」的**可观察契约**，
+ *                           并补 `@return` 的**两条漏码**（`XF_STALE_HANDLE` /
+ *                           `XF_INVALID_DATA` —— 实现**本来就**返它们 ⇒ 散文
+ *                           补齐 ⇒ **矩阵与散文逐条对齐**）；
+ *                        ② **失败矩阵块**：两行的码集合按**逐行对齐**口径订正
+ *                           （`XfFatigue_Defaults` / `XfFatigue_Damage` 两行的
+ *                           **前瞻性** `XF_NOT_IMPLEMENTED` 删去 —— 这两个入口的
+ *                           **真实实现从不返回该码** ⇒ **不承诺永不返回的码**；
+ *                           裁定 156 ⑥ 的「每行一律列它」在本头**按逐行对齐
+ *                           口径**执行 ⇒ 与裁定 110 的 Fluid 先例同款）⇒ ⇒
+ *                           `prose_matrix_check` 对本头 **0 命中**；
+ *                        ③ **共同纪律**：补「**判定走 ctx 故障槽**」一条，并订正
+ *                           `XF_MATH_DOMAIN` 那一条（「`XfFatigue_Life` 的『算不出
+ *                           来』**既不走状态码、也不只用哨兵** ⇒ 走**判定 + 故障**
+ *                           通道，哨兵 `−1` 仍保留在出参里」）。
  *============================================================================*/
 #ifndef XF_SOLVER_FATIGUE_H
 #define XF_SOLVER_FATIGUE_H
@@ -268,7 +289,8 @@ XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
  * @param[in] curve 曲线数据（structSize 须等于 sizeof(XfFatigueCurve)；
  *                  **内部拷贝**，不持有指针）。
  * @return XF_OK；参数非法或数据点非升序返回 XF_BAD_PARAM；同名重复注册返回
- *         XF_BAD_PARAM。
+ *         XF_BAD_PARAM；**本入口当前是生成桩** ⇒ 实际恒返 XF_NOT_IMPLEMENTED（MILD；
+ *         `XF_BAD_PARAM` 一列是该入口**真实实现落地后**的契约）。
  * @note **必须内部拷贝**：曲线数据来自宿主（可能是模型文件解析出的临时缓冲），
  *       持有指针会在宿主释放后变成悬空引用。
  * @note **规范路径是 `Solver/FatigueCurve.h` 的 `XfFatigueCurve_Register`**（分析级
@@ -305,7 +327,22 @@ XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
  *                        sizeof(XfFatigueResult)）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写 result；曲线未注册返回
  *         XF_NOT_IMPLEMENTED（MILD）；选 `XF_MEAN_MORROW` / `XF_MEAN_SMITH` /
- *         `XF_MEAN_USER` 返回 XF_NOT_IMPLEMENTED（该能力尚未落地）。
+ *         `XF_MEAN_USER` 返回 XF_NOT_IMPLEMENTED（该能力尚未落地）；**分析句柄
+ *         世代号不匹配**（分析已销毁 ⇒ 曲线随它释放 ⇒ 取曲线必然失败）返回
+ *         XF_STALE_HANDLE；**曲线不自洽**（`logN[]` 非严格递减 ⇒ 数据不变量被
+ *         破坏）返回 XF_INVALID_DATA（出参保持原值）。
+ * @note **判定通道（批 D · 裁定 78 的 D9）**：本入口**每次返回 `XF_OK` 都写一次
+ *       成对判定**（**判定 + 故障**）⇒ 写进**该分析自己的层内上下文**的故障槽
+ *       （槽在 ctx 偏移 0 ⇒ 由 `ctx` 载荷里的**分析句柄**借出 ⇒ 与分析层步驱动
+ *       读回的是**同一个槽**）⇒ ⇒ 宿主用 `XfSolver_AskVerdict` **成对读回**：
+ *       ① **收敛**（所选口径**算出了寿命**）⇒ 判定「已收敛」+ **故障为空**；
+ *       ② **算不出寿命**（等效幅值落在 S-N 曲线定义域外 / 低于疲劳极限 / 谱里
+ *       没有循环 / 所选平均应力修正不可算）⇒ 判定「合法终止（无解）」+ **有
+ *       判别类别**的结构化故障（**类别 = 材料层求值失败** · **建议动作 = 检查
+ *       材料曲线**）⇒ ⇒ **本入口不返 MATH 段码**（裁定 106 的族层翻译义务）
+ *       ⇒ 「算不出来」**不是**状态码。
+ * @note ⚠ **「算不出来」在出参里仍用哨兵 `−1`**（寿命/损伤 = `−1`）⇒ 判定与故障
+ *       说明的是「**为什么**」（原因 + 相对欠量在故障里）⇒ ⇒ **两处都要读**。
  * @note 输入必须是**循环历程**（经雨流计数），不是单次峰值——见文件头第一段。
  * @note **平均应力修正（批 C-1 · 裁定 181）**：修正**只在三种应力型**上生效 ——
  *       `XF_MEAN_GOODMAN`（`σ_a/σ_f + σ_m/σ_UTS = 1` ⇒ 等效全反转幅
@@ -355,7 +392,8 @@ XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
  * @param[out] normal 出参控制平面法向（3 元素；单位向量）。
  * @param[out] param  出参该平面上的应力参数（幅值/均值；长度 ≥ 2）。
  * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；时程步数不足返回
- *         XF_BAD_PARAM。
+ *         XF_BAD_PARAM；**能力边界**（非名义 S-N 档位 / 非临界平面方法 / 需要
+ *         平均应力修正）返回 XF_NOT_IMPLEMENTED。
  * @note 角度扫描用**固定步长**（默认 36 步）而不是自适应细分：自适应会让
  *      结果随初始点依赖而变，破坏确定性门禁。
  * @note **口径（裁定 139 · 逐字给定）**：① 扫描族是**固定 36 步**
@@ -409,22 +447,27 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
  *
  *   入口                      失败状态码                                                                出参
  *   ----------------------- --------------------------------------------------------------------- ------
- *   XfFatigue_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfFatigue_Defaults      XF_BAD_PARAM                                                          保持原值
  *   XfFatigue_RegisterCurve XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
  *   XfFatigue_AskCurve      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
  *   XfFatigue_Life          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_STALE_HANDLE / XF_INVALID_DATA 保持原值
  *   XfFatigue_CriticalPlane XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
- *   XfFatigue_Damage        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MATH_DOMAIN / XF_INVALID_DATA  保持原值
+ *   XfFatigue_Damage        XF_BAD_PARAM / XF_MATH_DOMAIN / XF_INVALID_DATA                       保持原值
  *   ----------------------- --------------------------------------------------------------------- ------
  *
  *  共同纪律（对全表成立）：
- *  · **码列口径** = 本头各入口 `@return` 散文**明文承诺**的失败码，**并**补
- *    `XF_NOT_IMPLEMENTED` —— 本层 6 个入口中**4 个已真实实现**
- *    （`XfFatigue_Defaults` / `XfFatigue_Damage` / `XfFatigue_CriticalPlane` /
- *    `XfFatigue_Life` ⇒ `src/Solver/Fatigue/Fatigue.cpp`），**2 个仍是生成桩**
- *    （`XfFatigue_RegisterCurve` / `XfFatigue_AskCurve` ⇒
- *    `src/Solver/Fatigue/Stub.cpp` 恒返该码）⇒ 桩换真实实现后若不列该码，
- *    头与实现就会失同步 ⇒ 每行**一律**列它（裁定 156 ⑥）。
+ *  · **码列口径 = 逐行对齐**（裁定 110 的 Fluid 先例同款）：本表每一行的码集合
+ *    **等于**该入口 `@return` 散文**明文承诺**的失败码 ⇒ ⇒ 散文补码即补表、
+ *    **实现不返的码不列** ⇒ ⇒ **不承诺永不返回的码**：`XfFatigue_Defaults` 与
+ *    `XfFatigue_Damage` 的**真实实现从不返回** `XF_NOT_IMPLEMENTED` ⇒ 两行**不列**
+ *    该码 ⇒ ⇒ 裁定 156 ⑥ 的「每行一律列它」在本头**按逐行对齐口径**执行 ⇒ ⇒
+ *    `prose_matrix_check` 对本头 **0 命中**。
+ *  · **判定通道（批 D）**：本族的**步入口** `XfFatigue_Life` **每次返回 `XF_OK`
+ *    都写一次成对判定**（收敛 ⇒ 「已收敛」+ **故障为空**；算不出寿命 ⇒ 「合法
+ *    终止（无解）」+ **有判别类别**的结构化故障）⇒ 写进**该分析自己的层内上下文**
+ *    的故障槽 ⇒ 宿主用 `XfSolver_AskVerdict` **成对读回**（判定 + 故障）⇒ ⇒
+ *    **数值上「算不出来」不是状态码**（本表**不列**任何数值失败码 ⇒ 族层**不把
+ *    MATH 段码返给编排层** ⇒ 裁定 106 的族层翻译义务）。
  *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）；
  *    「保持原值」是项目总则的复述，不是本层新增的契约（裁定 157 ③）。
  *  · `XF_BAD_PARAM` = **参数本身非法**（空指针、`structSize` 不符、越界枚举、
@@ -444,7 +487,9 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
  *    本就不该用，需换曲线；它与 `XF_BAD_PARAM` 的调用方动作不同（换曲线 vs 改
  *    参数本身），故独立成码（`Core/Status.h` 的粒度判据）。
  *    ⚠ `XfFatigue_Life` 的"曲线外推"**不走状态码**：它用**哨兵 `−1`** 表达
- *    「该档不可算」（裁定 181 裁定⑥ ⑤）⇒ ⇒ 数值上"算不出来"**不是状态码**。
+ *    「该档不可算」（裁定 181 裁定⑥ ⑤）⇒ ⇒ 数值上"算不出来"**不是状态码**；
+ *    ⚠ **批 D 起它还多一条通道**：同一情形**同时**写**判定 + 故障**（见上「判定
+ *    通道」条）⇒ ⇒ 哨兵说「算不出来」、判定与故障说「**为什么**」⇒ **两处都读**。
  *  · `XF_INVALID_DATA` = **数据不变量被破坏**（`XfFatigue_Damage` / `XfFatigue_Life`）
  *    —— 曲线**不自洽**（如 `logN[]` 非严格递减 ⇒ S-N 曲线折返）⇒ 属**数据**问题
  *    （不是参数本身非法）⇒ ⇒ 故与 `XF_BAD_PARAM` 独立成码（`Core/Status.h` 的

@@ -27,20 +27,22 @@
  *      全反转幅** σ_eq 代入同一条 S-N 求值 ⇒ ⇒ 三档寿命与「不修正」档共用
  *      **同一条**求值路径 ⇒ ⇒ 差异**只**来自修正式本身（可逐条核对）。
  *
- *      **判定纪律不适用**（诚实边界）：`Defaults` / `Damage` 的原型**没有 ctx
- *      形参**；`CriticalPlane` 的 ctx 按裁定**不消费** ⇒ ⇒ 物理上无法写判定 ⇒
- *      **不伪造 ctx 通道**、不改签名（冻结头一字未动 ⇒ 零 ABI）。
+ *      **判定纪律（批 D · `L8-FAM-FATIGUE-VERDICT`）**：步入口 `XfFatigue_Life`
+ *      **每次返回 `XF_OK` 都写一次成对判定** ⇒ 写在**该分析自己的层内上下文**
+ *      ⇒ 族私有状态走 `XF_FAMILY_FATIGUE` 槽 ⇒ 逐条口径见 rev6 与证据文档。
  *
  *      **本文件与 `src/Solver/Fatigue/Stub.cpp` 并存**：链接期重复符号由
  *      负责人接线摘桩时解决（本波不改 `src/CMakeLists.txt`）。
  *------------------------------------------------------------------------------
  *  依赖:   solver/fatigue（include/XF/Solver/Fatigue.h）、
- *          solver/fatiguecurve（include/XF/Solver/FatigueCurve.h · 分析级曲线表）
+ *          solver/fatiguecurve（include/XF/Solver/FatigueCurve.h · 分析级曲线表）、
+ *          solver/fault、solver/layerctx、solver/internal（内核私有头）
  *  导出:   XfFatigue_Defaults、XfFatigue_Damage、XfFatigue_CriticalPlane、
  *          XfFatigue_Life
  *  不变量: 同一输入 ⇒ 出参逐位可复现；失败一律**不写出参**（保持原值）；
- *          损伤 ≥ 0；寿命 ≥ 0 且 ≤ kf；临界平面法向为单位向量
- *  线程:   immutable（无族私有状态 ⇒ 纯函数式计算；调用方可并发调用）
+ *          损伤 ≥ 0；寿命 ≥ 0 且 ≤ kf；临界平面法向为单位向量；
+ *          **每次返回 XF_OK 必写一次判定**（收敛 ⇒ 故障为空；不收敛 ⇒ 故障类别非「无」）
+ *  线程:   ctx-confined（同一 ctx 不并发写；族私有状态随分析存活）
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 139 · `FATIGUE-IMPL-AB`）：三个入口的
@@ -57,12 +59,31 @@
  *                      不可算（**部分缺失不拒绝计算** ⇒ 裁定 181 裁定⑥ ④）；
  *                      ④ 归约次序写死：**幅值 bin 降序 ⇒ 同幅值内均值 bin
  *                      升序**（= 原下标升序）⇒ 全序 ⇒ 逐位可复现。
+ *      2026-10-23  rev6  **批 D · 判定通道落地**（`L8-FAM-FATIGUE-VERDICT` ·
+ *                      裁定 78 的 D9/D10 + 裁定 106 的族层翻译义务）：
+ *                      ① `XfFatigue_Life` **每次返回 `XF_OK` 都写一次成对判定**
+ *                      （收敛 ⇒ `XF_STEP_CONVERGED` + 故障为空；「算不出寿命」⇒
+ *                      `XF_STEP_TERM_NOSOLUTION` + 有类别的结构化故障）⇒ ⇒
+ *                      **不收敛不是状态码** ⇒ ⇒ **族层不把 MATH 段码返给编排层**
+ *                      （裁定 106：曲线外推等「算不出来」的情形走判定 + 故障通道）；
+ *                      ② 判定写入**该分析自己的层内上下文**（由载荷里的
+ *                      `analysis` 句柄借出 ⇒ 与分析层步驱动读回的是**同一个槽**）；
+ *                      ③ 族私有状态走 `XF_FAMILY_FATIGUE` 槽（**只取不建**）⇒
+ *                      族内评估计数经故障的 `tryNums` 字段对宿主可见；
+ *                      ④ `LifeFromSpectrum` 增报「**算不出来的原因**」与相对欠量
+ *                      （**纯增输出** ⇒ 既有数值与归约次序**逐字不动**）。
+ *                      ⚠ **公共面零变化**（本波只改散文 ⇒ ABI 快照零漂移）。
  *============================================================================*/
 #include "XF/Solver/Fatigue.h"
 #include "XF/Solver/FatigueCurve.h"
+#include "XF/Solver/Fault.h"
+#include "XF/Solver/LayerCtx.h"
+
+#include "SolverInternal.h"
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 namespace {
@@ -366,6 +387,58 @@ struct SpectrumView {
     const double* hyst;         ///< 2D 直方图（行主序；步距 256：`hyst[m*256+i]`）
 };
 
+/// **「算不出来」的原因**（族内工作面 ⇒ 只进**判定 + 故障**，**不改出参语义**）
+///
+/// ⚠ **为什么要有它**：裁定 181 裁定⑥ ⑤ 规定「不可算」用**哨兵 `−1`** 表达
+///   （**不是状态码**）⇒ ⇒ 但**哨兵只说「算不出来」**、不说「**为什么**」⇒ ⇒
+///   宿主拿到 `−1` 无从判断该换曲线、换载荷还是换修正 ⇒ ⇒ 本枚举把**原因**带给
+///   故障的**文字补充**（`actionHint`）与**相对欠量**（`residRatio`）。
+enum class NotComputable {
+    kNone       = 0,  ///< 可算
+    kAboveCurve = 1,  ///< 等效幅值**高于** S-N 曲线上限（外推 ⇒ 需换曲线）
+    kBelowCurve = 2,  ///< 等效幅值**低于** S-N 曲线下限（外推 ⇒ 需换曲线）
+    kBelowLimit = 3,  ///< 等效幅值**低于疲劳极限**（应力阈值 ⇒ 无限寿命段）
+    kNoCycles   = 4,  ///< 循环谱里**没有循环**（载荷侧无内容）
+    kStrength   = 5,  ///< 平均应力修正**不可算**（强度数据缺失 / 修正分母 ≤ 0）
+};
+
+/// 「算不出来」原因的**文字补充**（**ASCII**：进定长 `actionHint` 缓冲 ⇒ 不涉编码）
+///
+/// @param[in] reason 原因分类。
+/// @return 稳定的 ASCII 说明（**恒非空**；**不释放**）。
+const char* NotComputableText(NotComputable reason)
+{
+    switch (reason) {
+    case NotComputable::kAboveCurve:
+        return "corrected amplitude above S-N curve";
+    case NotComputable::kBelowCurve:
+        return "corrected amplitude below S-N curve";
+    case NotComputable::kBelowLimit:
+        return "corrected amplitude below fatigue limit";
+    case NotComputable::kNoCycles:
+        return "spectrum contains no cycle";
+    case NotComputable::kStrength:
+        return "mean-stress correction not computable";
+    case NotComputable::kNone:
+        break;
+    }
+    return "unknown reason";       // 理论不可达（枚举已穷举）
+}
+
+/// **相对欠量**（相对量；**正 = 超出/低于判据的相对幅度**；无 ⇒ 0）
+///
+/// @param[in] value  受判的实际值。
+/// @param[in] limit  判据边界（> 0）。
+/// @return `|value − limit| / limit`（`limit ≤ 0` ⇒ 0）。
+double RelativeShortfall(double value, double limit)
+{
+    if (!(limit > 0.0)) {
+        return 0.0;                // 边界非正 ⇒ 无「相对」可言（不编造）
+    }
+    const double d = value - limit;
+    return (d < 0.0) ? (-d / limit) : (d / limit);
+}
+
 /// 由**循环谱**与**模型**算出寿命（循环数）与 Miner 损伤
 ///
 /// @param[in]  curve      材料曲线（只读；已通过结构与单调性校验）。
@@ -375,6 +448,8 @@ struct SpectrumView {
 /// @param[in]  yieldUlt   屈服强度（Pa；≤ 0 = 未提供）。
 /// @param[out] life       出参寿命（循环数）。
 /// @param[out] damage     出参 Miner 损伤。
+/// @param[out] reason     出参「算不出来」的**原因**（`kNone` = 可算）。
+/// @param[out] shortfall  出参**相对欠量**（相对量；无 ⇒ 0）。
 /// @return true = 算得出（两个出参有效）；false = **不可算**（曲线外推 / 低于
 ///         疲劳极限 / 强度数据缺失 / 谱里没有循环）⇒ **两个出参都不写**。
 ///
@@ -387,10 +462,13 @@ struct SpectrumView {
 ///   边缘分布 ⇒ 不作第二真源（1D/2D 互检是**生产者义务** ⇒ 裁定 137）。
 bool LifeFromSpectrum(const XfFatigueCurve* curve, const SpectrumView& view,
                       MeanModel model, double tensileUlt, double yieldUlt,
-                      double* life, double* damage)
+                      double* life, double* damage,
+                      NotComputable* reason, double* shortfall)
 {
     const int32_t items = view.itemCount;
     const int32_t means = view.meanBinCount;
+    *reason = NotComputable::kNone;      // 默认：可算（⇒ 失败路径才改写它）
+    *shortfall = 0.0;
 
     // 幅值 bin 的**幅值**（`binLo × binRatio^i`）：**按下标升序递推**（⇒ 零
     //   libm 依赖 ⇒ 逐位可复现；⇒ 二进制公比时**逐位精确**）
@@ -424,13 +502,26 @@ bool LifeFromSpectrum(const XfFatigueCurve* curve, const SpectrumView& view,
             double sigmaEq = 0.0;
             if (!CorrectedAmplitude(model, sigmaA, sigmaM, tensileUlt, yieldUlt,
                                     &sigmaEq)) {
-                return false;        // 不可算（强度缺失 / 分母 ≤ 0）
+                // 不可算：强度数据缺失 / 修正分母 ≤ 0 ⇒ 无「相对欠量」可言
+                *reason = NotComputable::kStrength;
+                *shortfall = 0.0;
+                return false;
             }
-            if (sigmaEq < curve->stress[0] ||
-                sigmaEq > curve->stress[curve->points - 1]) {
+            const double lo = curve->stress[0];
+            const double hi = curve->stress[curve->points - 1];
+            if (sigmaEq < lo) {
+                *reason = NotComputable::kBelowCurve;
+                *shortfall = RelativeShortfall(sigmaEq, lo);
+                return false;        // 曲线外推 ⇒ 不可算（哨兵 −1，**不**返状态码）
+            }
+            if (sigmaEq > hi) {
+                *reason = NotComputable::kAboveCurve;
+                *shortfall = RelativeShortfall(sigmaEq, hi);
                 return false;        // 曲线外推 ⇒ 不可算（哨兵 −1，**不**返状态码）
             }
             if (sigmaEq < curve->fatigueLimit) {
+                *reason = NotComputable::kBelowLimit;
+                *shortfall = RelativeShortfall(sigmaEq, curve->fatigueLimit);
                 return false;        // 低于疲劳极限（应力阈值）⇒ 不可算
             }
             const double nLife = LifeAtStress(curve, sigmaEq);
@@ -449,6 +540,8 @@ bool LifeFromSpectrum(const XfFatigueCurve* curve, const SpectrumView& view,
         }
     }
     if (!anyCell) {
+        *reason = NotComputable::kNoCycles;
+        *shortfall = 0.0;        // 谱里没有循环 ⇒ 载荷侧无内容 ⇒ 无相对欠量
         return false;            // 谱里没有循环 ⇒ 不可算
     }
     if (!lifeFixed) {
@@ -853,47 +946,76 @@ XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
                             spec->hyst};
     double baseLife = 0.0;
     double baseDamage = 0.0;
+    NotComputable baseReason = NotComputable::kNone;
+    double baseShort = 0.0;
     const bool baseOk = LifeFromSpectrum(curve, view, MeanModel::kNone,
-                                         0.0, 0.0, &baseLife, &baseDamage);
+                                         0.0, 0.0, &baseLife, &baseDamage,
+                                         &baseReason, &baseShort);
     double goodmanLife = 0.0;
     double goodmanDamage = 0.0;
+    NotComputable goodmanReason = NotComputable::kNone;
+    double goodmanShort = 0.0;
     const bool goodmanOk = LifeFromSpectrum(curve, view, MeanModel::kGoodman,
                                             tensileUlt, yieldUlt,
-                                            &goodmanLife, &goodmanDamage);
+                                            &goodmanLife, &goodmanDamage,
+                                            &goodmanReason, &goodmanShort);
     double gerberLife = 0.0;
     double gerberDamage = 0.0;
+    NotComputable gerberReason = NotComputable::kNone;
+    double gerberShort = 0.0;
     const bool gerberOk = LifeFromSpectrum(curve, view, MeanModel::kGerber,
                                            tensileUlt, yieldUlt,
-                                           &gerberLife, &gerberDamage);
+                                           &gerberLife, &gerberDamage,
+                                           &gerberReason, &gerberShort);
     double soderbergLife = 0.0;
     double soderbergDamage = 0.0;
+    NotComputable soderbergReason = NotComputable::kNone;
+    double soderbergShort = 0.0;
     const bool soderbergOk = LifeFromSpectrum(curve, view, MeanModel::kSoderberg,
                                               tensileUlt, yieldUlt,
-                                              &soderbergLife, &soderbergDamage);
+                                              &soderbergLife, &soderbergDamage,
+                                              &soderbergReason, &soderbergShort);
 
     // 所选口径的寿命与损伤（**不可算 ⇒ 哨兵 −1**，不用状态码、不用 NaN）
+    // ⚠ **连同「算不出来的原因 + 相对欠量」一起选出**（⇒ 进判定与故障 ⇒ 宿主
+    //   知道**该换曲线、换载荷还是换修正** ⇒ 而不只是拿到一个 `−1`）。
     double selLife = -1.0;
     double selDamage = -1.0;
+    NotComputable selReason = NotComputable::kNone;
+    double selShort = 0.0;
+    bool selOk = false;
     switch (model) {
     case MeanModel::kNone:
+        selOk = baseOk;
+        selReason = baseReason;
+        selShort = baseShort;
         if (baseOk) {
             selLife = baseLife;
             selDamage = baseDamage;
         }
         break;
     case MeanModel::kGoodman:
+        selOk = goodmanOk;
+        selReason = goodmanReason;
+        selShort = goodmanShort;
         if (goodmanOk) {
             selLife = goodmanLife;
             selDamage = goodmanDamage;
         }
         break;
     case MeanModel::kGerber:
+        selOk = gerberOk;
+        selReason = gerberReason;
+        selShort = gerberShort;
         if (gerberOk) {
             selLife = gerberLife;
             selDamage = gerberDamage;
         }
         break;
     case MeanModel::kSoderberg:
+        selOk = soderbergOk;
+        selReason = soderbergReason;
+        selShort = soderbergShort;
         if (soderbergOk) {
             selLife = soderbergLife;
             selDamage = soderbergDamage;
@@ -956,7 +1078,80 @@ XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig* cfg,
         rangeMask |= (1u << XF_CONSERV_GOODMAN) | (1u << XF_CONSERV_SODERBERG);
     }
 
-    // ── ⑧ 写回结果（**先清零** ⇒ 填充字节也是 0 ⇒ 出参逐位可复现）────────
+    // ── ⑧ 判定通道（**每次返回 XF_OK 必写一次**；裁定 78 的 D9）────────────
+    //   ⚠ **判定写在哪**：本族入口的 `ctx` 形参是**循环历程载荷** ⇒ ⇒ 载荷里的
+    //   `analysis` 句柄是**唯一的诚实来源** ⇒ 由它借出**该分析自己的**层内上下文
+    //   （故障槽在偏移 0）⇒ ⇒ 族写的判定落在**分析层步驱动读回的那一个槽**里
+    //   （`Analysis.cpp` 的 `XfSolver_AskVerdict(ctx, &v)` ⇒ 同一个 ctx ⇒ 成对
+    //   读回成立 ⇒ 宿主侧 `XfSolver_AskVerdict` 读得到「判定 + 故障」）。
+    XfSolverCtx* sctx = nullptr;
+    const XfStatus cs = XfSolver_AskCtx(&ana, &sctx);
+    if (cs != XF_OK) {
+        return cs;                       // XF_STALE_HANDLE（分析已销毁）—— 原样外传
+    }
+    // 族私有状态：**只取不建**（分配点唯一在分析层 ⇒ 族只填槽、不分配不释放）
+    void* raw = nullptr;
+    const XfStatus fs = XfSolver_AskFamilyState(&ana, XF_FAMILY_FATIGUE, 0, &raw);
+    if (fs != XF_OK) {
+        return fs;                       // XF_STALE_HANDLE（分析已销毁）—— 原样外传
+    }
+    XfFatigueState* fstate = static_cast<XfFatigueState*>(raw);
+    if (fstate == nullptr) {
+        // 族私有状态未就绪 ⇒ **不伪造一个「零状态」继续算**（诚实边界）
+        return XF_NOT_IMPLEMENTED;       // MILD（族自身的失败，**不是**数值失败）
+    }
+
+    // ── 判定与故障（**成对**：判定说「这一步怎么了」，故障说「为什么、差在哪」）──
+    //   ⚠ **不收敛不是状态码**（裁定 78 的 D9）⇒ ⇒ 本族**不把 MATH 段码返给编排层**
+    //   （裁定 106 的族层翻译义务）：曲线外推等「算不出来」的情形一律走**判定 +
+    //   故障**通道 ⇒ ⇒ 编排层读到的是 `XF_OK` + 判定，而不是一个外泄的段码。
+    XfStatus vs = XF_OK;
+    if (selOk) {
+        // 收敛：写「已收敛」判定（**故障为空** ⇒ 与判定不矛盾）
+        vs = XfSolver_ReportVerdict(sctx, static_cast<int32_t>(XF_STEP_CONVERGED),
+                                    nullptr);
+    } else {
+        XfConvergeFault fault{};
+        std::memset(&fault, 0, sizeof(fault));
+        fault.structSize = static_cast<int32_t>(sizeof(XfConvergeFault));
+        // ⚠ **类别映射（诚实登记）**：本族的失败根因是**材料层求值失败**
+        //   （S-N 曲线在该等效幅值处**无定义** ⇒ 换曲线）⇒ 取本枚举里语义**最贴近**
+        //   的「材料层」类别（`PLASTIC_REMAP` 的原义是「本构返回映射失败（材料层
+        //   上溯）」）⇒ ⚠ **本族无塑性返回映射** ⇒ 本族只取其「**材料层求值失败**」
+        //   的语义；建议动作取「**检查材料曲线**」⇒ 与根因**逐字对应**。
+        fault.code = XF_CONV_F_PLASTIC_REMAP;
+        fault.contactMode = XF_CMODE_NONE;     // 与接触无关
+        fault.action = XF_ACT_REVIEW_MATERIAL;  // 检查材料曲线（单调性/软化段）
+        fault.stepId = -1;                      // 族不知道步级记账 ⇒ 交给分析层
+        fault.incId = -1;                       //   二次合并（裁定 78 的报告口径）
+        fault.tryNums = fstate->lifeEvalTotal + 1;  // 族内累计评估次数（本族**无
+        //   增量尝试语义** ⇒ 该字段填**族内计数**；分析层步末会二次合并覆盖它）
+        fault.iterNums = 0;                     // 本族**无迭代** ⇒ 0（不编造）
+        fault.maxIterNums = 0;
+        fault.cutbackCount = 0.0;
+        fault.residRatio = selShort;            // 相对欠量（无 ⇒ 0）
+        fault.residTolerance = 0.0;             // 判据：等效幅值 ∈ 曲线定义域（零容差）
+        fault.incSize = 0.0;                    // 本族**无增量**语义 ⇒ 0
+        fault.dominantDofNums = 0;              // 无场 ⇒ 无自由度级定位
+        fault.elementMinJac = 0.0;              // 无网格 ⇒ 不可知
+        fault.contactPairNums = 0;              // 无接触
+        std::snprintf(fault.actionHint, sizeof(fault.actionHint),
+                      "fatigue: %s", NotComputableText(selReason));
+        vs = XfSolver_ReportVerdict(sctx,
+                                    static_cast<int32_t>(XF_STEP_TERM_NOSOLUTION),
+                                    &fault);
+    }
+    if (vs != XF_OK) {
+        // 写不出判定/故障 ⇒ **绝不能报成功**（裁定 164⑤）⇒ 出参**保持原值**
+        return XF_BAD_PARAM;
+    }
+
+    // ── ⑨ 族私有状态（**分析级**：跨步累积、**不随步清**）+ 写回结果 ─────────
+    fstate->lifeEvalTotal += 1;
+    if (!selOk) {
+        fstate->notComputableTotal += 1;
+    }
+    fstate->lastLife = selLife;
     std::memset(result, 0, sizeof(*result));
     result->structSize = static_cast<int32_t>(sizeof(XfFatigueResult));
     result->status = static_cast<int32_t>(XF_OK);
