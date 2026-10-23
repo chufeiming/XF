@@ -1,0 +1,559 @@
+# XF —— CI 流水线
+#
+# 本文件是仓内**第一份** CI 配置。此前无任何 CI ⇒ 此前所有门禁**只在你手跑
+# ctest 时才存在** ⇒ `txt/XF/24_安全与健壮性设计.md §8.3` 的「必需门禁的 SKIP
+# 应导致 CI 整体标黄」这条口径**无处落地**。本文件是该口径的落地处。
+#
+# ── 调度依据 ──────────────────────────────────────────────────────
+#   `txt/XF/16_测试与验证方法学.md §10.1`（调度表）与 §10.2（分层调度原则）
+#   `txt/XF/24_安全与健壮性设计.md §8.3`（SKIPPED ≠ PASSED）
+#   `txt/XF/01_工程与代码规范.md` G1–G8 门禁表
+#
+# ── 本文件自身的不可让步项 ────────────────────────────────────────
+# ① **零第三方依赖**：构建 / 测试 / 门禁只用 CMake + ctest + python3 **标准库**；
+#    不装 pip / npm 包，不引入第三方 action。唯一的 action 是 GitHub 自带的
+#    `actions/checkout`（平台管道，不进构建面 ⇒ XF 的零依赖不变式不变）。
+# ② **禁 `--strict`**：`tools/depscan.py` 的 D003 是**软阈告警**
+#    （`include/XF/Solver` 扇出 17 > 软阈 12，**已登记为已知项**）⇒ 一旦引入
+#    `--strict`，该告警**即刻变红** ⇒ 制造**假红**。CI 一律用**默认档**
+#    （见 `AGENTS.md §2.1`「常规档 ≠ 诊断档」）。
+# ③ **SKIP ≠ PASS**：必需门禁被 SKIP ⇒ 该 job 与整体 CI 都**不得标绿**
+#    （`24 篇 §8.3`）。Windows 侧无 libasan ⇒ **如实报 SKIP**，不静默通过。
+# ④ **判据只许变严**：本文件**不修改任何门禁工具**、不放宽任何判红条件；
+#    只新增「谁来跑、跑在哪个平台、结论怎么汇总」这一层。
+# ⑤ **超时必须失败而非跳过**（`16 篇 §10.2` ②）：任何步骤超时即该 job 红。
+#
+# ── 已知未验证项（如实登记，勿当已验证）────────────────────────────
+# ⚠ **本文件未经真实运行验证**：远端推送暂缓 ⇒ 本流水线**从未跑过**。
+#   因此「首次跑通」不是本文件成立的前提，**门禁判红才是**：任何红项都要
+#   归因到「代码 / 环境 / 本文件配置」三者之一，不得默认为「本文件写错了就改
+#   判据」。见 `docs/DEFECTS/evidence/ci_pipeline_note.md`。
+# ⚠ 宿主差异：入库基线在 gcc 15.2.0 / WSL2 上采集；runner 上是另一套
+#   工具链 ⇒ G6 跨机**不可比**（`docs/BENCH/README.md`）⇒ perf job 据此
+#   **不把跨机挂钟差判红**，但**必须显式打印**（见 perf job 注释）。
+
+name: XF CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    # 每夜（UTC 03:23）。⚠ GitHub 的 schedule 只在默认分支上跑，且可能延迟。
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xf-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── G1 构建 + G3 lint + G4 结构（gcc + clang 双矩阵）──────────────
+  # `16 篇 §10.1`：gates · push/PR · gcc+clang · 30 min。
+  # ⚠ 超时取 45（不是 30）：`gate_depscan` 自身的 ctest TIMEOUT 就是 900 s，
+  #   单它一项就占 15 min ⇒ 30 min 上限会把「门禁跑不完」误报成「门禁红了」
+  #   （假失败，`AGENTS.md §7.13`）。**只放宽时限，不放宽判定**。
+  gates:
+    name: gates (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build clang
+          cmake --version
+          ninja --version
+          gcc --version | head -1
+          clang --version | head -1
+          python3 --version
+
+      # ⚠ 用 `CXX` 环境变量选编译器，**不改** CMakePresets.json（预设是
+      #   唯一事实源）；预设未指定 CMAKE_CXX_COMPILER ⇒ 环境变量生效。
+      - name: 配置（dev 预设）
+        env:
+          CXX: ${{ matrix.cc == 'clang' && 'clang++' || 'g++' }}
+        run: cmake --preset dev
+
+      - name: 构建
+        run: cmake --build build/dev --parallel 2
+
+      # ⚠ **默认档**（无 `--strict`）⇒ D003 软阈按已知项处理，不假红。
+      # ⚠ 排除 `gate_determinism`：它是 G8，有独立 job（release 构型）。
+      #   其余 `gate_*` 全跑（含 24 篇 §8.3 要求的反例测试集）。
+      - name: 静态门禁（G3 lint / G4 depscan / G5 abi / G7~G16 等）
+        run: |
+          set -o pipefail
+          ctest --test-dir build/dev \
+                -R "^gate_" -E "^gate_determinism$" \
+                --output-on-failure 2>&1 | tee build/gates-ctest.log
+
+      - name: 门禁结论（24 篇 §8.3 固定格式 · SKIP 与 PASS 视觉显著不同）
+        if: always()
+        run: |
+          set -uo pipefail
+          {
+            echo "### gates / ${{ matrix.cc }}"
+            echo
+            echo '```'
+            if [ -f build/gates-ctest.log ]; then
+              grep -E 'Test +#[0-9]+:' build/gates-ctest.log || true
+            else
+              echo "(无 ctest 日志)"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 判定
+        if: success()
+        run: echo "verdict=PASS(gates/${{ matrix.cc }})" >> "$GITHUB_OUTPUT"
+
+  # ── T1 + T2 + T3 + T4（G2）· dev 构型 ────────────────────────────
+  # `16 篇 §10.1`：test · push/PR · dev · 60 min。
+  # 排除 `gate_*` ⇒ 本 job 只跑求解器测试层（静态门禁由 gates job 承担）。
+  test:
+    name: test (dev · T1-T4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: 配置（dev 预设）
+        run: cmake --preset dev
+
+      - name: 构建
+        run: cmake --build build/dev --parallel 2
+
+      - name: 测试（T1–T4）
+        run: |
+          set -o pipefail
+          ctest --test-dir build/dev -E "^gate_" \
+                --no-tests=error --output-on-failure 2>&1 | tee build/test-ctest.log
+
+      - name: 判定
+        if: success()
+        run: echo "verdict=PASS(test/T1-T4)" >> "$GITHUB_OUTPUT"
+
+  # ── G8 确定性（release 构型 · 逐位一致）──────────────────────────
+  # `16 篇 §10.1`：determinism · push/PR · release · 45 min。
+  # ⚠ 超时取 60（不是 45）：`gate_determinism` 自身的 ctest TIMEOUT 是 1800 s
+  #   （30 min），再加 release 全量构建 ⇒ 45 min 容易撞 Timeout（假失败）。
+  determinism:
+    name: determinism (G8 · release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: 配置（release 预设）
+        run: cmake --preset release
+
+      - name: 构建
+        run: cmake --build build/release --parallel 2
+
+      # `tools/determinism.py` 自建探针（自编译 XF 的 L2 实现）⇒ 无编译器时
+      # 退出码 2（门禁不可用）⇒ 用例红，**绝不静默通过**。
+      - name: G8 确定性门禁
+        run: |
+          set -o pipefail
+          ctest --test-dir build/release -R "^gate_determinism$" \
+                --output-on-failure 2>&1 | tee build/determinism-ctest.log
+
+      - name: 判定
+        if: success()
+        run: echo "verdict=PASS(determinism/G8)" >> "$GITHUB_OUTPUT"
+
+  # ── G6 性能（release 构型）· 每夜 ────────────────────────────────
+  # `16 篇 §10.1`：perf · 每夜 · release · 90 min。
+  perf:
+    name: perf (G6 · release · 每夜)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: 配置（release 预设）
+        run: cmake --preset release
+
+      - name: 构建
+        run: cmake --build build/release --parallel 2
+
+      # ① G6 **判定器自测**（阳性/阴性对照走真实 CLI 路径）⇒ 证明「门禁有牙齿」。
+      #    套件清单沿用仓内 ctest 注册的同一份（`tests/CMakeLists.txt`），
+      #    只换 `--preset release` ⇒ 判据一个字没改。
+      - name: G6 判定器自测（门禁有牙齿）
+        run: |
+          python3 tools/benchgate.py --selftest \
+            --root . --build-dir build/release --preset release \
+            --tier ci --repeats=3 \
+            --suites=linalg/model/lap3d/k20,linalg/iter/lap3d/ic/k20,linalg/direct/lap3d/k10,linalg/compare/lap3d/ic/k12
+
+      # ② G6 **比对**（`--check`）。
+      #    ⚠ 跨机绝对速度**不可比**（`docs/BENCH/README.md`「跨机器的绝对速度
+      #      对比无意义」；入库基线采于 gcc 15.2.0 / WSL2 / Xeon E5-2696 v3）。
+      #      工具自身按 `17 篇 §4.7` 判 `ENV_CHANGED` ⇒ **不作回退判定但必须
+      #      显式打印**。本步骤据此把结论分成三类：
+      #        · ENV_CHANGED            ⇒ 记「不判定」（**不记 PASS，也不记 SKIP**）
+      #        · [红][确定性]            ⇒ **判红**（与宿主负载无关 ⇒ 任何时候都该成立）
+      #        · [红][挂钟]              ⇒ **不判红**（随负载摆动 ⇒ 不可归因，
+      #          见 `AGENTS.md §2.1`「不作阻断门禁」），但**必须显式打印**
+      #      ⚠ 绝不 `--accept`：CI 不得改写入库基线（受管资产）。
+      - name: G6 比对（跨机可比性如实登记）
+        run: |
+          set -uo pipefail
+          log=build/g6-check.log
+          # ⚠ GHA 的默认 shell 是 `bash -e` ⇒ 直接跑一个会 rc≠0 的命令会在
+          #   `rc=$?` 之前就中止脚本 ⇒ 退出码取不到、结论行也打不出来。
+          #   ⇒ 用 `|| rc=$?` 把「取退出码」与「不被 -e 打断」一次做完。
+          rc=0
+          python3 tools/benchgate.py --check \
+            --root . --build-dir build/release --preset release \
+            --baseline docs/BENCH/current-bench.txt > "$log" 2>&1 || rc=$?
+          cat "$log"
+          {
+            echo "### G6（跨机可比性）"
+            echo
+            echo '```'
+            if grep -q "ENV_CHANGED" "$log"; then
+              echo "gate_bench_g6      不判定 (reason: ENV_CHANGED —— 跨机绝对速度不可比；docs/BENCH/README.md)"
+            elif grep -q "\[红\]\[确定性\]" "$log"; then
+              echo "gate_bench_g6      FAIL  (确定性类判红 —— 与宿主负载无关 ⇒ 判红)"
+            elif grep -q "\[红\]\[挂钟\]" "$log"; then
+              echo "gate_bench_g6      不判定 (reason: 仅挂钟类判红 —— 随负载摆动，不可归因)"
+            else
+              echo "gate_bench_g6      PASS  (无回退判定)"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "\[红\]\[确定性\]" "$log"; then
+            echo "::error::G6 出现确定性类判红（与宿主负载无关）⇒ 判红"
+            exit 1
+          fi
+          if [ "$rc" -gt 1 ]; then
+            echo "::error::benchgate 基础设施错误 rc=$rc（不是判红，是门禁不可用）⇒ 判红"
+            exit "$rc"
+          fi
+          exit 0
+
+      - name: 判定
+        if: success()
+        run: |
+          echo "verdict=PASS(G6-判定器自测;跨机比对=不判定或无回退)" >> "$GITHUB_OUTPUT"
+
+  # ── G7 内存安全：asan / ubsan / tsan 三个**独立** job（每夜）─────
+  # `16 篇 §5.3`「三消毒器独立 job」+ `§10.1`（每夜 · 90 min）。
+  # ⚠ 超时取 120（不是 90）：全量 ctest 含 `gate_determinism`（自身 TIMEOUT
+  #   1800 s = 30 min）+ 全量构建 ⇒ 90 min 容易撞 Timeout（假失败）。
+  # ⚠ 排除 `gate_bench_selftest`：ASan 插桩下其耗时不可预测 ⇒ 撞上自身
+  #   900 s TIMEOUT 会变成**假失败**；G6 已由 perf job（release 构型）覆盖，
+  #   **无覆盖损失**。
+  # ⚠ 消毒器**仅 Linux 可用** ⇒ 这三个 job 是 G7 的**权威覆盖处**；
+  #   Windows 侧无 libasan ⇒ 如实报 SKIP（见 windows job）。
+  sanitize:
+    name: sanitize (asan · 每夜)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          cmake --version
+          ninja --version
+          python3 --version
+
+      # 配置期 XFSanitize 自检：旗串没真的落到编译命令 ⇒ 直接 FATAL_ERROR
+      # （防「消毒器跑过了」的假绿，`cmake/XFSanitize.cmake`）。
+      - name: 配置（asan 预设）
+        run: cmake --preset asan
+
+      - name: 构建
+        run: cmake --build build/asan --parallel 2
+
+      - name: 全量 ctest（asan）
+        run: |
+          set -o pipefail
+          ctest --test-dir build/asan -E "^gate_bench_selftest$" \
+                --no-tests=error --output-on-failure 2>&1 | tee build/asan-ctest.log
+
+      - name: 判定
+        if: success()
+        run: echo "verdict=PASS(sanitize/asan)" >> "$GITHUB_OUTPUT"
+
+  sanitize-undefined:
+    name: sanitize-undefined (ubsan · 每夜)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: 配置（ubsan 预设）
+        run: cmake --preset ubsan
+
+      - name: 构建
+        run: cmake --build build/ubsan --parallel 2
+
+      - name: 全量 ctest（ubsan）
+        run: |
+          set -o pipefail
+          ctest --test-dir build/ubsan -E "^gate_bench_selftest$" \
+                --no-tests=error --output-on-failure 2>&1 | tee build/ubsan-ctest.log
+
+      - name: 判定
+        if: success()
+        run: echo "verdict=PASS(sanitize/ubsan)" >> "$GITHUB_OUTPUT"
+
+  sanitize-thread:
+    name: sanitize-thread (tsan · 每夜)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 工具链
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+          cmake --version
+          ninja --version
+          python3 --version
+
+      # ⚠ ASan 与 TSan 在同一进程内**互斥** ⇒ 不得合用 ⇒ 独立 job（`17 篇`）。
+      - name: 配置（tsan 预设）
+        run: cmake --preset tsan
+
+      - name: 构建
+        run: cmake --build build/tsan --parallel 2
+
+      - name: 全量 ctest（tsan）
+        run: |
+          set -o pipefail
+          ctest --test-dir build/tsan -E "^gate_bench_selftest$" \
+                --no-tests=error --output-on-failure 2>&1 | tee build/tsan-ctest.log
+
+      - name: 判定
+        if: success()
+        run: echo "verdict=PASS(sanitize/tsan)" >> "$GITHUB_OUTPUT"
+
+  # ── Windows：构建 + dev 测试；**消毒器如实报 SKIP** ───────────────
+  # `16 篇 §10.1`：windows · 每夜 · MSVC · 45 min。
+  # ⚠ **本 job 不得标绿**（`24 篇 §8.3`）：Windows 本机无 libasan
+  #   （MSVC 无 ASan 等价物；MSYS2/UCRT64 的 mingw-w64 不提供 libasan）
+  #   ⇒ 消毒器门禁在此**报 SKIP**，**绝不静默通过**。
+  # ⚠ 该 SKIP 会让**整体 CI 非绿**（见 verdict job）—— 这是口径要求，
+  #   不是配置失误。反向风险见 `docs/DEFECTS/evidence/ci_pipeline_note.md`。
+  windows:
+    name: windows (MSVC · 构建 + dev 测试 · 消毒器 SKIP)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      verdict: ${{ steps.skip.outputs.verdict }}
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      # ⚠ 放在**最前面**：即使后续 MSVC 构建失败，本条 SKIP 也必须被看到
+      #   （「如实登记」不能被别的失败吞掉）。
+      - name: 消毒器覆盖 —— 如实报 SKIP（24 篇 §8.3）
+        id: skip
+        shell: pwsh
+        run: |
+          $lines = @(
+            'gate_asan        SKIP   (reason: libasan unavailable on this toolchain)',
+            'gate_ubsan       SKIP   (reason: libubsan unavailable on this toolchain)',
+            'gate_tsan        SKIP   (reason: libtsan unavailable on this toolchain)'
+          )
+          foreach ($l in $lines) {
+            Write-Host $l
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $l -Encoding utf8NoBOM
+          }
+          Write-Host "::warning::Windows 侧消毒器门禁 SKIP（libasan/libubsan/libtsan unavailable on this toolchain）—— 24 篇 §8.3：SKIP != PASS"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'verdict=SKIP(gate_asan,gate_ubsan,gate_tsan)' -Encoding ascii
+
+      # ⚠ 不用 CMakePresets（预设写死 Ninja 生成器，且 Ninja + MSVC 需要
+      #   开发者命令提示符环境）。这里用 VS 生成器（CMake 能自行定位 MSVC），
+      #   缓存变量**逐条镜像** `CMakePresets.json` 的 `base` 预设 ⇒
+      #   ⚠ 已知漂移风险：预设改了这里要跟着改（已登记于证据件）。
+      - name: 配置（MSVC · Visual Studio 生成器）
+        run: >
+          cmake -S . -B build/msvc -G "Visual Studio 17 2022"
+          -DXF_BUILD_TESTS=ON -DXF_BUILD_BENCH=ON -DXF_BUILD_SNAPSHOT=ON
+          -DXF_WITH_GTEST=OFF -DXF_SANITIZE=
+
+      - name: 构建
+        run: cmake --build build/msvc --config Debug --parallel 2
+
+      - name: dev 测试（T1–T4）
+        run: ctest --test-dir build/msvc -C Debug -E "^gate_" --no-tests=error --output-on-failure
+
+      # ⚠ **收尾判红**：本 job 存在必需门禁的 SKIP ⇒ 按 `24 篇 §8.3`
+      #   「必需门禁的 SKIP 应导致 CI 整体标黄（不得标绿）」⇒ 本 job 不得绿。
+      #   ⚠ GitHub Actions **没有黄色终态**（job 终态只有 success/failure/
+      #     cancelled/skipped）⇒ 本实现取**唯一可判定的等价映射**：
+      #     「整体非绿」= 失败（红）。这比「标黄」**更严** ⇒ 符合「判据只许
+      #     变严」（`AGENTS.md §4`）。反向风险与裁定请求见证据件。
+      - name: 汇总判定 —— SKIP != PASS ⇒ 本 job 不得标绿
+        shell: pwsh
+        run: |
+          Write-Host "::error::Windows job 存在必需门禁 SKIP（消毒器）=> 按 24 篇 §8.3，整体不得标绿"
+          exit 1
+
+  # ── 汇总判定：SKIP != PASS ⇒ 整体不得标绿 ─────────────────────────
+  # ⚠ 本 job 是「整体标黄」这条口径的**唯一执行点**：
+  #   · 任一 job 失败 ⇒ 整体红（红 ⊇ 黄 ⇒ 只加严）。
+  #   · 任一**实际运行过**的 job 报 SKIP ⇒ 整体红（不得标绿）。
+  #   · 本事件**未调度**的 job（result=skipped）⇒ 记 NOT-RUN，**不算 SKIP**
+  #     （否则每次 PR 都会被每夜档的 Windows 拖红 ⇒ 那是噪声，不是信号）。
+  verdict:
+    name: verdict (SKIP != PASS)
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - gates
+      - test
+      - determinism
+      - perf
+      - sanitize
+      - sanitize-undefined
+      - sanitize-thread
+      - windows
+    steps:
+      - name: 汇总
+        env:
+          R_GATES: ${{ needs.gates.result }}
+          V_GATES: ${{ needs.gates.outputs.verdict }}
+          R_TEST: ${{ needs.test.result }}
+          V_TEST: ${{ needs.test.outputs.verdict }}
+          R_DET: ${{ needs.determinism.result }}
+          V_DET: ${{ needs.determinism.outputs.verdict }}
+          R_PERF: ${{ needs.perf.result }}
+          V_PERF: ${{ needs.perf.outputs.verdict }}
+          R_ASAN: ${{ needs.sanitize.result }}
+          V_ASAN: ${{ needs.sanitize.outputs.verdict }}
+          R_UBSAN: ${{ needs.sanitize-undefined.result }}
+          V_UBSAN: ${{ needs.sanitize-undefined.outputs.verdict }}
+          R_TSAN: ${{ needs.sanitize-thread.result }}
+          V_TSAN: ${{ needs.sanitize-thread.outputs.verdict }}
+          R_WIN: ${{ needs.windows.result }}
+          V_WIN: ${{ needs.windows.outputs.verdict }}
+        run: |
+          set -uo pipefail
+          bad=0
+          report() {
+            local label="$1" result="$2" verdict="$3" mark
+            case "$result" in
+              success)  mark="PASS" ;;
+              skipped)  mark="NOT-RUN" ;;
+              *)        mark="FAIL" ;;
+            esac
+            case "$verdict" in
+              SKIP*) mark="SKIP" ;;
+              FAIL*) mark="FAIL" ;;
+            esac
+            case "$result" in
+              failure|cancelled) mark="FAIL" ;;
+            esac
+            case "$verdict" in
+              SKIP*|FAIL*) bad=1 ;;
+            esac
+            case "$result" in
+              failure|cancelled) bad=1 ;;
+            esac
+            printf '%-26s %-8s %s\n' "$label" "$mark" "$verdict" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          {
+            echo "### XF CI 汇总（24 篇 §8.3 固定格式）"
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          report "gates(gcc+clang)"      "${R_GATES:-}" "${V_GATES:-}"
+          report "test(T1-T4)"           "${R_TEST:-}"  "${V_TEST:-}"
+          report "determinism(G8)"       "${R_DET:-}"   "${V_DET:-}"
+          report "perf(G6)"              "${R_PERF:-}"  "${V_PERF:-}"
+          report "sanitize(asan)"        "${R_ASAN:-}"  "${V_ASAN:-}"
+          report "sanitize-undefined"    "${R_UBSAN:-}" "${V_UBSAN:-}"
+          report "sanitize-thread"       "${R_TSAN:-}"  "${V_TSAN:-}"
+          report "windows(MSVC)"         "${R_WIN:-}"   "${V_WIN:-}"
+          {
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bad" -ne 0 ]; then
+            echo "::error::XF CI 整体判定：非绿（存在 FAIL，或必需门禁 SKIP）—— 24 篇 §8.3：必需门禁的 SKIP 不得标绿"
+            exit 1
+          fi
+          echo "XF CI 整体判定：绿（无 FAIL、无必需门禁 SKIP）"
