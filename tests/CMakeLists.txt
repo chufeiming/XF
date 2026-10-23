@@ -73,6 +73,27 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_mem CACHE INTERNAL "" FORCE)
 add_test(NAME unit_mem COMMAND xf_tests_mem)
 set_tests_properties(unit_mem PROPERTIES TIMEOUT 120)
 
+# ── 内存「尺寸前缀」口径回归（D-10 裁定 216 ③ · 队列项 `MEM-SIZED-FREE-IMPL`）──
+# ⚠ `XfMem_Alloc` 在块首写 64 B 尺寸前缀 ⇒ `XfMem_Free` 读回 ⇒ `liveBytes`
+#   成为**真·存活字节**（分配 +、释放 − ⇒ 配对后归零）⇒ 前缀**不计入**用户
+#   口径（裁定 220 ⑥③）· `allocNums` **不**为前缀另记一次（裁定 220 ⑥②）。
+# ⚠ 公共头 `include/XF/Core/Mem.h` **一字未改** ⇒ ABI 零漂移。
+# ⚠ 阳性对照已实测：回退到旧实现 ⇒ failed=19/164（rc=1）⇒ 判据有牙齿。
+add_executable(xf_tests_mem_sized Unit/Core/TestMemSized.cpp)
+target_link_libraries(xf_tests_mem_sized PRIVATE xf_core)
+target_include_directories(xf_tests_mem_sized PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mem_sized CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mem_sized COMMAND xf_tests_mem_sized)
+set_tests_properties(unit_mem_sized PROPERTIES TIMEOUT 120)
+
+# ⚠ **注入计数宿主模式**：同一个二进制的第二种跑法 ⇒ 用来**实测**前缀开销
+#   （观测宿主被要求的字节数 = 用户载荷 + 64）⇒ 契约要求在任何分配之前注入。
+add_test(NAME unit_mem_sized_host COMMAND xf_tests_mem_sized --host)
+set_tests_properties(unit_mem_sized_host PROPERTIES TIMEOUT 120)
+
 
 # ── L2 稀疏实现单测：CSR / SpMV / 行归属 / 排序（1103 断言的实测资产）─────
 # ⚠ 该测试**此前一直不在 ctest 里**（实现住在 build/wip-linalg 的临时副本中），

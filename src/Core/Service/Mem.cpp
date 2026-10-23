@@ -26,8 +26,8 @@
  *      **计量口径（rev3 · D-10 裁定 214 ①）—— 三个口径必须互相对齐**：
  *          · **宿主字节口径**（`XfMem_Stats`）：记**实际向宿主要到的字节**
  *            （`RoundUp` 之后）⇒ 单次少记量归零；arena **块**在 `ArenaGrow`
- *            记入、在 `XfArena_Destroy` **对称递减**（堆侧递减仍缺尺寸 ⇒ 仍
- *            是已知能力缺口，见 `Mem.h` 的 `@warning`）。
+ *            记入、在 `XfArena_Destroy` **对称递减**（⚠ **堆侧递减**在 rev4
+ *            补齐，见下 ⇒ `Mem.h` 的 `@warning` 待散文单订正）。
  *          · **Arena 全域口径**（`XfArena_Stat`）：`used` = **各块 `used`
  *            之和**、`peak` = **全域已用峰值** ⇒ 与 `capacity` **同口径** ⇒
  *            ⇒ **扩块时 `used` 不再下降**（旧口径取 head 单块 ⇒ 扩块瞬间
@@ -66,6 +66,8 @@
  *                        ② `NoteAlloc` 记的字节改为**实际向宿主要到的字节**
  *                          （`HostBytes()` = `RoundUp` 之后）⇒ ⇒ **单次少记量
  *                          归零**（旧口径记请求字节 ⇒ 每次少记 ∈ [0,63] B）。
+ *                          ⚠ **rev4 起堆侧改记「用户载荷」**（前缀不计入，裁定
+ *                          220 ⑥③）⇒ 见 rev4 ③ ⇒ arena 侧口径**不变**。
  *                        ③ arena **载荷**计入 **Arena 全域口径**（`usedTotal` /
  *                          `peakUsed` ⇒ 非 head 块的载荷不再「看不见」）；
  *                          ⚠ **不**单独记进宿主字节口径 —— 载荷字节已含在块的
@@ -79,11 +81,39 @@
  *                          `Mem.h` 的散文**须按落地后的实现改写**
  *                          （`DOC-MEM-RESETPEAK-PROSE` 单批 · 本单不碰公共面）。
  *                        ⚠ **公共面零变化**（纯实现内）⇒ ABI 零漂移。
+ *      2026-10-23  rev4  **堆侧「真·存活字节」**（D-10 裁定 216 ③ · 队列项
+ *                        `MEM-SIZED-FREE-IMPL` · **纯实现内 · ABI 零漂移** ——
+ *                        公共头 `Mem.h` 一字未动）：
+ *                        ① **尺寸前缀**：`XfMem_Alloc` 向宿主要
+ *                          `RoundUp(size) + 64` 字节，把**记账字节**写进块首
+ *                          64 B 前缀 ⇒ ⇒ `XfMem_Free` 读回前缀 ⇒ ⇒ **对称
+ *                          递减** ⇒ ⇒ `liveBytes` 成为**真·存活字节**
+ *                          （分配 +、释放 − ⇒ 配对后**归零**）。
+ *                        ② **前缀写在 XF 自己的包装层**（`HostAlloc` 之上）⇒
+ *                          ⇒ **宿主注入分配器时同样成立**（前缀不依赖宿主）。
+ *                        ③ **前缀字节不计入用户口径**（裁定 220 ⑥③）⇒ 堆侧
+ *                          记账记**用户载荷**（`RoundUp(size)`）⇒ ⇒
+ *                          `liveBytes` 是宿主持有量的**下界**。
+ *                        ③b ⚠ **堆侧与 arena 侧口径不同源（如实标注）**：堆侧
+ *                          记**用户载荷**、arena 侧记**块宿主字节**（含块头与
+ *                          块尾余量）⇒ ⇒ 两侧**各自**与释放侧同源同量抵消（零
+ *                          冲突）⇒ ⇒ `liveBytes` 是**混合口径**（归零性质成立
+ *                          ⇒ 但**不可**当作「用户数据字节」单一量解释）⇒ ⇒
+ *                          公共头散文须按此改写（`DOC-MEM-RESETPEAK-PROSE`）。
+ *                        ④ **非块首指针**：`XfMem_Free` 先用**魔数**自证块首
+ *                          身份 ⇒ 不匹配 ⇒ 走诊断通道报告 + **按旧语义释放
+ *                          调用方给的指针** + **不递减**（尺寸不可知 ⇒ 计数
+ *                          宁可偏高、不可失真）⇒ ⇒ ASan 仍能抓到该形态。
+ *                        ⑤ `XfArena_Destroy` 释放 arena 对象改走 `XfMem_Free`
+ *                          （arena 对象带前缀 ⇒ 直接 `HostFree` 会把**从未向
+ *                          宿主要过的地址**交给宿主 ⇒ 堆破坏）。
+ *                        ⚠ **公共面零变化**（纯实现内）⇒ ABI 零漂移。
  *============================================================================*/
 #include "XF/Core/Mem.h"
 #include "XF/Core/Diag.h"
 
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -120,6 +150,59 @@ constexpr size_t RoundUpConst(size_t v)
 inline size_t HostBytes(size_t size)
 {
     return RoundUp(size);
+}
+
+// ── 尺寸前缀（rev4 · D-10 裁定 216 ③ / 队列项 `MEM-SIZED-FREE-IMPL`）────────
+//
+// ⚠ **为什么需要它**：`XfMem_Free(p)` **不带尺寸** ⇒ 释放时**读不出**当初分配了
+//   多少字节 ⇒ ⇒ 堆侧计数只能**只增不减**（累计口径）⇒ ⇒ 「真·存活字节」
+//   不可得。方案 B（尺寸前缀）：**分配时把尺寸写进块首前缀**，**释放时读回**
+//   ⇒ ⇒ 公共面**零改动**（ABI 零漂移）· 释放调用点**一处不改**。
+//
+// ⚠ **为什么前缀必须占「整数个对齐单元」**：`XF_ARENA_ALIGN = 64`
+//   （`Mem.h:65` 承诺返回指针 64 对齐）⇒ ⇒ 前缀 = 64 ⇒ `base ≡ 0 (mod 64)`
+//   ⇒ ⇒ `base + 64 ≡ 0 (mod 64)` ⇒ **不破对齐契约**（前缀取 8 B 会把载荷
+//   对齐降为 8 B ⇒ 不可接受）。
+constexpr size_t kPrefixBytes = kAlign;   // 64：前缀 = 一个对齐单元
+
+/// 前缀魔数（"XFMEMPRF"）—— 用于自证「**这是** XF 分配的**块首**」
+constexpr uint64_t kPrefixMagic = 0x58464D454D505246ull;
+
+/// 前缀字段偏移（**逐字段 `memcpy`** ⇒ 无对齐要求 ⇒ 野指针也不引出 UB）
+constexpr size_t kPrefixMagicOff   = 0;
+constexpr size_t kPrefixPayloadOff = 8;   ///< 记账字节（用户载荷 · 对齐取整）
+constexpr size_t kPrefixUserOff    = 16;  ///< 原始请求字节（诊断用 · 不参与记账）
+
+/// 写前缀（**由 XF 自己写** ⇒ 宿主注入分配器时同样成立）
+/// @param[in] base         宿主返回的**块首**。
+/// @param[in] payloadBytes 记账字节（用户载荷 · 对齐取整）。
+/// @param[in] userBytes    原始请求字节（诊断用）。
+void WritePrefix(void* base, size_t payloadBytes, size_t userBytes)
+{
+    char* p = static_cast<char*>(base);
+    const uint64_t magic = kPrefixMagic;
+    std::memcpy(p + kPrefixMagicOff, &magic, sizeof(magic));
+    std::memcpy(p + kPrefixPayloadOff, &payloadBytes, sizeof(payloadBytes));
+    std::memcpy(p + kPrefixUserOff, &userBytes, sizeof(userBytes));
+}
+
+/// 读前缀的**记账字节** + 自证块首身份。
+/// @param[in]  user         用户指针（= 块首 + `kPrefixBytes`）。
+/// @param[out] payloadBytes 前缀里的记账字节（魔数不匹配时**不可信**）。
+/// @return 魔数是否匹配（匹配 ⇒ `user` 是 XF 块首）。
+///
+/// ⚠ **为什么逐字段 `memcpy` 而不是结构体解引用**：`XfMem_Free` 的入参
+///   **可能**是野指针（公共头已声明「释放非 XF 分配的指针是未定义行为」）⇒
+///   解引用会引入**未对齐访问**（UBSan 会报）⇒ ⇒ `memcpy` 无对齐要求、无 UB。
+bool ReadPrefix(const void* user, size_t* payloadBytes)
+{
+    const char* p = static_cast<const char*>(user) - kPrefixBytes;
+    uint64_t magic = 0;
+    size_t payload = 0;
+    std::memcpy(&magic, p + kPrefixMagicOff, sizeof(magic));
+    std::memcpy(&payload, p + kPrefixPayloadOff, sizeof(payload));
+    *payloadBytes = payload;
+    return magic == kPrefixMagic;
 }
 
 // ── 宿主分配器注入 ──────────────────────────────────────────────────────
@@ -191,12 +274,18 @@ void HostFree(void* p)
     DefaultFree(p);
 }
 
-/// 记一次**向宿主要到**的分配。
-/// @param[in] bytes **实际向宿主要到的字节**（必须是 `HostBytes()` 的结果）
-///            ⇒ 记账与实取**同数** ⇒ 单次少记量恒为 0。
+/// 记一次**分配**（记账口径见文件头「计量口径」段）。
+/// @param[in] bytes **记账字节**（两侧口径**不同源** ⇒ 各自与释放侧同量抵消）：
+///            · **堆侧**（`XfMem_Alloc`）：**用户载荷字节**（`HostBytes(size)`）
+///              ⇒ ★ **前缀的 64 B 不计入**（裁定 220 ⑥③：前缀是 XF 内部开销 ⇒
+///              计进「存活字节」会把开销算成用户数据）。
+///            · **arena 侧**（`ArenaGrow`）：**块向宿主要到的字节**
+///              （`HostBytes(cap)`，含块头与块尾余量）。
 ///
 /// ⚠ **口径**：`allocNums` 记的是**向宿主要内存的次数**；arena **载荷**分配
 ///   **不经**此路（载荷是从块内切出来的，不向宿主要内存）⇒ 不计入此处。
+///   ⇒ ★ **前缀不为另记一次**（裁定 220 ⑥②：否则口径漂移，且与既有
+///   `TestSolve.cpp` 的 `allocNums` 差值断言冲突）。
 void NoteAlloc(size_t bytes)
 {
     const size_t live = g_liveBytes.fetch_add(bytes, std::memory_order_relaxed) + bytes;
@@ -307,16 +396,31 @@ XfStatus XfMem_Alloc(size_t size, void** out)
         *out = nullptr;
         return XF_OK;
     }
-    // ⚠ **要多少 vs 记多少**：先取整（`HostBytes`）⇒ 向宿主要的就是记账的
-    //   那个数 ⇒ 单次少记量归零（见文件头「计量口径」段）。
-    const size_t bytes = HostBytes(size);
-    void* p = HostAlloc(bytes);
-    if (p == nullptr) {
+    // ⚠ **溢出防护**：`size + 前缀` 不得回绕（回绕 ⇒ 向宿主要到小块 ⇒ 写前缀越界）
+    if (size > (SIZE_MAX - kPrefixBytes)) {
+        *out = nullptr;
+        return XF_OVERFLOW;
+    }
+    // ⚠ **要多少 vs 记多少**（rev4）：**记多少 = 用户载荷**（对齐取整），
+    //   **要多少 = 用户载荷 + 前缀**（前缀是 XF 内部开销 ⇒ **不计入**用户口径，
+    //   裁定 220 ⑥③）⇒ ⇒ 两侧**各自**对称：分配记 `payloadBytes`、释放减**同一
+    //   个数**（前缀里的记账字节）⇒ ⇒ `liveBytes` 成为真·存活字节。
+    const size_t payloadBytes = HostBytes(size);
+    const size_t hostBytes = payloadBytes + kPrefixBytes;
+    void* base = HostAlloc(hostBytes);
+    if (base == nullptr) {
         *out = nullptr;
         return XF_OOM;
     }
-    NoteAlloc(bytes);
-    *out = p;
+    WritePrefix(base, payloadBytes, size);
+    // ⚠ **对齐守卫**（判据 (a)）：宿主契约要求返回 `align` 对齐的块 ⇒ `base` 是
+    //   64 对齐 ⇒ 返回指针 `base + 64` **仍** 64 对齐（`Mem.h:65` 的承诺）⇒ ⇒
+    //   ⇒ 违约（宿主没给对齐块）即走断言通道报告，**不静默**。
+    XF_ASSERT((reinterpret_cast<uintptr_t>(base) % kAlign) == 0u, XF_INVALID_DATA);
+    char* user = static_cast<char*>(base) + kPrefixBytes;
+    XF_ASSERT((reinterpret_cast<uintptr_t>(user) % kAlign) == 0u, XF_INVALID_DATA);
+    NoteAlloc(payloadBytes);
+    *out = user;
     return XF_OK;
 }
 
@@ -325,7 +429,24 @@ void XfMem_Free(void* p)
     if (p == nullptr) {
         return;
     }
-    HostFree(p);
+    size_t payloadBytes = 0;
+    const bool isXfBlock = ReadPrefix(p, &payloadBytes);
+    if (!isXfBlock) {
+        // ⚠ **不是 XF 块首**（块内偏移指针 / 外来指针）：公共头已声明「释放非 XF
+        //   分配的指针是未定义行为」⇒ ⇒ **不递减账本**（尺寸不可知 ⇒ 计数宁可
+        //   偏高、不可失真）⇒ ⇒ **按旧语义释放调用方给的指针**（**不是**
+        //   `p - 64`：那会把「从未向宿主要过的地址」交给宿主 ⇒ 堆破坏）⇒ ⇒
+        //   ⇒ 同时走诊断通道**显式报告**（不静默）⇒ ⇒ ASan 仍能抓到这一形态。
+        XfDiag_Report(XF_DIAG_FATAL, XF_SEG_CORE, XF_INVALID_DATA, -1, -1,
+                      "XfMem_Free: not an XF block head");
+        HostFree(p);
+        return;
+    }
+    // ⚠ **对称递减**（rev4）：前缀里的记账字节 = 分配时记入的**同一个数** ⇒
+    //   ⇒ 恰好抵消 ⇒ ⇒ `liveBytes` 成为**真·存活字节**（分配 +、释放 −）。
+    NoteFree(payloadBytes);
+    // ⚠ **交给宿主的是「块首」**（`base`）—— 宿主分配时返回的就是它 ⇒ 配对不破。
+    HostFree(static_cast<char*>(p) - kPrefixBytes);
 }
 
 XfStatus XfMem_Stats(size_t* liveBytes, size_t* peakBytes, uint64_t* allocNums)
@@ -569,10 +690,14 @@ void XfArena_Destroy(XfArena* arena)
         b = next;
     }
     // Arena 对象本身由 `XfArena_Create` → `XfMem_Alloc(sizeof(XfArena))` 分配 ⇒
-    //   其字节已在宿主字节口径里记过 ⇒ 此处**对称递减**（口径与上面同源：
-    //   `HostBytes(sizeof(XfArena))`）。
-    NoteFree(HostBytes(sizeof(XfArena)));
-    HostFree(arena);
+    //   ⇒ 它**带尺寸前缀**（用户指针 = 块首 + 64）⇒ ⇒ **必须**经 `XfMem_Free`
+    //   释放（它会读前缀、减账、释放**块首**）⇒ ⇒ ⚠ 直接 `HostFree(arena)` 会把
+    //   「用户指针」交给宿主 ⇒ 宿主释放的是**它从未返回过的地址** ⇒ 堆破坏。
+    //   ⇒ 递减数与 `XfMem_Alloc` 记入的**同一个数**（`HostBytes(sizeof(XfArena))`
+    //   = 用户载荷口径）⇒ 恰好抵消（口径同源）。
+    //   ⚠ arena **块**不带前缀（它们由 `HostAlloc` 直接分配、尺寸记在块头里）
+    //   ⇒ ⇒ 块仍走 `HostFree`（见上）⇒ ⇒ 两侧口径各自同源、零冲突。
+    XfMem_Free(arena);
 }
 
 }  // extern "C"
