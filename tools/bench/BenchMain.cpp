@@ -85,6 +85,14 @@ void RunSuite(const std::string& name, int (*body)(), MeasureCfg cfg)
     r.medianMs  = samples[samples.size() / 2];
     r.samples   = cfg.repeats;
     size_t peak = 0;
+    // ⚠ **本列的语义与实现不一致 —— 登记于裁定 212 ⑧**：`XfMem_Stats` 的 live/peak
+    //   是**累计分配量**口径（`XfMem_Free` 不带尺寸 ⇒ 从不递减）⇒ ⇒ 本列填的是
+    //   「**累计分配字节**」，**不是**「峰值驻留内存」⇒ ⇒ 键名 `peak_bytes` 由
+    //   `17 篇 §5.3` 的基线格式规定 ⇒ **键名不得擅改**；但该格式**承诺的语义**
+    //   应为「真实峰值驻留字节」⇒ ⇒ 正确修法 = 改用 **RSS 高水位**（`VmHWM`）
+    //   ⇒ ⇒ **随 G6 基线生成器（`tools/benchgate.py`，尚不存在）一并落地**，
+    //   届时同批重生成 `docs/BENCH/current-bench.txt` ⇒ 本驱动是**占位骨架**，
+    //   单独改它的语义只会制造「已修」的假象而门禁仍不可用。
     (void)XfMem_Stats(nullptr, &peak, nullptr);
     r.peakBytes = peak;
     g_results.push_back(r);

@@ -259,7 +259,7 @@
 ### 4.2 预条件器句柄如何到达求解器（CS-03 的落法）
 
 **现状三条路都不通**：
-- `XfMat_Solve` 是**已冻结**签名（ABI 快照 `docs/ABI/XF_0.1.0-abi.txt` 已含该行）⇒ 改它 = **破坏性 ABI 变更** ❌；
+- `XfMat_Solve` 是**已冻结**签名（ABI 快照 `docs/ABI/XF_0.2.0-abi.txt` 已含该行）⇒ 改它 = **破坏性 ABI 变更** ❌；
 - `XfSolverOpts` 无预条件字段（ADR-04-9 明令"预条件器不进 `XfSolverOpts`"，理由是两族内存画像差 100 倍）❌；
 - `XfBackendDesc` 无预条件槽（其槽集合已冻结）❌。
 
@@ -424,7 +424,7 @@ L2 要以场承载它们 ⇒ 只能调 `XfField_BindData` 自造场 ⇒ `Core/Fi
 - `docs/BACKLOG/queue.json` 全 20 项（`GATE-UNI`=blocked/`OPER-HANDLE-IMPL`=blocked/`DENSE-CONTRACT`=ready 等）；
 - `docs/DEFECTS/README.md`、`docs/DEFECTS/evidence/README.md`、`tools/verify/{hdrcheck,run_l2}.sh`、`tests/CMakeLists.txt`；
 - `tools/depscan.py`（D001/D002/D003 的真实口径）、`tools/plancheck.py`（**实跑：140 文件 / 1 处发现，且该处属在飞的 `Eigen.cpp`**）;
-- `docs/ABI/XF_0.1.0-abi.txt`（`XfMat_Solve`/`XfMat_Factorize` 已在快照内 ⇒ 改签名 = 破坏性变更）；
+- `docs/ABI/XF_0.2.0-abi.txt`（`XfMat_Solve`/`XfMat_Factorize` 已在快照内 ⇒ 改签名 = 破坏性变更）；
 - `txt/XF/04 篇`（§6、§7、§10、§11、§12、§14、§15、附录 A）、`txt/XF/20 篇`（R-003/004/014/016/021/024/026/027/028/031/034）、
   `txt/XF/21 篇`（ADR-0025/0026）；
 - WSL 实跑 `plancheck.py`（全绿）与 `grep` L2 段码定义点（6 处双定义）。

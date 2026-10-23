@@ -239,7 +239,7 @@
 **零公共面变化可达成** —— 条件是 3′ 满足以下全部四条：
 
 1. **复用已存在的公共符号**，不新增入口：`XfSolver_ReportVerdict` / `XfSolver_AskVerdict` / `XfSolver_AskFaultCtx`（`Fault.h`）· `XfSolverCtx_Init` / `XfSolver_AskCtx`（`LayerCtx.h`）。
-   ⇒ 实测：这 6 个符号**全部已在 ABI 基线内**（`docs/ABI/XF_0.1.0-abi.txt`：`XfFaultCtx_Init` / `ReportVerdict` / `AskFaultCtx` / `AskVerdict` 四行连续；`XfSolverCtx_Init` / `XfSolver_AskCtx` 两行连续）。
+   ⇒ 实测：这 6 个符号**全部已在 ABI 基线内**（`docs/ABI/XF_0.2.0-abi.txt`：`XfFaultCtx_Init` / `ReportVerdict` / `AskFaultCtx` / `AskVerdict` 四行连续；`XfSolverCtx_Init` / `XfSolver_AskCtx` 两行连续）。
 2. **不改** `XfConvergeFault`（冻结结构体，`structSize` 语义 = `sizeof` + 调用方被要求拷走 ⇒ 改字段 = 静默破坏拷贝方）。
 3. **不改** `XfSolverCtx`（公开布局）、**不改** `XfStepResult`（冻结）、**不改**任何族入口签名。
 4. **不新增**公共入口。
@@ -607,7 +607,7 @@ abi: 快照一致（版本 0.1.0，2541 条）
 | `docs/DEFECTS/evidence/math_noconverge_scope.md` | 「6 处承诺」的**原始清单与口径**来源 | 全读 |
 | `docs/DEFECTS/evidence/g15_pm001_ledger.md` | 核实「Spectral 是否算第 7 处」的争议 | **仅 grep 命中行** |
 | `docs/DEFECTS/evidence/convergence_rule_gaps.md` | 核实 `action` 字段的口径（裁定 176 口径 α） | **仅 grep 命中行** |
-| `docs/ABI/XF_0.1.0-abi.txt` | 核实 6 个关键符号**是否已在 ABI 基线内**（零变化结论的依据） | grep |
+| `docs/ABI/XF_0.2.0-abi.txt` | 核实 6 个关键符号**是否已在 ABI 基线内**（零变化结论的依据） | grep |
 | `include/XF/Core/Status.h` | 核实 `XF_MATH_NO_CONVERGE` / `XF_SOLVER_NO_CONVERGE` 的段语义与登记 | grep |
 | `include/XF/Linalg/Sparse.h` · `include/XF/Math/Tensor.h` · `include/XF/Math/Quadrature.h` · `include/XF/Post/Result.h` | L1 层同名码的使用面（判「L1 保留 / L8 撤」的边界） | **仅 grep 命中行** |
 | `src/Core/Service/Status.cpp` | 核实 `XF_MATH_NO_CONVERGE` 的严重级登记 | **仅 grep 命中行** |

@@ -314,7 +314,7 @@
 - **事实（实测，`build/abi_probe.sh`）**：
   | 项 | 实测值 |
   |---|---|
-  | 当前基线 | `docs/ABI/XF_0.1.0-abi.txt` = **2541 行** = 63 头注释行 + **FN 435** + **EN 478** + **FL 1178** |
+  | 当前基线 | `docs/ABI/XF_0.2.0-abi.txt` = **2688 行** = 69 头注释行 + **FN 450** + **EN 501** + **FL 1262** |
   | 改**形参类型**（M1） | **判红**（exit=1），报 1 删 1 增 ⇒ **形参类型进快照** |
   | 8 处 `T**`→`T*` 一次改完（M3） | **判红**，**8 删 8 增**，**总条目数 2541 不变**（`FN` 435 不变） |
   | 改**结构体字段类型**（M2） | **判绿**（exit=0）⇒ **字段类型不进快照** |
@@ -407,7 +407,7 @@
 |---|---|---|---|
 | **G5 ABI** | `tools/abi.py` | **看得见形参类型**（含出参形态） | 变异 M1：改 `XfAnalysis**`→`XfAnalysis*` ⇒ **判红**（exit=1），报「- 删除：FN … XfAnalysis** ana);」/「+ 新增：FN … XfAnalysis* ana);」 |
 | **G5 ABI** | `tools/abi.py` | **看不见结构体字段类型** | 变异 M2：`XfAnalysisSpec.mesh` 由 `XfMesh` 改 `XfMesh*` ⇒ **判绿**（exit=0）⇒ `FIELD_RE`（`tools/abi.py:34-35`）**只记字段名**（`FL <name>`） |
-| **G5-ptr** | `tools/abi_ptr.py` | 覆盖**结构体指针字段**的存在性/序号/指针类别（基线 `docs/ABI/XF_0.1.0-abi-ptr.txt` 179 行） | 工具头注自述「**不记**标量字段的类型/宽度」「**不记**回调 typedef 的签名」 |
+| **G5-ptr** | `tools/abi_ptr.py` | 覆盖**结构体指针字段**的存在性/序号/指针类别（基线 `docs/ABI/XF_0.2.0-abi-ptr.txt` 189 行） | 工具头注自述「**不记**标量字段的类型/宽度」「**不记**回调 typedef 的签名」 |
 
 **机理（`tools/abi.py:32`）**：`SIG_RE = re.compile(r"^[A-Za-z_][\w \t\*]*\bXf[A-Za-z0-9_]+\s*\([^;{]*\)\s*;", re.M)`
 ⇒ 抓的是**整条原型文本**（含全部形参类型）⇒ 快照行 `FN <整条原型>` ⇒ **形参类型逐字进快照**。
@@ -475,7 +475,7 @@
 
 - **公共头 63 个全部**（`include/XF/**/*.h`）—— 普查的最小充分集。**重点**：`Core/Entity.h`（22 族唯一登记点）· `Elem/Eval.h`（`XfElemKernel` 无产出入口的自述）· `Linalg/{Eigen,Ordering,Precond,Dense,Sparse,Iter,Oper}.h` · `Form/{Assembly,Constraint,Contact,Load}.h` · `Mesh/{Mesh,Renumber,Repair}.h` · `Post/{Result,Derived}.h` · `Runtime/Session.h` · `IO/{MeshIO,ModelIO,ResultIO,Stream}.h` · `Solver/{Analysis,Coupled,Heat,Transient,Fault,LayerCtx,Convergence}.h` · `Material/MaterialModel.h` · `Field/{Field,Boundary,DofReorder}.h` · `Core/{Field,Diag,Status}.h` · `Comp/Registry.h` · `Math/*` · `Linalg/{Backend,Iter}.h` 等其余头（类型底账扫描）。
 - **门禁工具**：`tools/abi.py`（**全文**）· `tools/abi_ptr.py`（头部说明段）。
-- **门禁基线**：`docs/ABI/XF_0.1.0-abi.txt`（2541 行，只读统计）· `docs/ABI/XF_0.1.0-abi-ptr.txt`（179 行）。
+- **门禁基线**：`docs/ABI/XF_0.2.0-abi.txt`（2688 行，只读统计）· `docs/ABI/XF_0.2.0-abi-ptr.txt`（189 行）。
 - **裁定/队列**：`docs/BACKLOG/queue.json`（本任务条目 + `XfSolver_AskFault` 相关在飞项的查重）· `docs/DEFECTS/D-10-dense-rulings.md`（裁定 68 之外的关联裁定 72/73 段落，用于查重）。
 - **实现侧（只读取证）**：`src/Solver/Analysis/Analysis.cpp`（`ResolveAnalysis` / `XfAnalysis_AddStep` / `XfAnalysis_AskStep`）· `src/Solver/Convergence/Convergence.cpp`（`XfSolver_AskFault` 的 `void*` 解读与散文）· `src/Linalg/Eigen/Eigen.cpp`（槽位地址写法）· `src/Linalg/Ordering/Ordering.cpp`（`ResolveOrd`）· `src/Linalg/Precond/Precond.cpp`（`ResolvePrecond`）· `src/Linalg/Solve/Solve.cpp`（槽位调用范例与「实测崩」记录）· `src/Form/{Assembly,Constraint,Contact,Load}/Stub.cpp` 与 `src/Material/MaterialModel/Stub.cpp`（桩状态取证）。
 - **测试（只读计数）**：`tests/Unit/Solver/{TestAnalysis,TestLayerCtx,TestTransient,TestSpectral}.cpp` · `tests/Unit/Linalg/{TestEigen,TestEigenBlock,TestEigenShift,TestOrdering,TestOrderingOpts,TestSparse,TestEstimateFill,TestSolve,TestIter}.cpp`。

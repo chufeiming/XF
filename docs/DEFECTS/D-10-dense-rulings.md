@@ -4328,3 +4328,140 @@
 
 **关联章节**：`src/Linalg/Iter/IterKrylov.cpp` / `IterKrylov.h`（W34 · 层内接缝）· `tests/Unit/Linalg/TestIterKrylovW34.cpp`（342 断言）· `include/XF/Linalg/Iter.h`（接缝与冻结 opts）· `include/XF/Linalg/Sparse.h`（`XfSolverKind` 族）· `src/Linalg/Iter/Iter.cpp`（**接线点 G-1** · 与另一组员同文件在途 ⇒ 串行）· `docs/DEFECTS/D-10-dense-rulings.md`（裁定 198 的 ABI 纪律）。
 裁定 198、裁定 199、裁定 202。
+
+---
+
+## 裁定 210：**W34 GMRES / BiCGSTAB 接线落地** + **W36 对称一致模式取代 γ 门** + **接缝边界订正（CG 适用性判定从「通用施加通道」落到「消费侧」）** —— 公共面**零变化**（两处公共头**纯注释级**）· 4 个套件全绿 · **W35 不接线**
+
+- **报出来源**：**负责人集成批**（W34 / W35 / W36 三份在途交稿的独立验收与接线；本裁定只采信**可复现的实测读数**，组员自报数字只作对照）。
+- **⚠ 裁定 ①（W36 采信 —— γ 门契约变更；判据只许变严的**方向**须逐条登记）**：W36 的**对称一致模式**（对称**声明**的矩阵上，ILU 族分解**完整对称算子** ⇒ M = L·D·Lᵀ ⇒ M⁻¹ **对称正定**）取代 D-08 裁定 27 / 29 / 33 / 34 的 **γ 门**（对称声明 ⇒ 构造期拒绝）⇒ ⇒ **公共面契约变更**：`include/XF/Linalg/Precond.h` **rev12** + `include/XF/Linalg/Iter.h` **rev6**，**两处均纯注释级**（接口、字段、枚举成员、宏一字未动 ⇒ **ABI 快照零变化**；`EN` 枚举成员行与 `FL` 字段尾随注释**逐字未动**）⇒ ⇒ **既有 4 条 γ 门断言作废**（`TestPrecond.cpp`）⇒ 替换为「对称声明 ⇒ **可构造**」＋「**预算与实测逐位同值**」⇒ **判据换了口径，不是翻断言、也不是删除**。
+  - **负责人独立复现的实测**：对称一致模式的算子对称性缺陷 **8.881784e-16（ILU0）/ 6.661338e-16（ILUK）**；经典模式 **1.000000e+00**；kernel 与测试内独立参考实现 `max|M_kernel − M_ref| = **7.105427e-15**`；ILU0 与 ILUK **不是别名**（`max|M0 − MK| = **7.422491e-02**`，内存模型 19264 B vs 23680 B）。
+- **⚠ 裁定 ②（接缝边界订正 —— 本批最重要的一条，且是**接线后才暴露**的缺陷）**：
+  - **发现**：W36 把「经典模式 ILU 禁入 CG」的判定判在**裸通道接缝** `XfPrec_ApplyRaw` 里；但该接缝在 W34 接线后是 **PCG 与 GMRES / BiCGSTAB 共用**的**通用施加通道** ⇒ 判在那里 = **误伤非对称族**（GMRES / BiCGSTAB 失去 ILU 预条件能力）⇒ 且 W36 代码里那句「经典 ILU 在场级照常施加 —— 它的消费者是 BiCGSTAB / GMRES 等非对称族」与代码**互相矛盾**（**假注释**）。
+  - **处置（三处同批）**：① **接缝忠实施加** —— ILU 分支按模式分流（对称一致 ⇒ `ApplyIc` 的 LDLᵀ；经典 ⇒ `ApplyIlu` 的 LU 回代，与场级 `XfPrecond_Apply` **同序同码**）；② **新增层内接缝 `XfPrec_CgCompatible`**（定义于 `Precond.cpp`、声明于 `LinalgInternal.h`）—— **数据归持有者**（模式只有 Precond 层知道）、**策略归消费者**；③ **PCG 入口**（`Iter.cpp`）按模式判定 ⇒ 经典模式 ⇒ 快失败 `XF_LINALG_PRECOND_APPLIC`。
+  - ⇒ **PCG 侧的可观测行为逐条不变**（同一码、0 次迭代、`x` 逐位不变、报告只回填 status）⇒ **W36 已验证的语义不受影响**；⇒ **GMRES / BiCGSTAB 现在能用经典 ILU**（本批的**新增能力**）。
+  - ⚠ **纪律核对**：本条**放宽**的是「裸通道的施加范围」，**收紧**的是「PCG 的准入」（PCG 侧**零放松**，逐条不变）⇒ 登记为**能力扩展**，**不是**判据放松。
+- **⚠ 裁定 ③（W34 接线 —— 裁定 209 ⑦ 的 G-1..G-6 **全部落地**）**：
+  - **G-1** 分派（`src/Linalg/Iter/Iter.cpp`）：`XF_ITER_GMRES` / `XF_ITER_BICGSTAB` ⇒ 转交层内接缝 `XfIter_SolveKrylov`；⚠ **分派必须在对称性前提检查之前** ⇒ 非对称算子可达（GMRES / BiCGSTAB 不要求 SPD）；`XF_ITER_CG_HYPER` 仍恒返 `XF_NOT_IMPLEMENTED`（**绝不静默退回别的算法**）。
+  - **G-2** `src/CMakeLists.txt`：接入 `Linalg/Iter/IterKrylov.cpp`。
+  - **G-3** `tests/CMakeLists.txt`：注册 `xf_tests_linalg_iterkrylov`（ctest 名 `unit_linalg_iterkrylov`）与 `xf_tests_linalg_precond_ilu`（ctest 名 `unit_linalg_precond_ilu`）。
+  - **G-4** `tests/Unit/Linalg/TestIter.cpp`：未实现 Krylov 族列表 `{GMRES, BICGSTAB, CG_HYPER}` ⇒ **缩为** `{CG_HYPER}` ⇒ **判据只减不增**。
+  - **G-5** `include/XF/Linalg/Iter.h` 散文：补「**重启 GMRES 不保证 n 步内收敛**」（「Krylov 维数为 n ⇒ n 步内收敛」只对**不重启**的 GMRES 成立）；重启长度 m = 30 是**层内常量**（`XfIterOpts` 已冻结、**无重启长度槽** ⇒ 新增即破坏性 ⇒ 将来开放须走公共头评审 + ABI 重基线）⇒ 裁定 209 ⑧② 由此**闭合为「不开放」**。
+  - **G-6** 层内接缝声明归属：**并入 `src/Linalg/LinalgInternal.h`**（**唯一事实源**纪律优先）⇒ 同目录局部私有头 `Iter/IterKrylov.h` **删除**（已移入可恢复删除区）⇒ 符号数 30 ⇒ **32**。
+  - **额外（负责人自加）**：`TestIter.cpp` 增 **③' 公共路径接线探针**（GMRES / BiCGSTAB 经**公共入口** `XfIter_Solve` ⇒ 收敛 + 后验残差 ≤ `tolUsed` + 与直解 oracle 的前向误差 ≤ 上界）⇒ 与 W34 **用例 G**（公共路径与接缝**逐位相同**）构成**两层互不替代的证据**。
+- **⚠ 裁定 ④（负责人独立复跑的实测读数 —— 全部由我复现，不采信自报）**：
+  - `unit_linalg_precond`：**asserts=435 · failed=0**（接线前 405）
+  - `unit_linalg_iter`：**asserts=549 · failed=0**（接线前 515）
+  - `unit_linalg_iterkrylov`：**asserts=294 · failed=0**；**用例 G 的公共路径 status=0 / 接缝 status=0** ⇒ 两条路径**逐位相同**（`memcmp == 0` 的断言已过 ⇒ 接线确实生效）
+  - `unit_linalg_precond_ilu`：**asserts=224 · failed=0**
+  - ⚠ **与组员自报的差异（如实登记，不编造解释）**：裁定 209 记 W34 为「**342 断言**」，**实测 294** ⇒ 差 48 ⇒ **以实测为准**；差额来源**未逐条查清** ⇒ 登记为待查项（不猜）。
+  - ⚠ W36 的 **224 断言**与组员自报**一致** ✓
+- **⚠ 裁定 ⑤（W35 —— **不采信为已验收**，留树待接线）**：负责人独立复现：`TestEigenAsymW35.cpp` 的 41 条断言中 **19 条失败**，全部 `status=5`（`XF_NOT_IMPLEMENTED`），行号 445 / 446 / 494 / 523 / 524 / 552 / 553 / 612 / 646 / 647 / 676 ⇒ 根因 = `src/Linalg/Eigen/Eigen.cpp` 的 **kind 闸门**（`XF_EIGEN_LOBPCG` / `ARNOLDI` / `INVERSE_ITER` / `KRYLOV_SCHUR` 四个 kind 仍被拒）⇒ `XfEigenAsym_Solve` **从未被调用** ⇒ ⇒ **裁**：实现**留树**（可编译、零告警）但**不接线**、**不注册测试**（注册即红）⇒ 已派下一批组员做 kind 闸门接线（`src/CMakeLists.txt` / `tests/CMakeLists.txt` 的接线权**仍归我**）；⇒ **公共面零变化**（`EigenAsym.h` 是层内私有头 ⇒ 不进 ABI 快照）。
+- **⚠ 裁定 ⑥（旁证一条**假注释**的教训，登记）**：W36 交付时**自己**在 `Precond.cpp` 里写下的「经典 ILU 在场级照常施加 —— 它的消费者是 BiCGSTAB / GMRES 等非对称族」与**同一函数**里的接缝判定**直接矛盾** ⇒ ⇒ **教训**：「**同一函数内出现两套互逆的约定 ⇒ 必有一错**」（契约的自洽性由**同函数内其它用法的自洽性**佐证）⇒ ⇒ 本批的两处裁定（γ 门取代 + 接缝边界）正是这条纪律的又一次应用。
+- **⚠ 裁定 ⑦（本批的**实现纪律**记录，供后续批次照抄）**：`tools/plancheck.py` 的 **P004** 判据是「盒式头的 `依赖` / `导出` / `不变量` / `线程` 四个字段须落在**前 46 行**内」⇒ ⇒ **在本仓的盒式头里，`说明` 段是「窗口内」，`变更` 段是「窗口外」** ⇒ ⇒ **新增说明必须落 `变更` 段**；本批三处（`Iter.cpp` / `IterKrylov.cpp` / `LinalgInternal.h`）因此各需**回压** `说明` 段行数 ⇒ ⇒ **这不是「风格偏好」，是硬判据**（首次误判即判红 3 处）。
+- **⚠ 裁定 ⑧（反向风险登记）**：① 经典 ILU 现在**可**经裸通道施加 ⇒ 若有**别的**消费侧（非 CG 也非 Krylov）复用该通道而**未**做适用性判定 ⇒ 会出现「M⁻¹ 非对称却进入需要对称性的算法」⇒ **本批已覆盖仓内全部两个消费侧**（`Iter.cpp` 的 PCG、`IterKrylov.cpp` 的 GMRES / BiCGSTAB）⇒ **当前无暴露面**；将来新增第三个消费侧时**必须**同步问「它要 M⁻¹ 对称吗」；② `XfPrecond_Apply`（场级公共入口）**始终**忠实施加经典 ILU（不受本次边界订正影响）⇒ 调用方若在**自己**的迭代里用场级入口施加经典 ILU ⇒ **由调用方自负**（公共头已写明经典模式与 PCG 不兼容）⇒ 登记为**已知边界**，不假装修好。
+
+**关联章节**：`src/Linalg/Iter/Iter.cpp`（**接线点 G-1** · rev4）· `src/Linalg/Iter/IterKrylov.cpp`（W34 · rev2）· `src/Linalg/LinalgInternal.h`（**G-6 并入** · rev5 · 32 符号）· `src/Linalg/Precond/Precond.cpp`（rev10 · 接缝分流 + `XfPrec_CgCompatible`）· `include/XF/Linalg/Iter.h`（rev6）· `include/XF/Linalg/Precond.h`（rev12）· `tests/Unit/Linalg/TestIter.cpp`（**G-4 收缩** + **③' 公共路径探针**）· `tests/Unit/Linalg/TestPrecond.cpp`（γ 门 4 条断言替换）· `tests/Unit/Linalg/TestIterKrylovW34.cpp`（rev2 · 用例 G 双态自适应）· `tests/Unit/Linalg/TestPrecondIluW36.cpp` · `src/CMakeLists.txt`（G-2）· `tests/CMakeLists.txt`（G-3）。
+裁定 209、裁定 198、裁定 200。
+
+---
+
+## 裁定 211：**W35 非对称四族接线落地**（六个 kind 全部落地 · 公共面**仅散文级**变更 · 失败矩阵**不删码**）+ **M1 / M3 / M4 三份交稿的验收** + **两处判据收紧** + **P004 纪律的第二次实证**
+
+- **报出来源**：**组员交稿（M5 = W35 kind 闸门接线；M1 = failmatrix 符号基准；M3 = 行号引用 0.1.0 批次 2+3；M4 = 队列卫生审计）→ 负责人独立验收 + 统一接线**（本裁定只采信**可复现的实测读数**，组员自报数字只作对照）。
+- **✅ 裁定 ①（W35 验收与接线 —— 四处接线由我统一做）**：
+  - **交稿内容**：M5 **只改** `src/Linalg/Eigen/Eigen.cpp`（`#include "EigenAsym.h"` + `IsAsymKind()` + `SolveAsymPath()` + `Create` 的 kind 闸由 `if` 改 `switch` 六族 + `Solve` 的 kind 分支）；`EigenAsym.cpp` **一字未改**（接缝实现本就完整，缺的只是接线）⇒ ⇒ **公共面零改动**、**内部结构零扩字段**（`XfEigenState` 本就带 `modes`/`vecs`/`imag`/`count`/`n`/`report`/`solved`/`shiftedMat` 八个承载位）⇒ ⇒ **ABI 快照零漂移**。
+  - **我的四处接线**（组员无写面，按纪律由我统一落地）：① `src/CMakeLists.txt` 接入 `Linalg/Eigen/EigenAsym.cpp`（⚠ **必须与 `Eigen.cpp` 同批落地**：只改 `Eigen.cpp` 不加此行 ⇒ 链接期 `undefined reference to XfEigenAsym_Solve` ⇒ `xf_linalg` 目标链上的测试**全部链不上**，是**构建期**失败）；② `tests/CMakeLists.txt` 注册 `xf_tests_linalg_eigen_asym`（ctest 名 `unit_linalg_eigen_asym`）；③ `include/XF/Linalg/Eigen.h` **rev14** 散文订正；④ 两个测试文件的**过期负路径断言**改写（见裁定 ③）。
+  - **负责人独立实测**（全部由我复跑，dev 构型，WSL）：`unit_linalg_eigen_asym` **asserts=72 · failed=0**（接线前 41/19）；`unit_linalg_eigen` **asserts=675 · failed=0**（接线前 675/**8**）；`unit_linalg_eigen_block` **asserts=618 · failed=0**（接线前 618/**8**）；`unit_linalg_eigen_shift` **asserts=393 · failed=0**；`unit_linalg_eigengeneral` 在 ctest 中**通过**（组员自报 asserts=279 · failed=0）。
+  - **全量构建**：`cmake --build build/dev -j 16` ⇒ **rc=0**（`-Werror` 全旗下零告警）。
+- **⚠ 裁定 ②（失败矩阵的 `XF_NOT_IMPLEMENTED` **不删码** —— 本条与组员建议相反，且是本批的契约裁决）**：
+  - **组员建议**：六个 kind 全部落地 ⇒ `Create` 侧的 `XF_NOT_IMPLEMENTED` **已无实际返回路径** ⇒ 建议把失败矩阵 `XfEigen_Create` 行的该码**删掉**，只留给 `Solve` 的广义问题路径。
+  - **我复核实现后的事实**：`XfEigen_Create` 有**两道 kind 闸** —— 前置**枚举合法性闸**（`case` 覆盖 `NONE` + 六个已落地 kind，其余 ⇒ `XF_BAD_PARAM`）与后置**实现状态闸**（六族放行，`default:` ⇒ `XF_NOT_IMPLEMENTED`）⇒ ⇒ 后置闸的 `default:` 在**今天**不可达（越界 kind 已被前置闸拦为 `XF_BAD_PARAM`）⇒ ⇒ 它是**为将来新增 kind 保留的契约位**。
+  - **裁定：不删码。** 三条理由：① **判据/契约只许变严** —— 删码 = **放松**调用方的处理义务（按本表写 `switch` 的调用方会少一支）；② **矩阵漏写已存在的状态码 = 契约自相矛盾**（ADR-0024 同款），而**虚列一个「将来会用」的契约位**不构成此类矛盾；③ 将来新增 kind 时**必须**把该码补回矩阵 —— 这条义务已**写进契约本身**（`Eigen.h` rev14 ② + 失败矩阵 ⚠ 块）。
+  - **落点**：`Eigen.h` 的 `@return` 段（`@retval XF_NOT_IMPLEMENTED` 改写为「**契约位，当前无实际返回路径**」）+ 失败矩阵 ⚠ 块整段改写（「**六个 kind 全部已落地**」+ 「该码当前只剩**一条**实际返回路径 = `Solve` 的广义问题」）+ 失败矩阵 `XfEigen_Create` 行的码列**逐字未动**。
+- **⚠ 裁定 ③（过期负路径断言的处理口径 —— **不是翻转、不是删除、不是假装能验**）**：
+  - `tests/Unit/Linalg/TestEigen.cpp:512-523` 与 `tests/Unit/Linalg/TestEigenBlock.cpp:546-556`（+ `:600` 的 printf）里的 8 条断言（「四个非对称 kind 在 `Create` 处必须被拒 `XF_NOT_IMPLEMENTED`」）与新能力**直接互斥** ⇒ ⇒ **必须改**，否则 `unit_linalg_eigen` / `unit_linalg_eigen_block` **必然**各红 8 条。
+  - **处置**：断言**替换**为「四族 `Create` 返回 `XF_OK` 且**出参被写出**」（`XF_ASSERT_OK` + `XF_ASSERT_TRUE(slot.As() != nullptr)`）⇒ ⇒ **判据换了口径，不是把期望值翻个面**。
+  - **并诚实标注一条「本处验不了的东西」**：句柄的 **kind 归属不可从公共面读出** ⇒ ⇒ 「**不被静默退回 Lanczos**」这条**只能由外部基准对账承担**（`Unit/Linalg/TestEigenAsymW35.cpp` 的伴随矩阵解析谱 + 稠密残差复核）⇒ ⇒ 不在公共面测试里**假装**能验它 ⇒ 注释里写明这条边界。
+  - ⇒ **教训登记**：**负路径断言是契约的一部分** ⇒ 任何「某能力从拒绝变放行」的落地，必须**同批**改写对应的负路径断言，否则必然红（实测 8 条）。
+- **✅ 裁定 ④（M1 —— failmatrix 符号基准 · 采信**并集**分支）**：M1 保留 W003 的**路径基准逐字不变**，另加 **W006「符号基准落差」**（告警级）⇒ ⇒ **零放松**（旧集合 197 ⊆ 新集合 197，缺 0 / 增 0）⇒ ⇒ **负责人独立复现**：`python3 tools/failmatrix.py` ⇒ **rc=0**；4 个沙箱（改名全量 / 改名半数 / 尖括号）判别力自测通过；幂等（两次输出逐字节相同）。证据落 `docs/DEFECTS/evidence/failmatrix_symbol_baseline.md`。
+  - **⚠ 留待下一批**：W006 是否由「告警」升为「**判红**」—— 升级前**必须**先给出**该类缺陷的定义**（什么算「符号基准落差」）⇒ ⇒ **定义未写清就升级 = 判红面不可解释** ⇒ 暂不升级。
+- **✅ 裁定 ⑤（M3 —— 行号引用 0.1.0 批次 2+3 · 采信）**：**12/12 锚点命中且唯一、零中止**；批次 2 = 6 处**等长路径**替换；批次 3 = 6 处**重指 + 重测数字 + 标注 as-of**；5 份 ABI 基线 **sha256 未变**；**净行数增长 0**（+12/−12）；宿主文件行数未变；`abi.py --check` rc=0。证据追加于 `docs/DEFECTS/evidence/line_ref_0_1_0_batch.md` §12。
+  - **留给我自己**：批次 1（`docs/BACKLOG/queue.json`）与 A 类 —— 队列文件是**共享真相源** ⇒ ⇒ **单写入者**（队列文件不得多写者并行）。
+- **✅ 裁定 ⑥（M4 —— 队列卫生审计 · 六项发现全部处置）**：
+  - ① **4 个 `blocked` 项的 `blockedBy` 全是 `done`** ⇒ ⇒ **结构不可达**（`tools/dispatch.py` 的 `pick_next` 只取 `status == "ready"` ⇒ 这 4 项**永远派不出去**）⇒ ⇒ 已逐项改状态（`GATE-FAILMATRIX-SYMBOL-BASELINE`→`done`、`L8-FAM-FATIGUE-VERDICT`→`in-flight`、`SOLVER-HEADER-FANOUT`/`ABI-FL-OWNER-DIAG`/`DOC-LINE-REF-STALE`→`ready` 并**换掉陈旧 `blockedBy`**）。
+  - ② **`check_queue` 不检陈旧阻塞**（注入陈旧 `blocked` 后仍 rc=0）⇒ ⇒ **已补检**（判据**只变严**：新增「`blocked` 且其 `blockedBy` 全 `done` ⇒ 结构不可达 ⇒ 报红」+「`blockedBy` 指向不存在的 id ⇒ 悬空 ⇒ 报红」）。
+  - ③ **2 个 `ready` 项其实已完成** ⇒ ⇒ 已改 `done`（`DOC-XREF-ANCHOR`、`GATE-TOOL-PATH-DEPENDENCY`）。
+  - ④ `docs/DEFECTS/evidence/release_perf_baseline.md` **不存在** ⇒ ⇒ 已派 M6 在同一路径采集（本批在途）。
+  - ⑤ `DOC-XREF-ANCHOR` 第一批已 `done`（裁定 203）但**第二批无承载** ⇒ ⇒ **新立** `DOC-XREF-ANCHOR-RED-CATS`（`ready`）。
+  - ⑥ `PUSH-HOLD` 的阻塞源 `USER-INSTRUCTION` **在队列之外** ⇒ ⇒ `check_queue` 对**外部指令**是盲的 ⇒ ⇒ 已加 `EXTERNAL_BLOCKERS` 白名单（只放行已登记的外部源，**不豁免**队列内的悬空引用）。
+  - **⚠ 另裁一条语义澄清**：`ready` + `blockedBy`（**排队等活的前驱**）是**合法态**，**不是**写面冲突 ⇒ ⇒ 写面冲突检查已改为**跳过「经 `blockedBy` 串行化」的对**（否则「就绪 + 前驱在途」这一机制会与写面检查**互锁**）。
+- **⚠ 裁定 ⑦（两处判据收紧 —— 负责人，**判据只许变严**；两处都是 M4 指出的**恒真/空判据**）**：
+  - **⑦-1 `DOC-ABI-OLD-PATH-READABLE` ④ 恒真**：该单 `owns` 含 `docs/ABI/`（**冻结面**），而判据 ② 又明令「本单**只出方案，不改冻结面**」⇒ ⇒ 「`abi.py --check` 零漂移」是**必然成立**的 ⇒ ⇒ **零信息量**。**收紧**：④ 改为「**可解析形态必须可执行验证**」—— 须给出旧路径的**读法/跳转/对照表位置** + W33 五处 `family_name_list` 引用**逐处**的解析结果 + **复算命令**；并把该单写面从 `docs/ABI/` 改为 `docs/DEFECTS/evidence/abi_old_path_map.md`（**冻结面的落位由我裁决**，不由组员直接写）。
+  - **⑦-2 `RELEASE-PERF-BASELINE-RETAKE` ③ 无可比对象**：判据写「与旧基线**同口径**」，但**首份 release 性能基线并不存在** ⇒ ⇒ 「同口径」无从对照 ⇒ **空判据**。**收紧**：③ 改为「**首份基线** ⇒ 无可比对象 ⇒ 须把采集口径写成**可复算规程**（命令 + **完整构型标识**含「LTO 已开」+ 次数 + 离散度口径）并**显式记录「首份基线」这一事实**」⇒ ⇒ **M6 在途** ⇒ ⇒ **不重启 M6**，但其交付须**同时满足收紧后的 ③**（追加即可）。
+- **⚠ 裁定 ⑧（**P004 纪律的第二次实证** —— 本批集成批内当场撞上）**：
+  - M5 在 `src/Linalg/Eigen/Eigen.cpp` 的头部加了 6 行说明 ⇒ ⇒ 把 `线程` 字段顶到**第 51 行** ⇒ ⇒ `tools/plancheck.py` 的 **P004**（盒式头四字段须落在**前 46 行**）判红 ⇒ ⇒ **交稿自检漏跑了 plancheck**。
+  - **处置（我）**：在集成批内**回压** `说明` 段（−6 行、**零信息丢失**，只重排折行）⇒ ⇒ `线程` 落到**第 45 行**（留 1 行余量）；另一处 `src/Linalg/Iter/Iter.cpp` 的 `线程` 原本在**第 47 行**（超窗 1 行）⇒ ⇒ 同样回压（−2 行）⇒ 45 行。⇒ ⇒ `plancheck` 由 **5 处**（3 处在 M2 在途文件 + 2 处在本批树内）⇒ **0 处**。
+  - ⇒ **纪律（登记）**：① **交稿必须自跑 `tools/plancheck.py`**（不只在负责人的集成批里跑）；② **「头部散文扩写」是 P004 的高频触发面** ⇒ **新增说明优先落 `变更` 段**（窗口外）—— 此条与裁定 210 ⑦ 同源，本条是它的**第二次**实证。
+  - ⇒ **附带读数**：`lint` 的 L003 限宽是 **100 列（仅第 5–40 行、且按 `len()` 计，中文算 1 列）**，第 41 行起是 **120 列** ⇒ ⇒ 回压时**可利用 41 行后的 120 列余量**，但**不得**依赖它（下一行散文就可能把它顶回窗口内）。
+- **⚠ 裁定 ⑨（反向风险登记）**：
+  - ① `Eigen.h` 的 `Create` 失败矩阵**仍列** `XF_NOT_IMPLEMENTED`（契约位，裁定 ②）⇒ ⇒ **将来新增 kind 时必须复核失败矩阵** ⇒ 义务已写进 rev14 与 ⚠ 块，但**工具不强制** ⇒ 登记为**已知边界**（本批不为此新增门禁，理由：新增 kind 是**人工动作**，门禁无法在「未新增 kind」时判红）。
+  - ② `EigenAsym.cpp` 是**层内实现**，`Eigen.cpp` 现在**放行**四族 ⇒ ⇒ 若将来有人把它从 `src/CMakeLists.txt` 摘掉 ⇒ ⇒ **链接期** undefined reference ⇒ ⇒ 已在 `src/CMakeLists.txt` 就地写明「**必须与 `Eigen.cpp` 同批落地**」。
+  - ③ `LOBPCG` 的**对称性判据**由**接缝内部**做（本层**未**加硬闸）⇒ ⇒ 非对称矩阵进 LOBPCG 由接缝拒（实测 `XF_BAD_PARAM`）⇒ ⇒ 若将来接缝放宽，本层**不会兜底** ⇒ 登记为**已知边界**（组员已明确未擅自加闸，我采信该边界）。
+  - ④ 非对称路径**不填** `self->m`（对称侧会填）⇒ ⇒ 该字段全仓**只写不读** ⇒ 当前无影响；但**将来若有人读它** ⇒ 非对称路径会读到 0 ⇒ 登记。
+  - ⑤ **M5 未验证的构型**：`release`（`-O3` + **LTO 首次真开**）、`asan`/`ubsan`、MSVC/Windows ⇒ ⇒ 本批只验了 **dev 构型（WSL）** ⇒ ⇒ **不把 dev 的绿灯当成交付构型的绿灯**；消毒器与 release 构型的证据须**另跑**（消毒器预设是 Linux-only ⇒ 证据只能来自 WSL/Linux，**不得**在 Windows 上静默放行）。
+- **⚠ 裁定 ⑩（本批实测总账 —— 全部由负责人独立复跑）**：
+  - **构建**：全量 `cmake --build build/dev -j 16` ⇒ **rc=0**。
+  - **ctest**：**79 项 / 78 通过 / 1 失败** ⇒ 唯一红项 = `gate_ruling_ref`（**本裁定尚未写入时的必然状态**：本批新增的 9 处「裁定 211」引用在写入前**全部悬空**）⇒ ⇒ 写入本裁定后应转绿 ⇒ ⇒ **转绿与否是本批收口的前置条件**。
+  - **L2 套件**：`unit_linalg_precond` **435/0** · `unit_linalg_iter` **549/0** · `unit_linalg_iterkrylov` **294/0** · `unit_linalg_precond_ilu` **224/0** · `unit_linalg_eigen` **675/0** · `unit_linalg_eigen_block` **618/0** · `unit_linalg_eigen_shift` **393/0** · `unit_linalg_eigen_asym` **72/0**。
+  - **门禁**：`plancheck` 205 文件 **0 处**（修前 5 处）· `lint` 242 文件 **0 处** · `gate_abi` 通过（**2688 行 / 2213 条** ⇒ **ABI 零漂移**）· `gate_depscan` 通过（`include/XF/Solver` 扇出 17 > 软阈 12 ⇒ **只告警不判红**，见 `SOLVER-HEADER-FANOUT`）。
+  - ⚠ **未解释的差异仍挂账**：裁定 209 记 W34 为「**342 断言**」，**实测 294**（差 48）⇒ ⇒ **以实测为准**，差额来源**未逐条查清 ⇒ 不猜**（登记为待查项，**不得**用「断言数会变」这类无源解释搪塞）。
+- **⚠ 裁定 ⑪（在途状态登记 —— 本批不追）**：**M2**（`L8-FAM-FATIGUE-VERDICT`，写面 `include/XF/Solver/Fatigue.h` / `src/Solver/Fatigue/` / `src/Solver/SolverInternal.h` / `tests/Unit/Solver/TestFatigue.cpp`）与 **M6**（`RELEASE-PERF-BASELINE-RETAKE`，写面 `docs/DEFECTS/evidence/release_perf_baseline.md`）**仍在途** ⇒ ⇒ 本裁定**不追它们的结论**；⇒ ⇒ 但 M2 在途期间 **`SOLVER-HEADER-FANOUT`（写面含 `include/XF/Solver/` + `src/Solver/`）不得派工**（写面重叠）⇒ ⇒ 这是**派工次序**的硬约束，不是「低优先」。
+
+**关联章节**：`src/Linalg/Eigen/Eigen.cpp`（M5 · rev9 · **P004 回压 −6 行**）· `src/Linalg/Eigen/EigenAsym.cpp` / `.h`（层内接缝 · **一行未改**）· `src/Linalg/Iter/Iter.cpp`（**P004 回压 −2 行**）· `include/XF/Linalg/Eigen.h`（**rev14** · 散文订正 · **ABI 中性**）· `tests/Unit/Linalg/TestEigen.cpp`（**过期负路径断言替换** · 512-523）· `tests/Unit/Linalg/TestEigenBlock.cpp`（同款 + `:600`）· `tests/Unit/Linalg/TestEigenAsymW35.cpp`（**72 断言** · 外部基准对拍）· `src/CMakeLists.txt`（`EigenAsym.cpp` 接入 + 过期注释订正）· `tests/CMakeLists.txt`（`xf_tests_linalg_eigen_asym` 注册）· `tools/failmatrix.py`（M1 · W003 ∪ W006 · **并集**）· `docs/DEFECTS/evidence/failmatrix_symbol_baseline.md`（M1 证据）· `docs/DEFECTS/evidence/line_ref_0_1_0_batch.md`（M3 证据 §12）· `tools/dispatch.py`（M4 发现的陈旧阻塞 / 悬空引用 / 外部阻塞源 / 串行化豁免）· `docs/BACKLOG/queue.json`（队列卫生修复 + 新立 `DOC-XREF-ANCHOR-RED-CATS`）。
+裁定 209、裁定 210、裁定 203、裁定 187、裁定 148。
+
+---
+
+## 裁定 212：**M2 疲劳族判定通道验收**（三个待裁点全裁）+ **M6 首份 release 性能基线验收**（**含 F1 计量缺陷的处置**）+ **失败矩阵码列口径的统一通则**（取代裁定 156 ⑥）
+
+- **报出来源**：**组员交稿（M2 = `L8-FAM-FATIGUE-VERDICT`；M6 = `RELEASE-PERF-BASELINE-RETAKE`）→ 负责人独立验收 + 裁决**（本裁定只采信**可复现的实测读数**；凡我未复跑的读数一律标注「组员实测」）。
+- **✅ 裁定 ①（M2 交稿验收 —— 采信）**：疲劳族的**步入口** `XfFatigue_Life` **每次返回 `XF_OK` 都写一次成对判定**（收敛 = `XF_STEP_CONVERGED` + 故障空；「算不出寿命」= `XF_STEP_TERM_NOSOLUTION` + **有判别类别**的结构化故障）；判定写在**该分析自己的层内上下文**（由载荷里的分析句柄借出 ⇒ **与编排层读回的是同一个槽**）⇒ ⇒ **公共面零变化**；**裁定 106 的族层翻译义务已兑现**（族不外泄 MATH 段码；「算不出来」只走判定 + 故障，出参哨兵 `−1` 保留）。
+  - **组员实测**：单测 `asserts=222 failed=0` ⇒ **`asserts=283 failed=0`**（+61 · 3 个新用例）；`prose_matrix_check` **本族 0 命中**（基线 6 条）；**5 组隔离变异逐组咬红**（M1 收敛不写判定 3 / M2 不收敛不写判定 13 / M3 故障码改 NONE 25 / M4 私有计数写死 1 / M5 族外泄 MATH 段码 14）⇒ ⇒ **判据有牙齿**；ABI `abi.py --check` **EXIT=0 · 2213 条一致** ⇒ **零漂移、不需重基线**。
+  - **负责人独立复核**：`XfFatigue_Defaults`（`src/Solver/Fatigue/Fatigue.cpp:722-744`）的实现**只有** `XF_BAD_PARAM` / `XF_OK` ⇒ ⇒ 裁定 ③ 的删码有实现依据 ✅。
+- **⚠ 裁定 ②（M2 待裁点 ① —— 故障类别借用 `XF_CONV_F_PLASTIC_REMAP` + `XF_ACT_REVIEW_MATERIAL` ⇒ 采纳，附条件）**：
+  - **事实核对**：`XfConvergeFaultCode::XF_CONV_F_PLASTIC_REMAP` 的头注是「**本构返回映射失败（材料层上溯）**」⇒ ⇒ 其**语义内核**正是「**材料层求值失败**」⇒ ⇒ 疲劳族借它表达「材料 / 曲线层求值失败」**并未违反该码的原义**（不是「借一个无关码」）。
+  - **判别性由 `action` 承担**：`XF_ACT_REVIEW_MATERIAL`（检查材料曲线 / 单调性 / 软化段）是该情形的**专属配对** ⇒ ⇒ 调用方按 **(code, action) 组合**判别 ⇒ ⇒ 与塑性族的真实 `PLASTIC_REMAP`（配的是别的 action）**不混淆**。
+  - **附条件（缺一即不算验收）**：必须在 `Fatigue.h` 的散文里**明写**「本族用该码表达材料层求值失败（**不是**塑性返回映射）」⇒ ⇒ **本裁定要求补写**（组员交稿已写入判定通道条，**由我复核**）。
+  - **演进路径（登记）**：若出现**第三个**「材料层求值失败」的使用者 ⇒ 在 `XfConvergeFaultCode` **只追加**新成员（该枚举「只追加、不改值」⇒ ABI 只增不改）⇒ ⇒ 不得继续借用。
+- **⚠ 裁定 ③（M2 待裁点 ② —— 两行删去**前瞻性** `XF_NOT_IMPLEMENTED` ⇒ 采纳，且**与裁定 211 ② 同向**：把口径写成**通则**）：
+  - **通则（负责人裁定，取代裁定 156 ⑥ 的「每行一律列它」）** —— 失败矩阵的码列 = **该入口的可达码 ∪ 契约位码**；**散文承诺集 = 同一集合**；**三者必须相等**。
+    - **可达码**：实现里真的可能返回的码。
+    - **契约位码**：该入口**存在一条通向该码的分支**，只是今天因前置闸（枚举越界 / 枚举合法性）而不可达 ⇒ ⇒ **必须列**（例：`Eigen.h` 的 `XfEigen_Create` —— 将来新增 kind 就会走到 `default:` ⇒ 该码**必须列** ⇒ 与裁定 211 ② 一致）。
+    - **逐行对齐**（裁定 110 的 Fluid 先例）= **散文承诺集 == 矩阵码列** ⇒ 二者必须一致。
+  - **为何取代裁定 156 ⑥**：「每行一律列」是**机械统一**口径，它在两种情形下都判错 —— ① 码**永不可达**时**虚列**（调用方写死分支）；② 码是**契约位**时**漏列**（将来新增 kind ⇒ 调用方漏处理）⇒ ⇒ 改为上面的「可达码 ∪ 契约位码」后**两种情形都判对**。
+  - **本头的适用**：`XfFatigue_Defaults` / `XfFatigue_Damage` 的实现**从不**返回 `XF_NOT_IMPLEMENTED`、散文**也未**承诺 ⇒ ⇒ **既非可达码、亦非契约位**（无 `default:` 分支）⇒ ⇒ **删码正确** ⇒ ⇒ 该族 `prose_matrix_check` 命中 0 ✅。
+  - ⚠ **只订正口径，不改写历史条目**：裁定 156 ⑥ 的原文**保留**（那是当时的记录）⇒ 本条即其**口径订正**。
+- **⚠ 裁定 ④（M2 待裁点 ③ —— `XfFatigue_RegisterCurve` 的 `@return` 明写「当前是生成桩 ⇒ 恒返 `XF_NOT_IMPLEMENTED``）⇒ 采纳**：**诚实优先于体面** ⇒ ⇒ 「**摘桩批须同批订正该散文**」登记为该批的**前置义务**（否则公共头会长期描述一个已不存在的桩）。
+- **✅ 裁定 ⑤（M6 交稿验收 —— 采信 `docs/DEFECTS/evidence/release_perf_baseline.md`）**：XF 的**首份** `release` 性能基线（`release` 预设 `-O3 -DNDEBUG` + `-flto=auto`，**独立构建目录**，183 目标全绿；四项构型证据；驱动源码**逐字内嵌** + 35 条逐算例复算命令；**147 条读数已程序化回原始日志复核，0 失败**）。
+  - **实际达到规模（如实登记，不许外推冒充实测）**：迭代与建模 **n = 1 000 000 ✅ 已达到**；**直解分解只到 n = 8 000 ❌ 差 125 倍**；`17 篇 §1.5 ③`「与直解解偏差 <1e-10」**只在 n = 8 000 验证**（实测 9.353584e-14）⇒ ⇒ **该判据在 1M DOF 上仍未验证**（组员已自标「外推非实测」✅）。
+  - **首份基线，不是回归对比**（兑现裁定 211 ⑦-2 收紧后的 ③）：仓内**无可比基线** —— `docs/BENCH/current-bench.txt` 全文**只有一行**占位套件的 0.0000 ms；`tools/benchgate.py`（`docs/BENCH/README.md` 指名的 G6 基线生成器）**不存在** ⇒ ⇒ 基线文件**无法被再生** ⇒ ⇒ G6 性能门禁**当前没有可运行的基线机制**。
+  - **不采信为长期门禁基线**（见裁定 ⑦）。
+- **⚠ 裁定 ⑥（**F1 计量缺陷 —— 负责人独立复核成立**，处置 = 改公共头散文 + 登记能力缺口）**：
+  - **独立复核（我逐处读过实现）**：`include/XF/Core/Mem.h` rev1 写 `@param[out] liveBytes **当前存活字节**` / `peakBytes **历史峰值字节**`；而实现侧 `src/Core/Service/Mem.cpp` 的 `XfMem_Free` **不带尺寸** ⇒ **从不递减** `g_liveBytes`（只有 `NoteAlloc` 做 `fetch_add`）⇒ ⇒ `liveBytes` 的**实际语义** = 「**进程启动以来累计分配的字节数**」（且它**从不**复位 —— 只有 `peakBytes` 可经 `XfMem_ResetPeak` 复位）；`peakBytes` = 该**累计量**的高水位（复位后从 0 重新爬升 ⇒ 通常**恒等于** `liveBytes`）⇒ ⇒ **契约与实现不符**，**成立**。
+  - **处置（我已落地）**：`include/XF/Core/Mem.h` **rev2**（**纯散文 · ABI 中性**）—— 按实现事实改写两个出参的措辞 + 新增 `@warning`（「内存门禁**不得**把它当『峰值内存』⇒ 须用进程 RSS」）+ 新增 `@note`「判据口径」+ 登记「存活字节」为**已知能力缺口**。
+  - **为何不改实现**：要让实现真正递减，释放接口**必须带上尺寸** ⇒ ⇒ **破坏性变更** ⇒ ⇒ 须走公共头评审 + ABI 重基线 ⇒ ⇒ 登记为独立能力项 **`CORE-MEM-LIVE-BYTES`**（本批**只出方案**，不实施）。
+  - **既有判据兼容性已核**：现有消费方 —— `tests/Unit/Linalg/TestPrecondAmg.cpp:893-894` 断言 `live1 == live0` 且 `peak1 == peak0`（**区间内零分配** ⇒ 累计量不变 ⇒ **累计口径同样满足**）；`tests/Unit/Linalg/TestSolve.cpp` 只用 `allocNums` ⇒ ⇒ **散文订正不影响任何既有断言** ✅ ⇒ ⇒ **零回归**。
+- **⚠ 裁定 ⑦（**F4 基线出处未钉住** —— 本批最重要的一条，且**与提交纪律直接相关**）**：M6 的测量发生在**含他人在途未提交改动**的工作树上，且那些改动在测量**之后**被覆盖 ⇒ ⇒ 虽二进制**内部自洽**（全部 TU 编译于同一 2 秒窗口），**第三方无法按字节复现** ⇒ ⇒ **裁**：① 本基线可用于**裁门禁指标与容差**（哪些指标可判、容差取多少）；② **要作长期门禁基线，必须先落 commit 再重采** ⇒ ⇒ 本批**已落本地提交**（收口后）⇒ ⇒ 下一轮由 `G6-BENCH-BASELINE-GENERATOR` 在**钉住提交**上重采 ⇒ ⇒ **这正是「钉住 SHA 的结论不得被随后的提交作废」纪律的前半段**：**基线必须钉在被测对象上，而不是钉在一次会话的工作树上**。
+- **⚠ 裁定 ⑧（`peak_bytes` 列的口径 —— 负责人裁定）**：键名 `peak_bytes` 由 **`17 篇 §5.3`** 的基线行式格式规定 ⇒ ⇒ **键名不得擅改**（否则基线格式与设计资料分叉）；但该格式**承诺的语义**应为「**真实峰值驻留字节**」⇒ ⇒ `tools/bench/BenchMain.cpp` 当前用 `XfMem_Stats` 填该列 ⇒ **语义不符** ⇒ ⇒ **处置**：
+  - **本批**：**注释级诚实化** —— 就地写明「该列填的是**累计分配字节**，**不是**峰值驻留内存」+ 写明正确修法（改用 **RSS 高水位** `VmHWM`）+ 指向本裁定。
+  - **不在本批单独改占位驱动的语义** —— 该文件是**占位骨架**，而真正的 G6 生成器 `tools/benchgate.py` **尚不存在** ⇒ ⇒ 单改占位驱动只会制造「**已修**」的假象而门禁仍不可用 ⇒ ⇒ 正确修法 = **随 `G6-BENCH-BASELINE-GENERATOR` 一并落地**（届时同批重生成 `current-bench.txt`）。
+  - **与 M6 的处理一致**：M6 的基线文件**已**全程改用「RSS 高水位 + Arena 已用峰值」并单独标注累计口径 ⇒ ✅ 采信。
+- **⚠ 裁定 ⑨（IC 优于 SA-AMG ⇒ 与 `04 篇` 的 3D 默认选型相悖 ⇒ **暂不改设计资料**，登记为待复核）**：1M DOF 实测 —— IC 用 **205 MiB / 10.9 s / 98 步**，SA-AMG 用 **547 MiB / 47.3 s / 61 步**（组员实测）⇒ ⇒ 组员**明确不决策**、上报 ⇒ ⇒ **负责人裁定：暂不改 `04 篇`**。三条理由：① **单点实测、单机、共享虚拟化主机**（实测离散度 max/min **1.09–2.55**、中位 1.50）⇒ **不足以推翻设计资料**；② `04 篇` 的选型面向 **3D 大规模默认主路径**，而本条的比较是**当前实现**在该规模下的实况，两者的前提未必同构；③ 「设计资料是活文档」的纪律要求**改动有可复现证据**，不是「有一条读数就改」⇒ ⇒ **登记为待复核项**：须在**钉住提交**上复采 + 在**第二台独立机器**上复现后，再决定是否改 `04 篇` 与默认选型。
+- **⚠ 裁定 ⑩（F3 API 易错 —— 登记为公共头散文补漏项）**：`XfPrecond_Create` 的第 4 出参 `XfPrecond*` 实为 **8 字节句柄槽地址**（传 `nullptr` 直接返 `XF_BAD_PARAM`）⇒ 公共头**未写明** ⇒ ⇒ 归入下一批「公共头散文补漏」批次（补 `@param[out]` 措辞 + 指针槽形态说明）⇒ **本批不改**（`Precond.h` 的散文刚在裁定 210 改过 rev12，同头**再改**应与下一批的其它补漏项**同批**，避免连续两次改动同一头）。
+- **⚠ 裁定 ⑪（本批总账 —— 全部由我独立复跑）**：全量构建 **rc=0**；**ctest 79/79 全通过**（含 M2 交付 + 裁定 211 闭环 ⇒ `gate_ruling_ref` 转绿）；`plancheck` **0 处** · `lint` **0 处** · `abi` **rc=0**（2688 行 / **2213 条**）· `abi_ptr` **rc=0** · `ruling_ref` **rc=0**（撞号 0 / 悬空 0）。
+  - ⚠ **挂账未清**：裁定 209 记 W34「**342 断言**」vs 实测 **294** 的差额**仍未逐条查清** ⇒ ⇒ **以实测为准**，差额来源**不猜**（不得用「断言数会变」这类无源解释搪塞）。
+- **⚠ 裁定 ⑫（派工侧纪律 —— 两条本批实证）**：① **组员交稿必须自跑 `tools/plancheck.py`**：M2 也在自己的交稿里踩了 **P004**（加长的说明把盒式头字段顶出 46 行窗口）⇒ ⇒ 与裁定 210 ⑦ / 裁定 211 ⑧ 同源 ⇒ ⇒ 这是该纪律的**第二次**实证 ⇒ ⇒ **交稿自检清单**须含 plancheck。② **组员在隔离树上测量时必须记录「被测树对应哪个提交」**（M6 的 F4 就是这条缺失的后果）⇒ ⇒ 凡产出**可作基线**的读数，**必须钉住提交**。
+
+**关联章节**：`src/Solver/Fatigue/Fatigue.cpp`（M2 · rev? · 判定通道）· `include/XF/Solver/Fatigue.h`（M2 · rev6 · 失败矩阵块**逐行对齐**）· `src/Solver/SolverInternal.h`（M2 · 追加 `XF_FAMILY_FATIGUE` 槽的族内计数）· `tests/Unit/Solver/TestFatigue.cpp`（M2 · 283 断言）· `docs/DEFECTS/evidence/l8_fatigue_verdict.md`（M2 证据）· `docs/DEFECTS/evidence/release_perf_baseline.md`（M6 证据 · 70 510 B）· `include/XF/Core/Mem.h`（**rev2 · F1 散文订正**）· `src/Core/Service/Mem.cpp`（`NoteAlloc` / `XfMem_Free` / `XfMem_ResetPeak` · **F1 的实现侧事实**）· `tools/bench/BenchMain.cpp`（**`peak_bytes` 口径注释诚实化**）· `docs/BENCH/current-bench.txt`（占位行 · **不擅改键名**）· `tests/Unit/Linalg/TestPrecondAmg.cpp`（**F1 的既有判据兼容性证据**）· `docs/BACKLOG/queue.json`（新立 `CORE-MEM-LIVE-BYTES` / `G6-BENCH-BASELINE-GENERATOR`）。
+裁定 211、裁定 210、裁定 156、裁定 110、裁定 106、裁定 90。
