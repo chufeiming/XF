@@ -6487,7 +6487,7 @@
     {
       "id": "S2-MESH-QUALITY",
       "title": "S2 实现·批次 3：`Mesh/Quality.h` 全部 6 个入口（`XfQuality_Defaults` `XfMesh_ElemQuality` `XfMesh_QualityStats` `XfMesh_QualityHistogram` `XfMesh_QualityMask` `XfMesh_AskNegativeJacobian`）⇒ 19 篇 S2 退出条件 2.2 网格质量检查",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.2 + 18 篇 F1-13 + 实测：6 入口全为桩",
@@ -6509,7 +6509,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 6 个入口全部真实实现 ② 负雅可比**必须**报 `XF_MESH_DEGENERATE`（18 篇 F1-13 的判定标准）③ 质量指标须有**可复算的定义**（给出公式出处，例：长宽比 / 扭曲度 / 最小角）④ 判定**确定性**：同输入两次**逐位相同** ⑤ 断言锚对齐 18 篇 F1-13 ⑥ ABI 零漂移 ⑦ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n🚀 **2026-10-24 批 已派工**（负责人派工 · 写面独占）：`Mesh/Quality.h` 全部 6 入口实现（`XfQuality_Defaults` / `XfMesh_ElemQuality` / `XfMesh_QualityStats` / `XfMesh_QualityHistogram` / `XfMesh_QualityMask` / `XfMesh_AskNegativeJacobian`）⇒ S2 退出条件 1.x 单元质量度量 · 写面：`src/Mesh/Quality/` + `tests/Unit/Mesh/TestQuality.cpp`（CMake 接线由负责人在集成批统一做）",
       "blockedBy": []
     },
     {
@@ -6667,7 +6667,7 @@
     {
       "id": "S2-ELEM-KERNEL",
       "title": "S2 实现·批次 8：`Elem/ElemKernel.h` 全部 3 个入口（`XfElem_Register` `XfElem_AskVtable` `XfElem_CheckCaps`）⇒ 22 篇 B-14「vtable 无调用侧派发入口」的**注册侧**闭合",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "22 篇 §3.2.1 B-14（契约层已闭合，实现仍为桩）+ 19 篇 S2 退出条件 2.1「23 单元族全部注册」",
@@ -6691,7 +6691,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 3 个入口全部真实实现 ② **23 族全部可注册**且 `XfElem_CheckCaps` 报告的能力**与实现相符**③ 重复注册 ⇒ 报对码且**不覆盖**已有注册 ④ vtable **只增不改**（不变式 11）⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n🚀 **2026-10-24 批 已派工**（负责人派工 · 写面独占）：`Elem/ElemKernel.h` 全部 3 入口实现（`XfElem_Register` / `XfElem_AskVtable` / `XfElem_CheckCaps`）⇒ 22 篇 B-14「vtable 无调用侧派发入口」的**注册侧**闭合 · 写面：`src/Elem/ElemKernel/` + `tests/Unit/Elem/TestElemKernel.cpp`（`tests/Unit/Elem/` 目录需新建 · CMake 接线由负责人在集成批统一做）",
       "blockedBy": [
         "S2-MESH-CORE"
       ]
