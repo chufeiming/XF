@@ -1271,3 +1271,285 @@ wsl -d Ubuntu-26.04 -- bash -lc "cd /mnt/e/MiniMax/XF && bash build/_hlref_oob/g
 6. ⚠ **时点性**：本节全部行号读数取自 **`da881e8` 的 commit blob**（`git show`）⇒ 若 `include/XF/Solver/Fatigue.h` 等在途头再落盘，§10.2 的行号需重锚（重跑命令见 §10.5 ①，只改 `XF_AUDIT_PIN`）。
 
 
+
+## 11. 订正执行记录 —— `DOC-LINE-REF-STALE` **批 1**（两个目标头：`Fatigue.h` / `Status.h`）
+
+> **性质**：**批 1 订正取证**（不是第二张登记表）⇒ 依裁定 184 约定「订正后重跑并附于原文件下、**不另起新文件**」。
+> **基准 commit**：`9ac4405`（`master`；观测 2026-10-24，WSL / Ubuntu-26.04）⇒ 目标头 `Fatigue.h` **504** 行 · `Status.h` **318** 行，**工作树 blob == HEAD blob**（`git hash-object` 核对 ⇒ 读数对工作树漂移免疫）。
+> **写面**：**仅本文件（追加，不覆盖）** ⇒ **未改**任何被引文档 / 公共头 / 源文件 ⇒ ⇒ **本批只出「实测候选集 + 判定依据 + 复现命令」**，**实际改写待写面授权**（§11.4 第 1 条）。
+> **暂存脚本**（`build/` 已 gitignore ⇒ 不进仓）：`build/_hlref_stale/{audit.py,analyze.py,mksec11.py,verify.py}`。
+
+### 11.0 一句话结论
+
+| 桶 | `Fatigue.h` | `Status.h` | 合计 | 本批处置 |
+|---|---:|---:|---:|---|
+| B1-自始误引 | 99 | 41 | 140 | **必订正**（给实测候选集 + 判定依据） |
+| B2-活指针漂移 | 78 | 63 | 141 | **只订正定位器**（结论不动） |
+| B3-历史引用（D/M/审计轨） | 26 | 1 | 27 | **不许改**（D 轴 / 审计轨 ⇒ 只登记） |
+| B4-公共面待窗口 | 0 | 0 | 0 | **不许改**（公共面 ⇒ 留待合批窗口） |
+| B5-代码面待窗口 | 3 | 10 | 13 | 只登记（`src/`/`tests/`/`tools/` ⇒ 源码路权窗口） |
+| B6-决策链/台账（只登记） | 16 | 41 | 57 | 只登记（台账 / 队列 ⇒ 负责人路权 + 决策链不可篡改） |
+| B0-越界（扑空类·OOB 项已处理） | 3 | 3 | 6 | 只登记（扑空类已由 `DOC-LINE-REF-OOB` 收口） |
+| B7-疑似漂移（待人工判读） | 42 | 16 | 58 | 只登记（证据弱 ⇒ 未下结论） |
+| B8-未能独立验证（纯定位器） | 74 | 50 | 124 | 只登记（**本仓最大盲区**） |
+| B9-当前正确（无需订正） | 13 | 79 | 92 | 不动作 |
+| **合计** | **354** | **304** | **658** | —— |
+
+⇒ **订正族 = 自始误引 + 活指针漂移 = 140 + 141 = 281 处**（`Fatigue.h` 177 处 · `Status.h` 104 处）⇒ ⇒ **压缩为 150 组**（按 `(目标头, 断言文本)` 聚合：同一断言在同一头里的订正值**必然相同**）⇒ 每组给出：实测候选行号集 + 唯一性 + 形态候选 + 引用点清单 + 复现命令。
+
+⇒ **组级唯一性（实测）**：`Fatigue.h` **29** 精化唯一 / **32** 原始唯一 / **25** 待择一；`Status.h` **14** / **47** / **3** ⇒ ⇒ **合计 122/150 组（81.3 %）可机械定位**，余 **28 组 / 72 处引用点须人工择一**。
+
+⚠ **与题面「128 / 111」的差异（数字三件套）**：题面数 = 裁定 184 普查（**pin `4b90171`**，2026-10-22，仅「陈旧」族）⇒ 复算 = §11.6 ①（换 `XF_AUDIT_PIN=4b90171`）；本批数 = **实测**（**pin `9ac4405`** = HEAD，同口径）⇒ 复算 = §11.6 ①；**归因（实测）**：`Fatigue.h` 普查后**改了 3 次**（行数 **307 → 459 → 504**）⇒ 旧行号**集体下移** ⇒ 活指针漂移增多；头新增可断言行 ⇒ 候选集变多；引用这两个头的文档涨到 **56** 份 ⇒ 绝对值必变。
+
+### 11.1 本批判据（沿用裁定 184 §5.2 三轴 + 两条本批新增）
+
+| 轴 | 本批怎么判 | 实测依据 |
+|---|---|---|
+| **W** | 目标头在**文档基准 commit**（自述则取自述，否则取该文档**最后一次改动的 commit**）处，被引行**是否含断言** ⇒ W=False ⇒ **自始误引**；W=True ⇒ **活指针漂移** | `git show <base>:<target>` 接 `sed -n '<行号>p'`（`verify.py`） |
+| **D** | 文档**自述**「全部行号以某 commit / 工作区快照为准」⇒ **历史引用** ⇒ **不许改** | 逐份扫全文（`declares_line_baseline()`） |
+| **M** | 行号是**断言对象**（claim）还是**定位指针**（locator）⇒ 决定「漂移后改什么」 | 逐处人读（表内「判定」列） |
+| **＋新增①** | 引用**所在文件**落在 `include/**` ⇒ **公共面** ⇒ 本批不动 | `doc` 前缀判定 |
+| **＋新增②** | 落在 `src/` `tests/` `tools/` ⇒ **代码面**（他人路权）；落在 `docs/DEFECTS/D-*.md` / `docs/BACKLOG/queue.json` / `docs/BREAKING-CHANGES.md` ⇒ **决策链 / 台账** ⇒ 只登记 | `doc` 前缀判定 |
+
+⚠ **边界（三条）**：① **候选集 = 断言文本在该头的全部出现行**（实测）⇒ 是**定位候选**、**不是**「语义正确的行」⇒ 标识符类断言的候选里**散文提及 / 表格提及**与**声明行**同权 ⇒ **非「唯一解」处必须人工择一**；② **「唯一解」只给机械可证的**（候选集恰好 1 行）⇒ 候选集 > 1 行时另给「**形态候选**」= 含 `<标识符>(` 的行（实测）⇒ 唯一 ⇒ **强提示**，**仍须人工确认**；③ **登记表自身**：本报告 §0 / §5.4 引了别的文档的「行号以某 commit 为准」声明原文 ⇒ **D 轴检测器自指命中**（量具假阳性）⇒ 本报告自身行号按**登记册快照**处理 ⇒ **只登记、不改**。
+
+### 11.2 订正表（两个目标头）
+
+> **列义**：`候选行号` = 断言文本在目标头**全部**出现行（实测）· `唯一性` = 候选集大小 · `形态候选` = 含 `<标识符>(` 的行 · `引用点` = 被引位置（文档:行 · 旧引用）· `复现命令` = 候选行实测（`sed -n`）。
+
+#### `include/XF/Solver/Fatigue.h` —— 订正族 **177 处 / 86 组**
+
+| # | 判定（处数） | 断言（逐字·实测） | 候选行号（HEAD 实测） | 精化候选（引文求交） | 唯一性 | 形态候选 | 引用点（文档:行 · 旧引用 · W 轴基准） | 复现命令（候选实测） |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | B2×1 | `*不是错误**` | 425,486 | — | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:44` · `Fatigue.h:217-218` · base `4f6da37` | `sed -n '425;486p' include/XF/Solver/Fatigue.h` |
+| 2 | B2×1 | `*不是错误**：外推段本就不该用` | 425 | 425 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:128` · `Solver/Fatigue.h:203` · base `df923f1` | `sed -n '425p' include/XF/Solver/Fatigue.h` |
+| 3 | B2×1 | `*宿主若要 Goodman 须显式选**（`cfg->meanStress = XF_MEAN_GOODMAN`` | 278 | 278 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_adr_default_conflict.md:82` · `Fatigue.h:29` · base `43be5e9` | `sed -n '278p' include/XF/Solver/Fatigue.h` |
+| 4 | B2×1 | `*纯注释**：接口/结构体/枚举/宏一字未改` | 51 | 51 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:33` · `Fatigue.h:36-46` · base `4f6da37` | `sed -n '51p' include/XF/Solver/Fatigue.h` |
+| 5 | B1×2 | `@brief 注册材料疲劳曲线（进程级，一次性）` | 287 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_ownership.md:120` · `Fatigue.h:141` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:120` · `Fatigue.h:151` · base `2b00e3f` | `sed -n '287p' include/XF/Solver/Fatigue.h` |
+| 6 | B2×1 | `@param[out]` | 272,308,326,392,393,422,423 | 272 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/result_structsize_audit.md:147` · `Fatigue.h:203` · base `2b00e3f` | `sed -n '272;308;326;392;393;422;423p' include/XF/Solver/Fatigue.h` |
+| 7 | B1×2 | `@param[out] result` | 326 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/result_structsize_audit.md:359` · `Fatigue.h:203` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:359` · `Fatigue.h:194` · base `2b00e3f` | `sed -n '326p' include/XF/Solver/Fatigue.h` |
+| 8 | B1×7 | `@return` | 103,273,291,309,328,394,424,460 | — | 8 选 1 | — | `docs/DEFECTS/evidence/l8_ctx_source_design.md:491` · `Fatigue.h:165` · base `181bc97`<br>`docs/DEFECTS/evidence/l8_fam_write_scope.md:108` · `Solver/Fatigue.h:165` · base `7ecbb41`<br>`docs/DEFECTS/evidence/math_noconverge_scope.md:49` · `Fatigue.h:228-231` · base `2b00e3f`<br>`docs/DEFECTS/evidence/math_noconverge_scope.md:49` · `行 222` · base `2b00e3f`<br>`docs/DEFECTS/evidence/solver_fault_outlet.md:132` · `Fatigue.h:165` · base `2b00e3f`<br>`docs/DEFECTS/evidence/solver_fault_outlet.md:132` · `Fatigue.h:222` · base `2b00e3f`<br>`docs/DEFECTS/evidence/solver_fault_outlet.md:132` · `Fatigue.h:237-238` · base `2b00e3f` | `sed -n '103;273;291;309;328;394;424;460p' include/XF/Solver/Fatigue.h` |
+| 9 | B1×4 · B2×3 | `@warning` | 374,377,405,407 | 374 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling.md:123` · `Fatigue.h:180-181` · base `992c882`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:681` · `Fatigue.h:23-25` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:804` · `Fatigue.h:180-181` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:804` · `Fatigue.h:23-25` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:45` · `Fatigue.h:180-181` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:655` · `Fatigue.h:180-181` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:674` · `Fatigue.h:180-181` · base `4f6da37` | `sed -n '374;377;405;407p' include/XF/Solver/Fatigue.h` |
+| 10 | B1×1 | `AskCurve` | 43,301,318,452 | 43,452 | 4 选 1 | 301、318 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:17` · `Fatigue.h:154` · base `7ecbb41` | `sed -n '43;301;318;452p' include/XF/Solver/Fatigue.h` |
+| 11 | B1×3 | `Defaults` | 43,107,284,450,461 | 43,107,284,450,461 | 5 选 1 | 284（唯一 ⇒ 强提示） | `docs/DEFECTS/evidence/fatigue_curve_channel.md:126` · `Fatigue.h:138` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:512` · `Fatigue.h:133` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:327` · `Fatigue.h:151` · base `a8624bf` | `sed -n '43;107;284;450;461p' include/XF/Solver/Fatigue.h` |
+| 12 | B2×1 | `Miner 累积损伤` | 45,247,417 | 247 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_result_struct_design.md:332` · `Fatigue.h:141` · base `a8624bf` | `sed -n '45;247;417p' include/XF/Solver/Fatigue.h` |
+| 13 | B1×3 · B2×5 | `XF_BAD_PARAM` | 273,291,292,293,309,328,357,367,394,395,424,450… | — | 20 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:189` · `Fatigue.h:145-146` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:189` · `Fatigue.h:160-161` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:222` · `Fatigue.h:241-242` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:467` · `Fatigue.h:196-197` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:275` · `Fatigue.h:288-289` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:277` · `Fatigue.h:288` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:525` · `Fatigue.h:288-289` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:527` · `Fatigue.h:288` · base `a8624bf` | `sed -n '273;291;292;293;309;328;357;367;394;395;424;450p' include/XF/Solver/Fatigue.h` |
+| 14 | B1×2 · B2×1 | `XF_MATH_DOMAIN` | 51,114,425,434,455,486 | — | 6 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_ownership.md:263` · `Fatigue.h:212` · base `2b00e3f`<br>`docs/DEFECTS/evidence/g14_b_class_plan.md:126` · `Fatigue.h:203` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:529` · `Fatigue.h:293-295` · base `a8624bf` | `sed -n '51;114;425;434;455;486p' include/XF/Solver/Fatigue.h` |
+| 15 | B1×3 | `XF_MATH_NO_CONVERGE` | 483 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g15_pm001_ledger.md:171` · `Fatigue.h:165` · base `2b00e3f`<br>`docs/DEFECTS/evidence/l8_fault_writeback_scope.md:414` · `include/XF/Solver/Fatigue.h:244` · base `658466c`<br>`docs/DEFECTS/evidence/math_noconverge_scope.md:17` · `Fatigue.h:165` · base `2b00e3f` | `sed -n '483p' include/XF/Solver/Fatigue.h` |
+| 16 | B2×1 | `XF_MEAN_GOODMAN` | 162,278,348 | — | 3 选 1 | — | `docs/DEFECTS/evidence/fatigue_adr_default_conflict.md:216` · `Fatigue.h:141` · base `43be5e9` | `sed -n '162;278;348p' include/XF/Solver/Fatigue.h` |
+| 17 | B2×1 | `XF_MEAN_NONE = 0` | 159 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_result_struct_design.md:327` · `Fatigue.h:99` · base `a8624bf` | `sed -n '159p' include/XF/Solver/Fatigue.h` |
+| 18 | B2×2 | `XF_MEAN_SMITH` | 154,161,329,478 | 329 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_adr_default_conflict.md:215` · `Fatigue.h:133` · base `43be5e9`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:715` · `Fatigue.h:83` · base `4f6da37` | `sed -n '154;161;329;478p' include/XF/Solver/Fatigue.h` |
+| 19 | B1×5 · B2×5 | `XF_NOT_IMPLEMENTED` | 108,156,292,309,329,330,396,451,452,453,454,462… | — | 13 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:243` · `Fatigue.h:145-146` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:121` · `Fatigue.h:145-146` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:121` · `Fatigue.h:157-158` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling.md:117` · `Fatigue.h:249` · base `992c882`<br>`docs/DEFECTS/evidence/g15_pm001_ledger.md:29` · `Solver/Fatigue.h:228-231` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_adr_default_conflict.md:215` · `Fatigue.h:307` · base `43be5e9`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:649` · `Fatigue.h:249` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:276` · `Fatigue.h:290` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:526` · `Fatigue.h:290` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:833` · `Fatigue.h:290` · base `a8624bf` | `sed -n '108;156;292;309;329;330;396;451;452;453;454;462p' include/XF/Solver/Fatigue.h` |
+| 20 | B2×1 | `XF_NOT_IMPLEMENTED` = 曲线未注册（MILD，可换曲线重试）或**该能力尚未落地**` | 477 | 477 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:650` · `Fatigue.h:62-69` · base `4f6da37` | `sed -n '477p' include/XF/Solver/Fatigue.h` |
+| 21 | B1×1 | `XfAnalysis` | 218 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:550` · `Fatigue.h:51-55` · base `7ecbb41` | `sed -n '218p' include/XF/Solver/Fatigue.h` |
+| 22 | B1×2 · B2×3 | `XfFatigueConfig` | 41,223,224,235,272,284,382,411 | — | 8 选 1 | — | `docs/DEFECTS/evidence/result_structsize_audit.md:147` · `Fatigue.h:119` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:233` · `Solver/Fatigue.h:119` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:649` · `Fatigue.h:101-113` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:711` · `Fatigue.h:101-113` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:231` · `Fatigue.h:120` · base `a8624bf` | `sed -n '41;223;224;235;272;284;382;411p' include/XF/Solver/Fatigue.h` |
+| 23 | B1×3 · B2×3 | `XfFatigueCurve` | 41,80,195,196,206,289,296,303,313,318,442 | — | 11 选 1 | — | `docs/DEFECTS/evidence/hdr_line_ref_audit.md:919` · `include/XF/Solver/Fatigue.h:151` · base `4b90171`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:108` · `Fatigue.h:187` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:146` · `Fatigue.h:107` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:649` · `Fatigue.h:89-98` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:711` · `Fatigue.h:89-98` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:231` · `Fatigue.h:108` · base `a8624bf` | `sed -n '41;80;195;196;206;289;296;303;313;318;442p' include/XF/Solver/Fatigue.h` |
+| 24 | B1×2 · B2×2 | `XfFatigueResult` | 24,41,72,85,172,238,239,268,327,374,383,439 | 239 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/result_structsize_audit.md:276` · `Solver/Fatigue.h:134` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:334` · `Solver/Fatigue.h:134` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:170` · `Fatigue.h:116-127` · base `7ecbb41`<br>`docs/DEFECTS/evidence/result_structsize_batch_scope.md:160` · `Solver/Fatigue.h:217` · base `2b00e3f` | `sed -n '24;41;72;85;172;238;239;268;327;374;383;439p' include/XF/Solver/Fatigue.h` |
+| 25 | B1×1 · B2×2 | `XfFatigue_CriticalPlane` | 44,380,411,454 | 44 | **唯一解（精化）** | 380、411 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:634` · `Fatigue.h:223-225` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:615` · `include/XF/Solver/Fatigue.h:204-207` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:407` · `Fatigue.h:204-207` · base `4f6da37` | `sed -n '44;380;411;454p' include/XF/Solver/Fatigue.h` |
+| 26 | B1×2 | `XfFatigue_Damage` | 44,63,107,441,455,462,486,493 | 455,486 | 8 选 1 | 441（唯一 ⇒ 强提示） | `docs/DEFECTS/evidence/fatigue_curve_channel.md:540` · `Fatigue.h:223-225` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_b_class_plan.md:124` · `Solver/Fatigue.h:203` · base `7ecbb41` | `sed -n '44;63;107;441;455;462;486;493p' include/XF/Solver/Fatigue.h` |
+| 27 | B1×2 · B2×1 | `XfFatigue_Defaults` | 43,107,284,450,461 | 284 | **唯一解（精化）** | 284（唯一 ⇒ 强提示） | `docs/DEFECTS/evidence/fatigue_family_wiring.md:680` · `Fatigue.h:133` · base `d8e15cb`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:233` · `Solver/Fatigue.h:156` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:181` · `include/XF/Solver/Fatigue.h:151` · base `a8624bf` | `sed -n '43;107;284;450;461p' include/XF/Solver/Fatigue.h` |
+| 28 | B1×1 | `XfFatigue_Defaults(XfFatigueConfig* cfg)` | 284 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/result_structsize_audit.md:147` · `Fatigue.h:156` · base `2b00e3f` | `sed -n '284p' include/XF/Solver/Fatigue.h` |
+| 29 | B1×7 · B2×1 | `XfFatigue_Life` | 34,44,92,100,114,208,282,382,453,465,482,484… | 44 | **唯一解（精化）** | 282、382 | `docs/DEFECTS/evidence/fatigue_curve_channel.md:16` · `include/XF/Solver/Fatigue.h:184-185` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:633` · `Fatigue.h:184-185` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:17` · `Fatigue.h:167` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:138` · `Fatigue.h:174-175` · base `2b00e3f`<br>`docs/DEFECTS/evidence/math_noconverge_scope.md:31` · `include/XF/Solver/Fatigue.h:164-165` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:84` · `include/XF/Solver/Fatigue.h:203` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:276` · `Solver/Fatigue.h:203` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:677` · `Fatigue.h:184` · base `4f6da37` | `sed -n '34;44;92;100;114;208;282;382;453;465;482;484p' include/XF/Solver/Fatigue.h` |
+| 30 | B2×1 | `XfMeanStressKind` | 40,82,158,166,227 | — | 5 选 1 | — | `docs/DEFECTS/evidence/fatigue_result_struct_design.md:328` · `Fatigue.h:98-104` · base `a8624bf` | `sed -n '40;82;158;166;227p' include/XF/Solver/Fatigue.h` |
+| 31 | B1×2 | `XfStatus XfFatigue_AskCurve(const char* name, const XfFa` | 318 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:93` · `Fatigue.h:169` · base `7ecbb41`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:146` · `include/XF/Solver/Fatigue.h:187` · base `2b00e3f` | `sed -n '318p' include/XF/Solver/Fatigue.h` |
+| 32 | B1×1 | `XfStatus XfFatigue_CriticalPlane(void* ctx, const XfFati` | 411 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:95` · `Fatigue.h:204-207` · base `7ecbb41` | `sed -n '411p' include/XF/Solver/Fatigue.h` |
+| 33 | B1×1 | `XfStatus XfFatigue_Damage(const double* loadSpectrum, in` | 441 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:96` · `Fatigue.h:223-225` · base `7ecbb41` | `sed -n '441p' include/XF/Solver/Fatigue.h` |
+| 34 | B1×1 | `XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);` | 284 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:91` · `include/XF/Solver/Fatigue.h:138` · base `7ecbb41` | `sed -n '284p' include/XF/Solver/Fatigue.h` |
+| 35 | B1×1 | `XfStatus XfFatigue_Life(void* ctx, const XfFatigueConfig` | 382 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:94` · `Fatigue.h:184-185` · base `7ecbb41` | `sed -n '382p' include/XF/Solver/Fatigue.h` |
+| 36 | B1×1 | `XfStatus XfFatigue_RegisterCurve(const char* name, const` | 303 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:92` · `Fatigue.h:154` · base `7ecbb41` | `sed -n '303p' include/XF/Solver/Fatigue.h` |
+| 37 | B1×1 | `[0, π)` | 400 | 400 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:411` · `Fatigue.h:200-201` · base `4f6da37` | `sed -n '400p' include/XF/Solver/Fatigue.h` |
+| 38 | B2×1 | `angleSteps` | 228 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:510` · `Fatigue.h:106` · base `4f6da37` | `sed -n '228p' include/XF/Solver/Fatigue.h` |
+| 39 | B1×1 · B2×1 | `const XfFatigueCurve* curve` | 303,442 | — | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:131` · `Fatigue.h:223-225` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:557` · `Fatigue.h:223-225` · base `4f6da37` | `sed -n '303;442p' include/XF/Solver/Fatigue.h` |
+| 40 | B1×1 | `const char* curveName` | 383 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:539` · `Fatigue.h:184-185` · base `7ecbb41` | `sed -n '383p' include/XF/Solver/Fatigue.h` |
+| 41 | B1×1 | `const double* stress` | 412 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:130` · `Fatigue.h:204-207` · base `7ecbb41` | `sed -n '412p' include/XF/Solver/Fatigue.h` |
+| 42 | B1×1 | `ctx-confined` | 46 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/solver_fault_outlet.md:19` · `Fatigue.h:34` · base `2b00e3f` | `sed -n '46p' include/XF/Solver/Fatigue.h` |
+| 43 | B1×2 | `curve` | 289,303,308,310,318,325,383,420,442 | 303,420,442 | 9 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:131` · `Fatigue.h:211-218` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:123` · `Fatigue.h:143-144` · base `2b00e3f` | `sed -n '289;303;308;310;318;325;383;420;442p' include/XF/Solver/Fatigue.h` |
+| 44 | B1×2 · B2×2 | `curveName` | 325,383 | — | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:399` · `Fatigue.h:184-185` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:125` · `Fatigue.h:178-179` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:30` · `Fatigue.h:204-207` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:648` · `Fatigue.h:204-207` · base `7ecbb41` | `sed -n '325;383p' include/XF/Solver/Fatigue.h` |
+| 45 | B2×1 | `eModulus` | 201 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:37` · `Fatigue.h:95-96` · base `4f6da37` | `sed -n '201p' include/XF/Solver/Fatigue.h` |
+| 46 | B2×1 | `extrapolated` | 264 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:675` · `Fatigue.h:116-127` · base `4f6da37` | `sed -n '264p' include/XF/Solver/Fatigue.h` |
+| 47 | B2×1 | `fatigueLimit` | 200,434 | 200,434 | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:382` · `Fatigue.h:94` · base `4f6da37` | `sed -n '200;434p' include/XF/Solver/Fatigue.h` |
+| 48 | B2×1 | `lifeAtMax` | 246 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_result_struct_design.md:329` · `Fatigue.h:139-140` · base `a8624bf` | `sed -n '246p' include/XF/Solver/Fatigue.h` |
+| 49 | B1×1 · B2×2 | `lifeMin` | 245 | 245 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_curve_ownership.md:267` · `Fatigue.h:192-193` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:656` · `Fatigue.h:121-126` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:694` · `Fatigue.h:116-127` · base `4f6da37` | `sed -n '245p' include/XF/Solver/Fatigue.h` |
+| 50 | B1×1 · B2×2 | `loadSpectrum` | 418,429,441 | 441 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/hdr_line_ref_audit.md:239` · `include/XF/Solver/Fatigue.h:211` · base `4b90171`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:39` · `Fatigue.h:211` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:268` · `Fatigue.h:211` · base `4f6da37` | `sed -n '418;429;441p' include/XF/Solver/Fatigue.h` |
+| 51 | B2×1 | `meanStress` | 227,255,278,356,373 | 278 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:649` · `Fatigue.h:223-225` · base `4f6da37` | `sed -n '227;255;278;356;373p' include/XF/Solver/Fatigue.h` |
+| 52 | B2×2 | `meanStressAvail` | 255,356,373 | — | 3 选 1 | — | `docs/DEFECTS/evidence/doc_fake_field_name.md:417` · `（include/XF/Solver/Fatigue.h:234` · base `910a9a3`<br>`docs/DEFECTS/evidence/fatigue_adr_default_conflict.md:230` · `Fatigue.h:230-234` · base `43be5e9` | `sed -n '255;356;373p' include/XF/Solver/Fatigue.h` |
+| 53 | B2×1 | `normal` | 392,413 | 392 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:42` · `Fatigue.h:194-195` · base `4f6da37` | `sed -n '392;413p' include/XF/Solver/Fatigue.h` |
+| 54 | B1×1 | `nuRatio` | 202 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:127` · `Fatigue.h:90-96` · base `7ecbb41` | `sed -n '202p' include/XF/Solver/Fatigue.h` |
+| 55 | B1×1 | `param[2]` | 414 | 414 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:465` · `Fatigue.h:198-199` · base `4f6da37` | `sed -n '414p' include/XF/Solver/Fatigue.h` |
+| 56 | B1×1 · B2×1 | `status` | 38,240 | — | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_ownership.md:137` · `Fatigue.h:116-127` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:38` · `Fatigue.h:116-127` · base `4f6da37` | `sed -n '38;240p' include/XF/Solver/Fatigue.h` |
+| 57 | B2×1 | `stress` | 199,390,412,436 | — | 4 选 1 | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:43` · `Fatigue.h:192` · base `4f6da37` | `sed -n '199;390;412;436p' include/XF/Solver/Fatigue.h` |
+| 58 | B1×3 · B2×2 | `stress[]` | 436 | 436 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:117` · `Fatigue.h:93` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_wiring.md:784` · `Fatigue.h:93` · base `d8e15cb`<br>`docs/DEFECTS/evidence/fatigue_family_wiring.md:882` · `Fatigue.h:93` · base `d8e15cb`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:35` · `Fatigue.h:93` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:134` · `Fatigue.h:93` · base `4f6da37` | `sed -n '436p' include/XF/Solver/Fatigue.h` |
+| 59 | B1×6 · B2×4 | `structSize` | 85,196,216,224,239,272,289,326,473 | 239 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:129` · `Fatigue.h:90-96` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:129` · `Fatigue.h:173-181` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:170` · `Fatigue.h:180-181` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:325` · `Fatigue.h:116-127` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:354` · `include/XF/Solver/Fatigue.h:134-145` · base `2b00e3f`<br>`docs/DEFECTS/evidence/result_structsize_audit.md:904` · `Fatigue.h:134-145` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_channel.md:602` · `Fatigue.h:116-127` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:228` · `Fatigue.h:134-145` · base `a8624bf`<br>`docs/DEFECTS/evidence/fatigue_result_struct_design.md:342` · `Fatigue.h:108` · base `a8624bf`<br>`docs/DEFECTS/evidence/result_structsize_batch_scope.md:47` · `include/XF/Solver/Fatigue.h:217-218` · base `2b00e3f` | `sed -n '85;196;216;224;239;272;289;326;473p' include/XF/Solver/Fatigue.h` |
+| 60 | B2×2 | `uint32_t` | 255,256,262,263 | 255 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/doc_fake_field_name.md:1007` · `include/XF/Solver/Fatigue.h:234` · base `910a9a3`<br>`txt/XF/14_疲劳与寿命设计.md:283` · `Solver/Fatigue.h:234` · base `43be5e9` | `sed -n '255;256;262;263p' include/XF/Solver/Fatigue.h` |
+| 61 | B2×1 | `useFpm` | 233 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:657` · `Fatigue.h:106-111` · base `4f6da37` | `sed -n '233p' include/XF/Solver/Fatigue.h` |
+| 62 | B1×1 · B2×1 | `void*` | 211,382,411 | 382,411 | 3 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:269` · `include/XF/Solver/Fatigue.h:51-55` · base `7ecbb41`<br>`docs/DEFECTS/evidence/solver_fault_outlet.md:19` · `Fatigue.h:171` · base `2b00e3f` | `sed -n '211;382;411p' include/XF/Solver/Fatigue.h` |
+| 63 | B1×1 | `σ_UTS` | 348,349,350,358,359 | — | 5 选 1 | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:695` · `Fatigue.h:89-98` · base `4f6da37` | `sed -n '348;349;350;358;359p' include/XF/Solver/Fatigue.h` |
+| 64 | B2×1 | `−1 = 无` | 250 | 250 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_result_struct_design.md:403` · `Fatigue.h:144` · base `a8624bf` | `sed -n '250p' include/XF/Solver/Fatigue.h` |
+| 65 | B2×1 | `临界平面搜索（**固定角度步长，保证确定性**）` | 386 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:41` · `Fatigue.h:188` · base `4f6da37` | `sed -n '386p' include/XF/Solver/Fatigue.h` |
+| 66 | B1×1 | `保证确定性` | 45,386 | — | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_family_wiring.md:710` · `Fatigue.h:198-199` · base `d8e15cb` | `sed -n '45;386p' include/XF/Solver/Fatigue.h` |
+| 67 | B1×1 | `共同纪律` | 68,70,113,458 | — | 4 选 1 | — | `docs/DEFECTS/evidence/math_noconverge_scope.md:50` · `include/XF/Solver/Fatigue.h:237-238` · base `2b00e3f` | `sed -n '68;70;113;458p' include/XF/Solver/Fatigue.h` |
+| 68 | B1×1 | `出参曲线（**只读视图**，调用方禁止改写）` | 308 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:128` · `Fatigue.h:157-169` · base `7ecbb41` | `sed -n '308p' include/XF/Solver/Fatigue.h` |
+| 69 | B2×1 | `参数非法返回 XF_BAD_PARAM` | 328,394,424 | — | 3 选 1 | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:573` · `XF_BAD_PARAM（Fatigue.h:217` · base `4f6da37` | `sed -n '328;394;424p' include/XF/Solver/Fatigue.h` |
+| 70 | B2×1 | `名义应力 S-N` | 135 | 135 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:715` · `Fatigue.h:63` · base `4f6da37` | `sed -n '135p' include/XF/Solver/Fatigue.h` |
+| 71 | B2×1 | `对数应力幅` | 199 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:184` · `Fatigue.h:93` · base `4f6da37` | `sed -n '199p' include/XF/Solver/Fatigue.h` |
+| 72 | B2×1 | `对数循环数（base 10）` | 198 | 198 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:34` · `Fatigue.h:89-98` · base `4f6da37` | `sed -n '198p' include/XF/Solver/Fatigue.h` |
+| 73 | B1×1 | `寿命结果为正有限；Miner 累积损伤单调不减且 ≤ 1 时判失效；临界平面搜索的角度步长固定（保证确定性）` | 45 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:48` · `Fatigue.h:32-33` · base `4f6da37` | `sed -n '45p' include/XF/Solver/Fatigue.h` |
+| 74 | B2×1 | `幅值/均值；长度 ≥ 2` | 393 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:414` · `Fatigue.h:195` · base `4f6da37` | `sed -n '393p' include/XF/Solver/Fatigue.h` |
+| 75 | B1×1 | `循环历程` | 34,36,90,91,210,219,322,323,346,361 | 34 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:375` · `Fatigue.h:173` · base `7ecbb41` | `sed -n '34;36;90;91;210;219;322;323;346;361p' include/XF/Solver/Fatigue.h` |
+| 76 | B2×1 | `循环次数截断（超过即按该值取寿命）` | 421 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:269` · `Fatigue.h:214` · base `4f6da37` | `sed -n '421p' include/XF/Solver/Fatigue.h` |
+| 77 | B1×1 | `恒非 NULL，不释放；进结果元数据` | 288 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_ownership.md:124` · `Fatigue.h:142` · base `2b00e3f` | `sed -n '288p' include/XF/Solver/Fatigue.h` |
+| 78 | B1×1 | `按该值取寿命` | 421 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling.md:12` · `Fatigue.h:214` · base `992c882` | `sed -n '421p' include/XF/Solver/Fatigue.h` |
+| 79 | B1×1 | `曲线未注册` | 328,477 | 328,477 | 2 选 1 | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:151` · `Fatigue.h:247-249` · base `7ecbb41` | `sed -n '328;477p' include/XF/Solver/Fatigue.h` |
+| 80 | B2×1 | `本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）` | 471 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_result_struct_design.md:783` · `Fatigue.h:286-287` · base `a8624bf` | `sed -n '471p' include/XF/Solver/Fatigue.h` |
+| 81 | B2×1 | `由损伤 = 1 反解` | 423 | 423 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:270` · `Fatigue.h:216` · base `4f6da37` | `sed -n '423p' include/XF/Solver/Fatigue.h` |
+| 82 | B1×1 | `疲劳上下文 ctx-confined；材料曲线为只读视图` | 46 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:242` · `Fatigue.h:34` · base `7ecbb41` | `sed -n '46p' include/XF/Solver/Fatigue.h` |
+| 83 | B2×2 | `疲劳极限（低于此循环数视为无限寿命）` | 200 | 200 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:36` · `Fatigue.h:94` · base `4f6da37`<br>`docs/DEFECTS/evidence/fatigue_family_ruling_candidates.md:137` · `Fatigue.h:94` · base `4f6da37` | `sed -n '200p' include/XF/Solver/Fatigue.h` |
+| 84 | B1×1 | `线程: 疲劳上下文 ctx-confined` | 46 | 46 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:255` · `Fatigue.h:34` · base `7ecbb41` | `sed -n '46p' include/XF/Solver/Fatigue.h` |
+| 85 | B1×1 | `线程: 疲劳上下文 ctx-confined；材料曲线为只读视图` | 46 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:188` · `Fatigue.h:34` · base `7ecbb41` | `sed -n '46p' include/XF/Solver/Fatigue.h` |
+| 86 | B1×3 | `进结果元数据` | 288 | 288 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/fatigue_curve_channel.md:170` · `Fatigue.h:142` · base `7ecbb41`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:172` · `Fatigue.h:142` · base `2b00e3f`<br>`docs/DEFECTS/evidence/fatigue_curve_ownership.md:266` · `Fatigue.h:142` · base `2b00e3f` | `sed -n '288p' include/XF/Solver/Fatigue.h` |
+
+#### `include/XF/Core/Status.h` —— 订正族 **104 处 / 64 组**
+
+| # | 判定（处数） | 断言（逐字·实测） | 候选行号（HEAD 实测） | 精化候选（引文求交） | 唯一性 | 形态候选 | 引用点（文档:行 · 旧引用 · W 轴基准） | 复现命令（候选实测） |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | B1×3 | `00 篇 §1.1` | 216 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/math_noconverge_scope.md:95` · `Status.h:24-30` · base `2b00e3f`<br>`docs/DEFECTS/evidence/math_noconverge_scope.md:135` · `Status.h:24-30` · base `2b00e3f`<br>`docs/DEFECTS/evidence/solver_fault_outlet.md:130` · `Status.h:24-30` · base `2b00e3f` | `sed -n '216p' include/XF/Core/Status.h` |
+| 2 | B1×1 | `@return` | 269,278,287,298,309 | — | 5 选 1 | — | `docs/DEFECTS/evidence/contract5_l1_review.md:260` · `include/XF/Core/Status.h:115-121` · base `2b00e3f` | `sed -n '269;278;287;298;309p' include/XF/Core/Status.h` |
+| 3 | B2×1 | `BACKEND_CAP` | 158 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/dense_contract_research.md:565` · `Status.h:149` · base `318c51d` | `sed -n '158p' include/XF/Core/Status.h` |
+| 4 | B1×1 · B2×2 | `ILL_COND` | 128 | 128 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/hdr_line_ref_audit.md:794` · `include/XF/Core/Status.h:123` · base `4b90171`<br>`docs/DEFECTS/evidence/dense_contract_research.md:556` · `Status.h:123-125` · base `318c51d`<br>`docs/DEFECTS/evidence/dense_contract_research.md:558` · `Status.h:125` · base `318c51d` | `sed -n '128p' include/XF/Core/Status.h` |
+| 5 | B2×1 | `PRECOND_APPLIC` | 156 | 156 | **唯一解（精化）** | — | `docs/DEFECTS/adr_draft_d04_d06.md:107` · `Status.h:152` · base `1932f6f` | `sed -n '156p' include/XF/Core/Status.h` |
+| 6 | B2×1 | `XF_BAD_PARAM` | 103 | 103 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:109` · `Status.h:100` · base `346d83f` | `sed -n '103p' include/XF/Core/Status.h` |
+| 7 | B2×1 | `XF_CONSTRAINT_CONFLICT` | 207 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:138` · `include/XF/Core/Status.h:203` · base `df923f1` | `sed -n '207p' include/XF/Core/Status.h` |
+| 8 | B2×1 | `XF_CONSTRAINT_RANK_DEFICIENT` | 206 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:137` · `include/XF/Core/Status.h:202` · base `df923f1` | `sed -n '206p' include/XF/Core/Status.h` |
+| 9 | B2×1 | `XF_CONTACT_CHATTER` | 209 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:140` · `include/XF/Core/Status.h:205` · base `df923f1` | `sed -n '209p' include/XF/Core/Status.h` |
+| 10 | B2×1 | `XF_CONTACT_FRICTION_STATE` | 210 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:141` · `include/XF/Core/Status.h:206` · base `df923f1` | `sed -n '210p' include/XF/Core/Status.h` |
+| 11 | B2×1 | `XF_CONTACT_PENETRATION` | 208 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:139` · `include/XF/Core/Status.h:204` · base `df923f1` | `sed -n '208p' include/XF/Core/Status.h` |
+| 12 | B1×1 · B2×1 | `XF_ELEM_JACOBIAN` | 142 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:93` · `Status.h:139` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:115` · `include/XF/Core/Status.h:139` · base `df923f1` | `sed -n '142p' include/XF/Core/Status.h` |
+| 13 | B1×1 · B2×1 | `XF_ELEM_NOT_SUPPORTED` | 143 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:94` · `Status.h:140` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:116` · `include/XF/Core/Status.h:140` · base `df923f1` | `sed -n '143p' include/XF/Core/Status.h` |
+| 14 | B1×1 · B2×1 | `XF_ELEM_TYPE_MISMATCH` | 141 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:92` · `Status.h:138` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:114` · `include/XF/Core/Status.h:138` · base `df923f1` | `sed -n '141p' include/XF/Core/Status.h` |
+| 15 | B1×1 · B2×1 | `XF_FIELD_DOFMAP_STALE` | 197 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:112` · `Status.h:193` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:121` · `include/XF/Core/Status.h:193` · base `df923f1` | `sed -n '197p' include/XF/Core/Status.h` |
+| 16 | B1×1 · B2×1 | `XF_FIELD_PERM_NOT_BIJECTIVE` | 193 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:108` · `Status.h:189` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:117` · `include/XF/Core/Status.h:189` · base `df923f1` | `sed -n '193p' include/XF/Core/Status.h` |
+| 17 | B1×1 · B2×1 | `XF_FIELD_PERM_VERIFY_FAILED` | 194 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:109` · `Status.h:190` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:118` · `include/XF/Core/Status.h:190` · base `df923f1` | `sed -n '194p' include/XF/Core/Status.h` |
+| 18 | B1×1 · B2×1 | `XF_FIELD_RANK_MISMATCH` | 196 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:111` · `Status.h:192` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:120` · `include/XF/Core/Status.h:192` · base `df923f1` | `sed -n '196p' include/XF/Core/Status.h` |
+| 19 | B1×1 · B2×1 | `XF_FIELD_SUBSET_INVALID` | 195 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:110` · `Status.h:191` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:119` · `include/XF/Core/Status.h:191` · base `df923f1` | `sed -n '195p' include/XF/Core/Status.h` |
+| 20 | B1×1 · B2×1 | `XF_FIELD_WEIGHT_ROW` | 198 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:113` · `Status.h:194` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:122` · `include/XF/Core/Status.h:194` · base `df923f1` | `sed -n '198p' include/XF/Core/Status.h` |
+| 21 | B2×1 | `XF_INVALID_DATA` | 109 | 109 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:299` · `include/XF/Core/Status.h:106` · base `df923f1` | `sed -n '109p' include/XF/Core/Status.h` |
+| 22 | B2×1 | `XF_IO_BOMB` | 243 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:96` · `include/XF/Core/Status.h:237` · base `df923f1` | `sed -n '243p' include/XF/Core/Status.h` |
+| 23 | B2×1 | `XF_IO_MALFORMED` | 242 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:95` · `include/XF/Core/Status.h:236` · base `df923f1` | `sed -n '242p' include/XF/Core/Status.h` |
+| 24 | B2×1 | `XF_IO_NO_STREAM` | 110 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:92` · `include/XF/Core/Status.h:107` · base `df923f1` | `sed -n '110p' include/XF/Core/Status.h` |
+| 25 | B2×1 | `XF_IO_OPEN_FAILED` | 240 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:93` · `include/XF/Core/Status.h:234` · base `df923f1` | `sed -n '240p' include/XF/Core/Status.h` |
+| 26 | B2×1 | `XF_IO_UNSUPPORTED` | 244 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:97` · `include/XF/Core/Status.h:238` · base `df923f1` | `sed -n '244p' include/XF/Core/Status.h` |
+| 27 | B1×3 · B2×1 | `XF_IO_WRITE_FAILED` | 241 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g15_pm001_ledger.md:109` · `Core/Status.h:239` · base `2b00e3f`<br>`docs/DEFECTS/evidence/g15_pm001_ledger.md:161` · `Core/Status.h:239` · base `2b00e3f`<br>`docs/DEFECTS/evidence/g15_pm001_ledger.md:174` · `Status.h:232` · base `2b00e3f`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:94` · `include/XF/Core/Status.h:235` · base `df923f1` | `sed -n '241p' include/XF/Core/Status.h` |
+| 28 | B1×1 · B2×1 | `XF_LINALG_BACKEND_CAP` | 158 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:134` · `Status.h:154` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:129` · `include/XF/Core/Status.h:154` · base `df923f1` | `sed -n '158p' include/XF/Core/Status.h` |
+| 29 | B1×4 · B2×1 | `XF_LINALG_ILL_COND` | 128 | 128 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:188` · `Status.h:125` · base `7ecbb41`<br>`txt/XF/04_线性代数与稀疏求解设计.md:1154` · `Status.h:125` · base `b568edd`<br>`txt/XF/04_线性代数与稀疏求解设计.md:1268` · `Status.h:119` · base `b568edd`<br>`txt/XF/09_非线性与线性求解设计.md:1586` · `Core/Status.h:119` · base `b568edd`<br>`docs/DEFECTS/evidence/dense_contract_research.md:19` · `Status.h:123-125` · base `318c51d` | `sed -n '128p' include/XF/Core/Status.h` |
+| 30 | B1×1 · B2×2 | `XF_LINALG_PRECOND_APPLIC` | 156 | 156 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:186` · `Status.h:152` · base `7ecbb41`<br>`docs/DEFECTS/adr_draft_d04_d06.md:230` · `Status.h:152` · base `1932f6f`<br>`docs/DEFECTS/adr_draft_d04_d06.md:438` · `Status.h:152` · base `1932f6f` | `sed -n '156p' include/XF/Core/Status.h` |
+| 31 | B1×2 · B2×1 | `XF_LINALG_SHAPE` | 153 | 153 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/hdr_line_ref_audit.md:892` · `include/XF/Core/Status.h:149` · base `4b90171`<br>`docs/DEFECTS/evidence/hdr_line_ref_audit.md:909` · `include/XF/Core/Status.h:149` · base `4b90171`<br>`docs/DEFECTS/evidence/dense_contract_cases_v1.md:110` · `Status.h:149` · base `346d83f` | `sed -n '153p' include/XF/Core/Status.h` |
+| 32 | B1×2 · B2×2 | `XF_LINALG_SINGULAR` | 126 | 126 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/dense_contract_research.md:20` · `Status.h:24-30` · base `318c51d`<br>`docs/DEFECTS/evidence/g15_pm001_ledger.md:172` · `Core/Status.h:24-30` · base `2b00e3f`<br>`docs/DEFECTS/evidence/dense_contract_cases_v1.md:111` · `Status.h:123` · base `346d83f`<br>`docs/DEFECTS/evidence/dense_contract_research.md:180` · `Status.h:123` · base `318c51d` | `sed -n '126p' include/XF/Core/Status.h` |
+| 33 | B2×1 | `XF_MAKE_STATUS(XF_SEG_ELEM, 4)` | 144 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:358` · `Status.h:135-140` · base `7ecbb41` | `sed -n '144p' include/XF/Core/Status.h` |
+| 34 | B1×1 · B2×1 | `XF_MATH_DOMAIN` | 121 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:124` · `Status.h:118` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:128` · `include/XF/Core/Status.h:118` · base `df923f1` | `sed -n '121p' include/XF/Core/Status.h` |
+| 35 | B2×1 | `XF_MATH_NO_CONVERGE` | 120 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:99` · `include/XF/Core/Status.h:117` · base `df923f1` | `sed -n '120p' include/XF/Core/Status.h` |
+| 36 | B2×1 | `XF_MATH_SINGULAR` | 119 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:98` · `include/XF/Core/Status.h:116` · base `df923f1` | `sed -n '119p' include/XF/Core/Status.h` |
+| 37 | B2×1 | `XF_MATL_STATE_INVALID` | 227 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:104` · `include/XF/Core/Status.h:221` · base `df923f1` | `sed -n '227p' include/XF/Core/Status.h` |
+| 38 | B2×1 | `XF_MATL_YIELD` | 228 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:105` · `include/XF/Core/Status.h:222` · base `df923f1` | `sed -n '228p' include/XF/Core/Status.h` |
+| 39 | B1×1 · B2×1 | `XF_MESH_BAD_ORIENTATION` | 180 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:123` · `Status.h:176` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:127` · `include/XF/Core/Status.h:176` · base `df923f1` | `sed -n '180p' include/XF/Core/Status.h` |
+| 40 | B2×1 | `XF_MESH_DEGENERATE` | 135 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:102` · `include/XF/Core/Status.h:132` · base `df923f1` | `sed -n '135p' include/XF/Core/Status.h` |
+| 41 | B1×1 · B2×1 | `XF_MESH_DOF_MISMATCH` | 177 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:120` · `Status.h:173` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:124` · `include/XF/Core/Status.h:173` · base `df923f1` | `sed -n '177p' include/XF/Core/Status.h` |
+| 42 | B2×1 | `XF_MESH_DUPLICATE` | 134 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:101` · `include/XF/Core/Status.h:131` · base `df923f1` | `sed -n '134p' include/XF/Core/Status.h` |
+| 43 | B2×1 | `XF_MESH_NON_MANIFOLD` | 136 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:103` · `include/XF/Core/Status.h:133` · base `df923f1` | `sed -n '136p' include/XF/Core/Status.h` |
+| 44 | B1×1 · B2×1 | `XF_MESH_NOT_CONFORMING` | 179 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:122` · `Status.h:175` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:126` · `include/XF/Core/Status.h:175` · base `df923f1` | `sed -n '179p' include/XF/Core/Status.h` |
+| 45 | B2×1 | `XF_MESH_NOT_FOUND` | 133 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:100` · `include/XF/Core/Status.h:130` · base `df923f1` | `sed -n '133p' include/XF/Core/Status.h` |
+| 46 | B1×1 · B2×1 | `XF_MESH_NOT_PARTITIONED` | 176 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:119` · `Status.h:172` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:123` · `include/XF/Core/Status.h:172` · base `df923f1` | `sed -n '176p' include/XF/Core/Status.h` |
+| 47 | B1×1 · B2×1 | `XF_MESH_NOT_SEWN` | 178 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_b_class_plan.md:121` · `Status.h:174` · base `7ecbb41`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:125` · `include/XF/Core/Status.h:174` · base `df923f1` | `sed -n '178p' include/XF/Core/Status.h` |
+| 48 | B2×2 | `XF_MESH_SYMMETRY_BROKEN` | 181 | 181 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:142` · `include/XF/Core/Status.h:177` · base `df923f1`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:142` · `Status.h:177` · base `df923f1` | `sed -n '181p' include/XF/Core/Status.h` |
+| 49 | B2×1 | `XF_OOM` | 104 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:113` · `Status.h:101` · base `346d83f` | `sed -n '104p' include/XF/Core/Status.h` |
+| 50 | B2×1 | `XF_OVERFLOW` | 108 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/dense_contract_cases_v1.md:112` · `Status.h:105` · base `346d83f` | `sed -n '108p' include/XF/Core/Status.h` |
+| 51 | B2×1 | `XF_SOLVER_COUPLE_NOT_CONV` | 220 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:147` · `include/XF/Core/Status.h:216` · base `df923f1` | `sed -n '220p' include/XF/Core/Status.h` |
+| 52 | B2×1 | `XF_SOLVER_ENERGY_DIVERGE` | 219 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:146` · `include/XF/Core/Status.h:215` · base `df923f1` | `sed -n '219p' include/XF/Core/Status.h` |
+| 53 | B2×2 | `XF_SOLVER_NO_CONVERGE` | 215 | 215 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:143` · `include/XF/Core/Status.h:211` · base `df923f1`<br>`docs/DEFECTS/evidence/g14_warning_ledger.md:143` · `Status.h:211-212` · base `df923f1` | `sed -n '215p' include/XF/Core/Status.h` |
+| 54 | B2×1 | `XF_SOLVER_SNAPBACK` | 218 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:145` · `include/XF/Core/Status.h:214` · base `df923f1` | `sed -n '218p' include/XF/Core/Status.h` |
+| 55 | B2×1 | `XF_SOLVER_STEP_CUTBACK_MAX` | 217 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:144` · `include/XF/Core/Status.h:213` · base `df923f1` | `sed -n '217p' include/XF/Core/Status.h` |
+| 56 | B2×1 | `XF_WRONG_DOMAIN` | 106 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:106` · `include/XF/Core/Status.h:103` · base `df923f1` | `sed -n '106p' include/XF/Core/Status.h` |
+| 57 | B1×1 | `XfStatus_Segment` | 34,35,273,280,312 | 34,35,273,280,312 | 5 选 1 | 273、280 | `docs/DEFECTS/evidence/mesh_core_stat.md:62` · `Status.h:68` · base `7874e54` | `sed -n '34;35;273;280;312p' include/XF/Core/Status.h` |
+| 58 | B1×4 | `对称性不符` | 156 | 156 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:22` · `Status.h:152` · base `7ecbb41`<br>`docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:22` · `Status.h:149` · base `7ecbb41`<br>`docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:195` · `Status.h:152` · base `7ecbb41`<br>`docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:206` · `Status.h:149` · base `7ecbb41` | `sed -n '156p' include/XF/Core/Status.h` |
+| 59 | B2×1 | `数据不变量被破坏（内部一致性检查失败）` | 109 | 109 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:162` · `Status.h:106` · base `df923f1` | `sed -n '109p' include/XF/Core/Status.h` |
+| 60 | B2×1 | `条件编译守卫` | 43,150,169 | — | 3 选 1 | — | `docs/DEFECTS/evidence/dense_contract_research.md:565` · `Status.h:145-147` · base `318c51d` | `sed -n '43;150;169p' include/XF/Core/Status.h` |
+| 61 | B1×1 | `段内序号只追加` | 91 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/dense_contract_research.md:105` · `Status.h:273` · base `318c51d` | `sed -n '91p' include/XF/Core/Status.h` |
+| 62 | B1×1 · B2×1 | `矩阵形状/行归属不满足调用方前提` | 153 | 153 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/ilu_sym_gate_proposal.md:187` · `Status.h:149` · base `7ecbb41`<br>`docs/DEFECTS/evidence/dense_contract_research.md:264` · `Status.h:149` · base `318c51d` | `sed -n '153p' include/XF/Core/Status.h` |
+| 63 | B1×1 | `磁盘满 / 目录不可写` | 234 | — | **唯一解（原始）** | — | `docs/DEFECTS/evidence/g15_pm001_ledger.md:109` · `Status.h:232` · base `2b00e3f` | `sed -n '234p' include/XF/Core/Status.h` |
+| 64 | B2×1 | `细节走 `XfConvergeFault`，**不入状态码**` | 216 | 216 | **唯一解（精化）** | — | `docs/DEFECTS/evidence/g14_warning_ledger.md:287` · `Status.h:211-212` · base `df923f1` | `sed -n '216p' include/XF/Core/Status.h` |
+
+### 11.3 不改类清单（D 轴历史引用 / 公共面 / 代码面 / 决策链）
+
+**B3 历史引用（D 轴）= 27 处** ⇒ **一律不许改**（改了就把「当时核过、后来漂了」这条考古线索抹掉）：
+
+- `docs/DEFECTS/evidence/fatigue_family_wiring.md` × **24**（基准 `d8e15cbf` · D轴：> 全部行号均以该 commit 的**工作区快照**为准；他）⇒ 行 80 · 84 · 93 · 100 · 112 · 127 · 142 · 165 · 178 · 180 · 183 · 404 · 466 · 682 · 690 · 692 · 728 · 728 · 731 · 732 · 782 · 793 · 820 · 867
+- `docs/DEFECTS/evidence/hdr_line_ref_audit.md` × **2**（基准 `4b90171b` · D轴：| **历史引用** | **31** | 0.8 % | 文）⇒ 行 901 · 848
+- `docs/DEFECTS/evidence/result_structsize_batch_scope.md` × **1**（基准 `2b00e3f9` · M轴兜底（时点锚定+assert））⇒ 行 354
+
+**B5 代码面（`src/` `tests/` `tools/` ⇒ 他人路权 ⇒ 只登记） = 13 处**：
+
+`src/Solver/Fatigue/Fatigue.cpp`：124·`Fatigue.h:93`、1320·`Fatigue.h:200-201`；`tests/Unit/Gate/TestXrefAnchor.py`：78·`include/XF/Core/Status.h:6`、80·`include/XF/Core/Status.h:999`、81·`第 7 行`、81·`行 4`、82·`第 2 行`、83·`行
+  3`；`tests/Unit/Solver/TestFatigue.cpp`：29·`Fatigue.h:227-256`；`tools/prose_matrix_check.py`：23·`Status.h:149`；`tools/xref_anchor.py`：1407·`include/XF/Core/Status.h:6`、1411·`include/XF/Core/Status.h:999`、1542·`include/XF/Core/Status.h:999`
+
+**B6 决策链 / 台账（`docs/DEFECTS/D-*.md` · `queue.json` · `BREAKING-CHANGES.md` ⇒ 只登记） = 57 处**：
+
+`docs/BACKLOG/queue.json`：525·`Status.h:149`、779·`Status.h:125`、844·`Status.h:152`、2134·`Status.h:172-173`、2158·`Status.h:165`、2159·`Status.h:172-173`、2237·`Status.h:135-140`、2290·`Status.h:149`、2308·`Status.h:149`、2308·`Status.h:165`、2444·`Solver/Fatigue.h:217`、2510·`Status.h:239`、4007·`Status.h:120`、4052·`Status.h:120`、6010·`include/XF/Solver/Fatigue.h:217-218`、7740·`include/XF/Core/Status.h:273`、7740·`Status.h:68`；`docs/DEFECTS/D-06-eigen-oper-criterion-rulings.md`：73·`include/XF/Core/Status.h:149`；`docs/DEFECTS/D-08-precond-amg-iter-rulings.md`：591·`Status.h:152`；`docs/DEFECTS/D-09-dense-contract-rulings.md`：135·`Status.h:11-14`；`docs/DEFECTS/D-10-dense-rulings.md`：688·`Status.h:149`、698·`include/XF/Core/Status.h:149`、734·`Status.h:165`、754·`Status.h:149`、858·`Status.h:149`、860·`Status.h:165`、877·`include/XF/Core/Status.h:149`、928·`Status.h:172-173`、946·`include/XF/Core/Status.h:172-173`、1172·`Solver/Fatigue.h:165`、1193·`include/XF/Core/Status.h:120`、1267·`Core/Status.h:239`、1275·`Core/Status.h:124`、1292·`include/XF/Core/Status.h:124`、1535·`Solver/Fatigue.h:137`、1548·`include/XF/Solver/Fatigue.h:137`、1617·`Solver/Fatigue.h:217`、2481·`Status.h:120`、2487·`Status.h:120`、2558·`include/XF/Core/Status.h:215-220`、2567·`include/XF/Core/Status.h:215-220`、2591·`Status.h:127`、2608·`Status.h:65`、2623·`include/XF/Core/Status.h:215-220`、2752·`include/XF/Solver/Fatigue.h:151`、3324·`Fatigue.h:204-207`、3406·`Fatigue.h:217-218`、3407·`Fatigue.h:214`、3409·`Fatigue.h:223-225`、3410·`Fatigue.h:249`、3410·`Fatigue.h:180-181`、3511·`Status.h:233-236`、3879·`include/XF/Solver/Fatigue.h:217-218`、3888·`include/XF/Solver/Fatigue.h:311`、3889·`Fatigue.h:29`、4906·`include/XF/Core/Status.h:273`、4999·`include/XF/Core/Status.h:136`
+
+**B0 越界（扑空类 ⇒ 已由 `DOC-LINE-REF-OOB` 收口 ⇒ 本批只登记） = 6 处**：
+
+`docs/DEFECTS/evidence/fatigue_adr_default_conflict.md`：294·`第 1245
+  行`；`docs/DEFECTS/evidence/hdr_line_ref_audit.md`：115·`include/XF/Solver/Fatigue.h:99999`、448·`include/XF/Core/Status.h:802`；`docs/DEFECTS/evidence/xref_anchor_policy.md`：168·`include/XF/Solver/Fatigue.h:99999`、540·`include/XF/Core/Status.h:999`、565·`include/XF/Core/Status.h:999`
+
+**B4 公共面（引用落在 `include/**` 内）= 0 处** ⇒ 题面举例的「公共头注释里引用 `Status.h:NNN`」在本批**未发生**（实测 0）：
+
+```bash
+git grep -n -E 'Fatigue\.h[:：][0-9]+|Status\.h[:：][0-9]+' 9ac4405 -- include/   # ⇒ 0 行
+git grep -n -E '(Fatigue|Status)\.h[^0-9]*(第|行)[ ]*[0-9]+' 9ac4405 -- include/   # ⇒ 0 行
+```
+
+**B7 疑似漂移 = 58 处 · B8 未能独立验证 = 124 处** ⇒ **只登记**（前者证据弱、后者机械不可判 ⇒ 本批**不下结论**）。
+
+### 11.4 未完成 / 未验证 / 存疑（如实登记）
+
+1. ⚠ **本批只出候选集，未改任何被引文档** ⇒ 队列项 `owns` 仅含本登记册 ⇒ **实际改写需负责人追认写面**（先例：`DOC-LINE-REF-OOB`「实际写面超出 `owns` ⇒ 已追认」）⇒ **本节 = 可直接执行的订正单**（候选集 + 复现命令齐备）。
+2. ⚠ **候选不唯一**：站点级**原始候选集 > 1 行**的有 **119 处引用点** ⇒ 经「精化候选（引文求交）」后，**122 组**收敛为唯一行 ⇒ ⇒ 仍需**人工择一**的是 **28 组 / 72 处引用点**（本表**不替人拍板**）。
+3. ⚠ **候选集 ≠ 语义正确的行**：标识符类断言的候选里散文 / 表格提及与声明行同权 ⇒ **以「形态候选」+ 上下文人工确认**为准。
+4. ⚠ **本批未覆盖**：其它目标头（`Sparse.h` 66 · `Convergence.h` 66 · `Oper.h` 49 · `Precond.h` 40 …）⇒ **留待后续批次**；文档族 `g14_warning_ledger.md`（48 处活指针）· `ilu_sym_gate_proposal.md` 亦在范围外。
+5. ⚠ **D 轴自指假阳性已隔离**（本报告自身行号按登记册快照处理）⇒ 但**量具下次普查仍会自指命中** ⇒ 建议下轮修检测器（跳过被引文档自身）。
+6. ⚠ **在途文档 / 基准漂移复核（已闭环）**：读数窗口内 `docs/DEFECTS/D-10-dense-rulings.md` · `docs/DEFECTS/evidence/README.md` · `docs/BACKLOG/queue.json` · `include/XF/IO/Stream.h` 被他人改动并已提交（HEAD 由 `9ac4405` 前移到 `080f3d7`）⇒ ⇒ **已逐处复核**：本批落在这 4 个文件里的 **54 处**引用点**全部仍在原行号**（`build/_hlref_stale/driftcheck.py` 逐处原文命中）⇒ ⇒ **本节 `doc_line` 仍有效**；且**两个目标头自 pin 起 blob 未变**（`bb2881b…` / `f9d3f01…`）⇒ ⇒ **候选行号仍有效**。
+7. ⚠ **`L####` 台账行号族（205 处）本批未纳入**（题面判据 ⑥）⇒ **另立一轮**（队列项 `DOC-LINE-REF-LFAMILY`）⇒ **登记 ≠ 豁免**。
+8. ⚠ **行数口径量具警告（凡以本文件行号定位者必读）**：`Get-Content`（PowerShell 5.1 · 默认 ANSI 解码）把本文件（追加前）数成 **1133** 行 ⇒ **真值 1273 行**（LF 口径 = `sed -n` / Python `splitlines()` 语义）⇒ 追加 §11 后为 **1555** 行 ⇒ ⇒ **一律用 LF 口径数行**，勿用 PowerShell 的 `Get-Content` 计数（实测：同一文件两法差 **140** 行）。
+
+### 11.5 门禁读数（本批实测）
+
+| 门禁 | 命令（WSL 内 · 常规档 · 禁 `--strict`） | 读数 | rc |
+|---|---|---|---:|
+| 散文矩阵 | `python3 tools/prose_matrix_check.py --root .` | **313** 处差异（PM001 **0** / PM002 **11** / PM003 **0** / PM004 **302**） | **0** |
+| 盒式头 | `python3 tools/plancheck.py --root .` | 扫描 **213** 文件 · 发现 **0** 处 | **0** |
+| 静态检查 G3 | `python3 tools/lint.py --root .` | 扫描 **252** 文件 · 发现 **0** 处 | **0** |
+| 编码 | `python3 tools/enccheck.py --root .` | 扫描 **452** 个文本文件 · 发现 **0** 处（替换字符 **0** · 非 UTF-8 **0**） | **0** |
+| ABI 冻结 G5 | `python3 tools/abi.py --check --root .` | **快照一致**（版本 **0.2.0** · **2688** 行 / **2213** 条条目）⇒ **零漂移** | **0** |
+| 队列 G13 | `python3 tools/dispatch.py --check` | 队列 **293** 项 · **校验通过**（blocked/done/in-flight/ready 的分布是**活计数**，随他人落盘变动 ⇒ **不作断言**） | **0** |
+
+⇒ **读数取自「追加 §11 前」与「追加 §11 后」两次独立复跑**，两次**逐字相同**（`dispatch` 的队列分布为活计数 ⇒ 见该行说明）⇒ ⇒ **回填本身未改变任何门禁判定**。
+⇒ ⚠ **全部为常规档**（**未用 `--strict`**）：`--strict` 是把「已登记项」也判红的**诊断档**，当门禁跑必 rc=1 ⇒ 假失败。
+
+### 11.6 一键复现（本批）
+
+```bash
+# ① 全量普查（换基准：XF_AUDIT_PIN=<commit>）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && cp build/_hlref_oob/audit.py build/_hlref_stale/ && \
+  XF_AUDIT_PIN=9ac4405f141923671cba6e48db88c263912caf13 XF_AUDIT_OUT=/mnt/e/MiniMax/XF/build/_hlref_stale \
+  python3 build/_hlref_stale/audit.py'
+# ② 分类 + 候选集（sites.tsv）· ③ 四联证据（verify.txt）· ④ 本节表格重生成
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/_hlref_stale/analyze.py && \
+  python3 build/_hlref_stale/verify.py && python3 build/_hlref_stale/mksec11.py'
+# ⑤ 逐处复核（<文档> / <行号> / <base> 按表内值代入）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && git show 9ac4405:<文档> | sed -n "<行号>p"'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && git show <base>:include/XF/Solver/Fatigue.h | sed -n "<被引行号>p"'
+# ⑥ 六道门禁（常规档；判成败看脚本自己打印的 *_RC= 行）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/prose_matrix_check.py --root . && \
+  python3 tools/plancheck.py --root . && python3 tools/lint.py --root . && \
+  python3 tools/enccheck.py --root . && python3 tools/abi.py --check --root . && \
+  python3 tools/dispatch.py --check'
+```
+
