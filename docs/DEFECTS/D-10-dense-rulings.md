@@ -5206,3 +5206,12 @@
 - **⚠ 裁定 ⑨（反向风险 · 逐条）**：① ★ **能力位双向核对是「收紧」注册契约** ⇒ ⇒ 后续族实现若**漏声明**能力位 ⇒ 会被注册**拒绝** ⇒ ⇒ **派工单必须写明这一条**（否则后人会以为是 bug）② ★ **注册表无注销入口** ⇒ ⇒ 注册表**只增** ⇒ ⇒ 测试必须按**族号互斥**组织（否则跨用例污染）③ ⚠ **删桩动作**（`git rm`）⇒ 虽可经 git 恢复，但**须与实现同批提交**（⇒ 本裁定已如此）④ ⚠ **G3 的 5 个未分类能力位取的是保守侧**（判为不可降级）⇒ ⇒ 属**暂定取值**，若后续正本给出分类 ⇒ 须回改 `kDegradableCaps` 一处 ⑤ ★ **本批只做 3 个入口**（该族共 3 个）⇒ ⇒ **`S2-ELEM-KERNEL` 已闭合**；⚠ 但 **`Elem/Eval.h` 的 10 个入口是另一批**（`S2-ELEM-EVAL-A`）⇒ ⇒ 本裁定**不覆盖**它。
 
 **关联章节**：`src/Elem/ElemKernel/ElemKernelCore.cpp`（**213 行**）· `tests/Unit/Elem/TestElemKernel.cpp`（**300 行** · 69 断言）· `src/CMakeLists.txt:213-218`（L5 `xf_elem` 目标 · 桩行 → 实现行）· `tests/CMakeLists.txt`（新增 `xf_tests_elem_kernel` / `unit_elem_kernel`）· `include/XF/Elem/ElemKernel.h`（**399 行** · 冻结头 · 失败矩阵块 · G1 待裁）· `tools/gen_stub.py --check`（rc=0 · 确认删桩正确）· `tools/orphan_src.py`（判红档 · 删桩的动因）· 裁定 237（孤儿 cpp 判红档）· 裁定 239（双写者纪律）· `AGENTS.md §5`（实现文件按头目录镜像放置 · 桩的删除由负责人在集成批统一做）· 队列项 `S2-ELEM-KERNEL` / `S2-ELEM-EVAL-A` / `S2-MESH-SYMMETRY` / `S2-MESH-QUALITY`。
+
+
+## 裁定 242：**负责人自己的脚本再犯「`git add` 退出码未检查」⇒ 提交了残缺的一笔** —— 如实登记 + 修正
+
+- **⚠ 裁定 ①（事故事实）**：落裁定 241 的集成接线时，脚本执行 `git add -- <5 个路径>`，其中 `src/Elem/ElemKernel/Stub.cpp` **已被前面的 `git rm` 暂存为删除** ⇒ ⇒ `git add` 因 **pathspec 不匹配整体失败** ⇒ ⇒ 而脚本**未检查该步的退出码** ⇒ ⇒ 随后的 `git commit -F` 便提交了**当时 index 里的内容**（= 只有桩的删除）⇒ ⇒ ⇒ **一笔「feat(elem)」实际只含 1 个文件的删除**，**实现与两处接线未入库**。
+- **⚠ 裁定 ②（★ 发现方式 —— 不是靠 git 提示，是靠「提交后核对工作树」）**：负责人**在提交后核对 `git status`** 时看到 `src/CMakeLists.txt` / `tests/CMakeLists.txt` 仍是 ` M`、`src/Elem/ElemKernel/` 与 `tests/Unit/Elem/` 仍是 `??` ⇒ ⇒ 逐项核对 ⇒ ⇒ 立即定位到「提交内容与预期不符」⇒ ⇒ **补提交**（`7d85cd2` · 4 文件 · +532/−1）⇒ ⇒ **复验**：实现文件与两处接线**已在 HEAD 内**（`git ls-files` + `git show HEAD:…` 逐条核对）⇒ ⇒ ⇒ **零丢失**。
+- **⚠ 裁定 ③（★ 纪律 —— 与裁定 239 ② 同族，但这是「提交侧」的形态）**：① ★ **凡是要「据以决策」的步骤，其退出码必须显式检查** ⇒ 本条已在裁定 239 登记过一次（面向「写盘」），本轮补上**面向「暂存/提交」**的同一族形态：`git add` 失败 ⇒ index 保持**旧内容** ⇒ ⇒ **`git commit` 会「成功地提交一份旧内容」** ⇒ ⇒ **提交成功 ≠ 提交的是你以为的内容** ⇒ ⇒ **每次提交后必须核对「预期文件集合」**（`git show --stat` / `git ls-files` / `git status` 三选一）② ⇒ **提交脚本一律写成 `cmd || { echo FAIL; exit 1; }`** ⇒ 禁止裸 `git add` 后接 `git commit` ③ ⇒ **`git rm` 之后再 `git add` 该路径 ⇒ 必然 pathspec 失败** ⇒ ⇒ **删除与新增不要放进同一次 `git add`** ④ ⚠ ★ **本条由负责人自己的脚本犯下** ⇒ ⇒ **责任人是我，不是组员** ⇒ ⇒ 已在 `build/_fix_elem_commit.sh` 的修正版里加上退出码检查。
+
+**关联章节**：`src/Elem/ElemKernel/ElemKernelCore.cpp` · `tests/Unit/Elem/TestElemKernel.cpp` · `src/CMakeLists.txt` · `tests/CMakeLists.txt` · 裁定 239 ②③（双写者纪律 · 写后自检）· 裁定 241（S2-ELEM-KERNEL 验收）· `AGENTS.md §5`（提交纪律：显式路径 · 禁 `git add -A`）。
