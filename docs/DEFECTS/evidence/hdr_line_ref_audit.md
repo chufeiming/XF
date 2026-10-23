@@ -1553,3 +1553,140 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/prose_matrix_check.py --r
   python3 tools/dispatch.py --check'
 ```
 
+## 12. 订正执行记录 —— `DOC-LINE-REF-STALE` **批 2**（把订正**真正落到被引文档**）
+
+> **性质**：**批 1（§11）订正单的实际落地**。批 1 只出「实测候选集 + 判定依据 + 复现命令」；本批把订正**写到被引文档上**。
+> **被引文档**：`docs/DEFECTS/evidence/g14_warning_ledger.md`（**本批唯一**）⇒ `fatigue_curve_channel.md`（约 53 处）**本批不碰**，留待下一批。
+> **写面**：仅 `g14_warning_ledger.md` + 本文件（**追加 §12，不改 §11 及以前任何一字**）⇒ **未改**任何公共头 / 源文件 / 其它文档。
+> **基准 commit**：pin `9ac4405` · HEAD `f362a9f`（观测 2026-10-24，WSL / Ubuntu-26.04）⇒ **两个目标头自 pin 起 blob 逐字未变**
+> （`Fatigue.h` = `bb2881bc5df51c9b22493b69fc5943f6e0ddd8a9` · `Status.h` = `f9d3f01ce70f7ba8312a3fd28ae9298f459516bf`）
+> ⇒ ⇒ **批 1 的候选行号仍然有效**（本批**自行复核**，未照抄负责人结论）。
+
+### 12.0 一句话结论
+
+| 桶 | 处数 | 本批处置 |
+|---|---:|---|
+| **订正（改行号）** | **48** | **已落到 `g14_warning_ledger.md`**（改动 **45** 行；引用总数改前改后均 **48**） |
+| 保留 · 候选不唯一 | **0** | 本文档 48 处**全部**是 §11 表里标「**唯一解**」的组 ⇒ **无一处需人工择一** |
+| 保留 · D 轴历史快照 | **0** | 本文档**无**「行号以某 commit 为准」自述 ⇒ §11.3 的 B3 清单**不含**本文件 |
+| 保留 · 非目标头 | **216** | 本文档内指向 `IO/Stream.h` / `Math/Tensor.h` / `src/**` 等**别的头**的引用 ⇒ **一律不动**（本批只订正 `Fatigue.h` / `Status.h`） |
+
+⇒ **48 处全部订正、0 处保留、0 处待人工择一** ⇒ ⇒ **「候选不唯一 ⇒ 不许替人拍板」这条纪律本批未被触发**（不是绕过，是该文档恰好无此类）。
+
+### 12.1 订正口径（三轴沿用 §11.1，未放宽）
+
+| 轴 | 本批怎么判 | 结果 |
+|---|---|---|
+| **W** | 目标头在**文档基准 commit**（`df923f1`）处，被引行**是否含断言** | 48 处**全部 W=True** ⇒ 全是**活指针漂移** ⇒ **只改行号，结论文字一字不动** |
+| **D** | 文档**自述**「全部行号以某 commit / 工作区快照为准」 | 本文档**无此自述**（全文 326 行通读）⇒ **无 D 轴豁免** |
+| **M** | 行号是**断言对象**还是**定位指针** | 48 处**全部是定位指针**（M 轴）⇒ 订正后**结论/分类/消零条件/责任项一字未动** |
+
+⇒ **改后自检（程序化）**：把改前改后两版里**全部目标头引用挖空**后**逐字相等** ⇒ ⇒ 证明**除行号外无任何文字改动**。
+
+### 12.2 逐条订正（48 处 · 改前 → 改后 + 判定依据）
+
+> **列义**：`改前/改后` = 台账里的引用全串（含头名前缀）· `旧行现状` = **改前的旧行号在 HEAD 上现在是什么**（证明指针确实漂了）·
+> `新行原文` = 新行号在 HEAD 上的**逐字原文**（证明新指针正确）· `断言` = 台账引用的断言文本（**逐字**含于新行）。
+
+| # | 台账行 | 断言 | 改前 | 改后 | 旧行现状（HEAD · 已失效） | 新行原文（HEAD · 逐字） |
+|---:|---:|---|---|---|---|---|
+| 1 | 92 | `XF_IO_NO_STREAM` | `include/XF/Core/Status.h:107` | `include/XF/Core/Status.h:110` | #define XF_NOT_IMPLEMENTED      XF_MAKE_STATUS(XF_S… | #define XF_IO_NO_STREAM         XF_MAKE_STATUS(XF_SEG_CORE, 8)   ///< 宿主未注册流回调：内核无从写出（宿主集成问题） |
+| 2 | 93 | `XF_IO_OPEN_FAILED` | `include/XF/Core/Status.h:234` | `include/XF/Core/Status.h:240` | * MILD（语义是"可忽略的降级"）。而"磁盘满 / 目录不可写 / 宿主没注册写 | #define XF_IO_OPEN_FAILED       XF_MAKE_STATUS(XF_SEG_IO, 1)      ///< 打开失败：路径非法/权限不足/目录不存在 |
+| 3 | 94 | `XF_IO_WRITE_FAILED` | `include/XF/Core/Status.h:235` | `include/XF/Core/Status.h:241` | * 回调"是一次真实的、用户可处置的失败，归到 MILD 等于邀请调用方忽略一次 | #define XF_IO_WRITE_FAILED      XF_MAKE_STATUS(XF_SEG_IO, 2)      ///< 写出或刷盘失败：磁盘满/短写（落盘产物不可信） |
+| 4 | 95 | `XF_IO_MALFORMED` | `include/XF/Core/Status.h:236` | `include/XF/Core/Status.h:242` | * 已经丢了数据的操作；且它与"该格式尚未实现"共用一码，调用方无法区分 | #define XF_IO_MALFORMED         XF_MAKE_STATUS(XF_SEG_IO, 3)      ///< 数据畸形：语法错误/截断（已拒绝，未产生半个模型） |
+| 5 | 96 | `XF_IO_BOMB` | `include/XF/Core/Status.h:237` | `include/XF/Core/Status.h:243` | * 能力缺失与操作失败——而这两者正确反应完全相反（前者跳过，后者重试/报错）。 | #define XF_IO_BOMB              XF_MAKE_STATUS(XF_SEG_IO, 4)      ///< 超出限额：实例数/递归深度/展开体积超上限 |
+| 6 | 97 | `XF_IO_UNSUPPORTED` | `include/XF/Core/Status.h:238` | `include/XF/Core/Status.h:244` | * 分级判据同 XK IO 段（L2 系列）经 R241 裁决的先例。 | #define XF_IO_UNSUPPORTED       XF_MAKE_STATUS(XF_SEG_IO, 5)      ///< 格式/特性在当前版本不支持（MILD，可降级） |
+| 7 | 98 | `XF_MATH_SINGULAR` | `include/XF/Core/Status.h:116` | `include/XF/Core/Status.h:119` | * 奇异（改初值/换算法）、不收敛（松弛/改判据/改步长）、求值越界（缩区间）。 | #define XF_MATH_SINGULAR        XF_MAKE_STATUS(XF_SEG_MATH, 1)   ///< 奇异：矩阵不可逆/退化切线/零向量归一化 |
+| 8 | 99 | `XF_MATH_NO_CONVERGE` | `include/XF/Core/Status.h:117` | `include/XF/Core/Status.h:120` | * 再细的分类属数值方法内部细节，内核不重复表达。 | #define XF_MATH_NO_CONVERGE     XF_MAKE_STATUS(XF_SEG_MATH, 2)   ///< 迭代不收敛（牛顿/投影/自适应细分） |
+| 9 | 100 | `XF_MESH_NOT_FOUND` | `include/XF/Core/Status.h:130` | `include/XF/Core/Status.h:133` | /* ────────────────────────────────────────────────… | #define XF_MESH_NOT_FOUND       XF_MAKE_STATUS(XF_SEG_MESH, 1)   ///< 实体不存在（节点/单元/面/集） |
+| 10 | 101 | `XF_MESH_DUPLICATE` | `include/XF/Core/Status.h:131` | `include/XF/Core/Status.h:134` | * 网格段（L3） | #define XF_MESH_DUPLICATE       XF_MAKE_STATUS(XF_SEG_MESH, 2)   ///< 重复实体（编号冲突/节点重合） |
+| 11 | 102 | `XF_MESH_DEGENERATE` | `include/XF/Core/Status.h:132` | `include/XF/Core/Status.h:135` | * ─────────────────────────────────────────────────… | #define XF_MESH_DEGENERATE      XF_MAKE_STATUS(XF_SEG_MESH, 3)   ///< 退化单元（零体积/零面积/负雅可比） |
+| 12 | 103 | `XF_MESH_NON_MANIFOLD` | `include/XF/Core/Status.h:133` | `include/XF/Core/Status.h:136` | #define XF_MESH_NOT_FOUND       XF_MAKE_STATUS(XF_S… | #define XF_MESH_NON_MANIFOLD    XF_MAKE_STATUS(XF_SEG_MESH, 4)   ///< 非流形：边被超过两个单元共享 |
+| 13 | 104 | `XF_MATL_STATE_INVALID` | `include/XF/Core/Status.h:221` | `include/XF/Core/Status.h:227` | #define XF_SOLVER_NO_STEP            XF_MAKE_STATUS… | #define XF_MATL_STATE_INVALID   XF_MAKE_STATUS(XF_SEG_MATERIAL, 1) ///< 本构状态量非法（硬化变量越界/非单调） |
+| 14 | 105 | `XF_MATL_YIELD` | `include/XF/Core/Status.h:222` | `include/XF/Core/Status.h:228` | #define XF_SOLVER_COSI_MODEL_FAIL    XF_MAKE_STATUS… | #define XF_MATL_YIELD           XF_MAKE_STATUS(XF_SEG_MATERIAL, 2) ///< 塑性返回映射失败（应力修正量超上限） |
+| 15 | 106 | `XF_WRONG_DOMAIN` | `include/XF/Core/Status.h:103` | `include/XF/Core/Status.h:106` | #define XF_BAD_PARAM            XF_MAKE_STATUS(XF_S… | #define XF_WRONG_DOMAIN         XF_MAKE_STATUS(XF_SEG_CORE, 4)   ///< 跨域引用（句柄所属 Analysis 与当前不一致） |
+| 16 | 114 | `XF_ELEM_TYPE_MISMATCH` | `include/XF/Core/Status.h:138` | `include/XF/Core/Status.h:141` | /* ────────────────────────────────────────────────… | #define XF_ELEM_TYPE_MISMATCH   XF_MAKE_STATUS(XF_SEG_ELEM, 1)    ///< 单元类型与所求数据族不匹配 |
+| 17 | 115 | `XF_ELEM_JACOBIAN` | `include/XF/Core/Status.h:139` | `include/XF/Core/Status.h:142` | * 单元段（L5） | #define XF_ELEM_JACOBIAN        XF_MAKE_STATUS(XF_SEG_ELEM, 2)    ///< 雅可比退化或行列式非正 |
+| 18 | 116 | `XF_ELEM_NOT_SUPPORTED` | `include/XF/Core/Status.h:140` | `include/XF/Core/Status.h:143` | * ─────────────────────────────────────────────────… | #define XF_ELEM_NOT_SUPPORTED   XF_MAKE_STATUS(XF_SEG_ELEM, 3)    ///< 该单元族尚未实现此能力（MILD） |
+| 19 | 117 | `XF_FIELD_PERM_NOT_BIJECTIVE` | `include/XF/Core/Status.h:189` | `include/XF/Core/Status.h:193` | * 的分配人统一发出，任何工作流**不得自行取号**，只能登记待分配语义。 | #define XF_FIELD_PERM_NOT_BIJECTIVE XF_MAKE_STATUS(XF_SEG_FIELD, 1) ///< 置换非双射（重复号/漏号） |
+| 20 | 118 | `XF_FIELD_PERM_VERIFY_FAILED` | `include/XF/Core/Status.h:190` | `include/XF/Core/Status.h:194` | * | #define XF_FIELD_PERM_VERIFY_FAILED  XF_MAKE_STATUS(XF_SEG_FIELD, 2)  ///< 逆置换回读逐位比对不一致 |
+| 21 | 119 | `XF_FIELD_SUBSET_INVALID` | `include/XF/Core/Status.h:191` | `include/XF/Core/Status.h:195` | * 粒度判据沿用数学段：**调用方能采取的不同动作**，而非穷举失败原因。 | #define XF_FIELD_SUBSET_INVALID      XF_MAKE_STATUS(XF_SEG_FIELD, 3)  ///< 子集索引越界/非单调/重名 |
+| 22 | 120 | `XF_FIELD_RANK_MISMATCH` | `include/XF/Core/Status.h:192` | `include/XF/Core/Status.h:196` | * ─────────────────────────────────────────────────… | #define XF_FIELD_RANK_MISMATCH       XF_MAKE_STATUS(XF_SEG_FIELD, 4)  ///< 提取后线性无关 DOF 计数与掩码预期不符 |
+| 23 | 121 | `XF_FIELD_DOFMAP_STALE` | `include/XF/Core/Status.h:193` | `include/XF/Core/Status.h:197` | #define XF_FIELD_PERM_NOT_BIJECTIVE XF_MAKE_STATUS(… | #define XF_FIELD_DOFMAP_STALE        XF_MAKE_STATUS(XF_SEG_FIELD, 5)  ///< 场规格与子集/置换不同源（场与矩阵已错位） |
+| 24 | 122 | `XF_FIELD_WEIGHT_ROW` | `include/XF/Core/Status.h:194` | `include/XF/Core/Status.h:198` | #define XF_FIELD_PERM_VERIFY_FAILED  XF_MAKE_STATUS… | #define XF_FIELD_WEIGHT_ROW          XF_MAKE_STATUS(XF_SEG_FIELD, 6)  ///< 插值权重行和偏离 1 超容差 |
+| 25 | 123 | `XF_MESH_NOT_PARTITIONED` | `include/XF/Core/Status.h:172` | `include/XF/Core/Status.h:176` | *   字面写法，门禁就判成「声明落在注释内」。门禁会扫到**关于它自己的说明 | #define XF_MESH_NOT_PARTITIONED      XF_MAKE_STATUS(XF_SEG_MESH, 5) ///< 网格未做域划分（补救：改用单域或先划分） |
+| 26 | 124 | `XF_MESH_DOF_MISMATCH` | `include/XF/Core/Status.h:173` | `include/XF/Core/Status.h:177` | *   文字**——这正是 `24 篇 §8.2`「语义规则必须先剥注释」要防的那类问题， | #define XF_MESH_DOF_MISMATCH         XF_MAKE_STATUS(XF_SEG_MESH, 6) ///< DOF 布局与 dofMap 不同步（补救：… |
+| 27 | 125 | `XF_MESH_NOT_SEWN` | `include/XF/Core/Status.h:174` | `include/XF/Core/Status.h:178` | *   在此由它自己表演了一遍。 | #define XF_MESH_NOT_SEWN             XF_MAKE_STATUS(XF_SEG_MESH, 7) ///< 未缝合即查询派生索引（先 `XfMesh_S… |
+| 28 | 126 | `XF_MESH_NOT_CONFORMING` | `include/XF/Core/Status.h:175` | `include/XF/Core/Status.h:179` | * ─────────────────────────────────────────────────… | #define XF_MESH_NOT_CONFORMING       XF_MAKE_STATUS(XF_SEG_MESH, 8) ///< 存在悬挂节点（缝合后仍有自由边/孤立点） |
+| 29 | 127 | `XF_MESH_BAD_ORIENTATION` | `include/XF/Core/Status.h:176` | `include/XF/Core/Status.h:180` | #define XF_MESH_NOT_PARTITIONED      XF_MAKE_STATUS… | #define XF_MESH_BAD_ORIENTATION      XF_MAKE_STATUS(XF_SEG_MESH, 9) ///< 定向传播遇奇环（法向不可全局一致） |
+| 30 | 128 | `XF_MATH_DOMAIN` | `include/XF/Core/Status.h:118` | `include/XF/Core/Status.h:121` | * ─────────────────────────────────────────────────… | #define XF_MATH_DOMAIN          XF_MAKE_STATUS(XF_SEG_MATH, 3)   ///< 求值超出参数域（映射/样条/积分点越界） |
+| 31 | 128 | `XF_MATH_DOMAIN` | `Solver/Fatigue.h:203` | `Solver/Fatigue.h:425` | double   _pad0;        ///< 显式填充至 8 字节对齐 | *         XF_MATH_DOMAIN（**不是错误**：外推段本就不该用，需换曲线）；曲线 |
+| 32 | 129 | `XF_LINALG_BACKEND_CAP` | `include/XF/Core/Status.h:154` | `include/XF/Core/Status.h:158` | #define XF_LINALG_ORDER_REJECT     XF_MAKE_STATUS(X… | #define XF_LINALG_BACKEND_CAP      XF_MAKE_STATUS(XF_SEG_LINALG, 9)  ///< 已注册后端不满足请求的能力约束 |
+| 33 | 137 | `XF_CONSTRAINT_RANK_DEFICIENT` | `include/XF/Core/Status.h:202` | `include/XF/Core/Status.h:206` | * | #define XF_CONSTRAINT_RANK_DEFICIENT XF_MAKE_STATUS(XF_SEG_FORM, 1) ///< 约束矩阵秩亏（约束冗余或互斥） |
+| 34 | 138 | `XF_CONSTRAINT_CONFLICT` | `include/XF/Core/Status.h:203` | `include/XF/Core/Status.h:207` | * 同上，由项目负责人统一分配。`Form/Constraint.h` 与 `Form/Contact… | #define XF_CONSTRAINT_CONFLICT       XF_MAKE_STATUS(XF_SEG_FORM, 2) ///< 约束相互矛盾（如同节点既 SPC 又 Dir… |
+| 35 | 139 | `XF_CONTACT_PENETRATION` | `include/XF/Core/Status.h:204` | `include/XF/Core/Status.h:208` | * 在并行情形下各自提出了序号，现合并到本段。 | #define XF_CONTACT_PENETRATION       XF_MAKE_STATUS(XF_SEG_FORM, 3) ///< 穿透超限（超过容许比例） |
+| 36 | 140 | `XF_CONTACT_CHATTER` | `include/XF/Core/Status.h:205` | `include/XF/Core/Status.h:209` | * ─────────────────────────────────────────────────… | #define XF_CONTACT_CHATTER           XF_MAKE_STATUS(XF_SEG_FORM, 4) ///< 接触状态抖动（开闭/滑移粘着振荡） |
+| 37 | 141 | `XF_CONTACT_FRICTION_STATE` | `include/XF/Core/Status.h:206` | `include/XF/Core/Status.h:210` | #define XF_CONSTRAINT_RANK_DEFICIENT XF_MAKE_STATUS… | #define XF_CONTACT_FRICTION_STATE    XF_MAKE_STATUS(XF_SEG_FORM, 5) ///< 摩擦状态振荡（滑移符号反复变号） |
+| 38 | 142 | `XF_MESH_SYMMETRY_BROKEN` | `include/XF/Core/Status.h:177` | `include/XF/Core/Status.h:181` | #define XF_MESH_DOF_MISMATCH         XF_MAKE_STATUS… | #define XF_MESH_SYMMETRY_BROKEN      XF_MAKE_STATUS(XF_SEG_MESH, 10) ///< 对称性五项全链路校验不通过（详见 `Sym… |
+| 39 | 142 | `XF_MESH_SYMMETRY_BROKEN` | `Status.h:177` | `Status.h:181` | #define XF_MESH_DOF_MISMATCH         XF_MAKE_STATUS… | #define XF_MESH_SYMMETRY_BROKEN      XF_MAKE_STATUS(XF_SEG_MESH, 10) ///< 对称性五项全链路校验不通过（详见 `Sym… |
+| 40 | 143 | `XF_SOLVER_NO_CONVERGE` | `include/XF/Core/Status.h:211` | `include/XF/Core/Status.h:215` |  | #define XF_SOLVER_NO_CONVERGE        XF_MAKE_STATUS(XF_SEG_SOLVER, 1) ///< 迭代达上限仍未满足准则（数值结果，非内核… |
+| 41 | 143 | `XF_SOLVER_NO_CONVERGE` | `Status.h:211-212` | `Status.h:215-216` |  ⏎ /* ─────────────────────────────────────────────… | #define XF_SOLVER_NO_CONVERGE        XF_MAKE_STATUS(XF_SEG_SOLVER, 1) ///< 迭代达上限仍未满足准则（数值结果，非内核… |
+| 42 | 144 | `XF_SOLVER_STEP_CUTBACK_MAX` | `include/XF/Core/Status.h:213` | `include/XF/Core/Status.h:217` | * 求解段（L8） | #define XF_SOLVER_STEP_CUTBACK_MAX   XF_MAKE_STATUS(XF_SEG_SOLVER, 2) ///< 步长二分达上限（无法再缩小） |
+| 43 | 145 | `XF_SOLVER_SNAPBACK` | `include/XF/Core/Status.h:214` | `include/XF/Core/Status.h:218` | * ─────────────────────────────────────────────────… | #define XF_SOLVER_SNAPBACK           XF_MAKE_STATUS(XF_SEG_SOLVER, 3) ///< 弧长法检测到 snap-back（需换弧… |
+| 44 | 146 | `XF_SOLVER_ENERGY_DIVERGE` | `include/XF/Core/Status.h:215` | `include/XF/Core/Status.h:219` | #define XF_SOLVER_NO_CONVERGE        XF_MAKE_STATUS… | #define XF_SOLVER_ENERGY_DIVERGE     XF_MAKE_STATUS(XF_SEG_SOLVER, 4) ///< 能量平衡发散（数值结果不可信） |
+| 45 | 147 | `XF_SOLVER_COUPLE_NOT_CONV` | `include/XF/Core/Status.h:216` | `include/XF/Core/Status.h:220` | ///< 细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`） | #define XF_SOLVER_COUPLE_NOT_CONV    XF_MAKE_STATUS(XF_SEG_SOLVER, 5) ///< 耦合不收敛（位移-力相对变化或相位差超限） |
+| 46 | 162 | `数据不变量被破坏（内部一致性检查失败）` | `Status.h:106` | `Status.h:109` | #define XF_WRONG_DOMAIN         XF_MAKE_STATUS(XF_S… | #define XF_INVALID_DATA         XF_MAKE_STATUS(XF_SEG_CORE, 7)   ///< 数据不变量被破坏（内部一致性检查失败） |
+| 47 | 287 | ``细节走 `XfConvergeFault`，**不入状态码**`` | `Status.h:211-212` | `Status.h:216` |  ⏎ /* ─────────────────────────────────────────────… | ///< 细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`） |
+| 48 | 299 | `XF_INVALID_DATA` | `include/XF/Core/Status.h:106` | `include/XF/Core/Status.h:109` | #define XF_WRONG_DOMAIN         XF_MAKE_STATUS(XF_S… | #define XF_INVALID_DATA         XF_MAKE_STATUS(XF_SEG_CORE, 7)   ///< 数据不变量被破坏（内部一致性检查失败） |
+
+### 12.3 保留未改的清单（**0 处保留** ⇒ 明细为空 + 原因）
+
+| 保留类别 | 处数 | 说明 |
+|---|---:|---|
+| 候选不唯一（需人工择一） | **0** | §11 表内本文档 48 处**逐处**为「唯一解（原始）」或「唯一解（精化）」⇒ **无待择一组** |
+| D 轴历史快照 | **0** | 本文档**无**「行号以某 commit / 工作区快照为准」自述 ⇒ 不属 §11.3 的 B3 清单 |
+| 非目标头 | **216** | 指向 `IO/Stream.h` / `IO/MeshIO.h` / `Math/Tensor.h` / `Form/*.h` / `src/**` / `tools/**` 等**别的目标** ⇒ **本批一律不动**（批 1 §11.3 已分桶登记） |
+
+### 12.4 复算命令（本批 · 可逐字重放）
+
+```bash
+# ① pin 自查：两个目标头自 9ac4405 起 blob 是否变更（变更 ⇒ 候选行号失效 ⇒ 停手）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && for f in include/XF/Solver/Fatigue.h include/XF/Core/Status.h; \
+  echo "$f"; git rev-parse 9ac4405:$f; git rev-parse HEAD:$f; done'
+# ② 被引文档内目标头引用的全集枚举（宽松模式，含全角冒号 / 「行 N」变体）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b2/scan_loose.py'
+# ③ 独立推导新行号（按「XF 码在目标头的唯一定义行」）+ 与批 1 §11 互校
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b2/derive.py'
+# ④ 订正落盘（含「除行号外无文字改动」自检）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b2/apply_ledger.py'
+# ⑤ 逐处逐字校验（48/48）+ 8 处抽核对照
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b2/verify_final.py'
+# ⑥ 六道门禁 + 队列（常规档；⚠ 禁 --strict）+ 差异概览
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/lint.py --root . && \
+  python3 tools/plancheck.py --root . && python3 tools/enccheck.py --root . && \
+  python3 tools/prose_matrix_check.py --root . && python3 tools/failmatrix.py --root . && \
+  python3 tools/ruling_ref_check.py --root . && python3 tools/dispatch.py --check'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && git -c core.quotePath=false diff --stat -- docs/DEFECTS/evidence/'
+```
+
+### 12.5 门禁读数（本批实测 · **常规档** · 禁 `--strict`）
+
+| 门禁 | 命令 | 读数 | rc |
+|---|---|---|---:|
+| 静态检查 G3 | `python3 tools/lint.py --root .` | 扫描 **253** 文件 · 发现 **0** 处 | **0** |
+| 盒式头 | `python3 tools/plancheck.py --root .` | 扫描 **213** 文件 · 发现 **0** 处 | **0** |
+| 编码 | `python3 tools/enccheck.py --root .` | 扫描 **455** 个文本文件 · 发现 **0** 处（替换字符 0 · 非 UTF-8 0） | **0** |
+| 散文矩阵 | `python3 tools/prose_matrix_check.py --root .` | **rc=0**（PM002 逐码分布 `XF_BAD_PARAM` 11；PM004 `XF_NOT_IMPLEMENTED` 166 / `XF_OVERFLOW` 134 / `XF_LINALG_ILL_COND` 2） | **0** |
+| 失败矩阵 G14 | `python3 tools/failmatrix.py --root .` | 扫描 **69** 个公共头 · **违规 0** · 告警 **197**（W003 6 / W005 191）· 登记 **11** | **0** |
+| 裁定引用闭合 | `python3 tools/ruling_ref_check.py --root .` | **一致**（撞号 **0** · 悬空 **0**） | **0** |
+| 队列 G13 | `python3 tools/dispatch.py --check` | 队列 **293** 项 · **校验通过**（分布为活计数） | **0** |
+
+### 12.6 未决问题与反向风险（**如实登记**）
+
+1. ⚠ **台账的前提（51 处告警）已被后续执行消解** —— 本批实跑 `failmatrix.py`：**W002 = 0**（告警 197 = W003 6 + W005 191）⇒
+   ⇒ 台账 §3 的 42 条 W002 **已不是当前门禁输出** ⇒ 「文件:行」列现在表示的是「**该码在 `Status.h` 的定义行**」这一**定位指针**（本批即按此口径订正）。
+   ⇒ **但台账 §0 / §1 / §10 的「51 处告警」统计口径本身已陈旧** —— 那是**结论文字**，按纪律 2「不许动结论」**本批未改** ⇒ **登记为未决**（建议下批或负责人裁定：台账是否整体改写为「历史快照 + 现况」双栏）。
+2. ⚠ **反向风险（若不订正）**：48 处指针全部指向**错误的行**（例：`Status.h:116` 现在是散文行、根本不是 `XF_MATH_SINGULAR`）⇒ 读者按台账定位会落到**无关代码**上。
+3. ⚠ **反向风险（若订正）**：台账从「2026-10-20 那次门禁输出的逐字记录」变成「**当前定义行**的定位表」⇒ ⇒ **该列不再可与门禁输出逐字比对** ⇒ 本批已在 §12.6 第 1 条**显式登记**该口径变更（⇒ **消音不消迹**）。
+4. ⚠ **本批未覆盖**：`fatigue_curve_channel.md`（约 53 处）· 其它目标头（`Sparse.h` / `Convergence.h` / `Oper.h` / `Precond.h` …）· `L####` 行号族 ⇒ 均**留待后续批次**。
+5. ⚠ **并行态读数**：本批跑门禁时仓内有**他人并发改动**（`.github/workflows/ci.yml` · `tools/depscan.py` · `tools/determinism.py` · `tools/gen_stub.py` · `tests/Gate/TestGateCounterexamples.cpp` 等在本批读数窗口内变为 `M`）⇒ ⇒ 门禁读数是**该时刻**的快照；本批**只改 Markdown**，未触碰任何参与门禁判定的源码 ⇒ **未引入**新的判定变化 ⇒ ⇒ **本批写面可核**：`git status --porcelain` 中属本批的**仅 2 个 `M`**（`g14_warning_ledger.md` · `hdr_line_ref_audit.md`）· 暂存区**为空**（未 `git add` / `commit` / `push`）。

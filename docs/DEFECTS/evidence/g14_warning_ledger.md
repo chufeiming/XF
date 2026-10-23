@@ -89,21 +89,21 @@
 
 | # | 文件:行 | 规则 | 码（段/序号） | 问题是什么 | 分类 | 消零条件 | 责任项 |
 |---|---|---|---|---|---|---|---|
-| W002-01 | `include/XF/Core/Status.h:107` | W002 | `XF_IO_NO_STREAM`（CORE 8） | 头已承诺：`IO/Stream.h:114-115`（"未注册返回 `XF_IO_NO_STREAM`"，且"所有 IO 入口返回"）、`IO/MeshIO.h:127`、`IO/ModelIO.h:114`；`IO/Stream.h` 矩阵 `XfStream_Register`/`XfStream_Open` 行未列 | **A** | `IO/Stream.h:215-216`、`IO/MeshIO.h:156`、`IO/ModelIO.h:142` 四行补该码 | `G14-A` |
-| W002-02 | `include/XF/Core/Status.h:234` | W002 | `XF_IO_OPEN_FAILED`（IO 1） | 头已承诺：`IO/Stream.h:127-128`、`Comp/Registry.h:142`、`Runtime/Session.h:145`；三个头的矩阵对应行未列 | **A** | `IO/Stream.h:216`、`Comp/Registry.h:204`、`Runtime/Session.h:193` 三行补该码 | `G14-A` |
-| W002-03 | `include/XF/Core/Status.h:235` | W002 | `XF_IO_WRITE_FAILED`（IO 2） | 头已承诺：`IO/Stream.h:78,155`、`IO/MeshIO.h:108`、`IO/ModelIO.h:96`、`IO/ResultIO.h:121,134`、`Runtime/Session.h:130`；对应矩阵行未列 | **A** | `IO/Stream.h:218`、`IO/MeshIO.h:155`、`IO/ModelIO.h:141`、`IO/ResultIO.h:156-157`、`Runtime/Session.h:192` 六行补该码 | `G14-A` |
-| W002-04 | `include/XF/Core/Status.h:236` | W002 | `XF_IO_MALFORMED`（IO 3） | 头已承诺：`IO/MeshIO.h:128`、`IO/ModelIO.h:115`、`Runtime/Session.h:146,161`；对应矩阵行未列 | **A** | `IO/MeshIO.h:156`、`IO/ModelIO.h:142`、`Runtime/Session.h:193-194` 四行补该码 | `G14-A` |
-| W002-05 | `include/XF/Core/Status.h:237` | W002 | `XF_IO_BOMB`（IO 4） | 头已承诺：`IO/Stream.h:17,128,142,155`、`IO/MeshIO.h:109,128`、`IO/ModelIO.h:97,117`；对应矩阵行未列 | **A** | `IO/Stream.h:216-218`、`IO/MeshIO.h:155-156`、`IO/ModelIO.h:141-142` 七行补该码 | `G14-A` |
-| W002-06 | `include/XF/Core/Status.h:238` | W002 | `XF_IO_UNSUPPORTED`（IO 5） | 头已承诺：`IO/Stream.h:168,178`、`IO/MeshIO.h:130`、`IO/ResultIO.h:106`；对应矩阵行未列 | **A** | `IO/Stream.h:219-220`、`IO/MeshIO.h:156`、`IO/ResultIO.h:155` 四行补该码 | `G14-A` |
-| W002-07 | `include/XF/Core/Status.h:116` | W002 | `XF_MATH_SINGULAR`（MATH 1） | 头已承诺：`Math/Tensor.h:204-205`（`XfQuat_Normalize`）**且实现已返**（`src/Math/Tensor/Tensor.cpp:768`）；另有 `Form/Constraint.h:190`、`Solver/Optimization.h:190` 承诺 | **A** | `Math/Tensor.h:263`、`Form/Constraint.h:233`、`Solver/Optimization.h:223` 三行补该码 | `G14-A` |
-| W002-08 | `include/XF/Core/Status.h:117` | W002 | `XF_MATH_NO_CONVERGE`（MATH 2） | 头已承诺：`Math/Tensor.h:163-164`（`XfEigen_Symmetric3`）**且实现已返**（`src/Math/Tensor/Tensor.cpp:225`、`src/Math/Quadrature/Quadrature.cpp:432`）；另有 `Post/Result.h:177`、`Solver/Fluid.h:187`、`Solver/Optimization.h:147` 承诺 | **A** | `Math/Tensor.h:260`、`Post/Result.h:203`、`Solver/Fluid.h:218`、`Solver/Optimization.h:220` 四行补该码 | `G14-A` |
-| W002-09 | `include/XF/Core/Status.h:130` | W002 | `XF_MESH_NOT_FOUND`（MESH 1） | 头已承诺：`Field/Boundary.h:111,141`、`Form/Assembly.h:116`、`Form/Constraint.h:122,138,171,206`、`Form/Contact.h:128`、`Solver/Analysis.h:166`（"步不是网格实体，故复用该码"）；9 个矩阵行未列 | **A** | `Field/Boundary.h:165,167`、`Form/Assembly.h:191`、`Form/Constraint.h:229,230,232,234`、`Form/Contact.h:239`、`Solver/Analysis.h:228` 九行补该码 | `G14-A` |
-| W002-10 | `include/XF/Core/Status.h:131` | W002 | `XF_MESH_DUPLICATE`（MESH 2） | 头已承诺：`Form/Constraint.h:107`（`XfConstraint_AddSpc`，"返回 `XF_MESH_DUPLICATE` 且不添加"）；矩阵未列 | **A** | `Form/Constraint.h:228` 补该码 | `G14-A` |
-| W002-11 | `include/XF/Core/Status.h:132` | W002 | `XF_MESH_DEGENERATE`（MESH 3） | 头已承诺：`IO/MeshIO.h:129`、`Solver/Fluid.h:171`；另 `Mesh/Quality.h:198,217,237`、`Mesh/Mesh.h:196,243`、`Mesh/Repair.h:148,154`（宿主头无矩阵块 ⇒ 归 B 类，见 W002-26 起） | **A** | `IO/MeshIO.h:156`、`Solver/Fluid.h:217` 两行补该码 | `G14-A` |
-| W002-12 | `include/XF/Core/Status.h:133` | W002 | `XF_MESH_NON_MANIFOLD`（MESH 4） | 头已承诺：`IO/MeshIO.h:129`；另 `Mesh/Mesh.h:196`、`Mesh/Repair.h:149`、`Mesh/Sew.h:164`（宿主头无矩阵块 ⇒ 归 B 类） | **A** | `IO/MeshIO.h:156` 补该码 | `G14-A` |
-| W002-13 | `include/XF/Core/Status.h:221` | W002 | `XF_MATL_STATE_INVALID`（MATERIAL 1） | 头已承诺：`Material/Damage.h:114,155`、`Material/Plasticity.h:23,151,192`；对应矩阵行未列 | **A** | `Material/Damage.h:194`、`Material/Plasticity.h:237` 两行补该码 | `G14-A` |
-| W002-14 | `include/XF/Core/Status.h:222` | W002 | `XF_MATL_YIELD`（MATERIAL 2） | 头已承诺：`Material/Plasticity.h:192`；对应矩阵行未列 | **A** | `Material/Plasticity.h:237` 补该码 | `G14-A` |
-| W002-15 | `include/XF/Core/Status.h:103` | W002 | `XF_WRONG_DOMAIN`（CORE 4） | 头已承诺：`IO/Stream.h:203`、`Runtime/Session.h:103`、`Form/Constraint.h:190`（另 `Core/Handle.h:70` 注记，宿主头无矩阵块）；对应矩阵行未列 | **A** | `IO/Stream.h:223`、`Runtime/Session.h:190`、`Form/Constraint.h:233` 三行补该码 | `G14-A` |
+| W002-01 | `include/XF/Core/Status.h:110` | W002 | `XF_IO_NO_STREAM`（CORE 8） | 头已承诺：`IO/Stream.h:114-115`（"未注册返回 `XF_IO_NO_STREAM`"，且"所有 IO 入口返回"）、`IO/MeshIO.h:127`、`IO/ModelIO.h:114`；`IO/Stream.h` 矩阵 `XfStream_Register`/`XfStream_Open` 行未列 | **A** | `IO/Stream.h:215-216`、`IO/MeshIO.h:156`、`IO/ModelIO.h:142` 四行补该码 | `G14-A` |
+| W002-02 | `include/XF/Core/Status.h:240` | W002 | `XF_IO_OPEN_FAILED`（IO 1） | 头已承诺：`IO/Stream.h:127-128`、`Comp/Registry.h:142`、`Runtime/Session.h:145`；三个头的矩阵对应行未列 | **A** | `IO/Stream.h:216`、`Comp/Registry.h:204`、`Runtime/Session.h:193` 三行补该码 | `G14-A` |
+| W002-03 | `include/XF/Core/Status.h:241` | W002 | `XF_IO_WRITE_FAILED`（IO 2） | 头已承诺：`IO/Stream.h:78,155`、`IO/MeshIO.h:108`、`IO/ModelIO.h:96`、`IO/ResultIO.h:121,134`、`Runtime/Session.h:130`；对应矩阵行未列 | **A** | `IO/Stream.h:218`、`IO/MeshIO.h:155`、`IO/ModelIO.h:141`、`IO/ResultIO.h:156-157`、`Runtime/Session.h:192` 六行补该码 | `G14-A` |
+| W002-04 | `include/XF/Core/Status.h:242` | W002 | `XF_IO_MALFORMED`（IO 3） | 头已承诺：`IO/MeshIO.h:128`、`IO/ModelIO.h:115`、`Runtime/Session.h:146,161`；对应矩阵行未列 | **A** | `IO/MeshIO.h:156`、`IO/ModelIO.h:142`、`Runtime/Session.h:193-194` 四行补该码 | `G14-A` |
+| W002-05 | `include/XF/Core/Status.h:243` | W002 | `XF_IO_BOMB`（IO 4） | 头已承诺：`IO/Stream.h:17,128,142,155`、`IO/MeshIO.h:109,128`、`IO/ModelIO.h:97,117`；对应矩阵行未列 | **A** | `IO/Stream.h:216-218`、`IO/MeshIO.h:155-156`、`IO/ModelIO.h:141-142` 七行补该码 | `G14-A` |
+| W002-06 | `include/XF/Core/Status.h:244` | W002 | `XF_IO_UNSUPPORTED`（IO 5） | 头已承诺：`IO/Stream.h:168,178`、`IO/MeshIO.h:130`、`IO/ResultIO.h:106`；对应矩阵行未列 | **A** | `IO/Stream.h:219-220`、`IO/MeshIO.h:156`、`IO/ResultIO.h:155` 四行补该码 | `G14-A` |
+| W002-07 | `include/XF/Core/Status.h:119` | W002 | `XF_MATH_SINGULAR`（MATH 1） | 头已承诺：`Math/Tensor.h:204-205`（`XfQuat_Normalize`）**且实现已返**（`src/Math/Tensor/Tensor.cpp:768`）；另有 `Form/Constraint.h:190`、`Solver/Optimization.h:190` 承诺 | **A** | `Math/Tensor.h:263`、`Form/Constraint.h:233`、`Solver/Optimization.h:223` 三行补该码 | `G14-A` |
+| W002-08 | `include/XF/Core/Status.h:120` | W002 | `XF_MATH_NO_CONVERGE`（MATH 2） | 头已承诺：`Math/Tensor.h:163-164`（`XfEigen_Symmetric3`）**且实现已返**（`src/Math/Tensor/Tensor.cpp:225`、`src/Math/Quadrature/Quadrature.cpp:432`）；另有 `Post/Result.h:177`、`Solver/Fluid.h:187`、`Solver/Optimization.h:147` 承诺 | **A** | `Math/Tensor.h:260`、`Post/Result.h:203`、`Solver/Fluid.h:218`、`Solver/Optimization.h:220` 四行补该码 | `G14-A` |
+| W002-09 | `include/XF/Core/Status.h:133` | W002 | `XF_MESH_NOT_FOUND`（MESH 1） | 头已承诺：`Field/Boundary.h:111,141`、`Form/Assembly.h:116`、`Form/Constraint.h:122,138,171,206`、`Form/Contact.h:128`、`Solver/Analysis.h:166`（"步不是网格实体，故复用该码"）；9 个矩阵行未列 | **A** | `Field/Boundary.h:165,167`、`Form/Assembly.h:191`、`Form/Constraint.h:229,230,232,234`、`Form/Contact.h:239`、`Solver/Analysis.h:228` 九行补该码 | `G14-A` |
+| W002-10 | `include/XF/Core/Status.h:134` | W002 | `XF_MESH_DUPLICATE`（MESH 2） | 头已承诺：`Form/Constraint.h:107`（`XfConstraint_AddSpc`，"返回 `XF_MESH_DUPLICATE` 且不添加"）；矩阵未列 | **A** | `Form/Constraint.h:228` 补该码 | `G14-A` |
+| W002-11 | `include/XF/Core/Status.h:135` | W002 | `XF_MESH_DEGENERATE`（MESH 3） | 头已承诺：`IO/MeshIO.h:129`、`Solver/Fluid.h:171`；另 `Mesh/Quality.h:198,217,237`、`Mesh/Mesh.h:196,243`、`Mesh/Repair.h:148,154`（宿主头无矩阵块 ⇒ 归 B 类，见 W002-26 起） | **A** | `IO/MeshIO.h:156`、`Solver/Fluid.h:217` 两行补该码 | `G14-A` |
+| W002-12 | `include/XF/Core/Status.h:136` | W002 | `XF_MESH_NON_MANIFOLD`（MESH 4） | 头已承诺：`IO/MeshIO.h:129`；另 `Mesh/Mesh.h:196`、`Mesh/Repair.h:149`、`Mesh/Sew.h:164`（宿主头无矩阵块 ⇒ 归 B 类） | **A** | `IO/MeshIO.h:156` 补该码 | `G14-A` |
+| W002-13 | `include/XF/Core/Status.h:227` | W002 | `XF_MATL_STATE_INVALID`（MATERIAL 1） | 头已承诺：`Material/Damage.h:114,155`、`Material/Plasticity.h:23,151,192`；对应矩阵行未列 | **A** | `Material/Damage.h:194`、`Material/Plasticity.h:237` 两行补该码 | `G14-A` |
+| W002-14 | `include/XF/Core/Status.h:228` | W002 | `XF_MATL_YIELD`（MATERIAL 2） | 头已承诺：`Material/Plasticity.h:192`；对应矩阵行未列 | **A** | `Material/Plasticity.h:237` 补该码 | `G14-A` |
+| W002-15 | `include/XF/Core/Status.h:106` | W002 | `XF_WRONG_DOMAIN`（CORE 4） | 头已承诺：`IO/Stream.h:203`、`Runtime/Session.h:103`、`Form/Constraint.h:190`（另 `Core/Handle.h:70` 注记，宿主头无矩阵块）；对应矩阵行未列 | **A** | `IO/Stream.h:223`、`Runtime/Session.h:190`、`Form/Constraint.h:233` 三行补该码 | `G14-A` |
 
 ### 3.2 B 类（16 条）—— 宿主头**无矩阵块**，消零须先建块
 
@@ -111,22 +111,22 @@
 
 | # | 文件:行 | 规则 | 码（段/序号） | 问题是什么 | 分类 | 消零条件 | 责任项 |
 |---|---|---|---|---|---|---|---|
-| W002-16 | `include/XF/Core/Status.h:138` | W002 | `XF_ELEM_TYPE_MISMATCH`（ELEM 1） | 承诺处 `Mesh/Topology.h:79`（`XfMesh_ElemNodes`）——该头**无矩阵块** | **B** | 给 `Mesh/Topology.h` 建失败矩阵块并列入该码 | `G14-NOMATRIX-HEAD` |
-| W002-17 | `include/XF/Core/Status.h:139` | W002 | `XF_ELEM_JACOBIAN`（ELEM 2） | 承诺处 `Elem/Eval.h:189,246`、`Mesh/Quality.h:259` —— 两头**均无矩阵块** | **B** | 给 `Elem/Eval.h`、`Mesh/Quality.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-18 | `include/XF/Core/Status.h:140` | W002 | `XF_ELEM_NOT_SUPPORTED`（ELEM 3） | 承诺处 `Elem/ElemKernel.h:350`、`Elem/Eval.h:177,198,245,263,278,293,322,339` —— **无矩阵块** | **B** | 给 `Elem/ElemKernel.h`、`Elem/Eval.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-19 | `include/XF/Core/Status.h:189` | W002 | `XF_FIELD_PERM_NOT_BIJECTIVE`（FIELD 1） | 承诺处 `Field/DofReorder.h:154,236` —— **无矩阵块** | **B** | 给 `Field/DofReorder.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-20 | `include/XF/Core/Status.h:190` | W002 | `XF_FIELD_PERM_VERIFY_FAILED`（FIELD 2） | 承诺处 `Field/DofReorder.h:172,187,237` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-21 | `include/XF/Core/Status.h:191` | W002 | `XF_FIELD_SUBSET_INVALID`（FIELD 3） | 承诺处 `Field/DofReorder.h:259,280,343,365` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-22 | `include/XF/Core/Status.h:192` | W002 | `XF_FIELD_RANK_MISMATCH`（FIELD 4） | 承诺处 `Field/DofReorder.h:300` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-23 | `include/XF/Core/Status.h:193` | W002 | `XF_FIELD_DOFMAP_STALE`（FIELD 5） | 承诺处 `Field/DofReorder.h:260,319,341,388` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-24 | `include/XF/Core/Status.h:194` | W002 | `XF_FIELD_WEIGHT_ROW`（FIELD 6） | 承诺处 `Field/DofReorder.h:367` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-25 | `include/XF/Core/Status.h:172` | W002 | `XF_MESH_NOT_PARTITIONED`（MESH 5） | 承诺处 `Mesh/Topology.h:232` —— **无矩阵块** | **B** | 给 `Mesh/Topology.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-26 | `include/XF/Core/Status.h:173` | W002 | `XF_MESH_DOF_MISMATCH`（MESH 6） | 承诺处 `Mesh/Topology.h:255` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-27 | `include/XF/Core/Status.h:174` | W002 | `XF_MESH_NOT_SEWN`（MESH 7） | 承诺处 `Mesh/Sew.h:183,196,213,228,244`、`Mesh/Repair.h:161` —— **均无矩阵块** | **B** | 给 `Mesh/Sew.h`、`Mesh/Repair.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-28 | `include/XF/Core/Status.h:175` | W002 | `XF_MESH_NOT_CONFORMING`（MESH 8） | 承诺处 `Mesh/Sew.h:164` —— **无矩阵块** | **B** | 给 `Mesh/Sew.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-29 | `include/XF/Core/Status.h:176` | W002 | `XF_MESH_BAD_ORIENTATION`（MESH 9） | 承诺处 `Mesh/Sew.h:165` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
-| W002-30 | `include/XF/Core/Status.h:118` | W002 | `XF_MATH_DOMAIN`（MATH 3） | 承诺处 `Solver/Fatigue.h:203`（"**不是错误**：外推段本就不该用"）—— `Solver/Fatigue.h` **无矩阵块** | **B** | 给 `Solver/Fatigue.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
-| W002-31 | `include/XF/Core/Status.h:154` | W002 | `XF_LINALG_BACKEND_CAP`（LINALG 9） | 承诺处 `Linalg/Sparse.h:290`（`XfMat_Solve`）—— `Linalg/Sparse.h` **无矩阵块**；且该处明写「⚠ **两者本层当前不可达**：本层无后端注册表 ⇒ 实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契约，须走 minor 提升 + 接口评审」 | **B** | 给 `Linalg/Sparse.h` 建块并列入（该码属**契约预留**，建块时应保留"当前不可达"标注） | `G14-SPARSE-MATRIX` |
+| W002-16 | `include/XF/Core/Status.h:141` | W002 | `XF_ELEM_TYPE_MISMATCH`（ELEM 1） | 承诺处 `Mesh/Topology.h:79`（`XfMesh_ElemNodes`）——该头**无矩阵块** | **B** | 给 `Mesh/Topology.h` 建失败矩阵块并列入该码 | `G14-NOMATRIX-HEAD` |
+| W002-17 | `include/XF/Core/Status.h:142` | W002 | `XF_ELEM_JACOBIAN`（ELEM 2） | 承诺处 `Elem/Eval.h:189,246`、`Mesh/Quality.h:259` —— 两头**均无矩阵块** | **B** | 给 `Elem/Eval.h`、`Mesh/Quality.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-18 | `include/XF/Core/Status.h:143` | W002 | `XF_ELEM_NOT_SUPPORTED`（ELEM 3） | 承诺处 `Elem/ElemKernel.h:350`、`Elem/Eval.h:177,198,245,263,278,293,322,339` —— **无矩阵块** | **B** | 给 `Elem/ElemKernel.h`、`Elem/Eval.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-19 | `include/XF/Core/Status.h:193` | W002 | `XF_FIELD_PERM_NOT_BIJECTIVE`（FIELD 1） | 承诺处 `Field/DofReorder.h:154,236` —— **无矩阵块** | **B** | 给 `Field/DofReorder.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-20 | `include/XF/Core/Status.h:194` | W002 | `XF_FIELD_PERM_VERIFY_FAILED`（FIELD 2） | 承诺处 `Field/DofReorder.h:172,187,237` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-21 | `include/XF/Core/Status.h:195` | W002 | `XF_FIELD_SUBSET_INVALID`（FIELD 3） | 承诺处 `Field/DofReorder.h:259,280,343,365` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-22 | `include/XF/Core/Status.h:196` | W002 | `XF_FIELD_RANK_MISMATCH`（FIELD 4） | 承诺处 `Field/DofReorder.h:300` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-23 | `include/XF/Core/Status.h:197` | W002 | `XF_FIELD_DOFMAP_STALE`（FIELD 5） | 承诺处 `Field/DofReorder.h:260,319,341,388` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-24 | `include/XF/Core/Status.h:198` | W002 | `XF_FIELD_WEIGHT_ROW`（FIELD 6） | 承诺处 `Field/DofReorder.h:367` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-25 | `include/XF/Core/Status.h:176` | W002 | `XF_MESH_NOT_PARTITIONED`（MESH 5） | 承诺处 `Mesh/Topology.h:232` —— **无矩阵块** | **B** | 给 `Mesh/Topology.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-26 | `include/XF/Core/Status.h:177` | W002 | `XF_MESH_DOF_MISMATCH`（MESH 6） | 承诺处 `Mesh/Topology.h:255` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-27 | `include/XF/Core/Status.h:178` | W002 | `XF_MESH_NOT_SEWN`（MESH 7） | 承诺处 `Mesh/Sew.h:183,196,213,228,244`、`Mesh/Repair.h:161` —— **均无矩阵块** | **B** | 给 `Mesh/Sew.h`、`Mesh/Repair.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-28 | `include/XF/Core/Status.h:179` | W002 | `XF_MESH_NOT_CONFORMING`（MESH 8） | 承诺处 `Mesh/Sew.h:164` —— **无矩阵块** | **B** | 给 `Mesh/Sew.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-29 | `include/XF/Core/Status.h:180` | W002 | `XF_MESH_BAD_ORIENTATION`（MESH 9） | 承诺处 `Mesh/Sew.h:165` —— **无矩阵块** | **B** | 同上 | `G14-NOMATRIX-HEAD` |
+| W002-30 | `include/XF/Core/Status.h:121` | W002 | `XF_MATH_DOMAIN`（MATH 3） | 承诺处 `Solver/Fatigue.h:425`（"**不是错误**：外推段本就不该用"）—— `Solver/Fatigue.h` **无矩阵块** | **B** | 给 `Solver/Fatigue.h` 建块并列入 | `G14-NOMATRIX-HEAD` |
+| W002-31 | `include/XF/Core/Status.h:158` | W002 | `XF_LINALG_BACKEND_CAP`（LINALG 9） | 承诺处 `Linalg/Sparse.h:290`（`XfMat_Solve`）—— `Linalg/Sparse.h` **无矩阵块**；且该处明写「⚠ **两者本层当前不可达**：本层无后端注册表 ⇒ 实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契约，须走 minor 提升 + 接口评审」 | **B** | 给 `Linalg/Sparse.h` 建块并列入（该码属**契约预留**，建块时应保留"当前不可达"标注） | `G14-SPARSE-MATRIX` |
 
 ### 3.3 C 类（11 条）—— 段内预留码，**有意保留**
 
@@ -134,17 +134,17 @@
 
 | # | 文件:行 | 规则 | 码（段/序号） | 为什么是 C 类（不消零的理由） | 分类 | 消零条件 | 责任项 |
 |---|---|---|---|---|---|---|---|
-| W002-32 | `include/XF/Core/Status.h:202` | W002 | `XF_CONSTRAINT_RANK_DEFICIENT`（FORM 1） | L7 约束域**无任何公共头承诺**它；`Form/Constraint.h` 有矩阵块但**码列里没有它**，实现侧（`src/Form/Constraint/Stub.cpp`）恒返 `XF_NOT_IMPLEMENTED` ⇒ 纯预留 | **C** | 约束秩亏判据落地（能真返该码）且 `Form/Constraint.h` 把它列进矩阵 | `G14-C-RESERVED`（登记） |
-| W002-33 | `include/XF/Core/Status.h:203` | W002 | `XF_CONSTRAINT_CONFLICT`（FORM 2） | 同上（约束相互矛盾，SPC 与 Dirichlet 异值并存） | **C** | 同上 | `G14-C-RESERVED`（登记） |
-| W002-34 | `include/XF/Core/Status.h:204` | W002 | `XF_CONTACT_PENETRATION`（FORM 3） | L7 接触域**无任何公共头承诺**它（`Form/Contact.h` 的码列与散文都没有）；实现为 Stub ⇒ 纯预留 | **C** | 穿透判据落地且列入 `Form/Contact.h` 矩阵 | `G14-C-RESERVED`（登记） |
-| W002-35 | `include/XF/Core/Status.h:205` | W002 | `XF_CONTACT_CHATTER`（FORM 4） | 同上（接触状态抖动） | **C** | 同上 | `G14-C-RESERVED`（登记） |
-| W002-36 | `include/XF/Core/Status.h:206` | W002 | `XF_CONTACT_FRICTION_STATE`（FORM 5） | 同上（摩擦状态振荡） | **C** | 同上 | `G14-C-RESERVED`（登记） |
-| W002-37 | `include/XF/Core/Status.h:177` | W002 | `XF_MESH_SYMMETRY_BROKEN`（MESH 10） | `Status.h:177` 自己写「详见 `Symmetry.h`」，但 **`Mesh/Symmetry.h` 的散文只提 `XF_MESH_DEGENERATE`，从未提它** ⇒ 纯预留（连"承诺"都还没有） | **C** | 对称性五项校验落地并列入 `Mesh/Symmetry.h` | `G14-C-RESERVED`（登记） |
-| W002-38 | `include/XF/Core/Status.h:211` | W002 | `XF_SOLVER_NO_CONVERGE`（SOLVER 1） | **制度性留空**：`Status.h:211-212` 自己写着「迭代达上限仍未满足准则（数值结果，非内核失败）… 细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`）」⇒ XF「数值失败与状态码严格分离」的总纲**要求**它不被使用 | **C** | 制度变更（`00 篇 §1.1` / `09 篇 §7` 改口径）才可能启用 ⇒ **不消零** | `G14-C-RESERVED`（登记） |
-| W002-39 | `include/XF/Core/Status.h:213` | W002 | `XF_SOLVER_STEP_CUTBACK_MAX`（SOLVER 2） | 步长二分上限判据尚未落地（L8 非线性/弧长族未实现，实现为 Stub） | **C** | 非线性步长控制落地且列入 `Solver/Nonlinear.h` 矩阵 | `G14-C-RESERVED`（登记） |
-| W002-40 | `include/XF/Core/Status.h:214` | W002 | `XF_SOLVER_SNAPBACK`（SOLVER 3） | 弧长法 snap-back 判据尚未落地 | **C** | 同上 | `G14-C-RESERVED`（登记） |
-| W002-41 | `include/XF/Core/Status.h:215` | W002 | `XF_SOLVER_ENERGY_DIVERGE`（SOLVER 4） | 能量平衡发散判据尚未落地 | **C** | 同上 | `G14-C-RESERVED`（登记） |
-| W002-42 | `include/XF/Core/Status.h:216` | W002 | `XF_SOLVER_COUPLE_NOT_CONV`（SOLVER 5） | 耦合不收敛判据尚未落地（`Solver/Coupled.h` **无矩阵块**，且散文只复用 `XF_MATH_NO_CONVERGE`） | **C** | 耦合判据落地并列入 `Solver/Coupled.h` 矩阵 | `G14-C-RESERVED`（登记） |
+| W002-32 | `include/XF/Core/Status.h:206` | W002 | `XF_CONSTRAINT_RANK_DEFICIENT`（FORM 1） | L7 约束域**无任何公共头承诺**它；`Form/Constraint.h` 有矩阵块但**码列里没有它**，实现侧（`src/Form/Constraint/Stub.cpp`）恒返 `XF_NOT_IMPLEMENTED` ⇒ 纯预留 | **C** | 约束秩亏判据落地（能真返该码）且 `Form/Constraint.h` 把它列进矩阵 | `G14-C-RESERVED`（登记） |
+| W002-33 | `include/XF/Core/Status.h:207` | W002 | `XF_CONSTRAINT_CONFLICT`（FORM 2） | 同上（约束相互矛盾，SPC 与 Dirichlet 异值并存） | **C** | 同上 | `G14-C-RESERVED`（登记） |
+| W002-34 | `include/XF/Core/Status.h:208` | W002 | `XF_CONTACT_PENETRATION`（FORM 3） | L7 接触域**无任何公共头承诺**它（`Form/Contact.h` 的码列与散文都没有）；实现为 Stub ⇒ 纯预留 | **C** | 穿透判据落地且列入 `Form/Contact.h` 矩阵 | `G14-C-RESERVED`（登记） |
+| W002-35 | `include/XF/Core/Status.h:209` | W002 | `XF_CONTACT_CHATTER`（FORM 4） | 同上（接触状态抖动） | **C** | 同上 | `G14-C-RESERVED`（登记） |
+| W002-36 | `include/XF/Core/Status.h:210` | W002 | `XF_CONTACT_FRICTION_STATE`（FORM 5） | 同上（摩擦状态振荡） | **C** | 同上 | `G14-C-RESERVED`（登记） |
+| W002-37 | `include/XF/Core/Status.h:181` | W002 | `XF_MESH_SYMMETRY_BROKEN`（MESH 10） | `Status.h:181` 自己写「详见 `Symmetry.h`」，但 **`Mesh/Symmetry.h` 的散文只提 `XF_MESH_DEGENERATE`，从未提它** ⇒ 纯预留（连"承诺"都还没有） | **C** | 对称性五项校验落地并列入 `Mesh/Symmetry.h` | `G14-C-RESERVED`（登记） |
+| W002-38 | `include/XF/Core/Status.h:215` | W002 | `XF_SOLVER_NO_CONVERGE`（SOLVER 1） | **制度性留空**：`Status.h:215-216` 自己写着「迭代达上限仍未满足准则（数值结果，非内核失败）… 细节走 `XfConvergeFault`，**不入状态码**（`00 篇 §1.1`）」⇒ XF「数值失败与状态码严格分离」的总纲**要求**它不被使用 | **C** | 制度变更（`00 篇 §1.1` / `09 篇 §7` 改口径）才可能启用 ⇒ **不消零** | `G14-C-RESERVED`（登记） |
+| W002-39 | `include/XF/Core/Status.h:217` | W002 | `XF_SOLVER_STEP_CUTBACK_MAX`（SOLVER 2） | 步长二分上限判据尚未落地（L8 非线性/弧长族未实现，实现为 Stub） | **C** | 非线性步长控制落地且列入 `Solver/Nonlinear.h` 矩阵 | `G14-C-RESERVED`（登记） |
+| W002-40 | `include/XF/Core/Status.h:218` | W002 | `XF_SOLVER_SNAPBACK`（SOLVER 3） | 弧长法 snap-back 判据尚未落地 | **C** | 同上 | `G14-C-RESERVED`（登记） |
+| W002-41 | `include/XF/Core/Status.h:219` | W002 | `XF_SOLVER_ENERGY_DIVERGE`（SOLVER 4） | 能量平衡发散判据尚未落地 | **C** | 同上 | `G14-C-RESERVED`（登记） |
+| W002-42 | `include/XF/Core/Status.h:220` | W002 | `XF_SOLVER_COUPLE_NOT_CONV`（SOLVER 5） | 耦合不收敛判据尚未落地（`Solver/Coupled.h` **无矩阵块**，且散文只复用 `XF_MATH_NO_CONVERGE`） | **C** | 耦合判据落地并列入 `Solver/Coupled.h` 矩阵 | `G14-C-RESERVED`（登记） |
 
 ---
 
@@ -159,7 +159,7 @@
 | W003-02 | `src/Linalg/Precond/Precond.cpp:679` | W003 | `XF_LINALG_SINGULAR` | 同上（`ApplyIc` 的**零对角元** ⇒ IC 预条件器奇异）⇒ 与 W003-01 同一入口、同一处编辑 | **A** | 同上（**同一处编辑同时消零 W003-01 与 W003-02**） | `G14-PRECOND-SINGULAR` |
 | W003-03 | `src/Linalg/Solve/Solve.cpp:366` | W003 | `XF_LINALG_SINGULAR` | **头漏写 + 工具归错头**：该 `return` 在 `Eliminate()`（`Solve.cpp:357`）⇒ 属稀疏直解路径 `XfMat_Factorize` / `XfMat_Solve`，其公共头是 **`Linalg/Sparse.h`（无矩阵块）**；`Linalg/Sparse.h:287` 的 `@return` **已明文承诺**「直解遇零/近零主元返回 `XF_LINALG_SINGULAR`（rev4 补入本矩阵）」⇒ **散文已就位、只缺矩阵块**。告警把它记到 `Ordering.h` 名下是工具口径失真 | **B** | 给 `Linalg/Sparse.h` 建**整块**失败矩阵（含 `XfMat_Solve` / `XfMat_Factorize` 两行，按其 `@return` 散文逐条落码） | `G14-SPARSE-MATRIX` |
 | W003-04 | `src/Linalg/Solve/Solve.cpp:370` | W003 | `XF_LINALG_SINGULAR` | 同上（**数值**主元近零）⇒ 同一处编辑 | **B** | 同上 | `G14-SPARSE-MATRIX` |
-| W003-05 | `src/Linalg/Solve/Solve.cpp:920` | W003 | `XF_INVALID_DATA` | **头漏写**：稀疏装配发现「结构与模式不符（内部一致性）」⇒ 返 `XF_INVALID_DATA`（`Status.h:106`「数据不变量被破坏（内部一致性检查失败）」）。⚠ **`Linalg/Sparse.h` 的 `@return` 从头到尾没提它**（散文只列了 `BAD_PARAM`/`NO_CONVERGE`/`SINGULAR`/`FILL_EXCEED`/`NO_BACKEND`/`BACKEND_CAP`/`STALE_HANDLE`/`ILL_COND`/`NOT_IMPLEMENTED`/`OOM`/`SHAPE`）⇒ **既是矩阵漏写、也是散文漏写**。另需裁定：*"内部一致性失败"* 是否属**公共契约**（`XF_INVALID_DATA` 是公共 Core 段码，且 `Backend.h:364` 已在矩阵里列过它 ⇒ 公共面已承认这类码对外可见） | **B** | 负责人先裁定"内部一致性失败是否对公共调用方可见"；若可 ⇒ `Sparse.h` 的 `@return` + 矩阵**双层**补 `XF_INVALID_DATA`；若不可 ⇒ **改实现**（改返 `XF_BAD_PARAM` 或 `XF_LINALG_SHAPE`）并同步改冻结测试断言 | `G14-SPARSE-MATRIX`（含裁定子项） |
+| W003-05 | `src/Linalg/Solve/Solve.cpp:920` | W003 | `XF_INVALID_DATA` | **头漏写**：稀疏装配发现「结构与模式不符（内部一致性）」⇒ 返 `XF_INVALID_DATA`（`Status.h:109`「数据不变量被破坏（内部一致性检查失败）」）。⚠ **`Linalg/Sparse.h` 的 `@return` 从头到尾没提它**（散文只列了 `BAD_PARAM`/`NO_CONVERGE`/`SINGULAR`/`FILL_EXCEED`/`NO_BACKEND`/`BACKEND_CAP`/`STALE_HANDLE`/`ILL_COND`/`NOT_IMPLEMENTED`/`OOM`/`SHAPE`）⇒ **既是矩阵漏写、也是散文漏写**。另需裁定：*"内部一致性失败"* 是否属**公共契约**（`XF_INVALID_DATA` 是公共 Core 段码，且 `Backend.h:364` 已在矩阵里列过它 ⇒ 公共面已承认这类码对外可见） | **B** | 负责人先裁定"内部一致性失败是否对公共调用方可见"；若可 ⇒ `Sparse.h` 的 `@return` + 矩阵**双层**补 `XF_INVALID_DATA`；若不可 ⇒ **改实现**（改返 `XF_BAD_PARAM` 或 `XF_LINALG_SHAPE`）并同步改冻结测试断言 | `G14-SPARSE-MATRIX`（含裁定子项） |
 | W003-06 | `src/Linalg/Solve/Solve.cpp:928` | W003 | `XF_INVALID_DATA` | 同上（另一处分派槽查找失败）⇒ 同一处编辑 | **B** | 同上 | `G14-SPARSE-MATRIX`（含裁定子项） |
 | W003-07 | `src/Linalg/Solve/Solve.cpp:950` | W003 | `XF_STALE_HANDLE` | **头漏写 + 工具归错头**：`Decompose()`（`Solve.cpp:943`）取不到 Arena（句柄失效）⇒ 返 `XF_STALE_HANDLE`；`Linalg/Sparse.h:292` 的 `@return` **已明文承诺**「矩阵/场句柄失效返回 `XF_STALE_HANDLE`」⇒ 散文已就位、只缺矩阵块。⚠ 旁证：**同层同错同码**已由 D-08 裁定 30/31 在 `Oper.h` / `Precond.h` 落地 ⇒ `Sparse.h` 侧补齐是**归队**，不是新语义 | **B** | 同 W003-03（`Linalg/Sparse.h` 建整块矩阵） | `G14-SPARSE-MATRIX` |
 | W003-08 | `src/Math/Tensor/Tensor.cpp:225` | W003 | `XF_MATH_NO_CONVERGE` | **头漏写**（非实现越界）：QL 迭代超 64 步 ⇒ 返 `XF_MATH_NO_CONVERGE`；同一头 `Math/Tensor.h:163-164` 的 `@return` **已明文承诺**（"QL 迭代超上限返回 `XF_MATH_NO_CONVERGE` 且不写出参"）⇒ **实现/散文一致，只有矩阵落后** | **A** | `Math/Tensor.h:260` 矩阵行补 `XF_MATH_NO_CONVERGE`（**与 W002-08 是同一处编辑** ⇒ 一处消两条） | `G14-A` |
@@ -284,7 +284,7 @@
 
 | 责任项 | 覆盖 | 为什么不是缺陷 | 消零条件 |
 |---|---|---|---|
-| **`G14-C-RESERVED`** | W002-32 ~ W002-42（11 条） | 11 个码**没有任何公共头的 Doxygen 块承诺** ⇒ 没有"承诺未兑现"的契约缺口；所属域（FORM 约束/接触、Mesh 对称性、SOLVER 步长/弧长/能量/耦合）**尚未落地**（实现为 `Stub.cpp`）；其中 5 个 SOLVER 码更是 **`00 篇 §1.1`「数值失败与状态码严格分离」总纲的直接产物**（`Status.h:211-212` 自己写明"细节走 `XfConvergeFault`，**不入状态码**"）⇒ **按制度就不该被任何入口返回** | 相应能力落地且该码被列入对应头的矩阵 ⇒ 登记项自动失效 |
+| **`G14-C-RESERVED`** | W002-32 ~ W002-42（11 条） | 11 个码**没有任何公共头的 Doxygen 块承诺** ⇒ 没有"承诺未兑现"的契约缺口；所属域（FORM 约束/接触、Mesh 对称性、SOLVER 步长/弧长/能量/耦合）**尚未落地**（实现为 `Stub.cpp`）；其中 5 个 SOLVER 码更是 **`00 篇 §1.1`「数值失败与状态码严格分离」总纲的直接产物**（`Status.h:216` 自己写明"细节走 `XfConvergeFault`，**不入状态码**"）⇒ **按制度就不该被任何入口返回** | 相应能力落地且该码被列入对应头的矩阵 ⇒ 登记项自动失效 |
 
 ---
 
@@ -296,7 +296,7 @@
 
 | # | 事项 | 存疑点 | 本台账的倾向 | 证据 |
 |---|---|---|---|---|
-| S-1 | `XF_INVALID_DATA`（W003-05/06） | 「内部一致性检查失败」属**内核内部**语义，是否该让**公共调用方**看见？ | 倾向**头侧补**（`Backend.h:364` 已在矩阵里列过 `XF_INVALID_DATA` ⇒ 公共面已承认它对外可见） | `src/Linalg/Solve/Solve.cpp:920,928`；`include/XF/Linalg/Backend.h:364`；`include/XF/Core/Status.h:106` |
+| S-1 | `XF_INVALID_DATA`（W003-05/06） | 「内部一致性检查失败」属**内核内部**语义，是否该让**公共调用方**看见？ | 倾向**头侧补**（`Backend.h:364` 已在矩阵里列过 `XF_INVALID_DATA` ⇒ 公共面已承认它对外可见） | `src/Linalg/Solve/Solve.cpp:920,928`；`include/XF/Linalg/Backend.h:364`；`include/XF/Core/Status.h:109` |
 | S-2 | A 类 37 行属"散文已承诺、模块仍是 Stub" | 补写后，矩阵会列出**当前实现永不返回**的码（模块未落地）⇒ 算不算"矩阵过度承诺"？ | 倾向**补**：本仓已有 4 个同类先例（`EIGEN_REALITY` / `EIGEN_BASIS` / `ILL_COND` / `NO_BACKEND` 在矩阵里、实现不返），且 FAILMATRIX-01A 的验收标准已把"矩阵列了码但实现从不返"列为**须清**的同类项 ⇒ 补写是让矩阵**追平散文**（散文才是契约），不是新增承诺 | `include/XF/Linalg/Eigen.h:332`、`Oper.h:379`、`Backend.h:365`；`docs/BACKLOG/queue.json` 的 `FAILMATRIX-01A` notes |
 | S-3 | `XF_LINALG_BACKEND_CAP`（W002-31） | `Linalg/Sparse.h:290` 明写「**保留**以备后端接入后的语义，**删属改契约，须走 minor 提升 + 接口评审**」⇒ 本条是否根本**不该**进任何矩阵？ | 倾向**保留在 `Sparse.h` 的散文里、但矩阵建块时按"当前不可达"标注列入**（与同段 `NO_BACKEND` 同款处理）⇒ W002 消零靠**列**不靠删 | `include/XF/Linalg/Sparse.h:289-292`；`include/XF/Linalg/Backend.h:365` |
 | S-4 | W003 的**归属头失真**（W003-03/04/07） | 门禁把 `Solve.cpp` 的 3 处告警记在 `Ordering.h` 名下，而真相宿主是 `Linalg/Sparse.h`（无矩阵块） | 判定为**工具口径失真**（覆盖缺口 ②），非实现越界；修法是**给 `Sparse.h` 建块**，不是改 `Ordering.h` | `tools/failmatrix.py:62-64`（自述覆盖缺口 ②）；`include/XF/Linalg/Sparse.h:287,292` |
