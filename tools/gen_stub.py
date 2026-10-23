@@ -36,6 +36,9 @@
 #------------------------------------------------------------------------------
 #  变更:
 #      2026-10-12  rev1  初版（裁定 D7：生成器 + `--check` 即 G11 门禁）
+#      2026-10-23  rev2  增列「真实实现 N」的构成披露（逐入口判桩形态）；
+#                    生成物逐字不变 ⇒ `GEN_VERSION` 仍为 rev1（改它会让
+#                    全部桩文件变旧 ⇒ `--check` 报「桩与头不同步」而假红）
 #==============================================================================
 from __future__ import annotations
 
@@ -557,6 +560,164 @@ def generated_definitions(src: pathlib.Path) -> dict:
 
 
 # =============================================================================
+# 源侧：桩形态判据 + 「真实实现」构成披露（**只披露，不判红**）
+# =============================================================================
+# ⚠ 这一段存在的唯一理由：`--check` 打印的「真实实现 N」是**构建内非生成文件
+#   所定义的入口数**，而这些文件里**可能混着手写桩**（人工写的、恒返回失败
+#   哨兵的实现文件）⇒ 只看 N 会以为能力比实际多。本段把 N 的构成摊开。
+#   ★ **口径不变**：本段**不改动**「真实实现 / 桩」两个计数的定义，
+#     **不参与**退出码（桩不同步仍判红、契约缺口仍只告警）——它只**增行**。
+#
+# ⚠ **判据只许变严，不许放松**：既有计数与退出码语义一条不动；本段是
+#   **纯披露**，即便数字难看也不改任何判定。
+
+# 桩形态判据：函数体**只有** `(void)形参;` 抑制语句与**至多一个**哨兵返回。
+#   哨兵三形态与 `stub_return` 同源：状态码 / 文本串 / 0；void 入口**无返回**。
+_STUB_CAST = r"(?:\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;\s*)*"
+_STUB_BODY_RE = re.compile(
+    r"^\{\s*" + _STUB_CAST +
+    r"(?:return\s+(?P<sent>XF_NOT_IMPLEMENTED|\"NOT_IMPLEMENTED\"|0)\s*;\s*)?\}$")
+
+
+def stmt_body(stmt: str) -> str:
+    """取语句的**函数体**原文（自函数体的 `{` 到语句末尾）。
+
+    ⚠ 必须找**括号深度 0 处的第一个 `{`**：形参里可能有函数指针
+      `void (*fn)(void)`，朴素的「第一个 `{`」会把函数体的 `{` 找错。
+    """
+    depth = 0
+    for i, ch in enumerate(stmt):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "{" and depth <= 0:
+            return stmt[i:]
+    return ""
+
+
+def definitions_with_body(path: pathlib.Path) -> dict:
+    """一个 .cpp 中定义的 (入口名 → (返回类型, 函数体原文)) 映射。
+
+    ⚠ **必须逐入口取体，不能按文件判**：真实实现**合法地**返回
+      `XF_NOT_IMPLEMENTED`（错误分支是常态，如 `src/Solver/Heat/Heat.cpp`
+      的 `st == nullptr` 分支）⇒ 若按**文件**判「含哨兵 ⇒ 是桩」，整份真实
+      实现会被误判成桩；按文件判还会把同一文件里的真实现与桩混成一谈。
+    """
+    out: dict = {}
+    try:
+        code = strip_comments(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, OSError):
+        return out
+    code = "\n".join(ln for ln in code.splitlines()
+                     if not ln.lstrip().startswith("#"))
+    for stmt, _ in split_statements(code):
+        head = statement_head(stmt)
+        if not head.endswith(")") or "(" not in head:
+            continue
+        open_i, close_i = find_outer_parens(head)
+        if open_i is None or close_i != len(head) - 1:
+            continue
+        m = re.search(r"([A-Za-z_]\w*)\s*$", head[:open_i])
+        if m and FUNC_NAME_RE.match(m.group(1)):
+            ret = head[: m.start()].strip()
+            out.setdefault(m.group(1), (ret, stmt_body(stmt)))
+    return out
+
+
+def stub_body_sentinel(body: str) -> tuple:
+    """函数体是否**纯桩形态** → (是否纯桩, 哨兵文本或 None)。
+
+    纯桩形态 = 函数体**只有** `(void)形参;` 抑制语句与**至多一个**哨兵返回。
+    """
+    m = _STUB_BODY_RE.match(body)
+    if not m:
+        return (False, None)
+    return (True, m.group("sent"))
+
+
+def is_pure_stub(ret: str, body: str) -> bool:
+    """该入口是否**整体**就是一个桩（与生成器会写出的形态**逐项一致**）。
+
+    ⚠ 判据是「形态与生成器产物一致」，**不是**「返回值恰好等于哨兵」——
+      后者会把「恒返回 0 的判定型入口」与「指针型入口」漏掉，也会把真实实现
+      里的一句错误分支误当成桩。
+    """
+    matched, sent = stub_body_sentinel(body)
+    if not matched:
+        return False
+    r = ret.strip()
+    if r == "void":
+        return sent is None              # void 桩**没有**返回语句
+    return sent == stub_return_for(r)
+
+
+def real_composition(root: pathlib.Path, real: dict) -> dict:
+    """把「真实实现」集合按**桩形态**拆开（**只披露，不判红**）。
+
+    ⚠ **基集与 `real_implementations` 完全一致**（构建成员内的非生成文件所
+      定义的入口）⇒ 拆出的两部分之和恒等于「真实实现 N」，口径不漂移。
+    """
+    cache: dict = {}
+    pure: list = []        # [(名, 相对路径, 哨兵或 None)]
+    literal: list = []     # [(名, 相对路径)] —— 函数体里字面出现哨兵
+    for name, abspath in sorted(real.items()):
+        p = pathlib.Path(abspath)
+        if p not in cache:
+            cache[p] = definitions_with_body(p)
+        item = cache[p].get(name)
+        if item is None:
+            continue
+        ret, body = item
+        try:
+            rel = p.relative_to(root).as_posix()
+        except ValueError:
+            rel = p.as_posix()
+        if "XF_NOT_IMPLEMENTED" in body:
+            literal.append((name, rel))
+        if is_pure_stub(ret, body):
+            pure.append((name, rel, stub_body_sentinel(body)[1]))
+    return {"pure": pure, "literal": literal}
+
+
+def report_real_composition(root: pathlib.Path, real: dict) -> None:
+    """**增行披露**「真实实现 N」的构成（不改既有口径、不影响退出码）。
+
+    ⚠ 三个数的关系必须**在输出里就说清**，否则读者只能靠猜：
+      · N1 = 手写文件内**字面含** `XF_NOT_IMPLEMENTED` 的入口数（**上界**，
+        含真实实现里把哨兵当错误分支用的情形）；
+      · N2 = 手写文件内**整体为桩形态**的入口数（= 「真实实现 N 里有多少
+        其实是桩」的**真值**）；
+      · N1 与 N2 **不是同一个数**：差额由「两者皆计 / 仅 N1 / 仅 N2」三段
+        逐条给出。
+    """
+    comp = real_composition(root, real)
+    pure = comp["pure"]
+    literal = comp["literal"]
+    lit_names = {n for n, _ in literal}
+    pure_names = {n for n, _, _ in pure}
+    overlap = [p for p in pure if p[0] in lit_names]
+    only_literal = [(n, r) for n, r in literal if n not in pure_names]
+    only_pure = [p for p in pure if p[0] not in lit_names]
+    print(f"gen_stub --check: 口径：上一行的「真实实现 N」= 构建成员内"
+          f"**非生成文件**所定义的入口数（**含手写桩**）；"
+          f"「桩 M」= 生成桩文件（哨兵 {STUB_MARK}）所覆盖的入口数")
+    print(f"gen_stub --check: 真实实现构成：纯桩形态 {len(pure)} 个（N2）/ "
+          f"真实现 {len(real) - len(pure)} 个（N-N2）")
+    print(f"gen_stub --check: 手写文件内字面含 XF_NOT_IMPLEMENTED 的入口 "
+          f"{len(literal)} 个（N1）")
+    print(f"gen_stub --check: N1/N2 差值构成：同计 {len(overlap)} 个；"
+          f"仅 N1（字面含哨兵但整体非桩形态 ⇒ 真实实现，哨兵出现在其"
+          f"分支/标签里）{len(only_literal)} 个；仅 N2（纯桩形态但哨兵非 "
+          f"XF_NOT_IMPLEMENTED）{len(only_pure)} 个")
+    for name, rel in only_literal:
+        print(f"  [构成] 仅 N1（真实实现，**不是桩**）：{name} ← {rel}")
+    for name, rel, sent in pure:
+        label = sent if sent is not None else "void 桩（无返回）"
+        print(f"  [构成] 纯桩形态（N2）：{name} ← {rel}（哨兵 {label}）")
+
+
+# =============================================================================
 # 归属：一个入口属于哪个头 / 哪个 Stub.cpp
 # =============================================================================
 # =============================================================================
@@ -745,6 +906,20 @@ def wrap_casts(d: Decl) -> list:
     return lines
 
 
+def stub_return_for(ret: str) -> str:
+    """给定返回类型，返回**生成器会写出的桩返回语句**（桩形态判据的**同源**实现）。
+
+    ⚠ 必须与 `stub_return` **逐字同源**：若「是不是桩」另用一套判据，
+      披露出来的数字就不可复核——两套口径必然漂移（XF 纪律：口径唯一）。
+    """
+    r = ret.strip()
+    if r == "XfStatus":
+        return "XF_NOT_IMPLEMENTED"
+    if r.endswith("*"):
+        return '"NOT_IMPLEMENTED"'
+    return "0"
+
+
 def stub_return(d: Decl) -> str:
     """桩的返回值。**只有 XfStatus 入口能返回 XF_NOT_IMPLEMENTED**。
 
@@ -752,12 +927,7 @@ def stub_return(d: Decl) -> str:
       **契约内的失败值**而不是"看起来成功"的值：判定型返回 0（假），文本型
       返回显式哨兵串。理由与 `00 篇 §8` 同一：宁可给调用方一个可分辨的失败，
       也不给一个能被误当成有效计算结果的数。"""
-    if d.is_status:
-        return "XF_NOT_IMPLEMENTED"
-    ret = d.ret.strip()
-    if ret.endswith("*"):
-        return '"NOT_IMPLEMENTED"'
-    return "0"
+    return stub_return_for(d.ret)
 
 
 def wrap_signature(text: str) -> str:
@@ -997,6 +1167,8 @@ def run(root: pathlib.Path, check: bool, strict_gaps: bool = False) -> int:
     print(f"gen_stub --check: 桩同步问题 {len(sync_problems)} 处"
           f"；公共头契约缺口 {len(gaps)} 处"
           + ("（--strict-gaps：已按判红处理）" if strict_gaps else "（默认只告警）"))
+    # ── 构成披露（**只增行**：不改上面任何一行、不改退出码语义）────────────
+    report_real_composition(root, real)
     if gaps and not strict_gaps:
         print("  ⚠ 上述契约缺口是**公共头缺陷**（不透明类型按值传递 ⇒ 无法定义），"
               "责任方是头文件组；", file=sys.stderr)
