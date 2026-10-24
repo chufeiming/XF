@@ -6487,7 +6487,7 @@
     {
       "id": "S2-MESH-QUALITY",
       "title": "S2 实现·批次 3：`Mesh/Quality.h` 全部 6 个入口（`XfQuality_Defaults` `XfMesh_ElemQuality` `XfMesh_QualityStats` `XfMesh_QualityHistogram` `XfMesh_QualityMask` `XfMesh_AskNegativeJacobian`）⇒ 19 篇 S2 退出条件 2.2 网格质量检查",
-      "status": "done",
+      "status": "ready",
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.2 + 18 篇 F1-13 + 实测：6 入口全为桩",
