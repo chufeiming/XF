@@ -70,6 +70,14 @@
  *                           （组长与表宽不变）⇒ 三者齐平；② **码列本就齐平**（第 30 列：
  *                           表头标签 = 第二组起点 = 数据行首码列 = 续行首码列）⇒ 未动；
  *                        ③ **码集合与码文本一字未改**（本块 `425–443`）。
+ *      2026-10-24  rev6  **本入口（`XfDofPerm_RemapList`）的 `@return` 与失败矩阵块同批
+ *                        补 `XF_FIELD_PERM_VERIFY_FAILED`**（负责人裁定 · 队列项
+ *                        `S2-FIELD-DOFREORDER-A` 批次 1/2）：同头的 `XfDofPerm_Map` 对
+ *                        **同一前置条件**（`verified` 须为 1）已明文承诺该码 ⇒ 批量路径
+ *                        若返 `XF_BAD_PARAM` ⇒ 同一条件、单号与批量两条路径返不同码 ⇒
+ *                        API 不自洽 ⇒ 本次补齐（**纯注释 ⇒ ABI 中性**：结构体/枚举/宏与
+ *                        签名一字未动；rev5 记的 `425–443` 是**当时**行区间，历史不改写，
+ *                        本条新增后本块整体顺延）。
  *============================================================================*/
 #ifndef XF_FIELD_DOFREORDER_H
 #define XF_FIELD_DOFREORDER_H
@@ -217,8 +225,8 @@ XfStatus XfDofPerm_Map(const XfDofPerm* perm, int64_t oldDof, int64_t* newDof);
  * @param[in]  idx  源自由度号数组（长度 = `n`）。
  * @param[in]  n    元素个数（≥1）。
  * @param[out] out  出参新号数组（长度 = `n`；可与 `idx` **不同对象**）。
- * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；`idx` 含越界号返回
- *         XF_BAD_PARAM。
+ * @return XF_OK；参数非法返回 XF_BAD_PARAM 且不写出参；`idx` 含越界号返回 XF_BAD_PARAM；
+ *         `verified` 为 0 返回 `XF_FIELD_PERM_VERIFY_FAILED` 且不写出参。
  * @warning `out` **不得**与 `idx` 重叠（同一指针）——本入口不保证同址时的读取
  *          顺序，误用会得到半新半旧的数组。
  * @note 本入口只换**号**，不碰场与矩阵；要把置换装回自由度映射请用
@@ -428,7 +436,7 @@ XfStatus XfDofSubset_CheckSync(const XfFieldSpec* spec, const XfDofSubset* sub);
  *                            XF_FIELD_PERM_NOT_BIJECTIVE / XF_OOM
  *   XfDofPerm_Verify         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_VERIFY_FAILED       保持原值
  *   XfDofPerm_Map            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_VERIFY_FAILED       保持原值
- *   XfDofPerm_RemapList      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
+ *   XfDofPerm_RemapList      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_VERIFY_FAILED       保持原值
  *   XfDofMap_RemapAsk        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                                     保持原值
  *   XfDofPerm_Remap          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_FIELD_PERM_NOT_BIJECTIVE /     保持原值
  *                            XF_FIELD_PERM_VERIFY_FAILED / XF_OOM

@@ -216,6 +216,7 @@ xf_add_library(xf_field SOURCES
     Field/Field/FieldCore.cpp
     Field/Boundary/Stub.cpp
     Field/DofReorder/Stub.cpp
+    Field/DofReorder/DofReorder.cpp
 )
 target_link_libraries(xf_field PUBLIC xf_mesh xf_core)
 target_compile_definitions(xf_field PRIVATE XF_LAYER=4)

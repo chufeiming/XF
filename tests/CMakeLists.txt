@@ -58,6 +58,19 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_field_core CACHE INTERNAL "" FORCE)
 add_test(NAME unit_field_core COMMAND xf_tests_field_core)
 set_tests_properties(unit_field_core PROPERTIES TIMEOUT 120)
 
+# ── L4 自由度重排（`Field/DofReorder.h` 批次 1/2：前 4 个入口）────────────
+# ⚠ 本套件依赖 L4（`XfDofPerm_*` 在 `xf_field` target 内）⇒ 与 `xf_tests_field_core`
+#   是**两条不同的通道**，不可合并。
+add_executable(xf_tests_field_dofreorder_a Unit/Field/TestDofReorderA.cpp)
+target_link_libraries(xf_tests_field_dofreorder_a PRIVATE xf_field)
+target_include_directories(xf_tests_field_dofreorder_a PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_field_dofreorder_a CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_field_dofreorder_a COMMAND xf_tests_field_dofreorder_a)
+set_tests_properties(unit_field_dofreorder_a PROPERTIES TIMEOUT 120)
+
 # ── 内存计量口径回归（D-10 裁定 214 ① · 裁定 220）─────────────────────────
 # ⚠ `XfArena_Stat` 的 `used`/`peak` 改为**全域**口径、`NoteAlloc` 改记**宿主实取字节**、
 #   arena 销毁**对称递减** ⇒ ⇒ 本套件锁住这三项口径。
