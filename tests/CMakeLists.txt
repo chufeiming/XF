@@ -1173,6 +1173,17 @@ if(Python3_FOUND)
                      --root ${CMAKE_SOURCE_DIR} --no-drift --limit 20)
     add_test(NAME gate_xref_anchor_selftest
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestXrefAnchor.py)
+    # 跨文档引用锚点门禁的**量具自检**（`tools/xref_anchor.py --selftest`）。
+    # ⚠ 它跑的是**默认档**（无 `--strict` / 无 `--red-cat`）⇒ 断言的是
+    #   「默认档恒 rc=0（除前提守卫 X005 失明）+ 显式判红通道可触发」。
+    # ⚠ 阶段 4 = `XAR-B01`（正本面：目标类别=正本 / 来源类别=正本）；
+    #   阶段 5 = **代码面批次**（来源类别 ∈ {公共头, 实现}）：
+    #   `XAR-B06` X001 / `XAR-B07` X002 / `XAR-B08` X006
+    #   ⇒ 正控（代码面里的坏引用）**必须响** · 阴控（合规引用 / 非代码面的坏引用）
+    #   **必须不响** ⇒ 这三条判据「有牙齿」这件事由机器守着，不是靠人记得。
+    # ⚠ 实测 1.30 s ⇒ 沿用门禁组的 TIMEOUT 300 即可。
+    add_test(NAME gate_xref_anchor_tool_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/xref_anchor.py --selftest)
     # G7-联合 消毒器门禁（`tools/sanitizer_gate.py`）的**判定器自测**（队列 `JOINT-SANITIZER-GATE`）。
     # ⚠ 它锁住两件事：① 工具自带量具自检（正控 = 真探针 / 负控 = 干净输入）⇒ **23 断言**；
     #   ② 反例自测（`tests/Unit/Gate/TestSanitizerGate.py`）⇒ **84 断言** —— 覆盖「UBSan 打了
@@ -1355,6 +1366,7 @@ if(Python3_FOUND)
                          gate_premise
                          gate_premise_exempt
                          gate_xref_anchor gate_xref_anchor_selftest
+                        gate_xref_anchor_tool_selftest
                          gate_sanitizer_selftest gate_sanitizer_counterexample
                          gate_failmatrix gate_failmatrix_selftest
                          gate_unimplscan gate_unimplscan_selftest

@@ -45,6 +45,19 @@
 #        X003 内容漂移（本范围 **88** 处 ⇒ 须先迁移）· X004 不可复现
 #        （**770** 处 ⇒ 脆判据 · 只登记）。
 #
+#      **第三批（续批 · 裁定 211 ⑦ 的下一批 · 本档新增）**：
+#      批次 **`XAR-B06` / `XAR-B07` / `XAR-B08`** = X001 / X002 / X006
+#      × 范围「**引用方 ∈ 代码面**」= {公共头（`include/XF/**`）· 实现（`src/**`）}
+#      ⇒ 实测本范围命中 **0 处**（全档 0 · `--no-drift` 档 0）⇒ **真树仍绿**。
+#      ⚠ **为什么落在「引用方」这一侧**：证据件 §10.7 的批次 `XAR-B05`
+#        「范围扩到公共头面 / 实现面」若按**目标侧**（目标类别 ∈ {公共头, 实现}）
+#        读，实测 **X002 40 处 · X006 4 处** ⇒ 一次上线就红一片 ⇒
+#        ⇒ **目标侧本批不上线**（留作迁移批）；按**引用方侧**读，实测
+#        **X001 / X002 / X006 各 0 处** ⇒ ⇒ 可上线。
+#      ⚠ **「代码面」为什么值钱**：公共头与实现是**读者按引用去查的第一现场**
+#        （头注释 = 契约）⇒ 这两面上的坏引用最伤人 ⇒ 优先立判据。
+#      ⚠ **判据本体 / 扫描面 / 计数口径一律未改** ⇒ 整类读数与改前**逐字相同**。
+#
 #      **三条纪律**：
 #        ① **只许加严、不许放松**：本工具**只扩大判红范围、不缩小** ⇒
 #           默认档 rc=0（已上线批次实测 0 命中）⇒ 门禁上线**不会**让任何
@@ -99,6 +112,15 @@
 #                          ⇒ 实测本范围命中 **0 处**（全档 0 · --no-drift 档 0）
 #                          ⇒ **真树仍绿** · **未登记类别保持旧行为**（零放松）
 #                          ⇒ 判据本体 / 扫描面 / 计数口径**一律未改**
+#      2026-10-24  rev4  **第三批（续批）**：新增 **3 个已上线声明行**
+#                          （`XAR-B06` / `XAR-B07` / `XAR-B08`）=
+#                          X001 / X002 / X006 × **引用方 ∈ 代码面**
+#                          （公共头 + 实现）⇒ 实测本范围命中 **0 处**
+#                          （全档 0 · `--no-drift` 档 0）⇒ **真树仍绿**
+#                          ⇒ 判据本体 / 扫描面 / 计数口径**一律未改**
+#                          ⇒ `--selftest` 新增 **阶段 5**（代码面批次的
+#                          正控 / 阴控 · 三类各一正控 + 两类阴控）
+#                          ⇒ 断言 **30** 项（第一批 17 · 第二批 23 · 本轮 30）
 #===============================================================================
 from __future__ import annotations
 
@@ -193,6 +215,13 @@ CATEGORY_DECLARATIONS: tuple[dict[str, object], ...] = (
      "scope": {"target_classes": ("正本",), "exclude_protected": True},
      "batch": "XAR-B01",
      "evidence": "全档 @658466c · 本范围 0 处（整类 182 处）"},
+    {"cat": "X001", "name": "悬空目标",
+     "criterion": "引用路径在仓内解析不到真实文件（门禁口径解析器）"
+                   "（**引用方在代码面**：公共头 / 实现）",
+     "hard": True,
+     "scope": {"src_classes": ("公共头", "实现"), "exclude_protected": True},
+     "batch": "XAR-B06",
+     "evidence": "全档 @7b7307f · 本范围 0 处（整类 239 处 · 引用方∈代码面 0 处）"},
     {"cat": "X002", "name": "行号越界",
      "criterion": "引用行号 > 目标文件行数",
      "hard": True,
@@ -205,6 +234,12 @@ CATEGORY_DECLARATIONS: tuple[dict[str, object], ...] = (
      "scope": {"src_classes": ("正本",), "exclude_protected": True},
      "batch": "XAR-B01",
      "evidence": "全档 @658466c · 本范围 0 处（整类 40 处）"},
+    {"cat": "X002", "name": "行号越界",
+     "criterion": "引用行号 > 目标文件行数（**引用方在代码面**：公共头 / 实现）",
+     "hard": True,
+     "scope": {"src_classes": ("公共头", "实现"), "exclude_protected": True},
+     "batch": "XAR-B07",
+     "evidence": "全档 @7b7307f · 本范围 0 处（整类 49 处 · 引用方∈代码面 0 处）"},
     {"cat": "X003", "name": "内容漂移",
      "criterion": "被引行内容在「写下时」与「现在」不同",
      "hard": False, "scope": None, "batch": None,
@@ -229,6 +264,13 @@ CATEGORY_DECLARATIONS: tuple[dict[str, object], ...] = (
      "scope": {"src_classes": ("正本",), "exclude_protected": True},
      "batch": "XAR-B01",
      "evidence": "全档 @658466c · 本范围 0 处（整类 39 处）"},
+    {"cat": "X006", "name": "时点不可复现",
+     "criterion": "声明的时点下取不到目标文件 / 行号越界"
+                   "（**引用方在代码面**：公共头 / 实现）",
+     "hard": True,
+     "scope": {"src_classes": ("公共头", "实现"), "exclude_protected": True},
+     "batch": "XAR-B08",
+     "evidence": "全档 @7b7307f · 本范围 0 处（整类 39 处 · 引用方∈代码面 0 处）"},
     {"cat": "AMBIG", "name": "同名多候选",
      "criterion": "同一路径在仓内有多个候选 ⇒ 须人工择一",
      "hard": False, "scope": None, "batch": None,
@@ -1581,7 +1623,86 @@ def selftest() -> int:
         print("  默认档（仅阴控 + 有效引用）：rc = %d（期望 0）" % code_neg)
         if code_neg != 0:
             failures += 1
-        asserts = len(exp) + 5 + 6
+
+        # ── 阶段 5：**代码面批次**（XAR-B06/B07/B08）的正控 / 阴控 ────────
+        #   范围 = **引用方** ∈ 代码面（公共头 `include/XF/**` + 实现 `src/**`）
+        #   正控：代码面里放**坏的**引用（悬空 / 越界 / 时点不可复现）⇒ 必须判红
+        #   阴控：① 代码面里放**合规**引用（含合法时点）⇒ **零发现**
+        #         ② **非代码面**（`docs/`）里放**坏的**引用 ⇒ 只登记、不判红
+        # ⚠ **注入样本避开全部被跳过 / 已裁决的状态**：沙箱不含台账（P1）、
+        #   不自述基线（P2）、不含 `queue.json`（P3）、不含审计轨三文件
+        #   ⇒ 正控不会被保护面静默跳过（阳性对照失效的已知坑）。
+        code = tmp / "ctrl_codeface"
+        code.mkdir(parents=True, exist_ok=True)
+        _git(code, "init", "-q")
+        _git(code, "config", "user.email", "selftest@xf.local")
+        _git(code, "config", "user.name", "xf selftest")
+        _write(code / "include" / "XF" / "Core" / "Status.h",
+               "".join("line %d\n" % k for k in range(1, 10)))
+        _write(code / "include" / "XF" / "Core" / "BrokenRef.h",
+               "坏引用（正控 · 三类各一）：\n"
+               "  悬空：`include/XF/Core/__NoSuch__.h:3`\n"
+               "  越界：`include/XF/Core/Status.h:999`\n"
+               "  时点：`include/XF/Core/Status.h:3` @ commit "
+               "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n")
+        _write(code / "docs" / "ctrl_evidence_oob.md",
+               "非代码面的坏引用（阴控 · 只登记）："
+               "`include/XF/Core/Status.h:999`\n")
+        _write(code / "src" / "Foo" / "Foo.cpp",
+               "合规引用（阴控）：见 `include/XF/Core/Status.h:3`\n")
+        _git(code, "add", "-A")
+        _git(code, "commit", "-q", "-m", "codeface fixture")
+        sha_a = _run(["git", "rev-parse", "HEAD"], str(code)).strip()
+        # 第二步：给合规引用补上**合法时点**（= 上一 commit 的 sha）
+        #   ⇒ 不越界、目标可解引用、时点可复现 ⇒ 连 X004 都没有 ⇒ 真正的零发现
+        _write(code / "src" / "Foo" / "Foo.cpp",
+               "合规引用（阴控）：见 `include/XF/Core/Status.h:3` @ commit %s\n"
+               % sha_a)
+        _git(code, "add", "-A")
+        _git(code, "commit", "-q", "-m", "codeface fixture with timepoint")
+        cdata2 = scan(code, _run(["git", "rev-parse", "HEAD"], str(code)).strip(),
+                      drift=True)
+        cscoped2 = scoped_hits(cdata2)
+        cbycat2 = collect_by_cat(cdata2)
+        by_batch = collections.Counter(b for _i, b, _c, _f in cscoped2)
+        print("阶段 5（代码面批次 XAR-B06/B07/B08 的正控 / 阴控）：")
+        for batch_id, cat in (("XAR-B06", "X001"), ("XAR-B07", "X002"),
+                              ("XAR-B08", "X006")):
+            n = by_batch.get(batch_id, 0)
+            print("  正控（代码面坏引用 · %s / %s）：批次命中 = %d 处（期望 >= 1）"
+                  % (cat, batch_id, n))
+            if n < 1:
+                failures += 1
+                print("  ✘ 正控失败（%s 没响 ⇒ 假绿）" % batch_id)
+        okfs = [f for f in cdata2["findings"] if f.src == "src/Foo/Foo.cpp"]
+        print("  阴控（代码面合规引用）：发现 = %d 处（期望 0）" % len(okfs))
+        if okfs:
+            failures += 1
+            print("  ✘ 阴控失败（合规引用被误报 ⇒ 范围过宽）")
+        negreg = [f for f in cbycat2.get("X002", [])
+                  if f.src == "docs/ctrl_evidence_oob.md"]
+        negscoped = [x for x in cscoped2
+                     if x[3].src == "docs/ctrl_evidence_oob.md"]
+        print("  阴控（非代码面越界）：整类登记 = %d 处（期望 1）· "
+              "批次命中 = %d 处（期望 0）" % (len(negreg), len(negscoped)))
+        if len(negreg) != 1 or negscoped:
+            failures += 1
+            print("  ✘ 阴控失败（非代码面的坏引用不该进代码面批次）")
+        code_pos2 = sweep(code, "codeface pos")
+        print("  默认档（含代码面正控）：rc = %d（期望 1）" % code_pos2)
+        if code_pos2 != 1:
+            failures += 1
+        code_neg2 = tmp / "ctrl_codeface_neg"
+        shutil.copytree(code, code_neg2)
+        os.remove(code_neg2 / "include" / "XF" / "Core" / "BrokenRef.h")
+        _git(code_neg2, "add", "-A")
+        _git(code_neg2, "commit", "-q", "-m", "drop codeface positive controls")
+        code_neg2_rc = sweep(code_neg2, "codeface neg")
+        print("  默认档（仅合规引用 + 非代码面坏引用）：rc = %d（期望 0）"
+              % code_neg2_rc)
+        if code_neg2_rc != 0:
+            failures += 1
+        asserts = len(exp) + 5 + 6 + 7
     finally:
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
