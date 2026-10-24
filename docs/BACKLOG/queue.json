@@ -6491,10 +6491,7 @@
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.2 + 18 篇 F1-13 + 实测：6 入口全为桩",
-      "owns": [
-        "src/Mesh/Quality/",
-        "tests/Unit/Mesh/TestQuality.cpp"
-      ],
+      "owns": ["src/Mesh/Quality/", "tests/Unit/Mesh/TestQualityDefaults.cpp"],
       "readScope": [
         "include/XF/<目标头>.h（**全文**，只读 —— 这是冻结契约，逐条实现，不得改）",
         "txt/XF/05_网格与离散化设计.md（**只读与本族直接相关的段落**，按 grep 定位，不得通读全篇）",
@@ -6508,14 +6505,14 @@
         "python3 tools/depscan.py --root .",
         "python3 tools/abi.py --check --root ."
       ],
-      "acceptCriteria": "① `XfQuality_Defaults` **单入口**真实实现（★ **Q1 范围** —— 裁定 245 拆批）② ★ **默认值逐项核对 `05 篇 §8.2` 的 Q0–Q3 判据表** ⇒ 给出「冻结头默认 ↔ 正本 §8.2」的**逐项对照表**（**不一致处如实登记，不改公共头** ⇒ 交负责人裁定）③ **structSize 门**（`th->structSize == sizeof(XfQualityThresholds)` ⇒ 否则 `XF_BAD_PARAM` · **不写出参**）④ **`th == NULL` ⇒ `XF_BAD_PARAM` 且不写出参**（头注明写）⑤ **失败即「无此结果」**（哨兵值断言：失败后出参保持原值）⑥ **ABI 快照逐字节不变**（sha256 前后一致）⑦ **严格告警集零告警**⑧ ★ **阳性对照**：撤实现只留桩 ⇒ 本套件**必须变红**（给出 `asserts=N failed=M` 实测）⑨ 新建 `tests/Unit/Mesh/TestQualityDefaults.cpp`（断言锚对齐本入口 · 按入口名组织）⑩ 交付 `xf_mesh` SOURCES 新片段（**逐行显式路径**）⚠ ★ **Q2（其余 5 入口：`XfMesh_ElemQuality` / `XfMesh_QualityStats` / `XfMesh_QualityHistogram` /`XfMesh_QualityMask` / `XfMesh_AskNegativeJacobian`）本批不做** —— 它们需要**单元族 + 连接表长度**，而冻结的 `XfMesh_Create` **无族参数、无连接长度** ⇒ ⇒ 族不可推断（TET4/QUAD4 同 4 节点 · PENTA6/WEDGE6 同 6）⇒ ⇒ 连接表长度不可知 ⇒ ⇒ **读它 = 越界读 = UB**（`src/Mesh/Mesh/MeshCore.cpp` 头注已明写「本批既不读也不拷它」）⇒ ⇒ **Q2 的前置 = `ELEM-BEAM-CONTRACT-BATCH` 公共面窗口**（该窗口标题含「网格**多族**模型」· 状态 blocked）⇒ ⇒ **Q2 另批**（届时另立条目或并入该窗口 ⇒ 由负责人决定）",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n🚀 **2026-10-24 批 已派工**（负责人派工 · 写面独占）：`Mesh/Quality.h` 全部 6 入口实现（`XfQuality_Defaults` / `XfMesh_ElemQuality` / `XfMesh_QualityStats` / `XfMesh_QualityHistogram` / `XfMesh_QualityMask` / `XfMesh_AskNegativeJacobian`）⇒ S2 退出条件 1.x 单元质量度量 · 写面：`src/Mesh/Quality/` + `tests/Unit/Mesh/TestQuality.cpp`（CMake 接线由负责人在集成批统一做）\n⚠ **2026-10-24 首派被 runtime 拆除（`lost`）· 裁定 237**：盘上**零产物**（`build/quality-b3` 目录都没建）⇒ ⇒ 本项**转 `ready`**（待下一轮重派）。⇒ ⇒ ★ 归因同前：首派 7 路并发超出安全带 ⇒ 并发已降回 3 路。\n【2026-10-24 负责人前置裁决 · 裁定 245】★ **本项由「6 入口全做」拆为两阶段**：**Q1 = `XfQuality_Defaults` 单入口**（与网格无关 ⇒ **现在可派** · 写面 `src/Mesh/Quality/` + `tests/Unit/Mesh/TestQualityDefaults.cpp`）· **Q2 = 其余 5 入口**（★ **挂起** ⇒ 前置 = `ELEM-BEAM-CONTRACT-BATCH` 公共面窗口的「网格多族模型」· 族参数 + 连接表长度 = `05 篇 G-05-12`）⇒ ⇒ **按现状全量派工会派一个不可完成的活** ⇒ ⇒ 重演「连续两任组员停滞」（裁定 224 ①）⇒ ⇒ **不派**。⇒ ★ **族参数是 L3 的系统性前置**：`S2-MESH-QUALITY` 的 5 入口 · `S2-MESH-SEW` 的面模板 · `XfMesh_DofMap` 的族语义 **全部卡在同一处** ⇒ ⇒ `05 篇 G-05-12` 应当被提升为「**L3 层硬前置**」⇒ ⇒ **本条目只保留一个**（Q1 在 `acceptCriteria` · Q2 在本 notes）⇒ ⇒ **不新建重复项**、**不预造噪音项**（Q2 落地时再决定另立或并入族参数窗口）。⚠ **本项的 `blockedBy` 保持空** —— 若置 `ELEM-BEAM-CONTRACT-BATCH`（blocked）⇒ ⇒ 会把**可做的 Q1 一并阻塞** ⇒ ⇒ 故由本 notes 承载 Q2 的前置。⚠ **CMake 接线由负责人在集成批统一做** ⇒ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`** ⇒ 只交**可粘贴的 CMake 片段** ⇒ ⚠ **不要删 `src/Mesh/Quality/Stub.cpp`**（删桩须同批接线）⇒ ⚠ **公共头只读**（`include/XF/Mesh/Quality.h`）⇒ ⚠ **不要提交**（提交由负责人统一做）",
+      "acceptCriteria": "① `XfQuality_Defaults` **单入口**真实实现（★ **Q1 范围** —— 裁定 245 拆批）② ★ **默认值逐项核对 `05 篇 §8.2` 的 Q0–Q3 判据表** ⇒ 给出「冻结头默认 ↔ 正本 §8.2」的**逐项对照表**（**不一致处如实登记，不改公共头** ⇒ 交负责人裁定）③ ★ **出参写 `structSize`**（`th->structSize = sizeof(XfQualityThresholds)`）—— ⚠ **该入口的 `th` 是纯出参**（冻结头 `:158-168` 只承诺 NULL 检查）⇒ ⇒ **本入口不得做入参门**（做了即与冻结头散文矛盾，且默认值函数永远无法被第一次调用）⇒ ⇒ **入参侧的 structSize 门属 Q2**（Q2 的 5 入口把 `th` 当 `const XfQualityThresholds*` 入参）④ **`th == NULL` ⇒ `XF_BAD_PARAM` 且不写出参**（头注明写）⑤ **失败即「无此结果」**（哨兵值断言：失败后出参保持原值）⑥ **ABI 快照逐字节不变**（sha256 前后一致）⑦ **严格告警集零告警**⑧ ★ **阳性对照**：撤实现只留桩 ⇒ 本套件**必须变红**（给出 `asserts=N failed=M` 实测）⑨ 新建 `tests/Unit/Mesh/TestQualityDefaults.cpp`（断言锚对齐本入口 · 按入口名组织）⑩ 交付 `xf_mesh` SOURCES 新片段（**逐行显式路径**）⚠ ★ **Q2（其余 5 入口：`XfMesh_ElemQuality` / `XfMesh_QualityStats` / `XfMesh_QualityHistogram` /`XfMesh_QualityMask` / `XfMesh_AskNegativeJacobian`）本批不做** —— 它们需要**单元族 + 连接表长度**，而冻结的 `XfMesh_Create` **无族参数、无连接长度** ⇒ ⇒ 族不可推断（TET4/QUAD4 同 4 节点 · PENTA6/WEDGE6 同 6）⇒ ⇒ 连接表长度不可知 ⇒ ⇒ **读它 = 越界读 = UB**（`src/Mesh/Mesh/MeshCore.cpp` 头注已明写「本批既不读也不拷它」）⇒ ⇒ **Q2 的前置 = `ELEM-BEAM-CONTRACT-BATCH` 公共面窗口**（该窗口标题含「网格**多族**模型」· 状态 blocked）⇒ ⇒ **Q2 另批**（届时另立条目或并入该窗口 ⇒ 由负责人决定）",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n🚀 **2026-10-24 批 已派工**（负责人派工 · 写面独占）：`Mesh/Quality.h` 全部 6 入口实现（`XfQuality_Defaults` / `XfMesh_ElemQuality` / `XfMesh_QualityStats` / `XfMesh_QualityHistogram` / `XfMesh_QualityMask` / `XfMesh_AskNegativeJacobian`）⇒ S2 退出条件 1.x 单元质量度量 · 写面：`src/Mesh/Quality/` + `tests/Unit/Mesh/TestQuality.cpp`（CMake 接线由负责人在集成批统一做）\n⚠ **2026-10-24 首派被 runtime 拆除（`lost`）· 裁定 237**：盘上**零产物**（`build/quality-b3` 目录都没建）⇒ ⇒ 本项**转 `ready`**（待下一轮重派）。⇒ ⇒ ★ 归因同前：首派 7 路并发超出安全带 ⇒ 并发已降回 3 路。\n【2026-10-24 负责人前置裁决 · 裁定 245】★ **本项由「6 入口全做」拆为两阶段**：**Q1 = `XfQuality_Defaults` 单入口**（与网格无关 ⇒ **现在可派** · 写面 `src/Mesh/Quality/` + `tests/Unit/Mesh/TestQualityDefaults.cpp`）· **Q2 = 其余 5 入口**（★ **挂起** ⇒ 前置 = `ELEM-BEAM-CONTRACT-BATCH` 公共面窗口的「网格多族模型」· 族参数 + 连接表长度 = `05 篇 G-05-12`）⇒ ⇒ **按现状全量派工会派一个不可完成的活** ⇒ ⇒ 重演「连续两任组员停滞」（裁定 224 ①）⇒ ⇒ **不派**。⇒ ★ **族参数是 L3 的系统性前置**：`S2-MESH-QUALITY` 的 5 入口 · `S2-MESH-SEW` 的面模板 · `XfMesh_DofMap` 的族语义 **全部卡在同一处** ⇒ ⇒ `05 篇 G-05-12` 应当被提升为「**L3 层硬前置**」⇒ ⇒ **本条目只保留一个**（Q1 在 `acceptCriteria` · Q2 在本 notes）⇒ ⇒ **不新建重复项**、**不预造噪音项**（Q2 落地时再决定另立或并入族参数窗口）。⚠ **本项的 `blockedBy` 保持空** —— 若置 `ELEM-BEAM-CONTRACT-BATCH`（blocked）⇒ ⇒ 会把**可做的 Q1 一并阻塞** ⇒ ⇒ 故由本 notes 承载 Q2 的前置。⚠ **CMake 接线由负责人在集成批统一做** ⇒ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`** ⇒ 只交**可粘贴的 CMake 片段** ⇒ ⚠ **不要删 `src/Mesh/Quality/Stub.cpp`**（删桩须同批接线）⇒ ⚠ **公共头只读**（`include/XF/Mesh/Quality.h`）⇒ ⚠ **不要提交**（提交由负责人统一做）\n【2026-10-24 裁定 246 ①（订正裁定 245 ③）】`XfQuality_Defaults` 的 `th` 是**纯出参**（冻结头 `:158-168` 只承诺 NULL 检查）⇒ ⇒ **该入口须写出 `th->structSize`**⇒ ⇒ **入参侧的 structSize 门属 Q2 的 5 个入口**（它们把 `th` 当入参）⇒ ⇒ **Q2 验收项已补记**（五处入参门必须各自实现，不得因 `Defaults` 会写 `structSize` 就省掉）。\n【2026-10-24 裁定 246 ②（族闸门实测）】`src/Mesh/Mesh/MeshCore.cpp:197` 连接表「**借用 · 不解引用**」+ `:200` `nodeNumsPerElem = 0`（**未知**）⇒ ⇒ **Q2 的 5 入口在当前公共面下不可实现**⇒ ⇒ Q2 前置 = `ELEM-BEAM-CONTRACT-BATCH`（独占 `include/XF/Mesh/Mesh.h`）。\n【2026-10-24 裁定 246 ⑧（契约核对的重点提示 · **以组员逐项核对为准**）】负责人初读：冻结头 `:86-99` 的**数值默认**与 `05 篇 §8.2`（`:637-643`）Q0–Q3 判据表**逐项一致**；但 **`detAbsFloor`（1e-12）与 `radiusRatioMin`（0.05）在 §8.2 表里没有对应行**，且 **`warpLimit` 的头注语义（「超过即 Q2 及以上」）与 §8.2 的合取读法可能不一致**（§8.2 只在 Q0 行提到 warp）⇒ ⇒ **这三处必须由组员逐项独立核对并如实登记 ⇒ 不改公共头** ⇒ ⇒ **若组员的独立核对与此处不一致 ⇒ 以组员的逐项证据为准**。",
       "blockedBy": []
     },
     {
       "id": "S2-MESH-TOPOLOGY-A",
       "title": "S2 实现·批次 4：`Mesh/Topology.h` **全部 10 个入口**（`XfMesh_ElemNodes` `XfMesh_ElemType` `XfMesh_ElemFaces` `XfMesh_FaceNodes` `XfMesh_ElemEdges` `XfMesh_EdgeNodes` `XfMesh_AskEdgeAdjacency` `XfMesh_DomainNums` `XfMesh_DomainElems` `XfMesh_AskFaceAdjacency`）⇒ 22 篇 B-03「单元→节点映射」的**实现**闭合",
-      "status": "ready",
+      "status": "blocked",
       "priority": 2,
       "owner": null,
       "source": "22 篇 §3.2.1 B-03（契约已闭合，**实现仍为桩**）+ 19 篇 S2 退出条件 2.1",
@@ -6538,10 +6535,8 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① **10 个入口全部**由真实实现承担（`gen_stub --check` 的「真实实现」计数 +10，桩计数 −10）② `src/Mesh/Topology/Stub.cpp` **同批删除**（该头公共入口全部由真实实现承担 ⇒ 否则链接期重复符号）③ 断言锚对齐 18 篇 F3 各行（判定标准与断言锚逐条对应）④ 新建 `tests/Unit/Mesh/TestTopology.cpp` 并给出**断言数与失败数实测**⑤ ABI 快照**逐字节不变**（sha256 前后一致）⑥ 严格告警集**零告警**",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　⚠ **2026-10-23 负责人合并 B 进本项**：原 A/B 两批拆同一头（`Mesh/Topology.h`）⇒ ① **镜像命名纪律**要求「同一头 ⇒ 同一实现文件」⇒ 拆两个 .cpp 与该纪律抵触；② `Stub.cpp` 的删除须**同批接线** ⇒ 拆批会让中间态出现「桩已删但只实现一半」⇒ **链接失败**；③ 合并后单头单文件 ⇒ 链接期无歧义。⇒ **B 项已结案（并入本项）**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**（接线由负责人在集成批统一做 ⇒ 组员在隔离副本里改）。",
-      "blockedBy": [
-        "S2-MESH-CORE"
-      ]
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　⚠ **2026-10-23 负责人合并 B 进本项**：原 A/B 两批拆同一头（`Mesh/Topology.h`）⇒ ① **镜像命名纪律**要求「同一头 ⇒ 同一实现文件」⇒ 拆两个 .cpp 与该纪律抵触；② `Stub.cpp` 的删除须**同批接线** ⇒ 拆批会让中间态出现「桩已删但只实现一半」⇒ **链接失败**；③ 合并后单头单文件 ⇒ 链接期无歧义。⇒ **B 项已结案（并入本项）**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**（接线由负责人在集成批统一做 ⇒ 组员在隔离副本里改）。\n【2026-10-24 裁定 246 · 族闸门实测】负责人逐入口扫描冻结头散文 + 读 `src/Mesh/Mesh/MeshCore.cpp` 实现 ⇒ **族前置已从「推测」升级为「实测」**：`:197` `mi.elems = elems; // **借用**（本批不解引用）` + `:200` `mi.nodeNumsPerElem = 0; // **未知**（冻结签名未给族参数 ⇒ 不推断）⇒ ⇒ **凡须「读连接表」或「按族分派」的入口，在当前公共面下不可实现**（不是难，是数据不在）⇒ ⇒ **承载项 = `ELEM-BEAM-CONTRACT-BATCH`**（它**独占 `include/XF/Mesh/Mesh.h`** ⇒ 族参数只能在那一个公共面窗口落地 ⇒ **不得另立窗口**）⇒ ⇒ ⚠ **该窗口落地前，本项不得派工**（否则重演「连续两任组员停滞」· 裁定 224 ①）⇒ ⇒ ⚠ **不得由实现层按节点数猜族**（TET4/QUAD4 同 4 节点 ⇒ 必然歧义）⇒ ⇒ `nodeNumsPerElem = 0` 这个「如实置未知」是**正确**的，**不得**改成任何猜出来的值。",
+      "blockedBy": ["ELEM-BEAM-CONTRACT-BATCH"]
     },
     {
       "id": "S2-MESH-TOPOLOGY-B",
@@ -6581,10 +6576,7 @@
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.4 + 实测：8 入口全为桩",
-      "owns": [
-        "src/Mesh/Renumber/",
-        "tests/Unit/Mesh/TestRenumber.cpp"
-      ],
+      "owns": ["src/Mesh/Renumber/", "tests/Unit/Mesh/TestRenumberDefaults.cpp"],
       "readScope": [
         "include/XF/<目标头>.h（**全文**，只读 —— 这是冻结契约，逐条实现，不得改）",
         "txt/XF/05_网格与离散化设计.md（**只读与本族直接相关的段落**，按 grep 定位，不得通读全篇）",
@@ -6598,8 +6590,8 @@
         "python3 tools/depscan.py --root .",
         "python3 tools/abi.py --check --root ."
       ],
-      "acceptCriteria": "① 8 个入口全部真实实现 ② **判据（已按裁定 A 订正）**：重排后**填充 `nnz(L)` 下降 ≥ 2×**（**不是**带宽 —— 05 篇明写「XF 不做为带宽优化的 RCM，带宽不是目标」⇒ 带宽只作观察量，不判红）③ **判据须可复算**：直接复用**已落地**的 L2 引擎 `XfOrder_EstimateFill` / `XfOrder_AskStats`（`src/Linalg/Ordering/Ordering.cpp`）算填充 ⇒ **不得**另造一套口径 ④ 置换**可逆**且幂等（重排两次 = 重排一次，逐位相同） ⑤ 排序**单线程、无哈希序依赖**（不变式 4 / 23 篇） ⑥ ABI 零漂移 ⑦ 严格告警集零告警",
-      "notes": "2026-10-23 由负责人登记。⚠ **2026-10-23 裁决 A 订正判据**：原判据写「带宽下降 ≥2×」⇒ 与 05 篇「**带宽不是目标**」正面冲突 ⇒ 改为**填充 nnz(L) 下降 ≥2×**（与 22 篇 B-05 的「因子增 2–4×」同口径）。⚠ **判据只许变严**：本项是把**不可执行**的判据换成正本口径的可执行判据，**不是**放宽（判据方向从「带宽」换到「填充」是**换指标**，不是降标准）。⚠ ⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。",
+      "acceptCriteria": "① ★ **R1 范围（裁定 246 拆批）** = `XfRenumber_Defaults` **单入口**真实实现（**纯选项默认值 · 与网格无关 ⇒ 当前公共面下可实现**）② **出参写 `structSize`**（`opts->structSize = sizeof(XfRenumberOpts)`）③ ★ **`opts->arena` 保持 `nullptr`**（冻结头 `:109-110` 明写「不会被本函数填」⇒ XF 无全局状态）④ **默认值逐项核对冻结头散文**：`method = XF_ORDER_AUTO` + `domainContiguous = 1`（头注 `:106` 明写）⇒ 给出「冻结头默认 ↔ 实现」的逐项对照（**不一致处如实登记，不改公共头**）⑤ **失败即「无此结果」**（哨兵值断言：`opts == NULL` ⇒ `XF_BAD_PARAM` 且出参保持原值）⑥ **ABI 快照逐字节不变**（sha256 前后一致）⑦ **严格告警集零告警**⑧ ★ **阳性对照**：撤实现只留桩 ⇒ 本套件**必须变红**（给出 `asserts=N failed=M` 实测）⑨ 新建 `tests/Unit/Mesh/TestRenumberDefaults.cpp`（断言锚对齐本入口 · 按入口名组织）⑩ 交付 `xf_mesh` SOURCES 新片段（**逐行显式路径**）⚠ ★ **R2（其余 7 入口：`XfMesh_Renumber` / `XfMesh_RenumberDof` / `XfMesh_AskPermutation` / `XfDofMap_AskPermutation` / `XfMesh_AskProfile` / `XfDofMap_AskDomainRange` / `XfDofMap_AskProfile`）本批不做** —— 它们须**读连接表 / 按族分派**（填充 `nnz(L)` 与重排的邻接图来自连接表；DOF 映射的族语义同缺）⇒ ⇒ 而 `src/Mesh/Mesh/MeshCore.cpp:197` 明写连接表「**借用 · 本批不解引用**」、`:200` 明写 `nodeNumsPerElem = 0`（**未知**）⇒ ⇒ ⇒ **R2 的前置 = `ELEM-BEAM-CONTRACT-BATCH` 公共面窗口**（状态 blocked）⇒ ⇒ **R2 另批**⚠ **R2 的填充判据（已按裁定 A 订正 · 保留在此供 R2 使用）**：重排后**填充 `nnz(L)` 下降 ≥ 2×**（**不是带宽** —— 05 篇明写「XF 不做为带宽优化的 RCM，带宽不是目标」⇒ 带宽只作观察量，不判红）⇒ 且判据须**可复算**：直接复用已落地的 L2 引擎 `XfOrder_EstimateFill` / `XfOrder_AskStats`（`src/Linalg/Ordering/Ordering.cpp`）算填充 ⇒ **不得**另造一套口径",
+      "notes": "2026-10-23 由负责人登记。⚠ **2026-10-23 裁决 A 订正判据**：原判据写「带宽下降 ≥2×」⇒ 与 05 篇「**带宽不是目标**」正面冲突 ⇒ 改为**填充 nnz(L) 下降 ≥2×**（与 22 篇 B-05 的「因子增 2–4×」同口径）。⚠ **判据只许变严**：本项是把**不可执行**的判据换成正本口径的可执行判据，**不是**放宽（判据方向从「带宽」换到「填充」是**换指标**，不是降标准）。⚠ ⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n【2026-10-24 裁定 246 · 族闸门实测】负责人逐入口扫描冻结头散文 + 读 `src/Mesh/Mesh/MeshCore.cpp` 实现 ⇒ **族前置已从「推测」升级为「实测」**：`:197` `mi.elems = elems; // **借用**（本批不解引用）` + `:200` `mi.nodeNumsPerElem = 0; // **未知**（冻结签名未给族参数 ⇒ 不推断）⇒ ⇒ **凡须「读连接表」或「按族分派」的入口，在当前公共面下不可实现**（不是难，是数据不在）⇒ ⇒ **承载项 = `ELEM-BEAM-CONTRACT-BATCH`**（它**独占 `include/XF/Mesh/Mesh.h`** ⇒ 族参数只能在那一个公共面窗口落地 ⇒ **不得另立窗口**）⇒ ⇒ ⚠ **该窗口落地前，本项不得派工**（否则重演「连续两任组员停滞」· 裁定 224 ①）⇒ ⇒ ⚠ **不得由实现层按节点数猜族**（TET4/QUAD4 同 4 节点 ⇒ 必然歧义）⇒ ⇒ `nodeNumsPerElem = 0` 这个「如实置未知」是**正确**的，**不得**改成任何猜出来的值。",
       "blockedBy": [
         "S2-MESH-CORE"
       ]
@@ -6607,7 +6599,7 @@
     {
       "id": "S2-MESH-SEW",
       "title": "S2 实现·批次 6：`Mesh/Sew.h` 全部 7 个入口（`XfSew_Defaults` `XfMesh_Sew` `XfMesh_AskSewReport` `XfMesh_AskBoundaryFaces` `XfMesh_AskFreeEdges` `XfMesh_AskFaceOrientation` `XfMesh_AskBrokenFaces`）⇒ 19 篇 S2 退出条件 2.2 网格缝合",
-      "status": "ready",
+      "status": "blocked",
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.2 + 实测：7 入口全为桩",
@@ -6629,10 +6621,8 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 7 个入口全部真实实现 ② 容差**唯一来源**是 `Math/Value.h` 的 `XfTolSet`（头注释明写）⇒ 不得自造容差 ③ 未缝合 ⇒ 报 `XF_MESH_NOT_SEWN` 且**不写出参** ④ 破面清单与自由边清单须**自洽**⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　📌 **2026-10-23 承接（裁定 224 ②）**：本批**增列** `XfMesh_AskFaceAdjacency`（`include/XF/Mesh/Mesh.h:295`）—— 面邻接是**缝合产物**（`Create` 后无面）⇒ 且面模板需要**单元族** ⇒ 而 `XfMesh_Create` 的冻结签名**没有族参数**⇒ ⇒ 本批落地时若族参数仍未冻结 ⇒ 只能按**族无关**方式（通用面提取）或**继续挂起**。",
-      "blockedBy": [
-        "S2-MESH-CORE"
-      ]
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　📌 **2026-10-23 承接（裁定 224 ②）**：本批**增列** `XfMesh_AskFaceAdjacency`（`include/XF/Mesh/Mesh.h:295`）—— 面邻接是**缝合产物**（`Create` 后无面）⇒ 且面模板需要**单元族** ⇒ 而 `XfMesh_Create` 的冻结签名**没有族参数**⇒ ⇒ 本批落地时若族参数仍未冻结 ⇒ 只能按**族无关**方式（通用面提取）或**继续挂起**。\n【2026-10-24 裁定 246 · 族闸门实测】负责人逐入口扫描冻结头散文 + 读 `src/Mesh/Mesh/MeshCore.cpp` 实现 ⇒ **族前置已从「推测」升级为「实测」**：`:197` `mi.elems = elems; // **借用**（本批不解引用）` + `:200` `mi.nodeNumsPerElem = 0; // **未知**（冻结签名未给族参数 ⇒ 不推断）⇒ ⇒ **凡须「读连接表」或「按族分派」的入口，在当前公共面下不可实现**（不是难，是数据不在）⇒ ⇒ **承载项 = `ELEM-BEAM-CONTRACT-BATCH`**（它**独占 `include/XF/Mesh/Mesh.h`** ⇒ 族参数只能在那一个公共面窗口落地 ⇒ **不得另立窗口**）⇒ ⇒ ⚠ **该窗口落地前，本项不得派工**（否则重演「连续两任组员停滞」· 裁定 224 ①）⇒ ⇒ ⚠ **不得由实现层按节点数猜族**（TET4/QUAD4 同 4 节点 ⇒ 必然歧义）⇒ ⇒ `nodeNumsPerElem = 0` 这个「如实置未知」是**正确**的，**不得**改成任何猜出来的值。",
+      "blockedBy": ["ELEM-BEAM-CONTRACT-BATCH"]
     },
     {
       "id": "S2-MESH-REPAIR",
@@ -6641,10 +6631,7 @@
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.2 + 实测：8 入口全为桩",
-      "owns": [
-        "src/Mesh/Repair/",
-        "tests/Unit/Mesh/TestRepair.cpp"
-      ],
+      "owns": ["src/Mesh/Repair/", "tests/Unit/Mesh/TestRepairDefaults.cpp"],
       "readScope": [
         "include/XF/<目标头>.h（**全文**，只读 —— 这是冻结契约，逐条实现，不得改）",
         "txt/XF/05_网格与离散化设计.md（**只读与本族直接相关的段落**，按 grep 定位，不得通读全篇）",
@@ -6658,8 +6645,8 @@
         "python3 tools/depscan.py --root .",
         "python3 tools/abi.py --check --root ."
       ],
-      "acceptCriteria": "① 8 个入口全部真实实现 ② **依赖 `Mesh/Sew.h` 的缝合入口与破面清单**（头注释明写）⇒ ⇒ **必须串行于 `S2-MESH-SEW`** ③ 重复节点 ⇒ 报 `XF_MESH_DUPLICATE`；负雅可比 ⇒ `XF_MESH_DEGENERATE`；非流形边 ⇒ `XF_MESH_NON_MANIFOLD`（18 篇 F1-13）④ 修复日志与「待办动作」清单**必须与实际改动一致**（不得报告未发生的修复）⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。",
+      "acceptCriteria": "① ★ **R1 范围（裁定 246 拆批）** = `XfRepair_Defaults` **单入口**真实实现（**纯选项默认值 · 与网格无关 ⇒ 当前公共面下可实现**）② **出参写 `structSize`**（`opts->structSize = sizeof(XfRepairOpts)`）③ ★ **`opts->arena` 保持 `nullptr`**（XF 无全局状态 ⇒ 调用方自己填）④ ★ **合并容差的唯一来源是 `Math/Value.h` 的 `XfTol_Defaults`**（冻结头 `Repair.h:54` 已 include `XF/Math/Value.h`；头注「合并容差取自 `XfTol_Defaults` 的 `pos` 档」）⇒ ⇒ **不得自造容差**⇒ ⇒ 须**实际调用** `XfTol_Defaults` 取 `pos` 档（⇒ ⇒ `xf_mesh` 须链 `xf_math`；若未链 ⇒ **如实报告**，不得抄一个数）⑤ **默认值逐项核对冻结头散文** ⇒ 给出逐项对照（**不一致处如实登记，不改公共头**）⑥ **失败即「无此结果」**（哨兵值断言：`opts == NULL` ⇒ `XF_BAD_PARAM` 且出参保持原值）⑦ **ABI 快照逐字节不变**（sha256 前后一致）⑧ **严格告警集零告警**⑨ ★ **阳性对照**：撤实现只留桩 ⇒ 本套件**必须变红**（给出 `asserts=N failed=M` 实测）⑩ 新建 `tests/Unit/Mesh/TestRepairDefaults.cpp`（断言锚对齐本入口 · 按入口名组织）⑪ 交付 `xf_mesh` SOURCES 新片段（**逐行显式路径**）⚠ ★ **R2（其余 7 入口：`XfMesh_Repair` / `XfMesh_AskRepairLog` / `XfMesh_AskMergedNodes` / `XfMesh_AskPendingActions` / `XfMesh_AskDegenerateElems` / `XfMesh_AskNodeMap` / `XfMesh_AskRegionId`）本批不做** —— 它们须**读连接表 / 按族分派**（缝合入口与破面清单依赖 `Mesh/Sew.h`；退化单元判定按族；面定向按族）⇒ ⇒ ⇒ **R2 的前置 = `ELEM-BEAM-CONTRACT-BATCH` 公共面窗口**（状态 blocked）⇒ ⇒ **R2 另批**⚠ R2 另须串行于 `S2-MESH-SEW`（本项原 acceptCriteria ② · 依赖缝合入口与破面清单）",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n【2026-10-24 裁定 246 · 族闸门实测】负责人逐入口扫描冻结头散文 + 读 `src/Mesh/Mesh/MeshCore.cpp` 实现 ⇒ **族前置已从「推测」升级为「实测」**：`:197` `mi.elems = elems; // **借用**（本批不解引用）` + `:200` `mi.nodeNumsPerElem = 0; // **未知**（冻结签名未给族参数 ⇒ 不推断）⇒ ⇒ **凡须「读连接表」或「按族分派」的入口，在当前公共面下不可实现**（不是难，是数据不在）⇒ ⇒ **承载项 = `ELEM-BEAM-CONTRACT-BATCH`**（它**独占 `include/XF/Mesh/Mesh.h`** ⇒ 族参数只能在那一个公共面窗口落地 ⇒ **不得另立窗口**）⇒ ⇒ ⚠ **该窗口落地前，本项不得派工**（否则重演「连续两任组员停滞」· 裁定 224 ①）⇒ ⇒ ⚠ **不得由实现层按节点数猜族**（TET4/QUAD4 同 4 节点 ⇒ 必然歧义）⇒ ⇒ `nodeNumsPerElem = 0` 这个「如实置未知」是**正确**的，**不得**改成任何猜出来的值。",
       "blockedBy": [
         "S2-MESH-SEW"
       ]

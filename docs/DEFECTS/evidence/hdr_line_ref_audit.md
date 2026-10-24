@@ -1842,3 +1842,296 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && bash build/stale-b3/run_gates.sh'
 6. ⚠ **并发态**：仓内另有他人未跟踪产物（`docs/BENCH/flops-model.txt` · `docs/DEFECTS/evidence/cov_anchor_remap.md` · `docs/DEFECTS/evidence/flops_model_note.md` · `src/Elem/ElemKernel/ElemKernelCore.cpp` · `tests/Unit/Elem/`）⇒ **均非本批所写**，本批**未触碰**。
    ⇒ 本批**只改 2 个文件**（`fatigue_curve_channel.md` · 本文件），**未** `git add` / `commit` / `push`。
 
+## 14. 订正执行记录 —— `DOC-LINE-REF-STALE` **批 4**（目标头 `Sparse.h` / `Convergence.h` · **只审计 · 未改目标文档**）
+
+> **性质**：**批 4 审计件**（实测清单 + 逐处判定 + 处置建议）⇒ **未改任何目标文档**。
+> **写面**：**仅本文件追加 §14**（§11 / §12 / §13 **逐字未改**）⇒ **未改**任何公共头 / 源文件 / 目标文档 / 门禁工具。
+> **目标头**：`include/XF/Linalg/Sparse.h`（HEAD **553** 行）· `include/XF/Solver/Convergence.h`（HEAD **281** 行）。
+> **基准 commit**：HEAD `9ab368be71a3233f955c23aff314d3ecb83a72c6`（观测 2026-10-24 · WSL）· **暂存脚本**：`build/task_b4/{extract_refs,measure,gen_sec14,append_sec14,verify}.py`（`build/` 已 gitignore ⇒ 不进仓）。
+
+### 14.0 一句话结论
+
+| 桶 | 处数 | 本批处置 |
+|---|---:|---|
+| **改指**（活指针漂移 · 被引内容在 HEAD 逐字存在且唯一可定位） | **87** | 建议**只改行号**（结论文字一字不动）· **本批未落**（§14.5-①） |
+| **保留**（内容已消失 / 已变形 / 候选不唯一 / 越界 / 强 D 轴取证快照） | **76** | **原样保留** + 逐处说明 HEAD 现状 |
+| **无须动**（HEAD 同号内容仍逐字命中） | **119** | **一行未改** |
+
+⇒ **目标文档 32 份 > 1** ⇒ 依派工纪律「目标文档多于 1 个 ⇒ **只做审计报告**」⇒ ⇒ **本批未改任何目标文档**，逐处清单交回负责人**分批**。
+
+⚠ **三条体例**（严格照裁定 240 执行 · **未放宽任何判据**）：① **自述基线优先**（裁定 240 ①）⇒ 逐文档先判「是否自述行号基线」（§14.1）⇒ **强 D 轴一律不改指**；② **逐处分类**（裁定 240 ②）⇒ 同一文档内两种引用可并存 ⇒ 本表**逐处**给处置；③ **改即造假的拒绝逐处留证**（裁定 240 ③）⇒ 每处「保留」都带 HEAD 实测依据。 **量具口径**：**基线 commit 取法** = 自述基线优先，未自述则取该文档末次改动 commit（若该末次改动**本身**是本族行号订正批 ⇒ 取其**父提交**，避开被订正批污染的写入态）；**内容状态量具** = 去注释语义块匹配 + flat 文本匹配 + 标识符序列存活检测（**不按逐字全等** ⇒ 否则 `ILL_COND` → `XF_LINALG_ILL_COND` 这类**族码改名**会被误判成「内容已消失」）。
+
+### 14.1 目标文档清单与**自述基线判定**
+
+> **三档强度**：**强** = 自述「**全部行号**以某 commit / 取证基线为准」⇒ **取证快照 ⇒ 绝不改指**；**弱** = 自述「成稿时刻 / 脚本运行时刻为准」⇒ **时点快照 ⇒ 逐处判**（内容仍在 HEAD 且唯一 ⇒ 可改指；已变 ⇒ 保留）；**无** = 未自述 ⇒ **活指针 ⇒ 可改指**。
+
+| # | 文档 | 自述基线 | 基线 commit | 处数 | 改指 | 保留 | 无须动 | 依据（文档自述原文） |
+|---:|---|---|---|---:|---:|---:|---:|---|
+| 1 | `abi_enum_comment_stale_refs.md` | **强** | `cd0a2868` | 4 | 0 | 0 | 4 | L6-7「⇒ **本报告全部行号均以该 commit 的工作树内容为准**」 |
+| 2 | `abi_fl_dim_value.md` | **强** | `7ecbb41` | 1 | 0 | 0 | 1 | L9 表「**基准 commit** = `7ecbb41`」 |
+| 3 | `bench_gate_baseline.md` | **弱** | `658466c9` | 1 | 0 | 0 | 1 | L5「**被测提交** = `658466c9`」 |
+| 4 | `codename_family_policy.md` | **弱** | `f065aa2` | 1 | 0 | 0 | 1 | L8「取证基线：`HEAD = f065aa2`」 |
+| 5 | `convergence_pure_impl.md` | **弱** | — | 3 | 0 | 3 | 0 | L323「⇒ **本报告的行号以成稿时刻为准**」 |
+| 6 | `convergence_rule_gaps.md` | **弱** | `b88f1da` | 54 | 35 | 14 | 5 | L9「⇒ **本报告的行号以 §10.3 自证脚本运行时刻为准**」 |
+| 7 | `cov_refresh_stable.md` | **无** | — | 2 | 0 | 0 | 2 | 无行号基线声明 |
+| 8 | `dense_contract_cases_v1.md` | **弱** | — | 3 | 1 | 1 | 1 | L162「核对时点：2026-10-20（本文档写作时）」+ L166「引用一律以**符号名**为准，行号只作定位辅助」 |
+| 9 | `dense_contract_research.md` | **强** | — | 37 | 0 | 28 | 9 | L35-36「⇒ 本报告的全部行号与语义**以 rev4 为准**」 |
+| 10 | `doc_fake_field_name.md` | **无** | — | 7 | 0 | 2 | 5 | 无行号基线声明 |
+| 11 | `eigen_general_design.md` | **弱** | — | 9 | 0 | 0 | 9 | L85「其余内容仍是**当时的实测快照**」 |
+| 12 | `eigen_general_precheck.md` | **弱** | — | 4 | 1 | 0 | 3 | L260「其余内容仍是**当时的实测快照**」 |
+| 13 | `eigen_general_seam.md` | **弱** | — | 3 | 1 | 0 | 2 | L16「**HEAD 基线树**」 |
+| 14 | `fatigue_family_ruling_candidates.md` | **强** | `e859696` | 2 | 0 | 0 | 2 | L13「行号基准 = commit `e859696`」 |
+| 15 | `fatigue_family_wiring.md` | **强** | `d8e15cb` | 3 | 0 | 3 | 0 | L4-5「**全部行号均以该 commit 的工作区快照为准**」 |
+| 16 | `flops_model_note.md` | **强** | `181bc97` | 1 | 0 | 0 | 1 | L14「推导时内核提交 `181bc97`」 |
+| 17 | `g14_b_class_plan.md` | **弱** | — | 10 | 2 | 3 | 5 | L14「行号以本文件成稿时为准」+ L299「`Sparse.h` 行号是**本批成稿时的快照**」 |
+| 18 | `g14_warning_ledger.md` | **无** | — | 7 | 3 | 2 | 2 | 无行号基线声明（批 2 已落地 48 处订正） |
+| 19 | `g15_pm001_ledger.md` | **弱** | `f71f358` | 4 | 4 | 0 | 0 | L14「HEAD = **`f71f358`**」+ L18「⇒ **本表行号以成稿时刻为准**」 |
+| 20 | `hdr_line_ref_audit.md` | — | — | 29 | 0 | 4 | 25 | **登记册自身**（§11.1 边界③：只登记、不改） |
+| 21 | `ilu_negpivot.md` | **无** | — | 2 | 0 | 0 | 2 | 无行号基线声明 |
+| 22 | `ilu_sym_gate_proposal.md` | **无** | — | 16 | 4 | 1 | 11 | 无行号基线声明 |
+| 23 | `ilu_symmetry.md` | **无** | — | 2 | 2 | 0 | 0 | 无行号基线声明 |
+| 24 | `l8_ctx_impl.md` | **弱** | `7b580dd` | 1 | 1 | 0 | 0 | L3「快照 · HEAD = `7b580dd`」 |
+| 25 | `l8_ctx_source_design.md` | **弱** | `5e0af54` | 15 | 11 | 4 | 0 | L3「快照 · HEAD = `5e0af54`」 |
+| 26 | `math_noconverge_scope.md` | **弱** | `bf17ec3` | 3 | 3 | 0 | 0 | L3「HEAD = `bf17ec3`」+ L4「⇒ **本报告行号以成稿时刻为准**」 |
+| 27 | `order_bw_independent.md` | **弱** | — | 1 | 0 | 0 | 1 | L6「⚠ 该行号为**写报告时**的行号」 |
+| 28 | `result_structsize_audit.md` | **强** | `3505de8` | 3 | 0 | 0 | 3 | L9「> **取证基线**：`master` @ `3505de8`」 |
+| 29 | `result_structsize_batch_scope.md` | **强** | `cc24ef3` | 1 | 0 | 0 | 1 | L11「> **取证基线**：`master` @ `cc24ef3`」 |
+| 30 | `ruling_renumber_occurrences.tsv` | — | — | 26 | 0 | 7 | 19 | L1「基准 commit 80a9d34」· 逐字引用 `queue.json`（决策链不可篡改） |
+| 31 | `s2_scope_ruling.md` | **无** | — | 1 | 0 | 0 | 1 | L6「行号锚为**实测当前行号**」 |
+| 32 | `solver_fault_outlet.md` | **弱** | `11e3403` | 26 | 19 | 4 | 3 | L3「HEAD = `11e3403`」+ L4「⇒ **本报告行号以成稿时刻为准**」 |
+
+- **强 D 轴 ⇒ 一律不改指**（行号按设计锁定在基线态 ⇒ 改指 = 篡改取证记录 = 造假）⇒ 本批**只登记** + 说明 HEAD 现状；**弱 / 无 D 轴 ⇒ 逐处判**：被引内容在 HEAD **仍在且唯一** ⇒ 可改指，**已变 / 已消失 / 不唯一** ⇒ 保留；**登记册自身 / 台账 ⇒ 永不属可改目标**（§11.1 边界③ + 决策链不可篡改）⇒ **只登记**。
+
+### 14.2 逐处引用清单（**282 处 / 188 组** · 文档行 + 引用原文 + 处置 + 依据）
+
+> **分组口径**：同一文档内**引用串与处置均相同**的处合并为一行（`文档行` 列列全行号）⇒ 同一行出现两次者 = 该行含 2 处同形引用。**「处置」列**：**改指** = 建议只改行号 · **保留** = 原样保留（改指即造假）· **无须动** = 一行未改。**守恒自检见 §14.3**。
+
+| # | 文档 | 文档行 | 引用原文 | 断言文本 | 处置 | 依据（HEAD 实测） |
+|---:|---|---|---|---|---|---|
+| 1 | `abi_enum_comment_stale_refs.md` | 111 | `include/XF/Solver/Convergence.h:178-180` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 2 | `abi_enum_comment_stale_refs.md` | 112, 113, 250 | `Convergence.h:142` | XF_CMODE_NO_TRANSFER = 5 ///< 无接触力传递（刚体分离，罚过软） | **无须动** | 被引断言文本在 HEAD :142-142 逐字命中（同引用同处置 3 处） |
+| 3 | `abi_fl_dim_value.md` | 203 | `include/XF/Solver/Convergence.h:102` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 4 | `bench_gate_baseline.md` | 75 | `Sparse.h:498` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 5 | `codename_family_policy.md` | 129 | `Sparse.h:210` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 6 | `convergence_pure_impl.md` | 182 | `include/XF/Solver/Convergence.h:70-86` | XF_CONV_F_NONE = 0 · XF_CONV_F_DISPLACEMENT_CTRL = 14 | **保留** | 被引断言文本在 HEAD 命中 **2 处** [118, 132] ⇒ 候选不唯一 |
+| 7 | `convergence_pure_impl.md` | 191 | `Convergence.h:116-122` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :117-122 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 8 | `convergence_pure_impl.md` | 202 | `Convergence.h:193-201` | XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW | **保留** | 被引断言文本在 HEAD 命中 **2 处** [260, 261] ⇒ 候选不唯一 |
+| 9 | `convergence_rule_gaps.md` | 24, 41, 99, 119, 194 | `Convergence.h:138-157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :185-204（同引用同处置 5 处） |
+| 10 | `convergence_rule_gaps.md` | 40, 89, 129, 198 | `Convergence.h:129-135` | （纯定位器 · 无断言文本） | **保留** | 被引块仍在但**注释被改** ⇒ 行号已漂，唯一落于 :176（同引用同处置 4 处） |
+| 11 | `convergence_rule_gaps.md` | 40, 139, 360 | `Convergence.h:149` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :196-196（同引用同处置 3 处） |
+| 12 | `convergence_rule_gaps.md` | 41, 338 | `Convergence.h:139` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :186-186（同引用同处置 2 处） |
+| 13 | `convergence_rule_gaps.md` | 43, 90, 360 | `Convergence.h:35` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :42-42（同引用同处置 3 处） |
+| 14 | `convergence_rule_gaps.md` | 47, 269 | `Convergence.h:178` | 规则表见 `09 篇 §7.4`（15 条，按序求值命中即返回） · 15 条，按序求值命中即返回 | **保留** | 被引**断言文本已变形**（注释/散文被改）但被引块仍在 :234 ⇒ 改指即造假陈述 ⇒ **保留**（同引用同处置 2 处） |
+| 15 | `convergence_rule_gaps.md` | 92 | `Convergence.h:91` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :132-132 |
+| 16 | `convergence_rule_gaps.md` | 122, 155, 233, 304 | `Convergence.h:26-27` | 建议动作必须枚举化：批处理、优化内层、交互宿主都要能对建议动作做分支 | **无须动** | 被引断言文本在 HEAD :26-27 逐字命中（同引用同处置 4 处） |
+| 17 | `convergence_rule_gaps.md` | 151, 229, 250, 330, 363 | `Convergence.h:142` | XfConvergeAction action; ///< ③ 建议动作（枚举） | **改指** | 被引断言文本在 HEAD **唯一**命中 :182（同引用同处置 5 处） |
+| 18 | `convergence_rule_gaps.md` | 163, 280 | `Convergence.h:86` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :127-127（同引用同处置 2 处） |
+| 19 | `convergence_rule_gaps.md` | 166, 283 | `Convergence.h:93` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形（同引用同处置 2 处） |
+| 20 | `convergence_rule_gaps.md` | 176 | `Convergence.h:178-180` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :234-236 |
+| 21 | `convergence_rule_gaps.md` | 199 | `Convergence.h:148` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :195-195 |
+| 22 | `convergence_rule_gaps.md` | 203, 205 | `Convergence.h:156` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :203-203（同引用同处置 2 处） |
+| 23 | `convergence_rule_gaps.md` | 205 | `Convergence.h:29` | 规则表可被测试穷举 | **无须动** | 被引断言文本在 HEAD :29-29 逐字命中 |
+| 24 | `convergence_rule_gaps.md` | 212, 485 | `include/XF/Solver/Convergence.h:178-180` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :234-236（同引用同处置 2 处） |
+| 25 | `convergence_rule_gaps.md` | 212 | `Convergence.h:41` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 26 | `convergence_rule_gaps.md` | 241, 251 | `Convergence.h:37` | immutable（故障对象随分析存活，全程只读） | **改指** | 被引断言文本在 HEAD **唯一**命中 :44（同引用同处置 2 处） |
+| 27 | `convergence_rule_gaps.md` | 262 | `Convergence.h:83-99` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 28 | `convergence_rule_gaps.md` | 276 | `Convergence.h:178` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :234-234 |
+| 29 | `convergence_rule_gaps.md` | 281 | `Convergence.h:87` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :128-128 |
+| 30 | `convergence_rule_gaps.md` | 282 | `Convergence.h:88` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :129-129 |
+| 31 | `convergence_rule_gaps.md` | 282 | `Convergence.h:102-109` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 32 | `convergence_rule_gaps.md` | 284 | `Convergence.h:97` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :138-138 |
+| 33 | `convergence_rule_gaps.md` | 338 | `Convergence.h:165` | （纯定位器 · 无断言文本） | **保留** | 被引块（逐字）在 HEAD 命中 3 处 [199, 212, 236] ⇒ 候选不唯一 |
+| 34 | `convergence_rule_gaps.md` | 368 | `Convergence.h:70-86` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 35 | `convergence_rule_gaps.md` | 483 | `include/XF/Solver/Convergence.h:129-135` | （纯定位器 · 无断言文本） | **保留** | 被引块仍在但**注释被改** ⇒ 行号已漂，唯一落于 :176 |
+| 36 | `convergence_rule_gaps.md` | 484 | `include/XF/Solver/Convergence.h:138-157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :185-204 |
+| 37 | `convergence_rule_gaps.md` | 486 | `include/XF/Solver/Convergence.h:37` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :44-44 |
+| 38 | `cov_refresh_stable.md` | 146 | `Convergence.h:105` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 39 | `cov_refresh_stable.md` | 146 | `include/XF/Solver/Convergence.h:105-114` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 40 | `dense_contract_cases_v1.md` | 133 | `Sparse.h:312` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :440-440 |
+| 41 | `dense_contract_cases_v1.md` | 177 | `Sparse.h:24-32` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 42 | `dense_contract_cases_v1.md` | 177 | `Sparse.h:24` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 43 | `dense_contract_research.md` | 35, 566, 566 | `Sparse.h:24-32` | Solve 前做 1e-3 随机向量对称性抽查 · 2026-10-20 | **无须动** | 被引断言文本在 HEAD :24-32 逐字命中（同引用同处置 3 处） |
+| 44 | `dense_contract_research.md` | 35, 558 | `Sparse.h:239-245` | Solve 前做 1e-3 随机向量对称性抽查 · 2026-10-20 | **保留** | 被引断言文本在 HEAD 命中 **10 处** [26, 71, 91, 122, 137, 156] ⇒ 候选不唯一（同引用同处置 2 处） |
+| 45 | `dense_contract_research.md` | 35 | `Sparse.h:270-273` | Solve 前做 1e-3 随机向量对称性抽查 · 2026-10-20 | **保留** | 被引断言文本在 HEAD 命中 **10 处** [26, 71, 91, 122, 137, 156] ⇒ 候选不唯一 |
+| 46 | `dense_contract_research.md` | 36, 566, 566, 566, 568 | `Sparse.h:106` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形（同引用同处置 5 处） |
+| 47 | `dense_contract_research.md` | 42, 185, 270 | `Sparse.h:251-253` | （纯定位器 · 无断言文本） | **保留** | **强 D 轴（取证快照）⇒ 绝不改指**（改指即篡改取证记录）· 被引块（逐字）在 HEAD **唯一**落于 :440-442（同引用同处置 3 处） |
+| 48 | `dense_contract_research.md` | 44, 598 | `Sparse.h:126` | （纯定位器 · 无断言文本） | **保留** | **强 D 轴（取证快照）⇒ 绝不改指**（改指即篡改取证记录）· 被引块（逐字）在 HEAD **唯一**落于 :276-276（同引用同处置 2 处） |
+| 49 | `dense_contract_research.md` | 48, 598 | `Sparse.h:64-66` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 50 | `dense_contract_research.md` | 48 | `Sparse.h:57-70` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 51 | `dense_contract_research.md` | 144 | `Sparse.h:109` | （纯定位器 · 无断言文本） | **保留** | **强 D 轴（取证快照）⇒ 绝不改指**（改指即篡改取证记录）· 被引块（逐字）在 HEAD **唯一**落于 :259-259 |
+| 52 | `dense_contract_research.md` | 184 | `Sparse.h:266` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 53 | `dense_contract_research.md` | 196, 558, 613 | `Sparse.h:245` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形（同引用同处置 3 处） |
+| 54 | `dense_contract_research.md` | 197, 240 | `Sparse.h:24-32` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形（同引用同处置 2 处） |
+| 55 | `dense_contract_research.md` | 222 | `Sparse.h:258` | XfSolveReport* report | **保留** | 被引断言文本在 HEAD 命中 **2 处** [451, 493] ⇒ 候选不唯一 |
+| 56 | `dense_contract_research.md` | 316, 327 | `Sparse.h:274-276` | 单增量成本降至约 1/3 | **保留** | **强 D 轴（取证快照）⇒ 绝不改指**（改指即篡改取证记录）· 被引断言文本在 HEAD **唯一**命中 :489（同引用同处置 2 处） |
+| 57 | `dense_contract_research.md` | 318, 327 | `Sparse.h:17-22` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 58 | `dense_contract_research.md` | 335, 557 | `Sparse.h:285` | （纯定位器 · 无断言文本） | **保留** | **强 D 轴（取证快照）⇒ 绝不改指**（改指即篡改取证记录）· 被引块（逐字）在 HEAD **唯一**落于 :499-499（同引用同处置 2 处） |
+| 59 | `dense_contract_research.md` | 597 | `Sparse.h:107-112` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :257-262 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 60 | `dense_contract_research.md` | 601, 601 | `Sparse.h:246-250` | `XfIter_Solve`，待建 | **保留** | **强 D 轴（取证快照）⇒ 绝不改指**（改指即篡改取证记录）· 被引断言文本在 HEAD **唯一**命中 :437（同引用同处置 2 处） |
+| 61 | `dense_contract_research.md` | 624 | `include/XF/Linalg/Sparse.h:17-22` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 62 | `doc_fake_field_name.md` | 267, 390, 1039 | `include/XF/Linalg/Sparse.h:261` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 3 处） |
+| 63 | `doc_fake_field_name.md` | 296 | `include/XF/Solver/Convergence.h:105` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 64 | `doc_fake_field_name.md` | 407, 1023 | `include/XF/Solver/Convergence.h:163-169` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 65 | `doc_fake_field_name.md` | 1099 | `include/XF/Solver/Convergence.h:105-114` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :105-114 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 66 | `eigen_general_design.md` | 64 | `Sparse.h:238-246` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 67 | `eigen_general_design.md` | 77 | `Sparse.h:24-32` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 68 | `eigen_general_design.md` | 77 | `Sparse.h:231-236` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 69 | `eigen_general_design.md` | 78 | `Sparse.h:507-509` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 70 | `eigen_general_design.md` | 79 | `Sparse.h:452-455` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 71 | `eigen_general_design.md` | 80 | `Sparse.h:469-511` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 72 | `eigen_general_design.md` | 349 | `Sparse.h:250` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 73 | `eigen_general_design.md` | 350 | `Sparse.h:343` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 74 | `eigen_general_design.md` | 362 | `Sparse.h:64-66` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 75 | `eigen_general_precheck.md` | 262 | `include/XF/Linalg/Sparse.h:241` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 76 | `eigen_general_precheck.md` | 263 | `Sparse.h:507-509` | **算法族与存储对称性矛盾** | **改指** | 被引断言文本在 HEAD **唯一**命中 :461 |
+| 77 | `eigen_general_precheck.md` | 274 | `Sparse.h:24-32` | **对称性只由调用方声明，本层不推断、不抽查** | **无须动** | 被引断言文本在 HEAD :24-32 逐字命中 |
+| 78 | `eigen_general_precheck.md` | 279 | `include/XF/Linalg/Sparse.h:40-41` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 79 | `eigen_general_seam.md` | 43 | `include/XF/Linalg/Sparse.h:39-42` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 80 | `eigen_general_seam.md` | 174 | `Sparse.h:460` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :492-492 |
+| 81 | `eigen_general_seam.md` | 315 | `Sparse.h:43` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 82 | `fatigue_family_ruling_candidates.md` | 88 | `Convergence.h:117-133` | XF_CONV_F_NONE=0 · XF_CONV_F_DISPLACEMENT_CTRL=14 | **无须动** | 被引断言文本在 HEAD :117-133 逐字命中 |
+| 83 | `fatigue_family_ruling_candidates.md` | 89 | `Convergence.h:156` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 84 | `fatigue_family_wiring.md` | 317, 730 | `include/XF/Solver/Convergence.h:117-133` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :117-133 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明（同引用同处置 2 处） |
+| 85 | `fatigue_family_wiring.md` | 318 | `Convergence.h:146-160` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :146-160 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 86 | `flops_model_note.md` | 973 | `include/XF/Linalg/Sparse.h:391-395` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 87 | `g14_b_class_plan.md` | 134 | `Linalg/Sparse.h:290` | 本层无后端注册表 | **保留** | 被引断言文本在 HEAD 命中 **2 处** [117, 411] ⇒ 候选不唯一 |
+| 88 | `g14_b_class_plan.md` | 135 | `Linalg/Sparse.h:287` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 89 | `g14_b_class_plan.md` | 139 | `Linalg/Sparse.h:292` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 90 | `g14_b_class_plan.md` | 308 | `Sparse.h:265` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 91 | `g14_b_class_plan.md` | 308 | `Sparse.h:253-258` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :256-259 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 92 | `g14_b_class_plan.md` | 309 | `Sparse.h:287` | mat 非法返回 `XF_BAD_PARAM` | **改指** | 被引断言文本在 HEAD **唯一**命中 :162 |
+| 93 | `g14_b_class_plan.md` | 309 | `Sparse.h:282-285` | mat 非法返回 `XF_BAD_PARAM` | **改指** | 被引断言文本在 HEAD **唯一**命中 :162 |
+| 94 | `g14_b_class_plan.md` | 310 | `Sparse.h:298` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 95 | `g14_b_class_plan.md` | 310 | `Sparse.h:293-296` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 96 | `g14_b_class_plan.md` | 326 | `Sparse.h:239-241` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 97 | `g14_warning_ledger.md` | 129 | `Linalg/Sparse.h:290` | ⚠ **两者本层当前不可达**：本层无后端注册表 ⇒ 实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契… | **保留** | 被引断言文本在 HEAD 命中 **19 处** [73, 89, 91, 114, 122, 142] ⇒ 候选不唯一 |
+| 98 | `g14_warning_ledger.md` | 160 | `Linalg/Sparse.h:287` | 直解遇零/近零主元返回 `XF_LINALG_SINGULAR`（rev4 补入本矩阵） · rev4 补入本矩阵 | **保留** | 被引断言文本在 HEAD 命中 **2 处** [408, 470] ⇒ 候选不唯一 |
+| 99 | `g14_warning_ledger.md` | 164 | `Linalg/Sparse.h:292` | 矩阵/场句柄失效返回 `XF_STALE_HANDLE` | **改指** | 被引断言文本在 HEAD **唯一**命中 :413 |
+| 100 | `g14_warning_ledger.md` | 301 | `Linalg/Sparse.h:290` | **保留**以备后端接入后的语义，**删属改契约，须走 minor 提升 + 接口评审** | **改指** | 被引断言文本在 HEAD **唯一**命中 :412 |
+| 101 | `g14_warning_ledger.md` | 301 | `include/XF/Linalg/Sparse.h:289-292` | **保留**以备后端接入后的语义，**删属改契约，须走 minor 提升 + 接口评审** | **改指** | 被引断言文本在 HEAD **唯一**命中 :412 |
+| 102 | `g14_warning_ledger.md` | 302 | `include/XF/Linalg/Sparse.h:287` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 103 | `g14_warning_ledger.md` | 307 | `Sparse.h:71-96` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 104 | `g15_pm001_ledger.md` | 29 | `Linalg/Sparse.h:481-484` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :530-533 |
+| 105 | `g15_pm001_ledger.md` | 121, 133 | `Linalg/Sparse.h:366` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :408-408（同引用同处置 2 处） |
+| 106 | `g15_pm001_ledger.md` | 172 | `Linalg/Sparse.h:364-365` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :406-407 |
+| 107 | `hdr_line_ref_audit.md` | 444 | `include/XF/Solver/Convergence.h:2050` | （纯定位器 · 无断言文本） | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引行号 2050 > HEAD 该头 281 行 ⇒ 扑空 |
+| 108 | `hdr_line_ref_audit.md` | 459 | `include/XF/Linalg/Sparse.h:0` | （纯定位器 · 无断言文本） | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 109 | `hdr_line_ref_audit.md` | 604 | `include/XF/Linalg/Sparse.h:173` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 110 | `hdr_line_ref_audit.md` | 627, 690 | `include/XF/Solver/Convergence.h:154` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 111 | `hdr_line_ref_audit.md` | 628, 694 | `include/XF/Linalg/Sparse.h:456` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 112 | `hdr_line_ref_audit.md` | 632, 677 | `include/XF/Linalg/Sparse.h:364` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 113 | `hdr_line_ref_audit.md` | 670, 895 | `include/XF/Solver/Convergence.h:157` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 114 | `hdr_line_ref_audit.md` | 737 | `include/XF/Solver/Convergence.h:70` | NONE 的出参语义 | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引断言文本在 HEAD :70-70 逐字命中 |
+| 115 | `hdr_line_ref_audit.md` | 752 | `include/XF/Linalg/Sparse.h:312` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 116 | `hdr_line_ref_audit.md` | 765, 802 | `include/XF/Linalg/Sparse.h:239` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 117 | `hdr_line_ref_audit.md` | 766 | `include/XF/Linalg/Sparse.h:270` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 118 | `hdr_line_ref_audit.md` | 767, 812 | `include/XF/Linalg/Sparse.h:126` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 119 | `hdr_line_ref_audit.md` | 774 | `include/XF/Linalg/Sparse.h:109` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 120 | `hdr_line_ref_audit.md` | 778 | `include/XF/Linalg/Sparse.h:266` | **不静默降级** | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引断言文本在 HEAD 命中 **2 处** [426, 465] ⇒ 候选不唯一 |
+| 121 | `hdr_line_ref_audit.md` | 779 | `include/XF/Linalg/Sparse.h:251` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 122 | `hdr_line_ref_audit.md` | 781, 799, 816 | `include/XF/Linalg/Sparse.h:245` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 3 处） |
+| 123 | `hdr_line_ref_audit.md` | 792, 795 | `include/XF/Linalg/Sparse.h:285` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 124 | `hdr_line_ref_audit.md` | 814 | `include/XF/Linalg/Sparse.h:246` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 125 | `hdr_line_ref_audit.md` | 935 | `include/XF/Solver/Convergence.h:91` | （纯定位器 · 无断言文本） | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形 |
+| 126 | `hdr_line_ref_audit.md` | 936 | `include/XF/Solver/Convergence.h:138` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 127 | `ilu_negpivot.md` | 28, 116 | `Sparse.h:155` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 128 | `ilu_sym_gate_proposal.md` | 20, 120 | `Sparse.h:173` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 129 | `ilu_sym_gate_proposal.md` | 27, 70, 74, 148, 519 | `Sparse.h:24-32` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 5 处） |
+| 130 | `ilu_sym_gate_proposal.md` | 37 | `include/XF/Linalg/Sparse.h:173` | XF_MAT_SYMMETRIC = 1 | **改指** | 被引断言文本在 HEAD **唯一**命中 :259 |
+| 131 | `ilu_sym_gate_proposal.md` | 37 | `Sparse.h:152-158` | XF_MAT_SYMMETRIC = 1 | **改指** | 被引断言文本在 HEAD **唯一**命中 :259 |
+| 132 | `ilu_sym_gate_proposal.md` | 37 | `Sparse.h:155` | XF_MAT_SYMMETRIC = 1 | **改指** | 被引断言文本在 HEAD **唯一**命中 :259 |
+| 133 | `ilu_sym_gate_proposal.md` | 44 | `include/XF/Linalg/Sparse.h:39-41` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 134 | `ilu_sym_gate_proposal.md` | 86 | `Sparse.h:155` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 135 | `ilu_sym_gate_proposal.md` | 102 | `Sparse.h:157` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 136 | `ilu_sym_gate_proposal.md` | 173 | `include/XF/Linalg/Sparse.h:24-32` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 137 | `ilu_sym_gate_proposal.md` | 427 | `include/XF/Linalg/Sparse.h:152` | 矩阵对称性（由**调用方**声明，**本层只做抽样校验**） · 由**调用方**声明，**本层只做抽样校验** | **改指** | 被引断言文本在 HEAD **唯一**命中 :182 |
+| 138 | `ilu_sym_gate_proposal.md` | 493 | `Sparse.h:152` | 纯注释，ABI 中性 | **保留** | 被引断言文本在 HEAD 命中 **2 处** [181, 189] ⇒ 候选不唯一 |
+| 139 | `ilu_symmetry.md` | 132 | `include/XF/Linalg/Sparse.h:155` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :259-259 |
+| 140 | `ilu_symmetry.md` | 319 | `Sparse.h:155` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :259-259 |
+| 141 | `l8_ctx_impl.md` | 87 | `Convergence.h:126` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :179-179 |
+| 142 | `l8_ctx_source_design.md` | 83 | `Linalg/Sparse.h:263` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :305-305 |
+| 143 | `l8_ctx_source_design.md` | 124 | `Solver/Convergence.h:157` | XfSolver_AskFault(void* analysis, const XfConvergeFault** f… | **保留** | 被引断言文本在 HEAD 命中 **2 处** [44, 210] ⇒ 候选不唯一 |
+| 144 | `l8_ctx_source_design.md` | 141 | `Convergence.h:125-144` | （纯定位器 · 无断言文本） | **保留** | 被引块仍在但**注释被改** ⇒ 行号已漂，唯一落于 :178 |
+| 145 | `l8_ctx_source_design.md` | 179, 254, 300, 346, 383, 492 | `Convergence.h:157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :210-210（同引用同处置 6 处） |
+| 146 | `l8_ctx_source_design.md` | 219, 395 | `Convergence.h:126` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :179-179（同引用同处置 2 处） |
+| 147 | `l8_ctx_source_design.md` | 337 | `Convergence.h:58-67` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :105-114 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 148 | `l8_ctx_source_design.md` | 339 | `Convergence.h:171` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :233-233 |
+| 149 | `l8_ctx_source_design.md` | 340 | `Convergence.h:99-113` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :146-160 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 150 | `l8_ctx_source_design.md` | 528 | `include/XF/Solver/Convergence.h:157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :210-210 |
+| 151 | `math_noconverge_scope.md` | 84 | `include/XF/Solver/Convergence.h:157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :210-210 |
+| 152 | `math_noconverge_scope.md` | 121 | `Convergence.h:201` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :269-269 |
+| 153 | `math_noconverge_scope.md` | 129 | `Convergence.h:157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :210-210 |
+| 154 | `order_bw_independent.md` | 47 | `include/XF/Linalg/Sparse.h:286–288` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 155 | `result_structsize_audit.md` | 251, 308 | `Linalg/Sparse.h:384` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 156 | `result_structsize_audit.md` | 251 | `Linalg/Sparse.h:450` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 157 | `result_structsize_batch_scope.md` | 124 | `Linalg/Sparse.h:384` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 158 | `ruling_renumber_occurrences.tsv` | 106, 107 | `Solver/Convergence.h:154` | @warning | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引断言文本在 HEAD 命中 **4 处** [56, 206, 230, 250] ⇒ 候选不唯一（同引用同处置 2 处） |
+| 159 | `ruling_renumber_occurrences.tsv` | 130, 131, 132, 969 | `Convergence.h:125-144` | （纯定位器 · 无断言文本） | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块在 HEAD **无对应** ⇒ 内容已消失/已变形（同引用同处置 4 处） |
+| 160 | `ruling_renumber_occurrences.tsv` | 446, 447 | `Linalg/Sparse.h:456` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 161 | `ruling_renumber_occurrences.tsv` | 703 | `Convergence.h:70-86` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 162 | `ruling_renumber_occurrences.tsv` | 853 | `Linalg/Sparse.h:290` | 本层无后端注册表 | **保留** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引断言文本在 HEAD 命中 **2 处** [117, 411] ⇒ 候选不唯一 |
+| 163 | `ruling_renumber_occurrences.tsv` | 854 | `Linalg/Sparse.h:287` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 164 | `ruling_renumber_occurrences.tsv` | 856 | `Linalg/Sparse.h:292` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 165 | `ruling_renumber_occurrences.tsv` | 880 | `Linalg/Sparse.h:481-484` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 166 | `ruling_renumber_occurrences.tsv` | 887, 897, 898 | `Linalg/Sparse.h:366` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 3 处） |
+| 167 | `ruling_renumber_occurrences.tsv` | 911 | `Linalg/Sparse.h:364-365` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 168 | `ruling_renumber_occurrences.tsv` | 916, 921 | `Sparse.h:24-32` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 2 处） |
+| 169 | `ruling_renumber_occurrences.tsv` | 974, 983, 984, 990, 996, 997 | `Convergence.h:157` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂（同引用同处置 6 处） |
+| 170 | `ruling_renumber_occurrences.tsv` | 980 | `Convergence.h:126` | （纯定位器 · 无断言文本） | **无须动** | 登记册/台账 ⇒ **只登记、不改**（§11.1 边界③ / 决策链不可篡改）· 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 171 | `s2_scope_ruling.md` | 133 | `Linalg/Sparse.h:258-261` | （纯定位器 · 无断言文本） | **无须动** | 被引块（逐字）在 HEAD 同号仍在 ⇒ 指针未漂 |
+| 172 | `solver_fault_outlet.md` | 19 | `include/XF/Solver/Convergence.h:125-144` | （纯定位器 · 无断言文本） | **保留** | 被引块仍在但**注释被改** ⇒ 行号已漂，唯一落于 :178 |
+| 173 | `solver_fault_outlet.md` | 19, 40, 44, 82, 91, 118 | `Convergence.h:157` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :210-210（同引用同处置 6 处） |
+| 174 | `solver_fault_outlet.md` | 21, 147 | `Convergence.h:126` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :179-179（同引用同处置 2 处） |
+| 175 | `solver_fault_outlet.md` | 21, 46, 147 | `Convergence.h:152` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :205-205（同引用同处置 3 处） |
+| 176 | `solver_fault_outlet.md` | 21 | `include/XF/Linalg/Sparse.h:320` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :362-362 |
+| 177 | `solver_fault_outlet.md` | 33 | `Convergence.h:125-126` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :178-179 |
+| 178 | `solver_fault_outlet.md` | 34 | `Convergence.h:127-143` | （纯定位器 · 无断言文本） | **保留** | 被引块仍在但**注释被改** ⇒ 行号已漂，唯一落于 :180 |
+| 179 | `solver_fault_outlet.md` | 35 | `Convergence.h:36` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :43-43 |
+| 180 | `solver_fault_outlet.md` | 36 | `Convergence.h:37` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :44-44 |
+| 181 | `solver_fault_outlet.md` | 37, 95 | `Convergence.h:70-86` | XF_CONV_F_* | **无须动** | 被引断言文本在 HEAD :70-86 逐字命中（同引用同处置 2 处） |
+| 182 | `solver_fault_outlet.md` | 38 | `Convergence.h:99-113` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :146-160 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 183 | `solver_fault_outlet.md` | 93 | `Convergence.h:58-67` | （纯定位器 · 无断言文本） | **保留** | 被引块在 HEAD **已变形但标识符序列仍在** :105-114 （族码改名 / 枚举底层类型落地一类）⇒ 按裁定 240② 保留 + 说明 |
+| 184 | `solver_fault_outlet.md` | 95 | `Convergence.h:125-144` | XF_CONV_F_* | **无须动** | 被引断言文本在 HEAD :125-144 逐字命中 |
+| 185 | `solver_fault_outlet.md` | 111 | `Convergence.h:63-66` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :110-113 |
+| 186 | `solver_fault_outlet.md` | 156 | `Convergence.h:71` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :118-118 |
+| 187 | `solver_fault_outlet.md` | 157 | `Convergence.h:171` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :233-233 |
+| 188 | `solver_fault_outlet.md` | 164 | `include/XF/Solver/Convergence.h:201-202` | （纯定位器 · 无断言文本） | **改指** | 被引块（逐字）在 HEAD **唯一**落于 :269-270 |
+
+### 14.3 处置汇总 + **守恒自检**
+
+| 项 | 数 |
+|---|---:|
+| **改指** | **87** |
+| **保留** | **76** |
+| **无须动** | **119** |
+| **合计（引用处数）** | **282** |
+| 抽取器原始命中数（`extract_refs.py` → `TOTAL_REF_HITS`） | **282** |
+| 逐处清单「文档行」个数之和（`gen_sec14.py` 累加） | **282** |
+| 逐处清单**分组**数（文档 × 引用串 × 处置） | **188** |
+| 目标文档数 | **32** |
+| **守恒结论** | **✅ 相等（282 == 282）** |
+
+**内容状态分桶**（交叉核对 · `measure.py` v5 独立测得，与处置桶互校）：`AT_SAME_LINE` **119** · `MOVED_UNIQUE` **99** · `MOVED_AMBIG` **18** · `DEFORMED_EXISTS` **11** · `MOVED_COMMENT_EDIT` **8** · `CLAIM_EDITED` **2** · `GONE` **24** · `OOB` **1**（合计 **282**）。
+
+> **规模数字三件套**：**来源** = 本批 `build/task_b4/{extract_refs,measure}.py` 实测；**范围口径** = `docs/DEFECTS/evidence/` 全目录递归、`.md` + `.tsv`、引用形态 `[path]*(Sparse|Convergence).h:<N>[-<M>]`（**提取器排除本登记册自身 §14 段**，否则自引重复计数 ⇒ 282 → 470）；**复算命令** = `wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/task_b4/extract_refs.py && python3 build/task_b4/measure.py'`。
+
+### 14.4 复算命令（本批 · 可逐字重放）
+
+```bash
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/task_b4/extract_refs.py'   # ① 引用全集（命中数 = 282；提取器已排除本登记册自身 §14 段，避免自引重复计数）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/task_b4/measure.py'         # ② 逐处测量
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/task_b4/gen_sec14.py'       # ③ 本节重生成（幂等）
+wsl -e bash -lc "cd /mnt/e/MiniMax/XF && sed -n '127p' include/XF/Solver/Convergence.h"   # ④ 逐处复核
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/lint.py --root .'            # ⑤ 门禁（常规档；⚠ 禁 --strict）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/enccheck.py --root .'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/dispatch.py --check'
+```
+
+### 14.5 未决问题与反向风险（如实登记）
+
+1. ⚠ **本批只出清单、不改目标文档** —— 目标文档 **32** 份 > 1 ⇒ 依派工纪律「只做审计报告」⇒ **87 处「改指」建议尚未落盘** ⇒ ⇒ 须负责人**分批**（建议顺序：**无 D 轴**文档 → **弱 D 轴**逐份 → **强 D 轴**只补 HEAD 现状说明）。
+2. ⚠ **弱 D 轴（成稿时刻型）的处置口径待裁定** —— 本批按「**时点快照**」处理（内容仍在 HEAD 且唯一 ⇒ 仍判**改指**；已变 ⇒ **保留**）。⚠ 若裁定「成稿时刻型声明**也算**强 D 轴（绝不改指）」⇒ 本表**改指**类判定须重算（**只影响处置结论，不影响清单完整性**）。
+3. ⚠ **强 D 轴文档「一律不改」** —— 依裁定 240 ①，其行号是**取证快照** ⇒ 改指 = 篡改取证记录 = 造假 ⇒ 本批**只登记**（依据列给出 HEAD 现状）⇒ ⇒ **反向风险**：读者按这些行号去查**会扑空**，但这是**设计意图**（保住「当时核过、后来漂了」这条考古线索）⇒ 正确处置是**在文档内补一句 HEAD 现状说明**，**不是改行号**。
+4. ⚠ **「候选不唯一」的一律未自动改指** —— 凡 `MOVED_AMBIG` / `CLAIM_EDITED_AMBIG` ⇒ 一律判「**保留 · 须人工择一**」⇒ **不得**由工具自动改指。
+5. ⚠ **本批未覆盖**：其余目标头（`Oper.h` / `Precond.h` / `Iter.h` / `Ordering.h` / `Eigen.h` / `Backend.h` …）· **裸续引**形态（`:142` 式、省略头名）· `txt/XF/**` 与 `docs/` 其余子目录 ⇒ 均**留待后续批次**。
+6. ⚠ **并发态**：仓内另有他人未跟踪产物（`docs/BENCH/flops-model.txt` · `docs/DEFECTS/evidence/cov_anchor_remap.md` · `docs/DEFECTS/evidence/flops_model_note.md` · `src/Mesh/Symmetry/Symmetry*.cpp` · `tests/Unit/Mesh/TestSymmetry.cpp`）⇒ **均非本批所写**，本批**未触碰** ⇒ 本批**只改 1 个文件**（本文件），**未** `git add` / `commit` / `push`。
