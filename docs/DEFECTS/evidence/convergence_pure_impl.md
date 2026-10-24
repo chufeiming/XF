@@ -188,7 +188,7 @@
 
 | 编号 | 缺口 | 09 篇的位置 | 冻结头的事实 | 本项的代理 | 方向性偏差 |
 |---|---|---|---|---|---|
-| **G2** | 「主导自由度**零值**」不可判定 | §7.4 规则 1 | `XfDominantDof`（`Convergence.h:116-122`）**无值字段**；而设计资料 09:838-848 的同名结构体**有** `value`/`residual`/`residRatio` ⇒ 公共头把它们删了 | 零值子条件**放弃**（保留「数量 ≤ 8」，由结构体不变量保证）⇒ `TANGENT_SINGULAR` 一律给 `REVIEW_CONSTRAINT` | 与 09 篇 §9.3:1078-1079 给出的理由一致（「切线奇异不能用 cutback 解决 ⇒ 直接判 `REVIEW_CONSTRAINT`」）⇒ **方向保守** |
+| **G2** | 「主导自由度**零值**」不可判定 | §7.4 规则 1 | `XfDominantDof`（`Convergence.h:116-122`）**无值字段**；而设计资料 09:838-848 的同名结构体**有** `value`/`residual`/`residRatio` ⇒ 公共头把它们删了 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `d5a07d9`）**：本文行号以成稿时刻为准；成稿时该行号区间指向结构体 `XfDominantDof`（`dofId` / `domain` / `comp` / `elemId` / `gpId` 五字段，**无值字段**），至 HEAD 该区间已落在枚举 `XfConvergeFaultCode` 的开头（`typedef enum XfConvergeFaultCode : int {` 起），而 `XfDominantDof` 结构体仍在文件中（`typedef struct XfDominantDof {` 起，五字段未变）⇒ **本行结论不变，请按符号名核对、勿按行号**。 | 零值子条件**放弃**（保留「数量 ≤ 8」，由结构体不变量保证）⇒ `TANGENT_SINGULAR` 一律给 `REVIEW_CONSTRAINT` | 与 09 篇 §9.3:1078-1079 给出的理由一致（「切线奇异不能用 cutback 解决 ⇒ 直接判 `REVIEW_CONSTRAINT`」）⇒ **方向保守** |
 | **G3** | 「**churn 率** > 50%」不可判定 | §7.4 规则 4 | 结构体**无接触翻转统计**；而 09 篇 §7.5 的样例报告里有「接触翻转率 76%」这一行 ⇒ **该行不可由冻结结构体生成** | churn 率代理 = `cutbackCount / tryNums` | 在 09 篇 §7.5 的样例故障上给出 0.75 ⇒ 命中规则 4 ⇒ 与样例报告的 `Action` 一致 ✓（§2.1 自证） |
 | **G4** | 「`maxCutback`」不在故障里 | §7.4 规则 7 | `maxCutback` 是**步选项**（`include/XF/Solver/Analysis.h:102`），不在 `XfConvergeFault` 里 | 用 09 篇 §6 默认表的 `maxCutback = 5`（txt/XF/09:561）⇒ 判据 `tryNums × 2 > 5` | 若宿主改了 `maxCutback`（步选项），判据阈值不变 ⇒ 建议阈值偏保守（更早判「切割预算过半」） |
 | **G5** | 「线搜索**若未启用 / 若已启用**」不可判定 | §7.4 规则 8 | 故障不携带求解器配置 | 恒给 `ENABLE_LINE_SEARCH`（设计资料把 `ENABLE_LINE_SEARCH` 列在前） | 「已启用却仍失败 ⇒ 应给 `REDUCE_STEP`」这一分支**不可达** ⇒ 该分支**永远给不出** |

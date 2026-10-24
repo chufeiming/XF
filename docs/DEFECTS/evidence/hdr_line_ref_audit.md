@@ -2208,3 +2208,71 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/prose_matrix_check.py --r
 8. ⚠ **并发态**：交付时主树另有**他人**在途产物（未跟踪：`docs/BENCH/flops-model.txt` · `docs/DEFECTS/evidence/cov_anchor_remap.md` · `docs/DEFECTS/evidence/flops_model_note.md` · `src/Mesh/Quality/QualityDefaults.cpp` · `src/Mesh/Renumber/RenumberDefaults.cpp` · `src/Mesh/Repair/RepairDefaults.cpp` · `tests/Unit/Mesh/Test{Quality,Renumber,Repair}Defaults.cpp`；已改：`docs/BACKLOG/queue.json` · `docs/BACKLOG/inflight_allowlist.txt` · `docs/DEFECTS/D-10-dense-rulings.md` · `src/CMakeLists.txt` · `src/Mesh/{Quality,Renumber,Repair}/Stub.cpp` · `tests/CMakeLists.txt`）⇒ **均非本批所写**，本批**未触碰** ⇒ 本批**只改 4 份目标文档 + 本文件追加 §15**，**未** `git add` / `commit` / `push`。★ **写面归属佐证**：队列项 `DOC-LINE-REF-STALE` 的 `owns` = **本批这 5 个文件**（`queue.json` 实测）⇒ 期间无他人写这 5 个文件 ⇒ 落盘**未覆盖**他人改动。
 9. ⚠ **量具与中间产物在 `build/stale-b5/`**（**已 gitignore ⇒ 不进仓**）：`recheck.py`（逐处独立复核）· `extract_b5.py`（带 §14/§15 排除的提取器）· `measure_b5.py`（批 4 `measure.py` 的**复制 + 补丁**：加排除规则 + 加分组数打印 ⇒ **批 4 目录 `build/task_b4/` 只读、未改**）· `sitecheck.py` / `fixpoint.py` · `verify_b5.py`（逐处 + 守恒 + 字节级校验）· `gen_sec15.py`（§15 生成 + 追加）· `run_gates.sh` · 隔离副本 `build/stale-b5/wt`（`git worktree` ⇒ 交付后**已清理**）。
 
+
+## 16. 批 6 第二阶段·第一轮执行记录（2026-10-24）
+
+### 16.1 范围与处置口径
+
+- 第一轮 = **2 份 B1 文档 / 7 处**（`convergence_rule_gaps.md` 6 处 + `convergence_pure_impl.md` 1 处）。
+  ★ **比派工单口径多 1 处**：组 19 占 **2** 处且为**同一引用、同一处置** ⇒ 补两处不增加维护成本
+  ⇒ **裁定 253 ②① 接受 7 处**（若后续要撤，**最小单位 = `rule_gaps` §5.3 `ARCLEN` 行那句**）。
+- 处置 = **B1 档：只补「HEAD 现状说明」句** ⇒ **不改行号** · **不改结论** · **不动 §14.2 清单**
+  ⇒ ★ **登记 ≠ 豁免**：§14.2 的其余候选（21 组 / 30 处里的未做部分）仍待后续批次。
+- 交付件 = 2 份目标文档 + `docs/DEFECTS/evidence/b6_round2_report.md`（新建 · 组员的逐处对照表 + 前后读数 + 自查 + 存疑项 + 复算命令）。
+
+### 16.2 落盘结果（负责人**独立复核** · 自写量具 v3 · **不复用组员脚本**）
+
+| 判据 | 期望 | 实测 |
+|---|---|---|
+| 变更**纯插入**（不删任何字符） | 7/7 | **7/7**（`difflib` 编辑序列：只允许 `equal` + `insert`） |
+| 新增文本内**含行号引用** | 0 | **0**（7/7 逐点） |
+| 原引用**逐字仍在** | 丢失 0 | **0**（HEAD 侧 4 + 31 个行号串 · 丢失 0） |
+| CRLF / BOM / U+FFFD | 全 0 | **全 0**（3 文件） |
+| 表格列数**失配块数** | 不增加 | `rule_gaps` **6 → 6** · `pure_impl` **0 → 0** |
+| 两份文档**行数** | 不变 | **505 / 323**（不变 ⇒ **不移动任何行号**、不制造新陈旧引用） |
+| 写面 | 仅 3 个 own 文件 | **3** |
+
+★ **负责人量具的修正记录**：复核**首版**把「纯插入」判据写成「新行以旧行为**前缀**」⇒
+把**插在表格单元格中间**的**行内插入**误判为非插入（5 处假阳性）⇒ 且连带把「新增文本」
+算成 `new[len(old):]` ⇒ 把**原引用**误算成新增行号（6 处假阳性）⇒ ⇒ **两处都是量具缺陷**，
+不是被测物缺陷 ⇒ ⇒ **修法 = 用编辑序列（`difflib`）判定「是否只增不删」** ⇒ 修正版全绿
+⇒ ⇒ **★ 规律**：凡要判定「是否纯插入 / 是否只增不删」，**不许用前缀比较**，一律用编辑序列。
+
+### 16.3 前后读数（同一量具 · 同一命令 ⇒ 读数不变是**设计使然**）
+
+| 口径 | 改动前 | 改动后 |
+|---|---|---|
+| `.md` + `.tsv`（含测量时刻未跟踪） | 307 | **307** |
+| `.md` 仅已跟踪 | 281 | **281** |
+| `.md` + 仅已跟踪（复现 §14 范围件基线） | 255 | **255** |
+| `GONE` | 39 | **39** |
+| `DEFORMED_EXISTS` | 29 | **29** |
+| `GONE` + `DEFORMED` | 68 | **68** |
+
+★ **零差异不是「没生效」的证据，是判据口径决定的**：本批只补说明、**不改指** ⇒
+命中集合与处置分桶**本就不应变化** ⇒ ⇒ **★ 这正是「预期有变化的实验出现零差异 ⇒ 先怀疑量具」那条规则的
+反向用法**：本例的零差异是**可解释且被预期**的 ⇒ 但**仍须逐项列出前后读数**（不能只说「没变」）。
+
+### 16.4 复算命令
+
+```bash
+# 改动前（用 HEAD 副本）
+python3 build/b6r2/survey.py --use-head-copies --exclude b6_round2_report.md > build/b6r2/before.txt 2>&1
+# 改动后（工作树）
+python3 build/b6r2/survey.py --exclude b6_round2_report.md > build/b6r2/after.txt 2>&1
+```
+
+★ **量具指纹**（可核对是否被替换）：`build/b6r2/survey.py` md5 = `a6ac3c99c6381d6aafac3e155d30ec0c`
+（负责人**已独立复算并与组员自报逐位一致**）· `before.txt` md5 = `1f5a5d4f5918b714f5ab13600a30aa41` ·
+`after.txt` md5 = `2cd20b6ce4b47eb3228884748d6158ce`。
+★ **量具落位**：`build/b6r2/`（**gitignored** ⇒ 随工作树存在、不随提交走**）⇒ 复算前须确认该脚本仍在盘上。
+
+### 16.5 未决与反向风险
+
+1. **2 处落在 `GONE` ↔ `DEFORMED` 边界**（组员量具与登记册 §14.3 桶级不一致）⇒ **以 §14.3 为准**
+   （口径正本）⇒ 差异属「**口径分界**」、**不是事实差异**（裁定 253 ②②）。
+2. ★ **两份文档的基线含未提交工作树态**（`rule_gaps` §10.3 的测量时刻 · `pure_impl` 成稿时刻无 commit 号）
+   ⇒ ⇒ **基线不可由提交复现**（已知限制）⇒ **不阻塞本批**（本批不改指 ⇒ 基线漂移不影响已补句的时效性）。
+3. **含本报告文件时命中 +7**（报告内原引用串的镜像 · 归入 `AT_SAME_LINE` ⇒ `GONE`/`DEFORMED` **不变**）
+   ⇒ ⇒ **未跟踪文件集合是活集合**（承裁定 250 ⑩）⇒ 含未跟踪分量的读数必须标注「测量时刻」。
+4. **其余候选未做** ⇒ **登记 ≠ 豁免** ⇒ 后续批次继续按「先范围实测、再落盘补注」推进。
