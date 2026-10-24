@@ -1185,6 +1185,39 @@ if(Python3_FOUND)
     add_test(NAME gate_sanitizer_counterexample
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/Unit/Gate/TestSanitizerGate.py)
 
+    # ── 覆盖矩阵死引用守卫（`tools/cov_anchor.py`）—— 裁定 250 ⑨ · 路 A 交付 ──
+    # ⚠ **本条是「探针档」，不是「门禁档」**：正本的锚列尚未被采纳为断言锚 ⇒ 命中率必然为 0
+    #   ⇒ **首档只报告、不判红**（判红即假红 ⇒ 与本仓「恒绿」「假红」两种教训都冲突）。
+    #   ⇒ 判红档（`--strict`）待**正本表头采纳「断言锚」列**后再接入（那才是真门禁）。
+    # ⚠ **预期行为**：正本表头被改 ⇒ 工具判「失明」rc=1 —— 这是**设计意图**（表头识别依赖
+    #   「表头整格含『断言锚』且首列整格为『编号』」），不是误报。
+    add_test(NAME gate_cov_anchor
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/cov_anchor.py --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_cov_anchor PROPERTIES TIMEOUT 300)
+
+    # ── `tools/verify/` 的两道门禁 + 其自测（路 D 交付 + 独立复核 PASS）────────────────
+    # ⚠ **这两道门禁修前是「恒绿」的假门禁**：`hdrcheck.sh` 末行无条件 `exit 0`；
+    #   `syntaxcheck.sh` 末条是 `echo` ⇒ 退出码由 `echo` 决定 ⇒ 违规也不红 ⇒ 无信息量。
+    #   本批才第一次真正咬合（修前恒绿已由独立复核方用 `git show HEAD:` 副本实证）。
+    # ⚠ **只接常规档**：绝不接 `--strict`（那是诊断档 ⇒ 已登记项一并判红 ⇒ 必然假红）。
+    # ⚠ **不设 `SKIP_RETURN_CODE`**：rc=2（门禁不可用：编译器缺失 / 扫到 0 个）与 rc=64（用法错）
+    #   都必须红 ⇒ 禁止静默跳过（对齐 `gate_bench_selftest` 的既有纪律）。
+    # ⚠ 脚本在 git 里是 100644（无执行位）⇒ 必须 `bash <脚本>` 调用，不能直接当 COMMAND。
+    # ⚠ **需 `bash` + `g++`** ⇒ 只在 UNIX 登记；Windows 夜间档按 `24 篇 §8` 注明未覆盖、**不标绿**。
+    #   实测（独立复核方 WSL2 / g++ 15.2.0）：hdrcheck 8.93s · syntaxcheck 2.88s · selftest 2.12s
+    #   ⇒ TIMEOUT 一律给 ≥5× 余量（depscan 前车：474.99s vs TIMEOUT 300 ⇒ 必然超时）。
+    if(UNIX)
+        add_test(NAME gate_verify_hdrcheck
+                 COMMAND bash ${CMAKE_SOURCE_DIR}/tools/verify/hdrcheck.sh --root ${CMAKE_SOURCE_DIR})
+        set_tests_properties(gate_verify_hdrcheck PROPERTIES TIMEOUT 900)
+        add_test(NAME gate_verify_syntaxcheck
+                 COMMAND bash ${CMAKE_SOURCE_DIR}/tools/verify/syntaxcheck.sh --root ${CMAKE_SOURCE_DIR})
+        set_tests_properties(gate_verify_syntaxcheck PROPERTIES TIMEOUT 300)
+        add_test(NAME gate_verify_selftest
+                 COMMAND bash ${CMAKE_SOURCE_DIR}/tools/verify/selftest/selftest_verify.sh)
+        set_tests_properties(gate_verify_selftest PROPERTIES TIMEOUT 300)
+    endif()
+
     # ═══════════════════════════════════════════════════════════════════════
     # 补注册（队列项 `GATE-REGISTER-MISSING` · 裁定 213 ⑥ / 229 ⑤①）
     # ⚠ **本块只增注册行，不改任何门禁的判据**：
