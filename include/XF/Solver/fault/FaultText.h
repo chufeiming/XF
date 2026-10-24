@@ -64,11 +64,11 @@
  *                        当前无此路径，散文与共同纪律段同步写明；③ 与同族先例
  *                        `XfSolver_NextAction`（同一检查返 `XF_BAD_PARAM`）对齐。
  *============================================================================*/
-#ifndef XF_SOLVER_FAULTTEXT_H
-#define XF_SOLVER_FAULTTEXT_H
+#ifndef XF_SOLVER_FAULT_FAULTTEXT_H
+#define XF_SOLVER_FAULT_FAULTTEXT_H
 
 #include "XF/Core/Status.h"
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -139,4 +139,4 @@ XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_FAULTTEXT_H */
+#endif /* XF_SOLVER_FAULT_FAULTTEXT_H */

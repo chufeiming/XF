@@ -45,9 +45,9 @@
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 114：公共头冻结后的实现批次）
  *============================================================================*/
-#include "XF/Solver/FaultText.h"
+#include "XF/Solver/fault/FaultText.h"
 
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
 #include <cstdint>
 

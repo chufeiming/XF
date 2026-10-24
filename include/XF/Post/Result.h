@@ -77,7 +77,7 @@
 #include "XF/Field/Field.h"
 /* 循环历程载体（**下沉到 L8** · D-10 裁定 138）：三型已迁至
  * `XF/Solver/CycleSpectrum.h` ⇒ 本头仍可**照旧**使用它们（向下依赖 · 允许）。 */
-#include "XF/Solver/CycleSpectrum.h"
+#include "XF/Solver/fatigue/CycleSpectrum.h"
 
 #ifdef __cplusplus
 extern "C" {

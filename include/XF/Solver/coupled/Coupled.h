@@ -62,8 +62,8 @@
  *                           `@warning`（裁定 79 的 D3）与「旧入口**不消费**耦合迭代
  *                           参数」的诚实边界 `@note`。
  *============================================================================*/
-#ifndef XF_SOLVER_COUPLED_H
-#define XF_SOLVER_COUPLED_H
+#ifndef XF_SOLVER_COUPLED_COUPLED_H
+#define XF_SOLVER_COUPLED_COUPLED_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -334,4 +334,4 @@ void XfCosi_Destroy(XfCosiLink* link);
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_COUPLED_H */
+#endif /* XF_SOLVER_COUPLED_COUPLED_H */

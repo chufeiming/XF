@@ -81,12 +81,12 @@
  *                        （**不是契约缺口**：与 `deadopts` 的「门禁覆盖盲区」登记
  *                        同款 —— 门禁看不到散文）。
  *============================================================================*/
-#include "XF/Solver/CoupledFault.h"
+#include "XF/Solver/coupled/CoupledFault.h"
 
 #include "SolverInternal.h"      // 层内私有头：族私有状态表（XF_FAMILY_COUPLED 槽）
 #include "XF/Core/Field.h"       // L0 场数据段通道（ADR-0025）：只读视图 / 可写视图
-#include "XF/Solver/Fault.h"     // XfSolver_ReportVerdict（写层内上下文的故障槽）
-#include "XF/Solver/LayerCtx.h"  // XfSolverCtx（层内上下文：首字段是故障槽）
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include <cmath>
 #include <cstdint>

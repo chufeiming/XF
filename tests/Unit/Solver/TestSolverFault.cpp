@@ -27,7 +27,7 @@
  *  变更:
  *      2026-10-20  rev1  初版（D-10 裁定 164 承载实现回归）
  *============================================================================*/
-#include "XF/Solver/Fault.h"
+#include "XF/Solver/fault/Fault.h"
 
 #include "Assert.h"
 

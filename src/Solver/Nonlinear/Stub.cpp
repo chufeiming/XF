@@ -19,7 +19,7 @@
  *      与「结果为空」不可区分，调用方无从分辨。
  *
  *------------------------------------------------------------------------------
- *  依赖:   solver/nonlinear、core/diag（include/XF/Solver/Nonlinear.h）
+ *  依赖:   solver/nonlinear、core/diag（include/XF/Solver/algo/Nonlinear.h）
  *  导出:   XfNewton_Defaults、XfNewton_Solve、XfNewton_AskReport、XfNewton_DetectSnapback
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
  *  线程:   immutable（桩期无状态）
@@ -30,7 +30,7 @@
  *      2026-10-12  rev1  自动生成（覆盖 4 个入口）
  *============================================================================*/
 // XF_STUB_GENERATED 1 —— 哨兵行：`gen_stub.py --check` 据本行区分「生成的桩」与「真实实现」。**勿删**。
-#include "XF/Solver/Nonlinear.h"
+#include "XF/Solver/algo/Nonlinear.h"
 #include "XF/Core/Diag.h"
 
 extern "C" {

@@ -19,7 +19,7 @@
  *      与「结果为空」不可区分，调用方无从分辨。
  *
  *------------------------------------------------------------------------------
- *  依赖:   solver/explicit、core/diag（include/XF/Solver/Explicit.h）
+ *  依赖:   solver/explicit、core/diag（include/XF/Solver/algo/Explicit.h）
  *  导出:   XfExplicit_Defaults、XfExplicit_CriticalDt、XfExplicit_ApplyMassScaling、
  *          XfExplicit_Step、XfExplicit_AskStat
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
@@ -31,7 +31,7 @@
  *      2026-10-12  rev1  自动生成（覆盖 5 个入口）
  *============================================================================*/
 // XF_STUB_GENERATED 1 —— 哨兵行：`gen_stub.py --check` 据本行区分「生成的桩」与「真实实现」。**勿删**。
-#include "XF/Solver/Explicit.h"
+#include "XF/Solver/algo/Explicit.h"
 #include "XF/Core/Diag.h"
 
 extern "C" {

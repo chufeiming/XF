@@ -51,7 +51,7 @@
 #include "XF/Core/Mem.h"
 #include "XF/Core/Entity.h"
 #include "XF/Mesh/Mesh.h"
-#include "XF/Solver/Analysis.h"
+#include "XF/Solver/core/Analysis.h"
 #include "XF/IO/Stream.h"
 
 #ifdef __cplusplus

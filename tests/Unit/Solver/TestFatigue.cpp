@@ -77,11 +77,11 @@
  *                      ⚠ **逐条口径与取舍**（含 5 组隔离变异的咬红点）见
  *                      `docs/DEFECTS/evidence/l8_fatigue_verdict.md`。
  *============================================================================*/
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Fatigue.h"
-#include "XF/Solver/FatigueCurve.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/fatigue/Fatigue.h"
+#include "XF/Solver/fatigue/FatigueCurve.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "XF/Core/Handle.h"
 

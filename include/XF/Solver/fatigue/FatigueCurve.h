@@ -68,14 +68,14 @@
  *                        `XfFatigue_Life` 一项（裁定 134 取证：
  *                        `docs/DEFECTS/evidence/fatigue_curve_channel.md` §0-1/§8.2-①）。
  *============================================================================*/
-#ifndef XF_SOLVER_FATIGUECURVE_H
-#define XF_SOLVER_FATIGUECURVE_H
+#ifndef XF_SOLVER_FATIGUE_FATIGUECURVE_H
+#define XF_SOLVER_FATIGUE_FATIGUECURVE_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Entity.h"
 #include "XF/Core/Mem.h"
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Fatigue.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/fatigue/Fatigue.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -158,4 +158,4 @@ XfStatus XfFatigueCurve_Ask(XfAnalysis* ana, const char* name,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_FATIGUECURVE_H */
+#endif /* XF_SOLVER_FATIGUE_FATIGUECURVE_H */

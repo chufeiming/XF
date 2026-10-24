@@ -74,10 +74,10 @@
  *                      （**纯增输出** ⇒ 既有数值与归约次序**逐字不动**）。
  *                      ⚠ **公共面零变化**（本波只改散文 ⇒ ABI 快照零漂移）。
  *============================================================================*/
-#include "XF/Solver/Fatigue.h"
-#include "XF/Solver/FatigueCurve.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/fatigue/Fatigue.h"
+#include "XF/Solver/fatigue/FatigueCurve.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "SolverInternal.h"
 

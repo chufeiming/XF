@@ -49,7 +49,7 @@
  *                        义；借用入口改由**分析对象**持有 ctx 后在分析层实现（
  *                        `L8-CTX-BINDING-MIGRATE`）⇒ 本文件只余 `XfSolverCtx_Init`
  *============================================================================*/
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 extern "C" {
 

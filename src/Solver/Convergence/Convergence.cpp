@@ -65,10 +65,10 @@
  *                        ⚠ 失败**一律不写出参**（分析不存在 / 已销毁 ⇒
  *                        `XF_BAD_PARAM`；槽内无故障 ⇒ `XF_NOT_IMPLEMENTED`（MILD））。
  *============================================================================*/
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include <cmath>
 #include <cstdint>

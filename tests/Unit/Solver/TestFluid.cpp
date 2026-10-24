@@ -46,13 +46,13 @@
  *      2026-10-20  rev1  初版（D-10 裁定 108 的 3′ 子项② 第 4 族：Fluid 族
  *                        真实化的契约测试）
  *============================================================================*/
-#include "XF/Solver/Fluid.h"
+#include "XF/Solver/physics/Fluid.h"
 
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "Assert.h"
 

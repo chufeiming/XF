@@ -49,11 +49,11 @@
  *                        本套件的 **1 处**调用点改写为「**声明句柄变量 + 传其
  *                        地址**」（**断言期望值零改动**）。
  *============================================================================*/
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Fault.h"
+#include "XF/Solver/fault/Fault.h"
 
 #include "Assert.h"
 

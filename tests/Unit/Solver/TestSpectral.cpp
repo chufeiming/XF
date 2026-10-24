@@ -48,13 +48,13 @@
  *                        由 `T**` 改为 `T*` ⇒ 本套件的 **4 处**调用点改写为
  *                        「**声明句柄变量 + 传其地址**」（**断言期望值零改动**）。
  *============================================================================*/
-#include "XF/Solver/Spectral.h"
+#include "XF/Solver/physics/Spectral.h"
 
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "Assert.h"
 

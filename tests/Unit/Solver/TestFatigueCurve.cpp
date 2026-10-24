@@ -45,9 +45,9 @@
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 115 丙-3 承载实现回归）
  *============================================================================*/
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Fatigue.h"
-#include "XF/Solver/FatigueCurve.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/fatigue/Fatigue.h"
+#include "XF/Solver/fatigue/FatigueCurve.h"
 
 #include "XF/Core/Handle.h"
 

@@ -42,12 +42,12 @@
  *                        同时修「时间步降到下限仍不收敛 ⇒ XF_BAD_PARAM」的
  *                        **段语义不符**：该分支改为「返 XF_OK + 写判定与故障」）
  *============================================================================*/
-#include "XF/Solver/Heat.h"
+#include "XF/Solver/physics/Heat.h"
 
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "SolverInternal.h"
 

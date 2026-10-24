@@ -49,12 +49,12 @@
  *                        进 ctx 故障槽 + 族私有状态走内核私有头的 XF_FAMILY_FLUID
  *                        槽 + 同批撤「外迭代超限返 XF_MATH_NO_CONVERGE」的旧承诺）
  *============================================================================*/
-#include "XF/Solver/Fluid.h"
+#include "XF/Solver/physics/Fluid.h"
 
 #include "XF/Core/Diag.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "SolverInternal.h"
 

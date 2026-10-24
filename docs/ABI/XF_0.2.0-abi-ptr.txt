@@ -156,34 +156,34 @@ P XfHaloCommVtable.barrier slot=8 kind=fnptr:XfCommBarrierFn
 # include/XF/Runtime/Session.h
 P XfJobCfg.jobName slot=6 kind=const char
 P XfSessionCfg.sessionName slot=3 kind=const char
-# include/XF/Solver/Analysis.h
+# include/XF/Solver/algo/Explicit.h
+P XfExplicitConfig.linalgOpts slot=12 kind=const XfSolverOpts
+# include/XF/Solver/algo/Nonlinear.h
+P XfNewtonConfig.linalgOpts slot=11 kind=const XfSolverOpts
+# include/XF/Solver/algo/Optimization.h
+P XfOptConfig.linalgOpts slot=13 kind=const XfSolverOpts
+P XfOptConstraint.name slot=7 kind=const char
+# include/XF/Solver/algo/Transient.h
+P XfNewmarkConfig.linalgOpts slot=15 kind=const XfSolverOpts
+# include/XF/Solver/core/Analysis.h
 P XfStepSpec.rampTable slot=10 kind=const double
-# include/XF/Solver/Coupled.h
+# include/XF/Solver/core/LayerCtx.h
+P XfSolverCtx.familyState slot=3 kind=void
+# include/XF/Solver/coupled/Coupled.h
 P XfBlockDesc.mat slot=6 kind=const XfMat
 P XfCosiCfg.fmuPath slot=3 kind=const char
 P XfCosiCfg.instanceName slot=4 kind=const char
 P XfCosiCfg.guid slot=5 kind=const char
 P XfCoupledConfig.linalgOpts slot=12 kind=const XfSolverOpts
-# include/XF/Solver/Explicit.h
-P XfExplicitConfig.linalgOpts slot=12 kind=const XfSolverOpts
-# include/XF/Solver/Fatigue.h
+# include/XF/Solver/fatigue/Fatigue.h
 P XfFatigueLoad.spectrum slot=4 kind=const XfCycleSpectrum
-# include/XF/Solver/Fault.h
+# include/XF/Solver/fault/Fault.h
 P XfFaultVerdict.fault slot=5 kind=const XfConvergeFault
-# include/XF/Solver/Fluid.h
+# include/XF/Solver/physics/Fluid.h
 P XfFvConfig.linalgOpts slot=17 kind=const XfSolverOpts
 P XfTurbulenceVtable.ctx slot=6 kind=void
-# include/XF/Solver/Heat.h
+# include/XF/Solver/physics/Heat.h
 P XfHeatConfig.linalgOpts slot=13 kind=const XfSolverOpts
-# include/XF/Solver/LayerCtx.h
-P XfSolverCtx.familyState slot=3 kind=void
-# include/XF/Solver/Nonlinear.h
-P XfNewtonConfig.linalgOpts slot=11 kind=const XfSolverOpts
-# include/XF/Solver/Optimization.h
-P XfOptConfig.linalgOpts slot=13 kind=const XfSolverOpts
-P XfOptConstraint.name slot=7 kind=const char
-# include/XF/Solver/Spectral.h
+# include/XF/Solver/physics/Spectral.h
 P XfModalConfig.linalgOpts slot=13 kind=const XfSolverOpts
 P XfModalMode.shape slot=7 kind=const XfField
-# include/XF/Solver/Transient.h
-P XfNewmarkConfig.linalgOpts slot=15 kind=const XfSolverOpts

@@ -50,11 +50,11 @@
  *                        写步进判定进 ctx 故障槽 + 族私有状态走 XF_FAMILY_COUPLED
  *                        槽 + 族层翻译 L1 的 MATH 段码）
  *============================================================================*/
-#include "XF/Solver/Coupled.h"
+#include "XF/Solver/coupled/Coupled.h"
 
 #include "SolverInternal.h"      // 层内私有头：族私有状态表（XF_FAMILY_COUPLED 槽）
-#include "XF/Solver/Fault.h"     // XfSolver_ReportVerdict（写层内上下文的故障槽）
-#include "XF/Solver/LayerCtx.h"  // XfSolverCtx（层内上下文：首字段是故障槽）
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include <cstdint>
 #include <cstdio>

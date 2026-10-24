@@ -61,8 +61,8 @@
  *                           码 ⇒ 不产生 PM001）。
  *                        ⚠ **纯散文**：接口/字段/枚举成员/宏**一字未动** ⇒ ABI 快照零变化。
  *============================================================================*/
-#ifndef XF_SOLVER_SPECTRAL_H
-#define XF_SOLVER_SPECTRAL_H
+#ifndef XF_SOLVER_PHYSICS_SPECTRAL_H
+#define XF_SOLVER_PHYSICS_SPECTRAL_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -264,4 +264,4 @@ XfStatus XfSpectral_FreqResponse(void* ctx, const XfModalConfig* cfg,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_SPECTRAL_H */
+#endif /* XF_SOLVER_PHYSICS_SPECTRAL_H */

@@ -90,16 +90,16 @@
  *                        不参与**残差与松弛 ⇒ 父层**不编造残差** ⇒ 判定由「各子问题
  *                        自身已收敛」背书（**不是**静默截断，也不据此判不收敛）。
  *============================================================================*/
-#ifndef XF_SOLVER_COUPLEDFAULT_H
-#define XF_SOLVER_COUPLEDFAULT_H
+#ifndef XF_SOLVER_COUPLED_COUPLEDFAULT_H
+#define XF_SOLVER_COUPLED_COUPLEDFAULT_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Diag.h"
 #include "XF/Core/Entity.h"
 #include "XF/Field/Field.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Coupled.h"
-#include "XF/Solver/Fault.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/coupled/Coupled.h"
+#include "XF/Solver/fault/Fault.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -254,4 +254,4 @@ XfStatus XfCoupled_AskFaultReport(void* ctx, XfCoupledFaultReport* out);
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_COUPLEDFAULT_H */
+#endif /* XF_SOLVER_COUPLED_COUPLEDFAULT_H */

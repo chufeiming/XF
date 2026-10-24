@@ -42,8 +42,8 @@
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
-#ifndef XF_SOLVER_OPTIMIZATION_H
-#define XF_SOLVER_OPTIMIZATION_H
+#ifndef XF_SOLVER_ALGO_OPTIMIZATION_H
+#define XF_SOLVER_ALGO_OPTIMIZATION_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -242,4 +242,4 @@ XfStatus XfSurrogate_Predict(void* ctx, const double* x, double* pred,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_OPTIMIZATION_H */
+#endif /* XF_SOLVER_ALGO_OPTIMIZATION_H */

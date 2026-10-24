@@ -63,7 +63,7 @@
 #include "XF/Core/Mem.h"
 #include "XF/Core/Entity.h"
 #include "XF/Core/Thread.h"
-#include "XF/Solver/Analysis.h"
+#include "XF/Solver/core/Analysis.h"
 
 #ifdef __cplusplus
 extern "C" {

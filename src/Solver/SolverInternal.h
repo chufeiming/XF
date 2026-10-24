@@ -105,12 +105,12 @@
 #define XF_SOLVER_SOLVERINTERNAL_H
 
 #include "XF/Core/Status.h"
-#include "XF/Solver/Fatigue.h"
-#include "XF/Solver/Heat.h"
-#include "XF/Solver/CoupledFault.h"  // XfCoupledFaultReport（耦合族的报告结构）
-#include "XF/Solver/LayerCtx.h"
-#include "XF/Solver/Spectral.h"
-#include "XF/Solver/Transient.h"
+#include "XF/Solver/fatigue/Fatigue.h"
+#include "XF/Solver/physics/Heat.h"
+#include "XF/Solver/coupled/CoupledFault.h"
+#include "XF/Solver/core/LayerCtx.h"
+#include "XF/Solver/physics/Spectral.h"
+#include "XF/Solver/algo/Transient.h"
 
 #include <cstdint>
 

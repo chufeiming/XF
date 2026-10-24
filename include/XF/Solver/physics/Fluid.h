@@ -74,8 +74,8 @@
  *                        ⚠ **纯散文 / 纯空白**：公共面既有 ABI 条目（字段 / 枚举成员
  *                        / 宏 / 签名）**一字未动** ⇒ `tools/abi.py --check` 快照零漂移。
  *============================================================================*/
-#ifndef XF_SOLVER_FLUID_H
-#define XF_SOLVER_FLUID_H
+#ifndef XF_SOLVER_PHYSICS_FLUID_H
+#define XF_SOLVER_PHYSICS_FLUID_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -322,4 +322,4 @@ XfStatus XfFluid_AskResidual(void* ctx, double* massResid, double* energyResid,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_FLUID_H */
+#endif /* XF_SOLVER_PHYSICS_FLUID_H */

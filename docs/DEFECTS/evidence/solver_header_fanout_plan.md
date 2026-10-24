@@ -506,3 +506,44 @@ docs/DEFECTS/evidence/result_structsize_audit.md:589        ← 文档代码块
 - **未** `git add` / `git commit` / `git push`。
 - 本单只跑了**只读**命令（`wc` / `grep` / `sed -n` / `ls` / `find` / `abi.py --check` / `depscan.py` / `dispatch.py --status|--check`）⇒ **未触碰 `build/`**。
 - ⚠ **交付时的 `git status` 里另有 4 个 `M`（`README.md` · `docs/BACKLOG/queue.json` · `tests/CMakeLists.txt` · `txt/XF/22 篇`）与 1 个 `??`（`tests/Unit/Core/TestConcurrency.cpp`）——**均非本单所改**（本单只写过本文件这 1 个文件）⇒ 它们的 mtime 早于本文件落盘时刻（10:00:08）⇒ 是**并行的在飞组员 / 负责人**（裁定 186–189 批量结案、`tests/CMakeLists.txt` 注册并发用例）落的盘。**核对时请以「本单只新增 1 个文件」为准。** ⚠ **2026-10-22 修订（队列项 `SOLVER-FANOUT-GUARD-RENAME`）**：§0 结论表第 3 行 / §3.1 的 **A2** / §3.5 E 类 / §4.2 / §5 批 M1 **步骤 2** / §6 **R1** 已**就地改写**（**行数仍 508 ⇒ 零漂移**；差异行号见组员报告）⇒ **上一行的 `git status` 快照是证据单交稿时点的历史状态（已过时）** ⇒ 本次修订**只改本文件这 1 个文件**（未 `git add` / `git commit` / `git push`）。
+---
+
+## 9. 批 M1 执行回执（**2026-10-24** · 组员交付 · **追加节** · 上文历史行不改写）
+
+### 9.1 实际执行（同批原子 · 中途未提交）
+
+| 步骤 | 本计划件要求 | 实际 | 读数 |
+|---|---|---|---|
+| 1 | 建 6 子目录 + 搬 17 头 | ✅ 同批完成 | 各簇头数 = core 3 / fault 2 / algo 4 / coupled 2 / physics 3 / fatigue 3（**每簇 ≤ 4**） |
+| 2 | 改 include + 改 51 行守卫 | ✅ 同批完成 | include **122 处 / 46 文件**；守卫 **51 行**（17×3）⇒ `plancheck` **P003 = 0**（「扫描 225 文件，发现 0 处」） |
+| 3 | 重生成 5 个桩 | ✅ | `gen_stub --check` ⇒「桩同步问题 **0** 处」；**桩目录未挪位**（`module_dir` 按文件名派生） |
+| 4 | 改 `tools/failmatrix.py:536` 的到期判据 | ⚠ **未做 · 该项已失效** | 见 §9.3 ① |
+| 5 | 重基线 5 份 + 族表块 | ✅ 全部 6 份（5 基线 + `family_name_list.md` §5.2） | 各自 `--check` 复跑**全 rc=0** |
+| 6 | 编译 + 全量 ctest | ✅ | 编译 **218/218 目标 · 零告警**；ctest **100% tests passed, 0 tests failed out of 112（359.90 sec）** |
+| 7 | 门禁全量 | ✅ | rc = abi=0 · abi_ptr=0 · depscan=0 · dispatch=0 · failmatrix=0 · family_name=0 · gen_stub=0 · handle_outdepth=0 · lint=0 · plancheck=0 · prose_matrix_check=0 · typedef_prose=0 · xref_anchor=0（**全部常规档** · **未用** `--strict`） |
+| — | — | — | `depscan` D003 扇出软阈：**搬迁前 1 处告警 ⇒ 搬迁后 0 处**（扫描 159 文件，发现 0 处违规（软阈告警 0 处）） |
+
+### 9.2 ★ 实测 vs 本计划件的数字差异（**以实测为准** · 口径已写明）
+
+| 项 | 本计划件（§3.1 / R2 等） | **实测（2026-10-24 · 基线提交 `ef6a7e1`）** | 口径与复算命令 |
+|---|---|---|---|
+| `#include` 指令处数 | **123 处 / 49 文件** | **122 处 / 46 文件** | 口径 = 仅 17 个公共头名 · 扫 `include/ src/ tests/ tools/` 的 `.h`/`.cpp`；**三个独立口径同值**（仅 17 头名 / 任意 `XF/Solver/` / 任意 `Solver/` ⇒ 均 122/46）⇒ **123/49 是本计划件撰写时点的旧值** |
+| 守卫行数 | 51（17×3） | **51**（`#ifndef` 17 + `#define` 17 + `#endif /* … */` 17） | 同上 |
+| 逐头引用处数 | Analysis 16 · Fault 21 · LayerCtx 19 … | **Analysis 15 · Fault 23 · LayerCtx 21** … | 同上；差异源于头内容随版本增删（非搬迁所致） |
+| 17 头行数 | 4179（§2.3）/ 4224（B-8） | **4224**（与 B-8 一致） | 复算：`cat include/XF/Solver/*/*.h`（搬迁后路径为 6 子目录） |
+| ABI 条目数 | 635（Solver 族） | **2213（全量）· 零变化**；快照仍 **2688 行** | 复算：`python3 tools/abi.py --check --root .` |
+| ABI 基线重基线次数 | 1 次 | **1 次**（与 §4.4 一致） | `python3 tools/abi.py --accept --root .` |
+
+### 9.3 ★ 与本计划件不符 / 已失效之处（**逐条登记**）
+
+① **`tools/failmatrix.py:536` 的「路径依赖到期判据」已不存在 ⇒ 本批无需改（且该文件不在本批写面内）**：本计划件 §3.4 / §7 ⑦ 与 R7 说该行是 `到期判据=头rev:include/XF/Solver/Analysis.h>4`。**实测**：全仓 `到期判据=头rev` 的**活判据**只有 `tools/failmatrix.py:574` 的 **`到期判据=头rev@符号:XfAnalysis_AddStep>4`** ⇒ **已由裁定 200 / W23 改成符号形式**（路径无关）⇒ 搬迁**不会**使其失能。`include/XF/Solver/Analysis.h` 在该文件里只剩 **行 600 的注释举例** 与 **行 773 的注释提及**（不影响判据；按 §3.4「注释里的路径举例 · 不影响判据 · 可不改」处置）。复算：`grep -n '到期判据=头rev' tools/failmatrix.py`。
+
+② **`tools/family_name.py --emit-family-table` 只写 stdout、不写文件** ⇒ §5 批 M1 步骤 5 写的「重生成族表块」**必须额外回写**：实际做法 = 取 `--emit-family-table` 的 stdout（**494 行**）替换 `family_name_list.md` 的 `family-table` 围栏块；回写前做**集合级核对**（非 Solver 行**零漂移** + Solver 行 **169 条**逐条满足「旧头 → 新头」映射）⇒ `family_name --check` ⇒ **FN002 0 / 判红 0**。
+
+③ **重基线顺带吸收了「既有陈旧」（**非本批造成**）**：`--accept` 无条件写当前快照 ⇒ `docs/ABI/XF_0.2.0-family-name.txt` 的计数行由 `headers=67 … families=89 … members=480 … tails=406 … ambiguous=35` 变为 `headers=69 … families=91 … members=494 … tails=415 … ambiguous=39`；`handle-outdepth.txt` 补入 `include/XF/Linalg/EigenGeneral.h` 与 `include/XF/Linalg/PrecondRaw.h` 两组（共 **+4 行**）；`typedef-prose.txt` 补入 `include/XF/Linalg/PrecondRaw.h` + `P XfPrecondApplyRawFn`（**+2 行**）⇒ **这三处陈旧在本批开工前即存在**（纯净对照树实测：`abi` / `abi_ptr` / `handle_outdepth` / `typedef_prose` / `family_name` / `gen_stub` 全部 rc=0 ⇒ **无一条判红被洗掉**；`C` 计数行是**计数快照**不是判据）⇒ **不构成放宽判据**，但**必须登记**。
+
+④ **`tests/Gate/cases/D001_neg.h.in` 未改（且不在写面内）**：该文件是 depscan 的 **D001 反例物料**（运行时写进 `build/` 的 `depscan/D001_neg/src/Math/` ⇒ **不参与编译**）⇒ `depscan` 的 D001 按 **include 路径的首段**（`XF/Solver` ⇒ L8）判层向 ⇒ **旧路径 `XF/Solver/Analysis.h` 仍然触发「L1 向上 include L8」反例** ⇒ 语义不依赖文件是否存在（实测 `tools/depscan.py` **不校验被 include 头文件存在**）⇒ 不改是**安全的**；改反而会把反例移到同层而**削弱判别力**。
+
+⑤ **其余**：`src/CMakeLists.txt`（**注释**里的旧路径，且**只读**）· `tests/CMakeLists.txt`（**注释**）· `tests/Unit/Gate/TestDispatch.py`（**派工器路径归属判定的测试数据字符串**）· `tools/{plancheck,failmatrix,dispatch,depscan,deadopts,abi_ptr}.py`（**注释举例**）· 公共头的**散文**（盒式头「文件:」字段等）⇒ **一律不改**（口径：公共头散文**除守卫行外逐字不改**；文档路径回写归下游批 `SOLVER-DOC-PATH-REWRITE`）。
+
+⑥ **主树 HEAD 在本批期间两次前进**（`ef6a7e1` → `5982568` → **`f689a31`**；累计只动 `AGENTS.md` · `docs/BACKLOG/queue.json` · `docs/DEFECTS/D-10-dense-rulings.md` 三个文件）⇒ **本批写面在全部后续提交中无任何变化** ⇒ 补丁对当前主树仍可 `git apply --check`（已在 `f689a31` 上复验 **RC=0**）。

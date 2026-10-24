@@ -49,10 +49,10 @@
  *      2026-10-20  rev1  初版（D-10 裁定 78：Transient 族真实化 —— 写步进
  *                        判定进 ctx 故障槽 + 族私有状态走内核私有头）
  *============================================================================*/
-#include "XF/Solver/Transient.h"
+#include "XF/Solver/algo/Transient.h"
 
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "SolverInternal.h"
 

@@ -54,8 +54,8 @@
  *                       （**破坏性变更**；版本提升与 ABI 重基线由负责人办理）
  *                       · **接口/字段/枚举成员/宏零变化**。
  *============================================================================*/
-#ifndef XF_SOLVER_ANALYSIS_H
-#define XF_SOLVER_ANALYSIS_H
+#ifndef XF_SOLVER_CORE_ANALYSIS_H
+#define XF_SOLVER_CORE_ANALYSIS_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -63,7 +63,7 @@
 #include "XF/Core/Thread.h"
 #include "XF/Mesh/Mesh.h"
 #include "XF/Field/Field.h"
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -292,4 +292,4 @@ void XfAnalysis_Destroy(XfAnalysis* ana);
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_ANALYSIS_H */
+#endif /* XF_SOLVER_CORE_ANALYSIS_H */

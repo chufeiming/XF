@@ -37,14 +37,14 @@
  *  变更:
  *      2026-10-21  rev1  初版（D-10 裁定 78/96/106：耦合族旧入口真实化的契约测试）
  *============================================================================*/
-#include "XF/Solver/Coupled.h"
+#include "XF/Solver/coupled/Coupled.h"
 
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/CoupledFault.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/coupled/CoupledFault.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "Assert.h"
 

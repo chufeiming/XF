@@ -67,12 +67,12 @@
  *                        的 **36 处**调用点改写为「**声明句柄变量 + 传其地址**」
  *                        （**断言的期望值零改动**；失败不写出参的哨兵语义不变）。
  *============================================================================*/
-#include "XF/Solver/Analysis.h"
+#include "XF/Solver/core/Analysis.h"
 
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "Assert.h"
 

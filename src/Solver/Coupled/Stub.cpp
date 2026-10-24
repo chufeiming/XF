@@ -20,7 +20,7 @@
  *      与「结果为空」不可区分，调用方无从分辨。
  *
  *------------------------------------------------------------------------------
- *  依赖:   solver/coupled、core/diag（include/XF/Solver/Coupled.h）
+ *  依赖:   solver/coupled、core/diag（include/XF/Solver/coupled/Coupled.h）
  *  导出:   XfOverset_Defaults、XfCosi_Defaults、XfCoupled_Defaults、XfOverset_Create、
  *          XfCosi_Create、XfCosi_Exchange、XfCoupled_AskBlock、XfOverset_Destroy、XfCosi_Destroy
  *  不变量: 本文件所有可失败入口恒返回 XF_NOT_IMPLEMENTED 且**不写出参**
@@ -32,7 +32,7 @@
  *      2026-10-12  rev1  自动生成（覆盖 9 个待桩入口 / 该头共 10 个）
  *============================================================================*/
 // XF_STUB_GENERATED 1 —— 哨兵行：`gen_stub.py --check` 据本行区分「生成的桩」与「真实实现」。**勿删**。
-#include "XF/Solver/Coupled.h"
+#include "XF/Solver/coupled/Coupled.h"
 #include "XF/Core/Diag.h"
 
 extern "C" {

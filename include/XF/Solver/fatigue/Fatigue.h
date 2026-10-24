@@ -115,8 +115,8 @@
  *                           来』**既不走状态码、也不只用哨兵** ⇒ 走**判定 + 故障**
  *                           通道，哨兵 `−1` 仍保留在出参里」）。
  *============================================================================*/
-#ifndef XF_SOLVER_FATIGUE_H
-#define XF_SOLVER_FATIGUE_H
+#ifndef XF_SOLVER_FATIGUE_FATIGUE_H
+#define XF_SOLVER_FATIGUE_FATIGUE_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -124,7 +124,7 @@
 #include "XF/Core/Entity.h"
 #include "XF/Mesh/Mesh.h"
 #include "XF/Field/Field.h"
-#include "XF/Solver/CycleSpectrum.h"
+#include "XF/Solver/fatigue/CycleSpectrum.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -501,4 +501,4 @@ XfStatus XfFatigue_Damage(const double* loadSpectrum, int32_t specNums,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_FATIGUE_H */
+#endif /* XF_SOLVER_FATIGUE_FATIGUE_H */

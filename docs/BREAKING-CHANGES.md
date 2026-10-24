@@ -494,3 +494,22 @@
 3. 旧平铺形态**零命中**：`grep -rn 'XF/Solver/[A-Za-z0-9_]*\.h' include src tests tools/verify`（新路径含 `/` 不被此式匹配）。
 
 **关联**：`D-10` 裁定 **180**（6 子目录定案 · 名单写成时为 16 头）· 裁定 **259**（`CycleSpectrum.h` 归属 + 行数订正 + 不对称裁定）· 裁定 **137 / 138 / 138 / 181**（载体下沉）· 裁定 **206**（include 侧 6 簇 vs `src/Solver` 15 族的**不对称** ⇒ 判为**设计意图**，不追平）· `docs/DEFECTS/evidence/solver_header_fanout_plan.md`（**M0–M3** 分批方案 · §2.2 归属表 · §2.3 待裁点 · §5 施工建议）· `docs/DEFECTS/evidence/solver_dir_asymmetry.md` · `docs/BACKLOG/queue.json`（队列项 `SOLVER-HEADER-FANOUT`）。
+### 状态变更记录 · **2026-10-24** · **已执行**（单批原子 · 批 M1）
+
+> 本节为**追加**（**上文历史行逐字不改写**）· 依据 B-8 首段的约定（「搬迁落地后本条须**追加**『已执行』的状态变更记录」）。
+
+- **执行**：`include/XF/Solver/` 的 **17 个公共头**按 **6 个子目录**重组落地（**单批原子** · 一次搬完 · 中途未提交）⇒ **上表 17 行新旧路径逐字有效**（旧路径已不存在）。
+- **同批四件不可切分**（全部一次到位）：① 搬头 **17** 个 · ② include 守卫改名 **51 行**（17 头 × 3 行 ⇒ 路径派生名 `XF_SOLVER_<簇>_<NAME>_H`）· ③ `#include` 指令改写 **122 处 / 46 文件** · ④ 重基线 **5 份** ABI 基线 + `docs/DEFECTS/evidence/family_name_list.md` §5.2 机器可读族表块（**494 行**，其中 **169 行**为 Solver 族行）。
+- **实测规模**（**口径 · 复算命令**三件套）：
+
+| 项 | 实测值 | 口径与复算命令 |
+|---|---|---|
+| `#include` 指令改写 | **122 处 / 46 文件** | 口径 = **仅 17 个公共头名**的 `#include "XF/Solver/<簇>/<Name>.h"` 指令 · 扫 `include/ src/ tests/ tools/` 的 `.h`/`.cpp`；**三个独立口径同值**（仅 17 头名 / 任意 `XF/Solver/` / 任意 `Solver/` ⇒ 均 122/46）⇒ 复算：`grep -rn -E '^\s*#\s*include\s*"XF/Solver/[a-z]+/[A-Za-z0-9_]+\.h"' --include=*.h --include=*.cpp include src tests tools` |
+| include 守卫改名 | **51 行**（17 × 3） | `#ifndef` 17 + `#define` 17 + `#endif /* … */` 17；复算：`grep -rh -E '^#(ifndef\|define) XF_SOLVER_[A-Z0-9_]+_H$' include/XF/Solver`（34 行）与 `grep -rh -E '^#endif /\* XF_SOLVER_[A-Z0-9_]+_H \*/$' include/XF/Solver`（17 行） |
+| 旧平铺形态**代码面**零命中 | **0** | 复算：`grep -rn -E '^\s*#\s*include\s*"XF/Solver/[A-Za-z0-9_]*\.h"' --include=*.h --include=*.cpp include src tests tools` |
+| ABI 条目数 | **2213 条零变化**（FL 1262 / FN 450 / EN 501）· 快照仍 **2688 行** · 公共头仍 **69** 个 | 复算：`python3 tools/abi.py --check --root .` ⇒「快照一致（版本 0.2.0，2688 行 / 2213 条条目）」；**变化的只有 17 条 `# <路径>` 标记行**（排序后逐行差 = **34 行 = 17 删 + 17 增**，条目文本逐字不变 ⇒ 印证裁定 191 判定 ②） |
+| 生成桩重生成 | **5 个**（`src/Solver/{Coupled,Explicit,Fatigue,Nonlinear,Optimization}/Stub.cpp`） | 复算：`python3 tools/gen_stub.py --check --root .` ⇒「桩同步问题 0 处」；**桩目标目录按文件名派生 ⇒ 桩未挪位** |
+| `depscan` D003 扇出软阈 | **归零**（搬迁前 1 处告警 ⇒ 搬迁后 0 处） | 复算：`python3 tools/depscan.py --root .`（**常规档** · **未用** `--strict`） |
+
+- **门禁与测试**（**实测** · 独立构建目录 `/tmp/xf-m1/build` · 全量）：编译 **218/218 目标 · 零 warning 零 error**（旗串含 -Wall -Wextra -Werror -Wconversion -Wold-style-cast -Wcast-qual -Wdouble-promotion（缺：无））· ctest **100% tests passed, 0 tests failed out of 112（359.90 sec）** · 门禁全量（**全部常规档** · **未用** `--strict`）rc = abi=0 · abi_ptr=0 · depscan=0 · dispatch=0 · failmatrix=0 · family_name=0 · gen_stub=0 · handle_outdepth=0 · lint=0 · plancheck=0 · prose_matrix_check=0 · typedef_prose=0 · xref_anchor=0。
+- **下游（不在本批）**：文档路径回写（`txt/XF/**` 与历史证据件里的旧路径提及）**不在本批** ⇒ 归独立批 `SOLVER-DOC-PATH-REWRITE`（队列项 · `blockedBy: SOLVER-HEADER-FANOUT`）⇒ **本条落地后仓内仍存旧路径提及（文档面）**，读者按**上表**反查。

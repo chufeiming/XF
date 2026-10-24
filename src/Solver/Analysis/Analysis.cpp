@@ -124,17 +124,17 @@
  *                        XF_STALE_HANDLE 承诺。
  *                        ⚠ **公共面之外零变化**（私有头 + 内部符号）⇒ ABI 零贡献。
  *============================================================================*/
-#include "XF/Solver/Analysis.h"
+#include "XF/Solver/core/Analysis.h"
 
 #include "XF/Core/Handle.h"
 #include "XF/Core/Mem.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
-#include "XF/Solver/Heat.h"
-#include "XF/Solver/Fluid.h"
-#include "XF/Solver/Optimization.h"
-#include "XF/Solver/Spectral.h"
-#include "XF/Solver/Transient.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
+#include "XF/Solver/physics/Heat.h"
+#include "XF/Solver/physics/Fluid.h"
+#include "XF/Solver/algo/Optimization.h"
+#include "XF/Solver/physics/Spectral.h"
+#include "XF/Solver/algo/Transient.h"
 
 // 族私有状态表的**布局**（内核私有头；裸文件名 include ⇒ 由 `xf_solver` 目标
 //   把 `src/Solver` 加进包含路径。先例：`xf_linalg` 的 `src/Linalg`）。

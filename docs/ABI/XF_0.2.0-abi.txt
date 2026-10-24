@@ -1895,7 +1895,217 @@ FL incId int64_t ///< 对应的增量序号
 FL bytes int64_t ///< 检查点字节数
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL digest char[65] ///< 输入指纹（十六进制 + NUL）
-# include/XF/Solver/Analysis.h
+# include/XF/Solver/algo/Explicit.h
+FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
+FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
+FN XfStatus XfExplicit_ApplyMassScaling(void* ctx, const XfExplicitConfig* cfg, double dtTarget, double* ratio);
+FN XfStatus XfExplicit_Step(void* ctx, const XfExplicitConfig* cfg, double time);
+FN XfStatus XfExplicit_AskStat(void* ctx, XfExplicitStat* stat);
+EN XfHourglassKind.XF_HG_NONE_VISCOUS = 0
+EN XfHourglassKind.///< 无（**仅当单元族无零能模态时合法**）
+    XF_HG_VISCOUS      = 1
+EN XfHourglassKind.///< 粘性稳定化（**默认**；便宜、耗散真实能量）
+    XF_HG_BBAR         = 2
+EN XfHourglassKind.///< B-bar/矩阵均值（几何法；耗散小，实现复杂）
+    XF_HG_BROYDEN      = 3
+EN XfHourglassKind.///< Broyden 法（几何法；1 点积分专用）
+    XF_HG_STIFFENING   = 4   ///< 硬化法（关键字式；最鲁棒，最费内存）
+EN XfExplicitContactAlg.XF_EXCONTACT_PENALTY = 0
+EN XfExplicitContactAlg.///< 罚（**默认**；显式步下唯一实用选项）
+    XF_EXCONTACT_TIE     = 1
+EN XfExplicitContactAlg.///< 永久绑定（无状态机、无开关）
+    XF_EXCONTACT_LAG      = 2   ///< 拉格朗日（时间步敏感，显式下少用）
+FL structSize int32_t ///< **首字段，== sizeof(XfExplicitConfig)**
+FL dt double ///< 初始时间步（SI s；>0）
+FL dtMin double ///< 最小时间步（SI s）
+FL dtScale double ///< 临界步的安全系数（默认 0.9）
+FL massScaleMax double ///< 允许的最大质量缩放比（默认 0.1）
+FL hourglass XfHourglassKind ///< 沙漏控制方式
+FL hgAlpha double ///< 粘性稳定化系数（0 = 自动）
+FL contactAlg XfExplicitContactAlg ///< 显式接触算法
+FL penLimit double ///< 允许穿透上限（特征长度比；默认 1e-3）
+FL contactOn int32_t ///< 1 = 启用接触
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空；显式路径通常直解）
+FL dtCritical double ///< 临界时间步（SI s）
+FL dtActual double ///< 实际使用步长（SI s）
+FL massRatio double ///< 实际质量缩放比（0 = 未缩放）
+FL massAdded double ///< 附加质量总量（SI kg）
+FL hgEnergy double ///< 沙漏耗散能（SI J）
+FL internalEn double ///< 内能（SI J）
+FL kineticEn double ///< 动能（SI J）
+FL steps int64_t ///< 已完成步数
+FL maxPenRatio int32_t ///< 最大穿透比（÷ 特征长度，×1e3 存为整）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+# include/XF/Solver/algo/Nonlinear.h
+FN XfStatus XfNewton_Defaults(XfNewtonConfig* cfg);
+FN XfStatus XfNewton_Solve(void* ctx, const XfNewtonConfig* cfg, XfField x, XfNewtonReport* report);
+FN XfStatus XfNewton_AskReport(void* ctx, XfNewtonReport* report);
+FN XfStatus XfNewton_DetectSnapback(const double* ctrlSeq, int32_t count, int32_t* snapPos, int32_t* reversed);
+EN XfTrajKind.XF_TRAJ_TIME_CONTROL      = 0
+EN XfTrajKind.///< 时间控制（默认；只能过单调加载段）
+    XF_TRAJ_DISP_CONTROL      = 1
+EN XfTrajKind.///< 位移控制（可过极值点；控制自由度须单一）
+    XF_TRAJ_FORCE_CONTROL     = 2
+EN XfTrajKind.///< 力控制（单自由度体系）
+    XF_TRAJ_ARCLEN            = 3   ///< 弧长法（球面/平面；唯一可靠过极限点）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfIncrCtrl)**
+FL dtMin double ///< 最小增量（静力为增量大小，瞬态为秒）
+FL dtMax double ///< 最大增量
+FL cutFactor double ///< 切割因子（0 < f < 0.5；默认 0.25）
+FL growFactor double ///< 增长因子（1 < f < 2；默认 1.5）
+FL growLimit double ///< 单次增长上限倍数（防止一步跳太远）
+FL targetIter int32_t ///< 目标迭代数（>0；达到即尝试增长）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfLineSearchSpec)**
+FL enabled int32_t ///< 1 = 开启
+FL armijo double ///< 充分下降系数（默认 1e-4）
+FL shrink double ///< 步长缩减因子（默认 0.5）
+FL maxTries int32_t ///< 最大尝试次数（默认 8）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfArcLenSpec)**
+FL sphere int32_t ///< 1 = 球面（各自由度等权）；0 = 平面（按刚度加权）
+FL arcLen0 double ///< 初始弧长增量
+FL arcLenMin double ///< 最小弧长
+FL arcLenMax double ///< 最大弧长
+FL maxIterCross int32_t ///< 交叉点求解迭代上限（默认 16）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，== sizeof(XfNewtonConfig)**
+FL traj XfTrajKind ///< 轨迹方式
+FL maxIter int32_t ///< 单增量迭代上限（≥1）
+FL forceTol double ///< 力残差相对容差（无量纲）
+FL dispTol double ///< 位移修正相对容差（无量纲）
+FL energyTol double ///< 能量平衡相对容差（无量纲）
+FL controlDof int32_t ///< 控制自由度号（位移/力控制必填）
+FL incr XfIncrCtrl ///< 增量控制
+FL lineSearch XfLineSearchSpec ///< 线搜索
+FL arcLen XfArcLenSpec ///< 弧长法（traj = 弧长时生效）
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 用内核默认）
+FL outcome int32_t ///< XfStepOutcome 取值
+FL iterNums int32_t ///< 实际迭代数
+FL lineTries int32_t ///< 线搜索尝试次数累计
+FL lineFallback int32_t ///< 1 = 线搜索失败后已回退为无步长步
+FL cutbackNums int32_t ///< 本增量切割次数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL forceRatio double ///< 末次力残差/容差
+FL dispRatio double ///< 末次位移修正/容差
+FL energyRatio double ///< 末次能量残差/容差
+FL incSize double ///< 末次增量大小
+FL arcLen double ///< 末次弧长（弧长法）
+# include/XF/Solver/algo/Optimization.h
+FN XfStatus XfOpt_Defaults(XfOptConfig* cfg);
+FN XfStatus XfOpt_Solve(void* ctx, const XfOptConfig* cfg, XfOptResult* result);
+FN XfStatus XfOpt_AskResult(void* ctx, XfOptResult* result);
+FN XfStatus XfOpt_AskSens(void* ctx, int32_t constrId, double* grad);
+FN XfStatus XfSurrogate_Build(void* ctx, XfSurrogateKind kind, const double* sampleX, const double* sampleY, int32_t nums, int32_t respNums);
+FN XfStatus XfSurrogate_Predict(void* ctx, const double* x, double* pred, double* unc);
+EN XfOptKind.XF_OPT_TOPOLOGY = 0
+EN XfOptKind.///< 拓扑优化（SIMP；密度场为设计变量）
+    XF_OPT_SIZE     = 1
+EN XfOptKind.///< 尺寸优化（杆件截面/板厚为设计变量）
+    XF_OPT_SHAPE    = 2
+EN XfOptKind.///< 形状优化（节点坐标为设计变量）
+    XF_OPT_THICK    = 3
+EN XfOptKind.///< 加筋/壁厚优化（成形类问题）
+    XF_OPT_PARAM    = 4   ///< 参数辨识（材料/边界参数反演）
+EN XfSensMethod.XF_SENS_ADJOINT   = 0
+EN XfSensMethod.///< 伴随法（**默认**；一次求解得全部梯度）
+    XF_SENS_FD        = 1
+EN XfSensMethod.///< 前向差分（校核用）
+    XF_SENS_COMPLEX   = 2
+EN XfSensMethod.///< 复步法（复数变量、无需伴随实现）
+    XF_SENS_ENHANCED  = 3   ///< 增强伴随法（矩阵不变时复用分解）
+EN XfSurrogateKind.XF_SURRO_NONE   = 0
+EN XfSurrogateKind.///< 无（直接用真实模型）
+    XF_SURRO_RBF    = 1
+EN XfSurrogateKind.///< 径向基函数（少样本光滑插值）
+    XF_SURRO_POD    = 2
+EN XfSurrogateKind.///< 本征正交分解（降阶；需要快照集）
+    XF_SURRO_GPR    = 3
+EN XfSurrogateKind.///< 高斯过程（给不确定区间；样本要多）
+    XF_SURRO_NN     = 4   ///< 神经网络（表达力强，外推不可靠）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptFilter)**
+FL radius double ///< 密度滤波半径（× 平均边长；**必须显式给值**）
+FL beta double ///< Heaviside 投影斜率（0 = 不投影）
+FL eta double ///< Heaviside 中点（0.4..0.6）
+FL useMidplane int32_t ///< 1 = 启用中面等值线提取（避免棋盘）
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptConstraint)**
+FL kind int32_t ///< 0 = 上限；1 = 下限；2 = 等式
+FL value double ///< 目标值（按 `name` 的物理量纲）
+FL weight double ///< 乘子初值（外层递增）
+FL active int32_t ///< 1 = 生效；0 = 暂不计入
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL name const char* ///< 约束名（进元数据，恒非 NULL）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptConfig)**
+FL kind XfOptKind ///< 优化类型
+FL sens XfSensMethod ///< 灵敏度算法
+FL designNums int32_t ///< 设计变量个数
+FL constrNums int32_t ///< 约束个数
+FL maxIter int32_t ///< 优化迭代上限
+FL moveLimit double ///< 单次迭代设计变量变化上限（0.2 = 20%）
+FL convTol double ///< 优化收敛判据（目标相对变化）
+FL filter XfOptFilter ///< 拓扑滤波（仅拓扑优化）
+FL surrogate XfSurrogateKind ///< 代理模型
+FL sampleNums int32_t ///< 代理模型样本数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
+FL status int32_t ///< XfStatus 值
+FL iters int32_t ///< 实际迭代数
+FL evals int32_t ///< 真实模型求值次数
+FL feasible int32_t ///< 1 = 最终解可行
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL objective double ///< 目标函数值
+FL objHist double ///< 末次迭代的目标改善量
+FL violMax double ///< 最大约束违反量
+FL volFrac double ///< 体积分数（拓扑优化）
+FL costFinal double ///< 最终目标（**归一化后**，用于跨次比较）
+# include/XF/Solver/algo/Transient.h
+FN XfStatus XfTransient_Defaults(XfNewmarkConfig* cfg);
+FN XfStatus XfTransient_Step(void* ctx, const XfNewmarkConfig* cfg, double time, int32_t* stepInfo);
+FN XfStatus XfTransient_AskEnergy(void* ctx, XfEnergyBalance* eb);
+FN XfStatus XfTransient_ApplyDamping(void* ctx, const XfNewmarkConfig* cfg, XfMat stiffness, XfMat mass, XfMat* damp);
+FN XfStatus XfRayleigh_Fit(double freq1, double zeta1, double freq2, double zeta2, double* alpha, double* beta);
+FN XfStatus XfTransient_AskResidual(void* ctx, double* resid, double* massAddRatio, int32_t* stepsUsed, int32_t* converged);
+FN XfStatus XfTransient_NumericalDamping(void* ctx, int32_t* on, double* wNum);
+EN XfNewmarkKind.XF_NEWMARK_AVERAGE_ACCEL = 0
+EN XfNewmarkKind.///< 平均加速度（β=1/4
+EN XfNewmarkKind.γ=1/2；**默认，无阻尼**）
+    XF_NEWMARK_LINEAR_ACCEL = 1
+EN XfNewmarkKind.///< 线性加速度（β=1/8
+EN XfNewmarkKind.γ=1/2；条件稳定）
+    XF_NEWMARK_GENERAL      = 2   ///< 通用（由 beta/gamma 给定；须 γ ≥ β/2）
+EN XfDampingKind.XF_DAMP_NONE     = 0
+EN XfDampingKind.///< 无阻尼（模态/自由振动）
+    XF_DAMP_RAYLEIGH = 1
+EN XfDampingKind.///< Rayleigh（α·M + β·K；**默认**，两点标定）
+    XF_DAMP_MODAL    = 2
+EN XfDampingKind.///< 模态阻尼（各阶独立给 ζ；实物标定首选）
+    XF_DAMP_NUMERIC  = 3   ///< 数值阻尼（**非物理**；必须登记，见文件头第四段）
+FL structSize int32_t ///< **首字段，必须 == sizeof(XfNewmarkConfig)**
+FL newmark XfNewmarkKind ///< 积分格式
+FL damping XfDampingKind ///< 阻尼模型
+FL dt double ///< 初始时间步（SI s；>0）
+FL dtMin double ///< 最小时间步（SI s）
+FL dtMax double ///< 最大时间步（SI s）
+FL beta double ///< Newmark β（`XF_NEWMARK_GENERAL` 时生效）
+FL gamma double ///< Newmark γ（同上）
+FL rayleighA double ///< Rayleigh α（1/s）
+FL rayleighB double ///< Rayleigh β（s）
+FL modalZeta double ///< 模态阻尼比（`XF_DAMP_MODAL` 时生效）
+FL modalZetaHi double ///< 高阶模态阻尼比（可选；>0 覆盖 modalZeta）
+FL useNewmarkChol int32_t ///< 1 = 用 Cholesky 分解累积有效刚度
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
+FL workIn double ///< 外力总功（SI J）
+FL strainEn double ///< 应变能（SI J）
+FL kineticEn double ///< 动能（SI J）
+FL dampWork double ///< 阻尼耗散功（SI J；**非物理阻尼也计入此处**）
+FL residual double ///< 能量残差 = 外功 − 应变能 − 动能 − 阻尼功（SI J）
+FL relResid double ///< 相对残差（÷ 外功绝对值）
+FL steps int64_t ///< 已完成步数
+FL _pad0 int32_t ///< 显式填充至 8 字节对齐
+# include/XF/Solver/core/Analysis.h
 FN XfStatus XfAnalysis_Create(const XfAnalysisSpec* spec, XfAnalysis* ana);
 FN XfStatus XfAnalysis_AddStep(XfAnalysis* ana, const XfStepSpec* spec, XfStep* step);
 FN XfStatus XfAnalysis_RunStep(XfAnalysis* ana, XfStep* step, XfStepResult* result);
@@ -1960,7 +2170,7 @@ FL domainNums int32_t ///< 并行域数（≥1）
 FL stepReserve int32_t ///< 预留步数（仅影响首次分配块大小）
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL parallel XfParallelConfig ///< 并行配置（域划分由它决定）
-# include/XF/Solver/Convergence.h
+# include/XF/Solver/core/Convergence.h
 FN XfStatus XfSolver_AskFault(void* analysis, const XfConvergeFault** fault);
 FN XfStatus XfSolver_NextAction(const XfConvergeFault* fault, XfConvergeAction* action, char* hint);
 FN int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap);
@@ -2067,7 +2277,12 @@ FL dominantDofNums int32_t ///< 实际条数（≤ XF_CONV_MAX_DOF）
 FL elementMinJac double ///< 全模型最小雅可比比（>0）
 FL contactPairNums int64_t ///< 活动接触对数（0 = 无接触）
 FL actionHint char[XF_DIAG_TEXT_MAX=96] ///< 建议动作的文字补充
-# include/XF/Solver/Coupled.h
+# include/XF/Solver/core/LayerCtx.h
+FN XfStatus XfSolverCtx_Init(XfSolverCtx* ctx);
+FN XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx);
+FL fault XfFaultCtx ///< **首个数据成员（偏移 0）**：故障槽（定长内嵌）
+FL structSize int32_t ///< 本上下文的尺寸（== sizeof(XfSolverCtx)；**不占首字段**）
+# include/XF/Solver/coupled/Coupled.h
 FN XfStatus XfOverset_Defaults(XfOversetCfg* cfg);
 FN XfStatus XfCosi_Defaults(XfCosiCfg* cfg);
 FN XfStatus XfCoupled_Defaults(XfCoupledConfig* cfg);
@@ -2121,7 +2336,7 @@ FL cosiOn int32_t ///< 1 = 启用外部共仿真
 FL cosi XfCosiCfg ///< 共仿真配置
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
-# include/XF/Solver/CoupledFault.h
+# include/XF/Solver/coupled/CoupledFault.h
 FN typedef XfStatus (*XfCoupledBlockFn)(void* ctx, const XfField* fields, XfField* out, int32_t subProblemId, XfCoupledFaultReport* report);
 FN XfStatus XfCoupled_SolveFault(void* ctx, const XfCoupledConfig* cfg, XfCoupledBlockFn solve, XfField* fields);
 FN XfStatus XfCoupled_AskFaultReport(void* ctx, XfCoupledFaultReport* out);
@@ -2135,7 +2350,7 @@ FL maxIterNums int32_t ///< 迭代上限（复述，便于报告自足）
 FL residRatio double ///< 末次迭代的最大归一化残差
 FL residTolerance double ///< 对应准则的容差（复述）
 FL actionHint char[XF_DIAG_TEXT_MAX=96] ///< 建议动作的文字补充
-# include/XF/Solver/CycleSpectrum.h
+# include/XF/Solver/fatigue/CycleSpectrum.h
 EN XfCycleSpectrumKind.XF_CYCLE_NONE     = 0
 EN XfCycleSpectrumKind.///< **未声明**（0 不代表"默认"；同 `Post/Derived.h` 纪律）
     XF_CYCLE_TIMEHIST = 1
@@ -2180,49 +2395,7 @@ FL count double[256] ///< 1D 幅值谱第 i 个 bin 的循环数（幅值 = binL
 FL hyst double[256 * 8] ///< 2D 幅-均值迟滞直方图计数（行主序 · 步距 256：`hyst[m*256+i]`）
 FL freq double[128] ///< PSD 频率（Hz；`14 篇 §10.1`）
 FL psd double[128] ///< PSD 值（(SI)²/Hz；`14 篇 §10.1`）
-# include/XF/Solver/Explicit.h
-FN XfStatus XfExplicit_Defaults(XfExplicitConfig* cfg);
-FN XfStatus XfExplicit_CriticalDt(void* ctx, const XfExplicitConfig* cfg, double* dtCrit);
-FN XfStatus XfExplicit_ApplyMassScaling(void* ctx, const XfExplicitConfig* cfg, double dtTarget, double* ratio);
-FN XfStatus XfExplicit_Step(void* ctx, const XfExplicitConfig* cfg, double time);
-FN XfStatus XfExplicit_AskStat(void* ctx, XfExplicitStat* stat);
-EN XfHourglassKind.XF_HG_NONE_VISCOUS = 0
-EN XfHourglassKind.///< 无（**仅当单元族无零能模态时合法**）
-    XF_HG_VISCOUS      = 1
-EN XfHourglassKind.///< 粘性稳定化（**默认**；便宜、耗散真实能量）
-    XF_HG_BBAR         = 2
-EN XfHourglassKind.///< B-bar/矩阵均值（几何法；耗散小，实现复杂）
-    XF_HG_BROYDEN      = 3
-EN XfHourglassKind.///< Broyden 法（几何法；1 点积分专用）
-    XF_HG_STIFFENING   = 4   ///< 硬化法（关键字式；最鲁棒，最费内存）
-EN XfExplicitContactAlg.XF_EXCONTACT_PENALTY = 0
-EN XfExplicitContactAlg.///< 罚（**默认**；显式步下唯一实用选项）
-    XF_EXCONTACT_TIE     = 1
-EN XfExplicitContactAlg.///< 永久绑定（无状态机、无开关）
-    XF_EXCONTACT_LAG      = 2   ///< 拉格朗日（时间步敏感，显式下少用）
-FL structSize int32_t ///< **首字段，== sizeof(XfExplicitConfig)**
-FL dt double ///< 初始时间步（SI s；>0）
-FL dtMin double ///< 最小时间步（SI s）
-FL dtScale double ///< 临界步的安全系数（默认 0.9）
-FL massScaleMax double ///< 允许的最大质量缩放比（默认 0.1）
-FL hourglass XfHourglassKind ///< 沙漏控制方式
-FL hgAlpha double ///< 粘性稳定化系数（0 = 自动）
-FL contactAlg XfExplicitContactAlg ///< 显式接触算法
-FL penLimit double ///< 允许穿透上限（特征长度比；默认 1e-3）
-FL contactOn int32_t ///< 1 = 启用接触
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空；显式路径通常直解）
-FL dtCritical double ///< 临界时间步（SI s）
-FL dtActual double ///< 实际使用步长（SI s）
-FL massRatio double ///< 实际质量缩放比（0 = 未缩放）
-FL massAdded double ///< 附加质量总量（SI kg）
-FL hgEnergy double ///< 沙漏耗散能（SI J）
-FL internalEn double ///< 内能（SI J）
-FL kineticEn double ///< 动能（SI J）
-FL steps int64_t ///< 已完成步数
-FL maxPenRatio int32_t ///< 最大穿透比（÷ 特征长度，×1e3 存为整）
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-# include/XF/Solver/Fatigue.h
+# include/XF/Solver/fatigue/Fatigue.h
 FN XfStatus XfFatigue_Defaults(XfFatigueConfig* cfg);
 FN XfStatus XfFatigue_RegisterCurve(const char* name, const XfFatigueCurve* curve);
 FN XfStatus XfFatigue_AskCurve(const char* name, const XfFatigueCurve** curve);
@@ -2331,10 +2504,10 @@ FL extrapolated int32_t ///< 1 = 应力经外推（`14 篇 §14.2` 规定 3）
 FL extrapolateFitNums int32_t ///< 外推拟合点数（`14 篇 §14.2` 规定 1；未外推 = 0）
 FL conservatismLifeLo double[10] ///< 第 i+1 行的寿命区间下界（不可算 = −1）
 FL conservatismLifeHi double[10] ///< 第 i+1 行的寿命区间上界（不可算 = −1）
-# include/XF/Solver/FatigueCurve.h
+# include/XF/Solver/fatigue/FatigueCurve.h
 FN XfStatus XfFatigueCurve_Register(XfAnalysis* ana, const char* name, const XfFatigueCurve* curve);
 FN XfStatus XfFatigueCurve_Ask(XfAnalysis* ana, const char* name, const XfFatigueCurve** curve);
-# include/XF/Solver/Fault.h
+# include/XF/Solver/fault/Fault.h
 FN XfStatus XfFaultCtx_Init(XfFaultCtx* ctx);
 FN XfStatus XfSolver_ReportVerdict(void* ctx, int32_t outcome, const XfConvergeFault* fault);
 FN XfStatus XfSolver_AskFaultCtx(void* ctx, const XfConvergeFault** fault);
@@ -2349,9 +2522,9 @@ FL outcome int32_t ///< XfStepOutcome 取值
 FL hasVerdict int32_t ///< 1 = 本判定有效（已检查）
 FL hasFault int32_t ///< 1 = 故障有效（等价于 fault 非空）
 FL fault const XfConvergeFault* ///< 只读故障视图（可空：已检查且无故障）
-# include/XF/Solver/FaultText.h
+# include/XF/Solver/fault/FaultText.h
 FN XfStatus XfSolver_FaultTextStatus(const XfConvergeFault* fault, char* buf, int32_t cap, int32_t* written);
-# include/XF/Solver/Fluid.h
+# include/XF/Solver/physics/Fluid.h
 FN XfStatus XfFluid_RegisterTurbulence(const XfTurbulenceVtable* vt);
 FN XfStatus XfFluid_AskTurbulence(XfTurbulenceKind kind, const XfTurbulenceVtable** vt);
 FN XfStatus XfFluid_Defaults(XfFvConfig* cfg);
@@ -2422,7 +2595,7 @@ FL isoNums int32_t ///< 压力级数（PISO 源项修正级数）
 FL outerIter int32_t ///< 外迭代上限
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
-# include/XF/Solver/Heat.h
+# include/XF/Solver/physics/Heat.h
 FN XfStatus XfHeat_Defaults(XfHeatConfig* cfg);
 FN XfStatus XfHeat_AskEnthalpy(void* ctx, XfField x, XfField h);
 FN XfStatus XfHeat_Step(void* ctx, const XfHeatConfig* cfg, double time);
@@ -2460,135 +2633,7 @@ FL radiation XfRadiationCfg ///< 辐射配置（`on`=0 时忽略）
 FL buoyancyOn int32_t ///< 1 = 计入自然对流等效导热
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
-# include/XF/Solver/LayerCtx.h
-FN XfStatus XfSolverCtx_Init(XfSolverCtx* ctx);
-FN XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx);
-FL fault XfFaultCtx ///< **首个数据成员（偏移 0）**：故障槽（定长内嵌）
-FL structSize int32_t ///< 本上下文的尺寸（== sizeof(XfSolverCtx)；**不占首字段**）
-# include/XF/Solver/Nonlinear.h
-FN XfStatus XfNewton_Defaults(XfNewtonConfig* cfg);
-FN XfStatus XfNewton_Solve(void* ctx, const XfNewtonConfig* cfg, XfField x, XfNewtonReport* report);
-FN XfStatus XfNewton_AskReport(void* ctx, XfNewtonReport* report);
-FN XfStatus XfNewton_DetectSnapback(const double* ctrlSeq, int32_t count, int32_t* snapPos, int32_t* reversed);
-EN XfTrajKind.XF_TRAJ_TIME_CONTROL      = 0
-EN XfTrajKind.///< 时间控制（默认；只能过单调加载段）
-    XF_TRAJ_DISP_CONTROL      = 1
-EN XfTrajKind.///< 位移控制（可过极值点；控制自由度须单一）
-    XF_TRAJ_FORCE_CONTROL     = 2
-EN XfTrajKind.///< 力控制（单自由度体系）
-    XF_TRAJ_ARCLEN            = 3   ///< 弧长法（球面/平面；唯一可靠过极限点）
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfIncrCtrl)**
-FL dtMin double ///< 最小增量（静力为增量大小，瞬态为秒）
-FL dtMax double ///< 最大增量
-FL cutFactor double ///< 切割因子（0 < f < 0.5；默认 0.25）
-FL growFactor double ///< 增长因子（1 < f < 2；默认 1.5）
-FL growLimit double ///< 单次增长上限倍数（防止一步跳太远）
-FL targetIter int32_t ///< 目标迭代数（>0；达到即尝试增长）
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfLineSearchSpec)**
-FL enabled int32_t ///< 1 = 开启
-FL armijo double ///< 充分下降系数（默认 1e-4）
-FL shrink double ///< 步长缩减因子（默认 0.5）
-FL maxTries int32_t ///< 最大尝试次数（默认 8）
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfArcLenSpec)**
-FL sphere int32_t ///< 1 = 球面（各自由度等权）；0 = 平面（按刚度加权）
-FL arcLen0 double ///< 初始弧长增量
-FL arcLenMin double ///< 最小弧长
-FL arcLenMax double ///< 最大弧长
-FL maxIterCross int32_t ///< 交叉点求解迭代上限（默认 16）
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL structSize int32_t ///< **首字段，== sizeof(XfNewtonConfig)**
-FL traj XfTrajKind ///< 轨迹方式
-FL maxIter int32_t ///< 单增量迭代上限（≥1）
-FL forceTol double ///< 力残差相对容差（无量纲）
-FL dispTol double ///< 位移修正相对容差（无量纲）
-FL energyTol double ///< 能量平衡相对容差（无量纲）
-FL controlDof int32_t ///< 控制自由度号（位移/力控制必填）
-FL incr XfIncrCtrl ///< 增量控制
-FL lineSearch XfLineSearchSpec ///< 线搜索
-FL arcLen XfArcLenSpec ///< 弧长法（traj = 弧长时生效）
-FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 用内核默认）
-FL outcome int32_t ///< XfStepOutcome 取值
-FL iterNums int32_t ///< 实际迭代数
-FL lineTries int32_t ///< 线搜索尝试次数累计
-FL lineFallback int32_t ///< 1 = 线搜索失败后已回退为无步长步
-FL cutbackNums int32_t ///< 本增量切割次数
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL forceRatio double ///< 末次力残差/容差
-FL dispRatio double ///< 末次位移修正/容差
-FL energyRatio double ///< 末次能量残差/容差
-FL incSize double ///< 末次增量大小
-FL arcLen double ///< 末次弧长（弧长法）
-# include/XF/Solver/Optimization.h
-FN XfStatus XfOpt_Defaults(XfOptConfig* cfg);
-FN XfStatus XfOpt_Solve(void* ctx, const XfOptConfig* cfg, XfOptResult* result);
-FN XfStatus XfOpt_AskResult(void* ctx, XfOptResult* result);
-FN XfStatus XfOpt_AskSens(void* ctx, int32_t constrId, double* grad);
-FN XfStatus XfSurrogate_Build(void* ctx, XfSurrogateKind kind, const double* sampleX, const double* sampleY, int32_t nums, int32_t respNums);
-FN XfStatus XfSurrogate_Predict(void* ctx, const double* x, double* pred, double* unc);
-EN XfOptKind.XF_OPT_TOPOLOGY = 0
-EN XfOptKind.///< 拓扑优化（SIMP；密度场为设计变量）
-    XF_OPT_SIZE     = 1
-EN XfOptKind.///< 尺寸优化（杆件截面/板厚为设计变量）
-    XF_OPT_SHAPE    = 2
-EN XfOptKind.///< 形状优化（节点坐标为设计变量）
-    XF_OPT_THICK    = 3
-EN XfOptKind.///< 加筋/壁厚优化（成形类问题）
-    XF_OPT_PARAM    = 4   ///< 参数辨识（材料/边界参数反演）
-EN XfSensMethod.XF_SENS_ADJOINT   = 0
-EN XfSensMethod.///< 伴随法（**默认**；一次求解得全部梯度）
-    XF_SENS_FD        = 1
-EN XfSensMethod.///< 前向差分（校核用）
-    XF_SENS_COMPLEX   = 2
-EN XfSensMethod.///< 复步法（复数变量、无需伴随实现）
-    XF_SENS_ENHANCED  = 3   ///< 增强伴随法（矩阵不变时复用分解）
-EN XfSurrogateKind.XF_SURRO_NONE   = 0
-EN XfSurrogateKind.///< 无（直接用真实模型）
-    XF_SURRO_RBF    = 1
-EN XfSurrogateKind.///< 径向基函数（少样本光滑插值）
-    XF_SURRO_POD    = 2
-EN XfSurrogateKind.///< 本征正交分解（降阶；需要快照集）
-    XF_SURRO_GPR    = 3
-EN XfSurrogateKind.///< 高斯过程（给不确定区间；样本要多）
-    XF_SURRO_NN     = 4   ///< 神经网络（表达力强，外推不可靠）
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptFilter)**
-FL radius double ///< 密度滤波半径（× 平均边长；**必须显式给值**）
-FL beta double ///< Heaviside 投影斜率（0 = 不投影）
-FL eta double ///< Heaviside 中点（0.4..0.6）
-FL useMidplane int32_t ///< 1 = 启用中面等值线提取（避免棋盘）
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptConstraint)**
-FL kind int32_t ///< 0 = 上限；1 = 下限；2 = 等式
-FL value double ///< 目标值（按 `name` 的物理量纲）
-FL weight double ///< 乘子初值（外层递增）
-FL active int32_t ///< 1 = 生效；0 = 暂不计入
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL name const char* ///< 约束名（进元数据，恒非 NULL）
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfOptConfig)**
-FL kind XfOptKind ///< 优化类型
-FL sens XfSensMethod ///< 灵敏度算法
-FL designNums int32_t ///< 设计变量个数
-FL constrNums int32_t ///< 约束个数
-FL maxIter int32_t ///< 优化迭代上限
-FL moveLimit double ///< 单次迭代设计变量变化上限（0.2 = 20%）
-FL convTol double ///< 优化收敛判据（目标相对变化）
-FL filter XfOptFilter ///< 拓扑滤波（仅拓扑优化）
-FL surrogate XfSurrogateKind ///< 代理模型
-FL sampleNums int32_t ///< 代理模型样本数
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
-FL status int32_t ///< XfStatus 值
-FL iters int32_t ///< 实际迭代数
-FL evals int32_t ///< 真实模型求值次数
-FL feasible int32_t ///< 1 = 最终解可行
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL objective double ///< 目标函数值
-FL objHist double ///< 末次迭代的目标改善量
-FL violMax double ///< 最大约束违反量
-FL volFrac double ///< 体积分数（拓扑优化）
-FL costFinal double ///< 最终目标（**归一化后**，用于跨次比较）
-# include/XF/Solver/Spectral.h
+# include/XF/Solver/physics/Spectral.h
 FN XfStatus XfSpectral_Defaults(XfModalConfig* cfg);
 FN XfStatus XfSpectral_Solve(void* ctx, const XfModalConfig* cfg, XfSpectralReport* report);
 FN XfStatus XfSpectral_AskReport(void* ctx, XfSpectralReport* report);
@@ -2637,51 +2682,6 @@ FL factorBytes int64_t ///< 分解因子占用字节
 FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 FL freqLoFound double ///< 最低频率（Hz；-1 = 未求得）
 FL freqHiFound double ///< 最高频率（Hz；-1 = 未求得）
-# include/XF/Solver/Transient.h
-FN XfStatus XfTransient_Defaults(XfNewmarkConfig* cfg);
-FN XfStatus XfTransient_Step(void* ctx, const XfNewmarkConfig* cfg, double time, int32_t* stepInfo);
-FN XfStatus XfTransient_AskEnergy(void* ctx, XfEnergyBalance* eb);
-FN XfStatus XfTransient_ApplyDamping(void* ctx, const XfNewmarkConfig* cfg, XfMat stiffness, XfMat mass, XfMat* damp);
-FN XfStatus XfRayleigh_Fit(double freq1, double zeta1, double freq2, double zeta2, double* alpha, double* beta);
-FN XfStatus XfTransient_AskResidual(void* ctx, double* resid, double* massAddRatio, int32_t* stepsUsed, int32_t* converged);
-FN XfStatus XfTransient_NumericalDamping(void* ctx, int32_t* on, double* wNum);
-EN XfNewmarkKind.XF_NEWMARK_AVERAGE_ACCEL = 0
-EN XfNewmarkKind.///< 平均加速度（β=1/4
-EN XfNewmarkKind.γ=1/2；**默认，无阻尼**）
-    XF_NEWMARK_LINEAR_ACCEL = 1
-EN XfNewmarkKind.///< 线性加速度（β=1/8
-EN XfNewmarkKind.γ=1/2；条件稳定）
-    XF_NEWMARK_GENERAL      = 2   ///< 通用（由 beta/gamma 给定；须 γ ≥ β/2）
-EN XfDampingKind.XF_DAMP_NONE     = 0
-EN XfDampingKind.///< 无阻尼（模态/自由振动）
-    XF_DAMP_RAYLEIGH = 1
-EN XfDampingKind.///< Rayleigh（α·M + β·K；**默认**，两点标定）
-    XF_DAMP_MODAL    = 2
-EN XfDampingKind.///< 模态阻尼（各阶独立给 ζ；实物标定首选）
-    XF_DAMP_NUMERIC  = 3   ///< 数值阻尼（**非物理**；必须登记，见文件头第四段）
-FL structSize int32_t ///< **首字段，必须 == sizeof(XfNewmarkConfig)**
-FL newmark XfNewmarkKind ///< 积分格式
-FL damping XfDampingKind ///< 阻尼模型
-FL dt double ///< 初始时间步（SI s；>0）
-FL dtMin double ///< 最小时间步（SI s）
-FL dtMax double ///< 最大时间步（SI s）
-FL beta double ///< Newmark β（`XF_NEWMARK_GENERAL` 时生效）
-FL gamma double ///< Newmark γ（同上）
-FL rayleighA double ///< Rayleigh α（1/s）
-FL rayleighB double ///< Rayleigh β（s）
-FL modalZeta double ///< 模态阻尼比（`XF_DAMP_MODAL` 时生效）
-FL modalZetaHi double ///< 高阶模态阻尼比（可选；>0 覆盖 modalZeta）
-FL useNewmarkChol int32_t ///< 1 = 用 Cholesky 分解累积有效刚度
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
-FL linalgOpts const XfSolverOpts* ///< 线性求解选项（可空 ⇒ 内核默认）
-FL workIn double ///< 外力总功（SI J）
-FL strainEn double ///< 应变能（SI J）
-FL kineticEn double ///< 动能（SI J）
-FL dampWork double ///< 阻尼耗散功（SI J；**非物理阻尼也计入此处**）
-FL residual double ///< 能量残差 = 外功 − 应变能 − 动能 − 阻尼功（SI J）
-FL relResid double ///< 相对残差（÷ 外功绝对值）
-FL steps int64_t ///< 已完成步数
-FL _pad0 int32_t ///< 显式填充至 8 字节对齐
 # include/XF/XF.h
 FN void XfVersion_Ask(int* major, int* minor, int* patch);
 FN int32_t XfAbi_Version(void);

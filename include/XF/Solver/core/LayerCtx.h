@@ -56,12 +56,12 @@
  *                           右移 6 列、数据行出参左移 2 列 ⇒ 三者齐平；
  *                        ③ **码集合与码文本一字未改**（本块 `105–109`）。
  *============================================================================*/
-#ifndef XF_SOLVER_LAYERCTX_H
-#define XF_SOLVER_LAYERCTX_H
+#ifndef XF_SOLVER_CORE_LAYERCTX_H
+#define XF_SOLVER_CORE_LAYERCTX_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Entity.h"
-#include "XF/Solver/Fault.h"
+#include "XF/Solver/fault/Fault.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -131,4 +131,4 @@ XfStatus XfSolver_AskCtx(XfAnalysis* ana, XfSolverCtx** ctx);
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_LAYERCTX_H */
+#endif /* XF_SOLVER_CORE_LAYERCTX_H */

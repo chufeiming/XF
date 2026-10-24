@@ -63,15 +63,15 @@
  *                        （「本次步进可推进」），**不是**「物理量已收敛」
  *                        ⇒ 调用方不得据此宣称求解已完成。⚠ **纯散文** ⇒ ABI 零变化。
  *============================================================================*/
-#ifndef XF_SOLVER_TRANSIENT_H
-#define XF_SOLVER_TRANSIENT_H
+#ifndef XF_SOLVER_ALGO_TRANSIENT_H
+#define XF_SOLVER_ALGO_TRANSIENT_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Mem.h"
 #include "XF/Mesh/Mesh.h"
 #include "XF/Field/Field.h"
 #include "XF/Linalg/Sparse.h"
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -275,4 +275,4 @@ XfStatus XfTransient_NumericalDamping(void* ctx, int32_t* on, double* wNum);
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_TRANSIENT_H */
+#endif /* XF_SOLVER_ALGO_TRANSIENT_H */

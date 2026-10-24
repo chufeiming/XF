@@ -49,10 +49,10 @@
  *                        私有头 + **双通道**口径（状态码 `XF_LINALG_NO_CONVERGE`
  *                        与 fault 槽并存））
  *============================================================================*/
-#include "XF/Solver/Spectral.h"
+#include "XF/Solver/physics/Spectral.h"
 
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "SolverInternal.h"
 

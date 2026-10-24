@@ -41,14 +41,14 @@
  *                        ⚠ **只改写法、不改内容**：每行的码集合与先后顺序逐条不变（仅名字变全名）⇒ 码列变宽 ⇒
  *                        该表的码列与分隔线同步重排（表内自洽：码列起点不变，出参列随之右移）。
  *============================================================================*/
-#ifndef XF_SOLVER_NONLINEAR_H
-#define XF_SOLVER_NONLINEAR_H
+#ifndef XF_SOLVER_ALGO_NONLINEAR_H
+#define XF_SOLVER_ALGO_NONLINEAR_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Mem.h"
 #include "XF/Field/Field.h"
 #include "XF/Linalg/Sparse.h"
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -203,4 +203,4 @@ XfStatus XfNewton_DetectSnapback(const double* ctrlSeq, int32_t count,
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_NONLINEAR_H */
+#endif /* XF_SOLVER_ALGO_NONLINEAR_H */

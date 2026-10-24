@@ -53,6 +53,8 @@ P XfPrecondBuildFn
 P XfPrecondMemFn
 P XfPrecondRefactorFn
 P XfPrecondReleaseFn
+# include/XF/Linalg/PrecondRaw.h
+P XfPrecondApplyRawFn
 # include/XF/Material/Damage.h
 P XfDamageDriveFn XF_BAD_PARAM XF_OK
 P XfDamageEvolveFn XF_BAD_PARAM XF_MATL_STATE_INVALID XF_OK
@@ -85,7 +87,7 @@ P XfCommBarrierFn XF_OK
 P XfCommPostFn XF_OK
 P XfCommWaitFn XF_OK
 P XfHaloPackFn
-# include/XF/Solver/Coupled.h
+# include/XF/Solver/coupled/Coupled.h
 P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK
-# include/XF/Solver/CoupledFault.h
+# include/XF/Solver/coupled/CoupledFault.h
 P XfCoupledBlockFn XF_LINALG_NO_CONVERGE XF_MATH_NO_CONVERGE XF_OK

@@ -60,6 +60,8 @@ P include/XF/Linalg/Dense.h XfDense_QrFactor out trueptr 2 XfDenseQr**
 P include/XF/Linalg/Eigen.h XfEigen_BuildShifted shifted handle 1 XfMat*
 P include/XF/Linalg/Eigen.h XfEigen_Create eigen trueptr 1 XfEigen*
 R include/XF/Linalg/Eigen.h XfEigen_Create eigen 槽位地址惯例：真指针族的第三种惯例（不透明结构体却按 T* 传槽位地址）；src/Linalg/Eigen/Eigen.cpp 侧按 void** 槽位读写；src/Linalg/Solve/Solve.cpp 注释记有『实测崩』记录（裁定 91：登记、不动） ;; 该出参改为真指针族的标准 C 惯例（T**），且调用方不再按槽位地址解包 ⇒ 登记消零（须负责人裁定）
+# include/XF/Linalg/EigenGeneral.h
+P include/XF/Linalg/EigenGeneral.h XfEigenGeneral_Create eigen trueptr 2 XfEigenGeneral**
 # include/XF/Linalg/Iter.h
 P include/XF/Linalg/Iter.h XfIter_Solve x handle 0 XfField
 # include/XF/Linalg/Oper.h
@@ -75,6 +77,8 @@ R include/XF/Linalg/Ordering.h XfOrder_Create order 槽位地址惯例：真指�
 P include/XF/Linalg/Precond.h XfPrecond_Apply out handle 0 XfField
 P include/XF/Linalg/Precond.h XfPrecond_Create pre trueptr 1 XfPrecond*
 R include/XF/Linalg/Precond.h XfPrecond_Create pre 槽位地址惯例：真指针族的第三种惯例；src/Linalg/Precond/Precond.cpp 的 ResolvePrecond 按槽位读写；src/Linalg/Solve/Solve.cpp 注释记有『实测崩』记录（裁定 91：登记、不动） ;; 该出参改为真指针族的标准 C 惯例（T**），且调用方不再按槽位地址解包 ⇒ 登记消零（须负责人裁定）
+# include/XF/Linalg/PrecondRaw.h
+P include/XF/Linalg/PrecondRaw.h XfPrecondRaw_ApplyField out handle 0 XfField
 # include/XF/Linalg/Sparse.h
 P include/XF/Linalg/Sparse.h XfMat_CreatePattern mat handle 1 XfMat*
 P include/XF/Linalg/Sparse.h XfMat_Solve x handle 0 XfField
@@ -93,18 +97,18 @@ P include/XF/Post/Result.h XfResult_Create res handle 1 XfResult*
 # include/XF/Runtime/Session.h
 P include/XF/Runtime/Session.h XfSession_Create sess handle 1 XfSession*
 P include/XF/Runtime/Session.h XfSession_RegisterJob job handle 1 XfJob*
-# include/XF/Solver/Analysis.h
-P include/XF/Solver/Analysis.h XfAnalysis_AddStep step handle 1 XfStep*
-P include/XF/Solver/Analysis.h XfAnalysis_AskStep step handle 1 XfStep*
-P include/XF/Solver/Analysis.h XfAnalysis_Create ana handle 1 XfAnalysis*
-# include/XF/Solver/Coupled.h
-P include/XF/Solver/Coupled.h XfCosi_Create link handle 1 XfCosiLink*
-P include/XF/Solver/Coupled.h XfCosi_Exchange xfIn handle 0 XfField
-P include/XF/Solver/Coupled.h XfOverset_Create ov handle 1 XfOverset*
-# include/XF/Solver/Heat.h
-P include/XF/Solver/Heat.h XfHeat_AskEnthalpy h handle 0 XfField
-P include/XF/Solver/Heat.h XfHeat_AskTemperature temp handle 1 XfField*
-# include/XF/Solver/Nonlinear.h
-P include/XF/Solver/Nonlinear.h XfNewton_Solve x handle 0 XfField
-# include/XF/Solver/Transient.h
-P include/XF/Solver/Transient.h XfTransient_ApplyDamping damp handle 1 XfMat*
+# include/XF/Solver/algo/Nonlinear.h
+P include/XF/Solver/algo/Nonlinear.h XfNewton_Solve x handle 0 XfField
+# include/XF/Solver/algo/Transient.h
+P include/XF/Solver/algo/Transient.h XfTransient_ApplyDamping damp handle 1 XfMat*
+# include/XF/Solver/core/Analysis.h
+P include/XF/Solver/core/Analysis.h XfAnalysis_AddStep step handle 1 XfStep*
+P include/XF/Solver/core/Analysis.h XfAnalysis_AskStep step handle 1 XfStep*
+P include/XF/Solver/core/Analysis.h XfAnalysis_Create ana handle 1 XfAnalysis*
+# include/XF/Solver/coupled/Coupled.h
+P include/XF/Solver/coupled/Coupled.h XfCosi_Create link handle 1 XfCosiLink*
+P include/XF/Solver/coupled/Coupled.h XfCosi_Exchange xfIn handle 0 XfField
+P include/XF/Solver/coupled/Coupled.h XfOverset_Create ov handle 1 XfOverset*
+# include/XF/Solver/physics/Heat.h
+P include/XF/Solver/physics/Heat.h XfHeat_AskEnthalpy h handle 0 XfField
+P include/XF/Solver/physics/Heat.h XfHeat_AskTemperature temp handle 1 XfField*

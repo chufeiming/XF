@@ -52,11 +52,11 @@
  *============================================================================*/
 #include "XF/Core/Field.h"
 #include "XF/Core/Handle.h"
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/CoupledFault.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/coupled/CoupledFault.h"
 
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
 
 #include "Assert.h"
 

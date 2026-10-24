@@ -50,11 +50,11 @@
  *                           30 / 64 列、分隔线两组起点各右移 1 列 ⇒ 四者齐平（表宽不变）；
  *                        ② **码集合与码文本一字未改**（本块 `133–138`）。
  *============================================================================*/
-#ifndef XF_SOLVER_FAULT_H
-#define XF_SOLVER_FAULT_H
+#ifndef XF_SOLVER_FAULT_FAULT_H
+#define XF_SOLVER_FAULT_FAULT_H
 
 #include "XF/Core/Status.h"
-#include "XF/Solver/Convergence.h"
+#include "XF/Solver/core/Convergence.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -151,4 +151,4 @@ XfStatus XfSolver_AskVerdict(void* ctx, XfFaultVerdict* verdict);
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_FAULT_H */
+#endif /* XF_SOLVER_FAULT_FAULT_H */

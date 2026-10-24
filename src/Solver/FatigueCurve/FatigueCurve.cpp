@@ -46,7 +46,7 @@
  *                      平均应力修正「不可算」而宿主查不出原因（**零 ABI**：
  *                      字段是既有字段，登记层只多拷两个 double）
  *============================================================================*/
-#include "XF/Solver/FatigueCurve.h"
+#include "XF/Solver/fatigue/FatigueCurve.h"
 
 #include "XF/Core/Handle.h"
 

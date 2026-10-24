@@ -86,8 +86,8 @@
  *                           `GATE-FAULT-TEXT-STATUS`（新增并列入口 `XfSolver_FaultTextStatus`，
  *                           **纯新增**，走独立批次）。
  *============================================================================*/
-#ifndef XF_SOLVER_CONVERGENCE_H
-#define XF_SOLVER_CONVERGENCE_H
+#ifndef XF_SOLVER_CORE_CONVERGENCE_H
+#define XF_SOLVER_CORE_CONVERGENCE_H
 
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
@@ -278,4 +278,4 @@ int32_t XfSolver_FaultText(const XfConvergeFault* fault, char* buf, int32_t cap)
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_CONVERGENCE_H */
+#endif /* XF_SOLVER_CORE_CONVERGENCE_H */

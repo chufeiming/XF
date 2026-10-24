@@ -46,8 +46,8 @@
  *                      `D` ⇒ 生产者**必须填 0**）⇒ **只改尾随注释** ⇒ 字段名 /
  *                      类型 / 顺序 / 数量**一字未动** ⇒ 非破坏性。
  *============================================================================*/
-#ifndef XF_SOLVER_CYCLESPECTRUM_H
-#define XF_SOLVER_CYCLESPECTRUM_H
+#ifndef XF_SOLVER_FATIGUE_CYCLESPECTRUM_H
+#define XF_SOLVER_FATIGUE_CYCLESPECTRUM_H
 
 #include "XF/Core/Status.h"
 
@@ -176,4 +176,4 @@ typedef struct XfCycleSpectrum {
 } /* extern "C" */
 #endif
 
-#endif /* XF_SOLVER_CYCLESPECTRUM_H */
+#endif /* XF_SOLVER_FATIGUE_CYCLESPECTRUM_H */

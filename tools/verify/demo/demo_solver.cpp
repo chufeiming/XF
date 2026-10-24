@@ -19,13 +19,13 @@
 #include "XF/Core/Status.h"
 #include "XF/Core/Handle.h"
 #include "XF/Core/Thread.h"
-#include "XF/Solver/Analysis.h"
-#include "XF/Solver/Convergence.h"
-#include "XF/Solver/Fault.h"
-#include "XF/Solver/LayerCtx.h"
-#include "XF/Solver/Transient.h"
-#include "XF/Solver/Heat.h"
-#include "XF/Solver/Spectral.h"
+#include "XF/Solver/core/Analysis.h"
+#include "XF/Solver/core/Convergence.h"
+#include "XF/Solver/fault/Fault.h"
+#include "XF/Solver/core/LayerCtx.h"
+#include "XF/Solver/algo/Transient.h"
+#include "XF/Solver/physics/Heat.h"
+#include "XF/Solver/physics/Spectral.h"
 
 #include <cstdio>
 #include <cstring>
