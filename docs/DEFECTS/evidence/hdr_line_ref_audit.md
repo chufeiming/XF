@@ -2135,3 +2135,76 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/dispatch.py --check'
 4. ⚠ **「候选不唯一」的一律未自动改指** —— 凡 `MOVED_AMBIG` / `CLAIM_EDITED_AMBIG` ⇒ 一律判「**保留 · 须人工择一**」⇒ **不得**由工具自动改指。
 5. ⚠ **本批未覆盖**：其余目标头（`Oper.h` / `Precond.h` / `Iter.h` / `Ordering.h` / `Eigen.h` / `Backend.h` …）· **裸续引**形态（`:142` 式、省略头名）· `txt/XF/**` 与 `docs/` 其余子目录 ⇒ 均**留待后续批次**。
 6. ⚠ **并发态**：仓内另有他人未跟踪产物（`docs/BENCH/flops-model.txt` · `docs/DEFECTS/evidence/cov_anchor_remap.md` · `docs/DEFECTS/evidence/flops_model_note.md` · `src/Mesh/Symmetry/Symmetry*.cpp` · `tests/Unit/Mesh/TestSymmetry.cpp`）⇒ **均非本批所写**，本批**未触碰** ⇒ 本批**只改 1 个文件**（本文件），**未** `git add` / `commit` / `push`。
+
+## 15. 订正执行记录 —— `DOC-LINE-REF-STALE` **批 5**（10 处改指 · 目标头 `Sparse.h`）
+
+> **性质**：**订正落地件**（裁定 247 ② D 轴口径下「可改指」的逐处改指）⇒ 改了 **4 份**目标文档的 **10 处行号定位器**（共 **7 行**：组 100/101 同在一行、组 130/131/132 同在一行 ⇒ 10 处引用 ⇒ 7 行）⇒ **结论文字一字未改**（裁定 240 ② / 裁定 247 ②）。
+> **写面**：4 份目标文档（`dense_contract_cases_v1.md` · `g14_warning_ledger.md` · `ilu_sym_gate_proposal.md` · `ilu_symmetry.md`）+ **本文件追加 §15**（**§0–§14 逐字节未改**）⇒ **未改**任何公共头 / 源文件 / 测试 / 门禁工具 / 队列。
+> **目标头**：`include/XF/Linalg/Sparse.h`（HEAD **553** 行）· **基准 commit**：HEAD `49ced41ec93095bafb4320e79e3f4ee81412aa86`。
+> **量具**：`build/stale-b5/{recheck,extract_b5,measure_b5,sitecheck,verify_b5,gen_sec15}.py`（`build/` 已 gitignore ⇒ 不进仓）· 批 4 的量具在 `build/task_b4/`（**未改动**，本批只**复制**后加补丁）。
+> **D 轴口径**（裁定 247 ②）：本批 10 处对应 §14.2 处置栏判「**改指**」的组 40 / 99 / 100 / 101 / 130 / 131 / 132 / 137 / 139 / 140；目标文档 D 轴 = **3 份「无」（活指针）+ 1 份「弱」（`dense_contract_cases_v1.md` 自述「引用一律以**符号名**为准，行号只作**定位辅助**」⇒ 辅助型）** ⇒ 全部落在「**可改指**」一侧 ⇒ **不涉及** B1 取证快照型（**一律不改正文行号**，其「HEAD 现状说明」补注属**批 6**，本批未做 ⇒ §15.4-①）。
+
+### 15.0 一句话结论
+
+**10 处改指全部落盘，且 10/10 逐处独立复核通过**（落点与批 4 §14.2 实测**逐处一致**，无一处漂移 ⇒ 批 4 的测量在 HEAD `49ced41` 上**仍然成立**）；**引用条数守恒（改指前后均 **282** 条，只改定位器 ⇒ 条数不变）**；**分组数由 188 降为 187**（口径见 §15.2：组 131/132 改指后引用串相同 ⇒ 同一「文档 × 引用串 × 处置」合并为一组，**非引用丢失**）；登记册 **§0–§14 逐字节未改**，§15 只出现一次。
+
+### 15.1 逐处改指表（**10 处 / 7 行** · 文档 / 文档行 / 原引用串 / 新引用串 / 复核证据）
+
+> **复核证据** = HEAD `include/XF/Linalg/Sparse.h` 该落点的**逐字行**（去行首缩进；`⏎` 表示引文续行）⇒ **校验方式**：`断言` = 被引**断言文本**在该落点**逐字命中**（空白归一化后比对）；`基线块` = **写时基线态**被引行的内容与 HEAD 该落点**逐字相同**（块锚不动点的强证据）⇒ **「与批 4 一致」列**：「一致」= 本批独立重测（`recheck.py`，独立实现，不复用批 4 的判定代码）落点与 §14.2 记的落点相同。
+
+| 组 | 文档 | 文档行 | 原引用串 | 原行号 | 新引用串 | 新行号 | 校验 | 复核证据（HEAD `Sparse.h` 逐字） | 与批 4 实测 |
+|---:|---|---:|---|---:|---|---:|---|---|---|
+| 40 | `dense_contract_cases_v1.md` | 133 | `Sparse.h:312` | 312 | `Sparse.h:440` | 440 | 基线块 | * @note **求解失败绝不清零解向量**：XF 的"绝不返回部分正确结果"纪律要求 | **一致** |
+| 99 | `g14_warning_ledger.md` | 164 | `Linalg/Sparse.h:292` | 292 | `Linalg/Sparse.h:413` | 413 | 断言 | *         minor 提升 + 接口评审）；矩阵/场句柄失效返回 `XF_STALE_HANDLE`； | **一致** |
+| 100 | `g14_warning_ledger.md` | 301 | `Linalg/Sparse.h:290` | 290 | `Linalg/Sparse.h:412` | 412 | 断言 | *         实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契约，须走 ⏎ *         minor 提升 + 接口评审）；矩阵/场句柄失效返回 `XF_STALE_HANDLE`； | **一致** |
+| 101 | `g14_warning_ledger.md` | 301 | `include/XF/Linalg/Sparse.h:289-292` | 289-292 | `include/XF/Linalg/Sparse.h:412` | 412 | 断言 | *         实现从不返回这两个码；**保留**以备后端接入后的语义，删属改契约，须走 ⏎ *         minor 提升 + 接口评审）；矩阵/场句柄失效返回 `XF_STALE_HANDLE`； | **一致** |
+| 130 | `ilu_sym_gate_proposal.md` | 37 | `include/XF/Linalg/Sparse.h:173` | 173 | `include/XF/Linalg/Sparse.h:259` | 259 | 断言 | XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半 | **一致** |
+| 131 | `ilu_sym_gate_proposal.md` | 37 | `Sparse.h:152-158` | 152-158 | `Sparse.h:259` | 259 | 断言 | XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半 | **一致** |
+| 132 | `ilu_sym_gate_proposal.md` | 37 | `Sparse.h:155` | 155 | `Sparse.h:259` | 259 | 断言 | XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半 | **一致** |
+| 137 | `ilu_sym_gate_proposal.md` | 427 | `include/XF/Linalg/Sparse.h:152` | 152 | `include/XF/Linalg/Sparse.h:182` | 182 | 断言 | *                        ABI 中性）：原尾注写「矩阵对称性（由**调用方**声明， ⏎ *                        本层只做抽样校验）」——「只做抽样校验」与本头 **rev4** | **一致** |
+| 139 | `ilu_symmetry.md` | 132 | `include/XF/Linalg/Sparse.h:155` | 155 | `include/XF/Linalg/Sparse.h:259` | 259 | 基线块 | XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半 | **一致** |
+| 140 | `ilu_symmetry.md` | 319 | `Sparse.h:155` | 155 | `Sparse.h:259` | 259 | 基线块 | XF_MAT_SYMMETRIC  = 1,  ///< 对称正定（结构刚度）——直解只存下三角，内存/时间近半 | **一致** |
+
+### 15.2 守恒自检
+
+| 项 | 改指前（HEAD） | 改指后 · 追加 §15 前 | 追加 §15 后 |
+|---|---:|---:|---:|
+| **引用条数**（提取器命中数） | **282** | **282** | **282** |
+| **分组数**（文档 × 引用串 × 处置 · 批 4 口径） | **188** | **187** | **187** |
+| **分组数**（文档 × 引用串 · 本批口径） | **184** | **185** | **185** |
+
+- **只改定位器 ⇒ 条数不变**：10 处改指改的都是**行号数字**（引用串的**条数**不变）⇒ 提取器命中数改指前后**同为 282** ⇒ 守恒成立。
+- **分组数 188 → 187（批 4 口径：文档 × 引用串 × 处置）的成因**（**非引用丢失**）：分组键含**引用串** ⇒ 组 131（`Sparse.h:152-158`）与组 132（`Sparse.h:155`）改指后**引用串相同**（同在 `ilu_sym_gate_proposal.md:37`、同为「改指」）⇒ 合并为 **1** 组 ⇒ **−1**；其余 8 处分组关系不变 ⇒ **引用条数 282 不变**。
+- **分组数 184 → 185（本批口径：文档 × 引用串）的成因**（**同样非引用丢失**）：台账 `g14_warning_ledger.md:129` 的 `Linalg/Sparse.h:290`（批 4 组 97 = **保留** ⇒ **未动**）与同文档 `:301` 改指后的 `Linalg/Sparse.h:412` **不再是同一个引用串** ⇒ 原先共用的 `Linalg/Sparse.h:290` 这一组**裂成两组** ⇒ **+1**；组 131/132 的合并在两个口径下**同时**发生 ⇒ 净差 = **+1 − 1 = 0**（逐口径差值如上表）⇒ **引用条数恒为 282**。
+- **§15 段也被排除在提取范围外**：登记册 `hdr_line_ref_audit.md` 中**以 `## 14.` 开头的段标题起、至文末**（⇒ 含 §15 整段）**整段跳过** ⇒ 否则本节表格里**逐字引用**的引用串会被**重复计入**（批 4 实测：**282 → 470**）⇒ ⇒ **复算必须用带排除的提取器**（§15.3 ①）。
+- **批 4 量具未被改动**：`build/task_b4/` 下脚本**只读**；本批的量具是**复制**后加补丁（加「§14/§15 排除」+ 加「分组数」打印）⇒ 批 4 的原始产物（`measure.json` / `refs.tsv` …）**未被覆盖**。
+
+### 15.3 复算命令（本批 · 可逐字重放）
+
+```bash
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b5/extract_b5.py'   # ① 引用全集（命中数 = 282）；★ 提取器**已排除登记册自身 §14 / §15 段**（否则 282 → 470）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b5/verify_b5.py'    # ② 逐处复核 + 守恒 + 登记册前缀字节校验
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b5/recheck.py'      # ③ 逐处独立重测落点（独立实现，不复用批 4 判定代码）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 build/stale-b5/measure_b5.py'   # ④ 逐处测量（分组数）：**当前树**跑得**改指后**的 187 / 185；**改指前**的 188 / 184 需回到 HEAD 态（`git stash` / 另取一棵 HEAD worktree）⇒ 复算命令见本节
+wsl -e bash -lc "cd /mnt/e/MiniMax/XF && sed -n '413p' include/XF/Linalg/Sparse.h"   # ⑤ 逐处复核（HEAD 逐字）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/lint.py --root .'            # ⑥ 门禁（常规档；⚠ 禁 --strict —— 那是诊断档）
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/enccheck.py --root .'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/plancheck.py --root .'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/dispatch.py --check'
+wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && python3 tools/prose_matrix_check.py --root .'
+```
+
+> ⚠ **① 的前置条件**：提取器**必须**跳过登记册 `hdr_line_ref_audit.md` 中**以 `## 14.` 开头的段标题起、至文末**（⇒ 含 §15 整段）⇒ 否则本表与 §14.2 里**逐字引用**的引用串会被重复计入（**282 → 470**）⇒ **照抄复算的人必须先确认这一点**，否则会得到 470 并误判为「引用爆炸」。
+
+### 15.4 未决问题与反向风险（如实登记）
+
+1. ⚠ **B1 取证快照型的「HEAD 现状说明」补注属**批 6**，本批**未做** ⇒ 强 D 轴文档的行号**仍会扑空**（这是**设计意图**：保住「当时核过、后来漂了」的考古线索）⇒ **反向风险**：读者按那批行号去查**看不到东西** ⇒ 正确处置是**补一句 HEAD 现状说明**，**不是改行号**。
+2. ⚠ **「不动点」的量具局限（如实登记）**：批 4 的 `measure.py` 对**块锚**引用（无断言文本、靠「写时基线态被引行」定位的引用）**无法确认改指后的不动点** —— 它把被引区间**按新行号**回查**写时基线** ⇒ 改指后必然取到「另一段内容」⇒ 本批 3 处块锚（组 40 / 139 / 140）在改指后被它判为 `GONE` / `MOVED_UNIQUE`（落点 `:380`）⇒ **那是量具口径的副作用，不是改指错** ⇒ 本批对这 3 处改用**更强的判据**：**写时基线态被引行的内容与 HEAD 新落点逐字相同**（`verify_b5.py` 的 `基线块` 模式 ⇒ 3/3 通过）⇒ ⇒ 其余 7 处（断言锚）在改指后由该量具判为 **`AT_SAME_LINE`**（内容状态分桶 `AT_SAME_LINE` **119 → 126**，**+7** 恰为被改的 7 行）⇒ ⇒ **登记待裁**：是否给量具补一条「改指后按新落点验内容」的判据（判据**只许变严**）。
+3. ⚠ **组 130 / 131 的「锚口径」未决**（**落点不是漂移，是锚的选择**）：批 4 与本批均取**断言文本锚**（行内被引的 `XF_MAT_SYMMETRIC = 1` ⇒ HEAD **唯一**命中 `:259`）⇒ 组 130 / 131 / 132 三处**同落 `:259`**（枚举成员行）。若改按「**位置列锚**」口径：组 130（位置列断言的是 `XfMatDesc.symmetry` **字段**）应指向 HEAD **`:277`**（`XfMatSymmetry symmetry;     ///< 对称性声明`）、组 131（断言的是枚举**块**）应指向 **`:257-262`**（`typedef enum XfMatSymmetry : int {` … `} XfMatSymmetry;`）⇒ ⇒ **本批按派工单取批 4 的实测落点 `:259`**；**锚口径**变更属**裁定**事项（锚一换，落点即变）⇒ 本批**不自行改锚**，登记待裁。
+4. ⚠ **组 137 的结论已过时**（属「**结论文字**」⇒ 本批**不得改**）：`ilu_sym_gate_proposal.md:427` 断言「`Sparse.h` 的行内注释写「…**本层只做抽样校验**」」并据此登记「同一头内两处口径矛盾」；但 HEAD 的 **rev9** 已把该尾注改写为「本层**不推断、不抽查**」⇒ 被引**旧文本**如今只存活于 rev9 **变更记录** `:182-183` ⇒ 本批只把定位器改到 `:182`（旧文本现存处）⇒ **该「矛盾」是否仍成立，属结论文字 ⇒ 本批不动**，登记待裁。
+5. ⚠ **组 100 / 101 / 137 的被引散文跨两行**：落点取**引文起始行**（`:412` / `:182`），引文**续行**分别在 `:413` / `:183` ⇒ 本批按「落点 = 引文起始行」口径写**单行**（与批 4 一致）⇒ ⇒ 读者落在起始行即可看到引文开头。
+6. ⚠ **同文档内被判定「保留 / 无须动」的同类引用一律未动**（不属本批 10 处 ⇒ 只登记、不动）：`g14_warning_ledger.md:129` 的 `Linalg/Sparse.h:290`（批 4 组 97 = **保留** · 19 处候选不唯一）、`g14_warning_ledger.md:302` 的 `include/XF/Linalg/Sparse.h:287,292`、`ilu_sym_gate_proposal.md:86` 的 `Sparse.h:155`（批 4 组 134 = **无须动**）、`ilu_sym_gate_proposal.md:423` 的 `:152-158`/`:173` ⇒ ⇒ **另需登记**：`ilu_sym_gate_proposal.md:37` 的三处引用改指后**同指 `:259`** ⇒ 该行的「位置」列与「事实」列**指向同一行** ⇒ 若负责人裁定改用「位置列锚」，此行需**再改一次**（见 §15.4-③）。
+7. ⚠ **量具口径差异（如实登记）**：本批复刻的 `measure_b5.py` 在**未改动的**主树上复算得 **命中 282 / 分组 188**，且 8 个内容状态分桶与批 4 §14.3 **逐桶相同** ⇒ **本批的复刻与批 4 的测量同源**；但**处置**分桶有差异（本批复刻 改指 **99** / 保留 **64** vs 批 4 §14.3 改指 **87** / 保留 **76** ⇒ 差 **12** 处）⇒ 差异来自批 4 目录内的**脚本版本并存**（`measure.py` 与 `final_measure.py` 等）⇒ **不影响**本批 10 处结论（逐处落点与批 4 §14.2 **逐处一致**）⇒ 但**批 4 §14.3 的处置分桶若要复用，须先定「用哪个脚本」** ⇒ 登记待裁。
+8. ⚠ **并发态**：交付时主树另有**他人**在途产物（未跟踪：`docs/BENCH/flops-model.txt` · `docs/DEFECTS/evidence/cov_anchor_remap.md` · `docs/DEFECTS/evidence/flops_model_note.md` · `src/Mesh/Quality/QualityDefaults.cpp` · `src/Mesh/Renumber/RenumberDefaults.cpp` · `src/Mesh/Repair/RepairDefaults.cpp` · `tests/Unit/Mesh/Test{Quality,Renumber,Repair}Defaults.cpp`；已改：`docs/BACKLOG/queue.json` · `docs/BACKLOG/inflight_allowlist.txt` · `docs/DEFECTS/D-10-dense-rulings.md` · `src/CMakeLists.txt` · `src/Mesh/{Quality,Renumber,Repair}/Stub.cpp` · `tests/CMakeLists.txt`）⇒ **均非本批所写**，本批**未触碰** ⇒ 本批**只改 4 份目标文档 + 本文件追加 §15**，**未** `git add` / `commit` / `push`。★ **写面归属佐证**：队列项 `DOC-LINE-REF-STALE` 的 `owns` = **本批这 5 个文件**（`queue.json` 实测）⇒ 期间无他人写这 5 个文件 ⇒ 落盘**未覆盖**他人改动。
+9. ⚠ **量具与中间产物在 `build/stale-b5/`**（**已 gitignore ⇒ 不进仓**）：`recheck.py`（逐处独立复核）· `extract_b5.py`（带 §14/§15 排除的提取器）· `measure_b5.py`（批 4 `measure.py` 的**复制 + 补丁**：加排除规则 + 加分组数打印 ⇒ **批 4 目录 `build/task_b4/` 只读、未改**）· `sitecheck.py` / `fixpoint.py` · `verify_b5.py`（逐处 + 守恒 + 字节级校验）· `gen_sec15.py`（§15 生成 + 追加）· `run_gates.sh` · 隔离副本 `build/stale-b5/wt`（`git worktree` ⇒ 交付后**已清理**）。
+

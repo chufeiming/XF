@@ -34,7 +34,7 @@
 
 | 环节 | 位置 | 事实 |
 |---|---|---|
-| **声明的入口** | `include/XF/Linalg/Sparse.h:173` | `XfMatDesc.symmetry`（类型 `XfMatSymmetry`，`Sparse.h:152-158`；`XF_MAT_SYMMETRIC = 1` 在 `Sparse.h:155`） |
+| **声明的入口** | `include/XF/Linalg/Sparse.h:259` | `XfMatDesc.symmetry`（类型 `XfMatSymmetry`，`Sparse.h:259`；`XF_MAT_SYMMETRIC = 1` 在 `Sparse.h:259`） |
 | **声明的校验** | `src/Linalg/Sparse/Csr.cpp:167-170` | `sym < 0 || sym > 3` ⇒ `XF_BAD_PARAM`（只校**枚举合法性**，不校与实际结构是否相符） |
 | **声明的存下** | `src/Linalg/Sparse/Csr.cpp:113`、`:1436` | `MatImpl::symmetry`（`XfMatSymmetry`）= `desc->symmetry` |
 | **声明的回传** | `src/Linalg/Sparse/Csr.cpp:512-537`（`:532-534` 填 `*symmetry`） | `XfCsr_PatternView`（层内接缝，声明在 `src/Linalg/LinalgInternal.h:79-81`） |
@@ -424,7 +424,7 @@ TestIter.cpp:1335  XF_ASSERT_ST(st, XF_LINALG_PRECOND_APPLIC);   // PCG 侧快�
 | `include/XF/Core/Status.h` | **无改动**（`XF_LINALG_PRECOND_APPLIC` 已定义，`:152`；严重级 SERIOUS 已在 `Status.cpp:173-177`） |
 
 > ⚠ **顺带发现的一处契约缺陷（不属本提案的 owns，登记待负责人处置）**：
-> `include/XF/Linalg/Sparse.h:152` 的行内注释写「矩阵对称性（由**调用方**声明，**本层只做抽样校验**）」——
+> `include/XF/Linalg/Sparse.h:182` 的行内注释写「矩阵对称性（由**调用方**声明，**本层只做抽样校验**）」——
 > 而同文件的头注 `:24-32` 明写「**本层不推断、不抽查**…显式校验走 `Oper.h` 的 `XfMat_CheckSymmetry`」⇒
 > **同一头内两处口径矛盾**（行内注释是 rev4 之前的残留）⇒ 建议登记为**契约订正项**（纯注释，ABI 中性）。
 

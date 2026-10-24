@@ -129,7 +129,7 @@ ILU0/ILUK/ILUT，得到的 M⁻¹ 是否对称？**
 
 1. **表中的 `131079` = `XF_LINALG_PRECOND_APPLIC`，但**成因分三类**，不可混为一谈**：
    - **IC × 声明门**（`full` / `lowG` 列的全部 IC 行，以及 A5 的全部 IC 行）：XF 的存储契约规定对称矩阵
-     **只存下三角**（`include/XF/Linalg/Sparse.h:155`）⇒ 全存储读法只能声明 `XF_MAT_GENERAL` ⇒ IC 被
+     **只存下三角**（`include/XF/Linalg/Sparse.h:259`）⇒ 全存储读法只能声明 `XF_MAT_GENERAL` ⇒ IC 被
      `Precond.cpp:2184-2186`（`if (needIc && symmetry != XF_MAT_SYMMETRIC) return XF_LINALG_PRECOND_APPLIC;`）直接拒。
      ⇒ **对照项在 IC 上只能取 `low` 列**（那正是 XF 的正规用法）。
    - **IC × 数值前提**（A4 的 `low` 列）：A4 对称不定 ⇒ IC 的 LDLᵀ 出现负主元 ⇒ `Precond.cpp:625-627`
@@ -316,7 +316,7 @@ abi: 公共头契约漂移。变更须走「提升 minor + 接口评审」。
 | 代价 | 量化 |
 |---|---|
 | **必须改掉 `XF_PRECOND_ILU0/ILUK/ILUT` 的行内注释或另立文档** | 行内注释进 ABI 快照（D-08 裁定 1）⇒ 须走 **minor 提升 + 接口评审**；或改用 §6.2 的块注释写法（零 ABI 变化） |
-| **矩阵存储翻倍** | XF 的对称矩阵**只存下三角**（`Sparse.h:155`）⇒ 要给 ILU 全存储，要么调用方整体改成全存储（**矩阵内存 ×2**，且 IC/AMG 全部因声明门被拒），要么 XF 内部为 ILU **再镜像一份**（预条件器内存 +O(nnz)，而 `Precond.cpp:278` 的解析式 `factorEntries = nnz + fillCap·n` 与 `AskMem` 的「逐位同值」承诺（`Precond.h` rev3 ④）**会失效**） |
+| **矩阵存储翻倍** | XF 的对称矩阵**只存下三角**（`Sparse.h:259`）⇒ 要给 ILU 全存储，要么调用方整体改成全存储（**矩阵内存 ×2**，且 IC/AMG 全部因声明门被拒），要么 XF 内部为 ILU **再镜像一份**（预条件器内存 +O(nnz)，而 `Precond.cpp:278` 的解析式 `factorEntries = nnz + fillCap·n` 与 `AskMem` 的「逐位同值」承诺（`Precond.h` rev3 ④）**会失效**） |
 | **既有 ILU 数值行为必变** | 队列项 acceptCriteria ④ 要求「既有 ILU 族的分解/施加数值行为（`unit_linalg_precond` 405 断言）一条不许变」；方案 A 下 ILU0 在对称存储上由「M = A_lower 恒等」变为「M = ILU0(全存储)」⇒ A6 上 `‖A_half − M‖max` 由 `0` 变 `2.928894e-01` ⇒ **冻结断言 `TestPrecond.cpp:448`（`|A−M|max ≤ 1e-12·|A|max`）必然判红** ⇒ 须逐条列差异并改测试（违反 acceptCriteria ④ 的字面要求） |
 | **只救得了 ILU0** | ILUK/ILUT 仍不对称（§4.2）⇒ 契约会变成「ILU0 可用于 PCG、ILUK/ILUT 不可」——**一个族内部按子族分裂的规则**，比「ILU 族一律不可」更难讲清、更难测 |
 | **正定性无检查** | XF 的 ILU 路径只查零主元（`Precond.cpp:456-457,552-555`）⇒ 若放开 ILU0 进 PCG，必须**新增负主元检查**（新行为 ⇒ 新契约 + 新断言），否则 A4 那类「对称但不定」的 M 会静默走坏 PCG |

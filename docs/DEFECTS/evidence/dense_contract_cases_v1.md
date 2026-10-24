@@ -130,7 +130,7 @@
 
 ### 1.3 失败时的出参纪律
 
-- 除 `XF_OVERFLOW` 外，**一切失败不写出参**（`Sparse.h` 的 `XfMat_Solve` 失败矩阵（"求解失败绝不清零解向量"现于 `Sparse.h:312`）` / `Oper.h` 的失败矩阵表（`XfMat_CheckSymmetry` 行现于 `Oper.h:332`）` 同款）。
+- 除 `XF_OVERFLOW` 外，**一切失败不写出参**（`Sparse.h` 的 `XfMat_Solve` 失败矩阵（"求解失败绝不清零解向量"现于 `Sparse.h:440`）` / `Oper.h` 的失败矩阵表（`XfMat_CheckSymmetry` 行现于 `Oper.h:332`）` 同款）。
 - 因子类入口的入参是 `const XfScalar*` ⇒ **失败时调用方的输入缓冲逐位不变**（DC-33/DC-43）。
 - 求解类入口失败 ⇒ **解向量保持调用方原值**（不清零，DC-34）。
 
