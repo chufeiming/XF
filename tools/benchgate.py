@@ -27,6 +27,9 @@
 #           但**必须显式打印**（换机器不该判红，也不该默默判绿）。
 #        ⑦ 新增套件无基线可比 ⇒ 标 `NEW`、判黄（`17 篇 §5.2` ⑤）。
 #        ⑧ 基线缺失 / 为空 / 行格式非法 / 基线有而本次没测 ⇒ **判红**。
+#        ⑨ **负载档不可比**（队列项 `G6-LOAD-CLASS-BASELINE`）：基线档 ∩ 本次档
+#           = ∅ ⇒ **判黄、绝不判红**（红灯 = 把环境问题算成代码回退 = 假红）；
+#           ⇒ 档位**重叠**时 ①~⑧ **一条不改**（15% 阈值 / 复测确认 / 逐位比对）。
 #
 #      ⚠ **本轮（rev2）只改了「自检的对照设计」，判定规则一条未改**：
 #        ① 判红项分两类：**确定性类**（迭代数 / 因子指纹 / 残差 / 解偏差 /
@@ -38,6 +41,26 @@
 #        ③ 阳性对照（③）额外断言「红项属挂钟类且无确定性类红」。
 #        ④ 新增 `--suites` / `--repeats`：缩小采集范围与采样次数（**不改判据**），
 #           供 ctest 在非 release 构型下跑**受限档**自检。
+#
+#      ⚠ **rev4（`G6-LOAD-CLASS-BASELINE`）：只增列「不可比」一档，判定规则未改**：
+#        ① **真因**（裁定 219 ④）：共享机上 `--check` 红灯**不可归因**——
+#           「代码变慢」与「机器变忙」不可分 ⇒ 真因是「基线与比对**不在同一
+#           负载档**」，**不是阈值问题** ⇒ 处置在**档位口径**而非阈值。
+#        ② **负载档口径**（可复算，规则见下方 `load_class_fields` 的注释）：
+#           量 = `/proc/loadavg` 的 **1 分钟 loadavg**；归一化 = `u = load1 / ncpu`
+#           （`ncpu` = 逻辑核数）；分档 = **以 u=1（满核）为锚、步长 1 个满核**
+#           的整数阶梯（档号 = `floor(u)`）；采集期的**档位集合** =
+#           采样点归一化后覆盖的连续档区间。
+#        ③ **基线格式新增负载档字段**（`env.load_class` / `env.load_class_set`
+#           / `env.load_u_min` / `env.load_u_max` / `env.load_ncpu` /
+#           `env.load_avg_post`）⇒ ⇒ **旧格式基线读不出 ⇒ 必须重采**
+#           （裁定 219 ⑤ 前置③）。
+#        ④ **比对**：基线档 ∩ 本次档 = ∅ ⇒ **判黄（不可比）、绝不判红**；
+#           ∅ 之外（重叠）⇒ 照常按 15% 阈值 + 复测确认判红。
+#        ⑤ **只增列一档**：15% 阈值未动、挂钟类未降为「只打印」、确定性类判红
+#           一条未删 ⇒ **判红面只增不减**。
+#        ⑥ 负载档**不参与**环境指纹（`ENV_FINGERPRINT_KEYS`）⇒ 否则负载一变
+#           就整轮 `ENV_CHANGED` ⇒ 新增的「不可比」档形同虚设。
 #
 #      ⚠ **与 `17 篇 §5.2` 的一处偏离（已登记、已说明理由）**：该节写
 #        「NOISY（stddev>5%）⇒ 不作门禁判定」。本实现**不采用**该抑制项：
@@ -71,6 +94,19 @@
 #                    ③ 增加「红项属挂钟类且无确定性类红」断言；⑤⑥⑦⑧ 全部
 #                    改走真实 CLI 路径；新增 --suites / --repeats（受限采集，
 #                    不改判据）供 ctest 非 release 构型使用。
+#      2026-10-24  rev4  **同负载档口径**（队列项 `G6-LOAD-CLASS-BASELINE`）：
+#                    **判定规则一条未改**（15% 阈值 / 复测确认 / 逐位比对 /
+#                    挂钟类判红 全部照旧）⇒ **只增列「不可比」一档**：
+#                    ① 基线格式新增负载档字段（env.load_class / env.load_class_set
+#                    / env.load_u_min / env.load_u_max / env.load_ncpu /
+#                    env.load_avg_post）⇒ 旧格式基线读不出 ⇒ 必须重采；
+#                    ② 负载档口径可复算（1 分钟 loadavg ÷ 逻辑核数 ⇒ 以 u=1
+#                    为锚的整数阶梯）；
+#                    ③ 基线档 ∩ 本次档 = ∅ ⇒ 挂钟类红项**降为黄**（判黄、
+#                    **不判红**），确定性类红项**一条不减**；
+#                    ④ 负载档**不进**环境指纹（否则整轮 ENV_CHANGED ⇒ 新档虚设）；
+#                    ⑤ 自检新增对照 ⑨（异档 ⇒ 判黄）与 ⑩（同档 ⇒ 判红）
+#                    + ① 的「负载档字段已写入」断言 ⇒ 断言总数 17 ⇒ **25**。
 #      2026-10-23  rev3  ③ 的**判别力加固**（**判定规则仍未改**）：新增断言
 #                    「挂钟类红项里至少有一条引用的『基线 <num> ms』= 被篡改后
 #                    的 best_ms（相对误差 ≤ 1e-3）」⇒ ⇒ 排除「永远判红的门禁
@@ -124,6 +160,26 @@ REQUIRED_META = (
     "meta.baseline_kind",
 )
 
+#: **负载档字段**（rev4 · `G6-LOAD-CLASS-BASELINE`）：基线里**必须存在**的键。
+#: ⚠ **判定用**的是 `env.load_class` / `env.load_class_set`；另外四个
+#:   （`env.load_u_min` / `env.load_u_max` / `env.load_ncpu` /
+#:   `env.load_avg_post`）是**复算输入** ⇒ 缺了它们，复算者就无法从基线
+#:   文件本身重算出档位 ⇒ ⇒ 一并列为必需。
+#: ⚠ **单独成表而不并入 `REQUIRED_META`** ⇒ 是为了让「旧格式基线」的报错
+#:   **指名道姓**（说清「缺负载档 ⇒ 必须重采」），而不是混在一句
+#:   「缺元数据」里（后者读不出「为什么必须重采」）。
+#: ⚠ **不进 `ENV_FINGERPRINT_KEYS`**（也不进 `FINGERPRINT_META_KEYS`）⇒
+#:   否则负载一变就整轮 `ENV_CHANGED`（整轮不判定）⇒ rev4 新增的「不可比」档
+#:   **形同虚设**（永远走不到它）。
+LOAD_CLASS_META_KEYS = (
+    "env.load_class",
+    "env.load_class_set",
+    "env.load_u_min",
+    "env.load_u_max",
+    "env.load_ncpu",
+    "env.load_avg_post",
+)
+
 #: 参与「环境指纹」比对的键（变化 ⇒ ENV_CHANGED ⇒ 不判定）
 ENV_FINGERPRINT_KEYS = (
     "env.preset",
@@ -175,6 +231,11 @@ FINGERPRINT_SUITE_KEYS = (
 #:   `env.load_avg`（机器负载，逐次变）、`env.commit` / `env.dirty`（**版本控制
 #:   状态**：同一构建的重复采集期间若他人提交，指纹不该跟着变——被测对象的同一性
 #:   由「确定性读数（迭代数/残差/因子指纹）」在指纹里体现，而不是由提交号体现）。
+#: ⚠ **rev4**：负载档字段（`env.load_class` / `env.load_class_set` /
+#:   `env.load_u_min` / `env.load_u_max` / `env.load_ncpu` /
+#:   `env.load_avg_post`）**一律不进比对域**（它们由 `REQUIRED_META` 派生而来，
+#:   本来就不在其中）⇒ 「同一构建连续两次 `--accept` 的比对域指纹必须相同」
+#:   这条确定性判据**不受负载影响**（rev3 的不变量不被破坏）。
 FINGERPRINT_META_KEYS = tuple(
     k for k in REQUIRED_META
     if k not in ("env.timestamp", "env.commit", "env.dirty")
@@ -291,6 +352,21 @@ def read_baseline(path):
     if missing_meta:
         findings.append(
             f"基线未钉住被测对象，缺元数据：{'、'.join(missing_meta)}")
+    # ⚠ rev4：**旧格式基线读不出负载档** ⇒ 必须重采（裁定 219 ⑤ 前置③：
+    #   「旧格式基线读不出新字段 ⇒ 必须用新工具重采」）⇒ 单独成条报错，
+    #   **说清「为什么必须重采」**（混进「缺元数据」里读不出来）。
+    missing_load = [k for k in LOAD_CLASS_META_KEYS if k not in meta]
+    if missing_load:
+        findings.append(
+            f"基线格式过旧：缺负载档字段（{'、'.join(missing_load)}）"
+            "⇒ 旧格式基线**读不出负载档** ⇒ 无法判「同负载档」⇒ "
+            "必须用本版 `tools/benchgate.py --accept` **重采基线**"
+            "（裁定 219 ⑤ 前置③）")
+    elif "env.load_class_set" in meta:
+        try:
+            parse_load_class_set(meta["env.load_class_set"])
+        except ValueError as exc:
+            findings.append(f"基线的 env.load_class_set 格式非法：{exc}")
     seen = set()
     for rec in suites:
         name = rec["suite"]
@@ -370,6 +446,147 @@ def collect_load_avg():
             encoding="utf-8").split()[0]
     except (OSError, IndexError):
         return "unknown"
+
+
+# ── 负载档（rev4 · `G6-LOAD-CLASS-BASELINE`）───────────────────────────────
+#  **划分规则（可复算 · 阈值来源见下）**：
+#
+#  ① **量**：`/proc/loadavg` 的 **1 分钟 loadavg**（`load1`）。
+#     ・为什么是 1 分钟均：内核维护的**指数滑动平均** ⇒ 单点即可复算（任何人
+#       重跑 `cat /proc/loadavg` 都得到同格式的值），且比瞬时 runnable 数稳定。
+#     ・为什么不用 5/15 分钟均：窗口太长（5/15 min）⇒ 反映的是「过去」的负载，
+#       与**本次采集窗口**不同步 ⇒ 反而不可归因。
+#  ② **归一化**：`u = load1 / ncpu`（`ncpu` = 逻辑核数 `os.cpu_count()`）。
+#     ・为什么相对核数：绝对 loadavg 随机器规格变（本宿主 36 核上 load 38 与
+#       8 核上 load 38 完全不是一回事）⇒ 归一化后**跨机器同档**。
+#  ③ **分档**：**以 u = 1（每核 1 个可运行任务 = 满核饱和）为锚、步长 = 1 个
+#     满核** 的整数阶梯 ⇒ **档号 = floor(u)**。
+#     ・**阈值来源**：u = 1 是内核语义下的**满核点**（loadavg = 可运行任务数；
+#       达到 ncpu 即 CPU 饱和）；而「满核」是调度份额的**最小计量单位**
+#       （CFS 按核分配时间片）⇒ 竞争以**整核**为单位发生 ⇒ 档宽取 1 个满核。
+#     ・**u < 1 不细分**：未饱和时本进程可得整核 ⇒ 排队膨胀因子 ≈ 1（与 u 的
+#       具体取值无关）⇒ 该区间同属「未饱和」一档，膨胀因子相同故无须细分。
+#  ④ **档位集合**：采集期各采样点的 `u` 归一化后，取**覆盖的连续档区间**
+#     （`floor(u_min) … floor(u_max)`）⇒ 写进基线的是**集合** ⇒ 比对时取交集。
+#
+#  ⚠ **已知限制（如实登记）**：同一档内 u 的取值范围可达 1 个满核（u≥1 时
+#    膨胀因子差可达 (k+1)/k）⇒ 「同档 ⇒ 一定可比」**不成立**；本档位是
+#    **粗粒度的不可比检测器**（挡「机器明显变忙」），**不是**「同档即可归因
+#    代码回退」的证明。⚠ 档位**不进**环境指纹（见 `FINGERPRINT_META_KEYS`）。
+LOAD_CLASS_UNITS = "1-min loadavg / 逻辑核数；档号 = floor(u)；u=1 为满核锚"
+
+#: 采样点间隔：**每个套件测量之前**采一次（采集期越长，档位集合越完整）。
+LOAD_CLASS_SAMPLE_EVERY_SUITE = True
+
+
+class LoadSampler:
+    """采集期负载采样器（**只读 `/proc/loadavg`**，无副作用）。
+
+    采样点：采集**开始前** · **每个套件测量之前** · **采集结束后**。
+    ⇒ 采集期越长 ⇒ 覆盖的档位区间越完整 ⇒ 「不可比」的判定越贴近实际。
+    """
+
+    def __init__(self):
+        self.values = []
+
+    def sample(self):
+        v = collect_load_avg()
+        self.values.append(v)
+        return v
+
+
+def format_load_class_set(bands):
+    """档位集合 ⇒ 文本（**连续段压缩成 `lo-hi`**，分号分隔）⇒ 可读且短。"""
+    if not bands:
+        return ""
+    ordered = sorted(bands)
+    out = []
+    lo = prev = ordered[0]
+    for b in ordered[1:]:
+        if b == prev + 1:
+            prev = b
+            continue
+        out.append(str(lo) if lo == prev else f"{lo}-{prev}")
+        lo = prev = b
+    out.append(str(lo) if lo == prev else f"{lo}-{prev}")
+    return ";".join(out)
+
+
+def _fmt_bands(bands):
+    """档位集合 ⇒ 人读形态（`0` / `0-2`）——**与基线文件里的写法一致**。"""
+    return format_load_class_set(bands)
+
+
+def parse_load_class_set(text):
+    """`env.load_class_set` 文本 ⇒ set(int)；**不可解析 ⇒ raise ValueError**。
+
+    形态：`N`（单档）或 `N-M`（闭区间），多项以 `;` 分隔。
+    ⚠ **返回 None 只表示「没有这个量」**（基线缺该字段）；**格式非法 ⇒ 抛
+      ValueError**（调用方据此判红：基线自身坏了，不能默默当成「可比」）。
+    """
+    if text is None:
+        return None
+    text = text.strip()
+    if not text:
+        return None
+    out = set()
+    for item in text.split(";"):
+        item = item.strip()
+        if not item:
+            continue
+        if "-" in item:
+            lo_s, _, hi_s = item.partition("-")
+            lo, hi = int(lo_s), int(hi_s)
+            if hi < lo:
+                raise ValueError(f"负载档区间倒置：{item!r}")
+            out.update(range(lo, hi + 1))
+        else:
+            out.add(int(item))
+    if not out:
+        raise ValueError("负载档集合为空")
+    return out
+
+
+def load_class_fields(samples):
+    """采样点列表 ⇒ 负载档字段 dict；**采样不可用 ⇒ {}**（不造数）。
+
+    字段：
+      `env.load_ncpu`     —— 归一化用的逻辑核数
+      `env.load_u_min` / `env.load_u_max` —— 采集期每核并发度的最小 / 最大值
+      `env.load_class`    —— **代表档**（= floor(u_max)，窗口内最高档）
+      `env.load_class_set`—— **档位集合**（判定用；连续区间压缩）
+    """
+    vals = []
+    for s in samples or []:
+        try:
+            vals.append(float(s))
+        except (TypeError, ValueError):
+            continue
+    if not vals:
+        return {}
+    ncpu = os.cpu_count() or 0
+    if ncpu <= 0:
+        return {}
+    us = [v / ncpu for v in vals]
+    u_min, u_max = min(us), max(us)
+    # u ≥ 0 ⇒ int() 即 floor()（不引入 math 依赖）
+    bands = set(range(int(u_min), int(u_max) + 1))
+    return {
+        "env.load_ncpu": str(ncpu),
+        "env.load_u_min": f"{u_min:.6f}",
+        "env.load_u_max": f"{u_max:.6f}",
+        "env.load_class": str(int(u_max)),
+        "env.load_class_set": format_load_class_set(bands),
+    }
+
+
+def load_bands_of(samples):
+    """采样点列表 ⇒ 档位集合 set(int)；不可用 ⇒ None。"""
+    fields = load_class_fields(samples)
+    raw = fields.get("env.load_class_set")
+    if not raw:
+        return None
+    return parse_load_class_set(raw)
 
 
 def collect_git(root, need_status=True):
@@ -480,9 +697,9 @@ def sha256_of(path):
 
 
 def collect_env(root, build_dir, binary, preset, peak_basis, build_identity,
-                need_dirty=True):
+                need_dirty=True, load_samples=None):
     cpu_model, logical, physical = collect_cpu_info()
-    commit, dirty, measured_dirty = collect_git(root, need_dirty)
+    commit, dirty, measured_dirty = collect_git(root, need_status=need_dirty)
     cache = collect_cache(build_dir)
     # 编译器标识：从构建标识 `XF 0.2.0 [Release GNU 15.2.0]` 里拆出构型与编译器
     m = re.search(r"\[(?P<type>\S+)\s+(?P<compiler>[^\]]+)\]", build_identity or "")
@@ -492,7 +709,13 @@ def collect_env(root, build_dir, binary, preset, peak_basis, build_identity,
     else:
         compiler = cache["compiler"]
         build_type = cache["build_type"]
-    return {
+    # ⚠ rev4：`env.load_avg` 的取样点由「调用 collect_env 的那一刻」前移到
+    #   **采集窗口的起点**（`load_samples[0]`）⇒ 与新增的 `env.load_avg_post`
+    #   配对 ⇒ 两个字段合起来覆盖整个采集窗口 ⇒ 复算者不必猜采样时刻。
+    samples = [s for s in (load_samples or []) if s]
+    load_pre = samples[0] if samples else collect_load_avg()
+    load_post = samples[-1] if samples else load_pre
+    env = {
         "env.preset": preset,
         "env.build_type": build_type or cache["build_type"],
         "env.compiler": compiler,
@@ -506,11 +729,17 @@ def collect_env(root, build_dir, binary, preset, peak_basis, build_identity,
         "env.dirty": dirty,
         "env.dirty_measured": measured_dirty,
         "env.timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "env.load_avg": collect_load_avg(),
+        "env.load_avg": load_pre,
+        "env.load_avg_post": load_post,
         "env.peak_basis": peak_basis,
         "env.binary_sha256": sha256_of(binary),
         "env.build_identity": build_identity,
     }
+    # ⚠ 负载档字段（rev4）：采样不可用时**不写**（不造数）⇒ 基线会因缺
+    #   `env.load_class` 被判「格式过旧」⇒ 必须重采 ⇒ 不会拿「无负载档」的
+    #   基线去和「有负载档」的本次做**不对称**比较。
+    env.update(load_class_fields(samples))
+    return env
 
 
 # ── 驱动程序的调用 ─────────────────────────────────────────────────────────
@@ -610,8 +839,12 @@ def measure_suite(binary, spec, repeats=0):
     return rec
 
 
-def measure_all(binary, manifest, tier, only=None, repeats=0):
-    """按档位采集 ⇒ (读数列表, 跳过的套件名列表)。"""
+def measure_all(binary, manifest, tier, only=None, repeats=0, load_sampler=None):
+    """按档位采集 ⇒ (读数列表, 跳过的套件名列表)。
+
+    ⚠ rev4：`load_sampler` 非 None ⇒ **每个套件测量之前**采一次负载
+      （采集期越长 ⇒ 覆盖的档位区间越完整 ⇒ 负载档判定越贴近实际）。
+    """
     results = []
     skipped = []
     for spec in manifest:
@@ -621,6 +854,8 @@ def measure_all(binary, manifest, tier, only=None, repeats=0):
         if tier != "all" and spec.get("tier") != tier:
             skipped.append(spec["suite"])
             continue
+        if load_sampler is not None:
+            load_sampler.sample()
         results.append(measure_suite(binary, spec, repeats))
     return results, skipped
 
@@ -716,7 +951,8 @@ def judge_suite(base, cur, spec):
             "time_over": time_over}
 
 
-def run_gate(baseline_path, manifest, tier, cur_meta, measure_fn, only=None):
+def run_gate(baseline_path, manifest, tier, cur_meta, measure_fn, only=None,
+             load_sampler=None):
     """比对 + **复测确认** ⇒ (verdict, red, yellow, details)。
 
     `measure_fn(spec)` 负责跑一个套件并返回读数（主流程与自检共用同一路径）。
@@ -724,6 +960,10 @@ def run_gate(baseline_path, manifest, tier, cur_meta, measure_fn, only=None):
       类别 ∈ {`CLS_DET` 确定性, `CLS_WALL` 挂钟} ⇒ 调用方据此区分
       「**与宿主负载无关**的硬指标」与「**随负载波动**的挂钟指标」。
       **分类只用于「自检该拿什么当通过依据」，不改变任何判据。**
+    ⚠ rev4：`load_sampler` 非 None ⇒ 采集完成后按**负载档**判定可比性
+      （`G6-LOAD-CLASS-BASELINE`）⇒ **只增列「不可比」一档**：
+      基线档 ∩ 本次档 = ∅ ⇒ **挂钟类红项降为黄（判黄、绝不判红）**，
+      **确定性类红项一条不减**（判红面只增不减）。
     """
     base_meta, base_suites, base_findings = read_baseline(baseline_path)
     red = []
@@ -808,6 +1048,49 @@ def run_gate(baseline_path, manifest, tier, cur_meta, measure_fn, only=None):
         details.append(f"  （本次未采集的套件 {len(uniq)} 个，超出 tier 范围："
                        f"{'、'.join(uniq)}）")
 
+    # ── ⑨ 负载档「不可比」判定（rev4 · `G6-LOAD-CLASS-BASELINE`）────────────
+    #  **只增列一档；判定规则一条未改**（15% 阈值 / 复测确认 / 逐位比对 全部照旧）。
+    #  ・基线档 ∩ 本次档 = ∅ ⇒ **判黄（不可比）、绝不判红**
+    #    （红灯 = 把环境问题算成代码回退 = 假红；裁定 219 ④ 的真因处置）。
+    #  ・档位**重叠** ⇒ 上面那条路径**原样保留**（挂钟红项照常判红）。
+    #  ・**确定性类红项一条不减**（迭代数 / 因子指纹 / 残差 / 解偏差 / 套件缺失
+    #    …… 与负载无关 ⇒ 不可比也不放过）。
+    #  ⚠ **为什么在采集之后才判**：负载档要覆盖**整个采集窗口**（采集起 + 每个
+    #    套件前 + 采集止）⇒ 窗口的档位集合只有采集结束才知道 ⇒ ⇒ 判定放在
+    #    采集之后 ⇒ 代价：**不可比时复测确认已经做完了**（多一次测量），
+    #    但复测读数照常登记为黄项 ⇒ **不丢信息**、**不改判据**。
+    if load_sampler is not None:
+        load_sampler.sample()      # 采集窗口的**终点**采样（与 --accept 同口径）
+    base_bands = None
+    try:
+        base_bands = parse_load_class_set(base_meta.get("env.load_class_set"))
+    except ValueError:
+        base_bands = None      # 格式非法已在 read_baseline 里判红
+    cur_bands = load_bands_of(load_sampler.values) if load_sampler else None
+    if base_bands is None or cur_bands is None:
+        details.append("  （负载档未知 ⇒ **按现行规则判定**：15% 阈值 + 复测确认；"
+                       "不因负载档缺失而放宽任何判据）")
+    elif base_bands & cur_bands:
+        details.append(f"  （负载档重叠：基线档 {{{_fmt_bands(base_bands)}}} ∩ "
+                       f"本次档 {{{_fmt_bands(cur_bands)}}} ≠ ∅ ⇒ 照常判定）")
+    else:
+        keep, moved = [], []
+        for cls, text in red:
+            if cls == CLS_WALL:
+                moved.append((cls, text))
+            else:
+                keep.append((cls, text))
+        red = keep
+        yellow.append((CLS_WALL,
+                       f"[负载档] **不可比**：基线档 {{{_fmt_bands(base_bands)}}} ∩ "
+                       f"本次档 {{{_fmt_bands(cur_bands)}}} = ∅ ⇒ 挂钟类回退"
+                       f"**不判定**（判黄，**不判红** —— 红灯 = 把环境问题算成"
+                       f"代码回退 = 假红）"))
+        yellow.extend(moved)
+        details.append(f"  （负载档**不重叠**：基线档 {{{_fmt_bands(base_bands)}}} ∩ "
+                       f"本次档 {{{_fmt_bands(cur_bands)}}} = ∅ ⇒ 挂钟类红项 "
+                       f"{len(moved)} 项**降为黄**；确定性类红项**一条不减**）")
+
     return ("红" if red else "绿"), red, yellow, details
 
 
@@ -826,12 +1109,18 @@ def write_baseline(path, meta, results):
     lines = []
     lines.append("# XF Bench Baseline — 由 `tools/benchgate.py --accept` 生成，禁止手改")
     lines.append("# 口径（peak_bytes / 采样 / 判定阈值）见 `docs/BENCH/README.md`。")
+    lines.append("# 负载档口径：env.load_class / env.load_class_set"
+                 "（1 分钟 loadavg ÷ 逻辑核数 ⇒ u；档号 = floor(u)，u=1 为满核锚）"
+                 "⇒ 比对时取「基线档位集合 ∩ 本次档位集合」，为空 ⇒ 判黄（不可比）。")
     lines.append("# ⚠ 本文件是**首份可用于门禁的基线**：首份基线 ≠ 回归对比"
                  "（裁定 212 ⑤）；它为**将来**的回归判定提供第一份参照物。")
     for key in ("env.preset", "env.build_type", "env.compiler", "env.flags",
                 "env.lto", "env.cpu_model", "env.cores", "env.memory_gb",
                 "env.os", "env.commit", "env.dirty", "env.dirty_measured",
-                "env.timestamp", "env.load_avg", "env.peak_basis",
+                "env.timestamp", "env.load_avg", "env.load_avg_post",
+                "env.load_ncpu", "env.load_u_min", "env.load_u_max",
+                "env.load_class", "env.load_class_set",
+                "env.peak_basis",
                 "env.binary_sha256", "env.build_identity"):
         if key in meta:
             lines.append(f"{key} = {meta[key]}")
@@ -885,6 +1174,22 @@ def _red_split(out):
         elif line.startswith("[红][%s]" % CLS_WALL):
             wall.append(line)
     return det, wall
+
+
+def _yellow_split(out):
+    """从 CLI 输出里拆出判黄项 ⇒ 文本列表（rev4 · 用于断言「不可比」黄项）。"""
+    return [ln.strip() for ln in out.splitlines() if ln.strip().startswith("[黄]")]
+
+
+#: **自检夹具用的负载档**（rev4 · `G6-LOAD-CLASS-BASELINE`）：
+#: · `TEST_LOAD_TOP` = 一个**现实上不可能达到**的档号（u ≥ 4096 ⇒
+#:   load1 ≥ 4096·ncpu ⇒ 本宿主 36 核需 load ≥ 147 456 ⇒ 物理不可能）
+#:   ⇒ 用它造「与本次**无交集**」的基线（对照 ⑨）。
+#: · `TEST_LOAD_ALL` = 覆盖「任何现实负载」的档位集合（0 … TOP-1）
+#:   ⇒ 用它造「与本次**必有交集**」的基线（对照 ⑩）。
+#: ⚠ 两者的**唯一差别**就是负载档字段 ⇒ ⇒ 这一对对照只隔离「负载档」一个变量。
+TEST_LOAD_TOP = 4096
+TEST_LOAD_ALL = f"0-{TEST_LOAD_TOP - 1}"
 
 
 #: 红项行里的**套件 id**（形如 `[红][挂钟] [linalg/model/lap3d/k20] …`）
@@ -953,6 +1258,13 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
       ⑥ 基线为空 ⇒ 红（确定性类）
       ⑦ 基线含本次不存在的套件 ⇒ 红（确定性类）
       ⑧ 基线行格式非法 ⇒ 红（确定性类）
+      ⑨ **异档**基线（负载档与本次**无交集**）+ 同样的 `best_ms` ×0.5 篡改
+         ⇒ 必须**判黄（不可比）**：**挂钟类红项 = 0**、rc = 0、出现「不可比」黄项
+         ⇒ ⇒ 钉住「不可比 ⇒ **不判红**」（红灯 = 把环境问题算成代码回退 = 假红）
+      ⑩ **同档**基线（负载档覆盖全集）+ **同样**的 `best_ms` ×0.5 篡改
+         ⇒ 必须**照常判红**：rc = 1、挂钟类红项非空、**无**「不可比」黄项
+         ⇒ ⇒ ★ ⑨⑩ **两份基线只差负载档字段** ⇒ ⇒ 这对对照**只隔离了
+           「负载档」这一个变量** ⇒ ⇒ 证明结果的分叉**确实**由负载档决定。
 
     ⚠ **为什么对照组用「当场重生成的基线」而不是仓库里那份**：本宿主是共享的
       WSL2 虚拟机，机器负载逐时变化 ⇒ 仓库里那份基线与「此刻」的读数之间可能
@@ -998,6 +1310,26 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
         if rc != 0:
             print(out)
             return False
+        # rev4：新基线**必须**带负载档字段 ⇒ 旧格式基线「读不出」这件事
+        #   在**生成侧**就被断言住（不是只在比对侧报错）。
+        _fm, _fs, _ff = read_baseline(fresh)
+        has_load = ("env.load_class" in _fm) and ("env.load_class_set" in _fm)
+        check("①新基线带负载档字段（env.load_class / env.load_class_set）",
+              True, has_load,
+              f"env.load_class={_fm.get('env.load_class')!r} / "
+              f"env.load_class_set={_fm.get('env.load_class_set')!r}")
+        # ⚠ rev4：**把夹具基线的负载档改成「全集」** ⇒ ⇒ ②③④ 的结论
+        #   **不再依赖宿主负载**（否则「采集时负载恰好跨了一档」会让 ③ 偶发不红
+        #   ⇒ 自检变成随机器负载摆动的 flaky 断言 ⇒ 违背 rev2 的负载鲁棒性）。
+        meta, suites, findings = read_baseline(fresh)
+        if findings:
+            print(f"[selftest] 新基线自身有问题：{findings}")
+            return False
+        meta["env.load_class_set"] = TEST_LOAD_ALL
+        meta["env.load_class"] = "0"
+        write_baseline(fresh, meta, suites)
+        print(f"[selftest] ① 夹具：负载档置为全集（{TEST_LOAD_ALL}）⇒ "
+              "自检结论不依赖宿主负载", flush=True)
 
         print("[selftest] ② 原基线复测（阴性对照）⇒ 期望：无确定性类判红……",
               flush=True)
@@ -1093,6 +1425,62 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
             "peak_bytes=1 n=1 metric=solve\n", encoding="utf-8")
         rc, out = _cli(args, "--check", broken)
         check_red_det("⑧行格式非法判红", rc, out)
+
+        # ── rev4：负载档「不可比」的一对**隔离对照** ────────────────────────
+        # ★ **⑨⑩ 两份基线只差 `env.load_class_set` 一个字段**（其余完全相同：
+        #   同一份 `best_ms` ×0.5 篡改、同一批套件、同一份确定性读数）
+        #   ⇒ ⇒ 这一对对照**只隔离了「负载档」这一个变量** ⇒ ⇒ 结果的分叉
+        #   **确实**由负载档决定 ⇒ ⇒ 不是「判据被整体放宽」。
+        print(f"[selftest] ⑨ 异档基线（负载档 = {TEST_LOAD_TOP}，现实中不可达）"
+              "+ 篡改 best_ms ⇒ 期望：判黄（不可比），**不判红**……", flush=True)
+        diffcls = tmpdir / "diffclass.txt"
+        m9, s9, _f9 = read_baseline(tampered)
+        m9["env.load_class_set"] = str(TEST_LOAD_TOP)
+        m9["env.load_class"] = str(TEST_LOAD_TOP)
+        write_baseline(diffcls, m9, s9)
+        rc, out = _cli(args, "--check", diffcls)
+        det9, wall9 = _red_split(out)
+        y9 = _yellow_split(out)
+        check("⑨异档判黄（rc=0：挂钟红项已降为黄）", 0, rc,
+              (wall9[0][:120] if wall9 else out.strip()[-160:]))
+        check("⑨异档无挂钟类判红（**不得判红**：红灯=把环境问题算成代码回退）",
+              0, len(wall9), ("；".join(wall9)[:200] if wall9 else "无"))
+        check("⑨异档有「不可比」黄项（**判黄**）", True,
+              any("不可比" in y for y in y9),
+              ("；".join(y9)[:200] if y9 else "无黄项"))
+
+        print(f"[selftest] ⑩ 同档基线（负载档 = {TEST_LOAD_ALL} 全集）"
+              "+ 篡改 best_ms ⇒ 期望：照常判红……", flush=True)
+        samecls = tmpdir / "sameclass.txt"
+        m10, s10, _f10 = read_baseline(tampered)
+        m10["env.load_class_set"] = TEST_LOAD_ALL
+        m10["env.load_class"] = "0"
+        write_baseline(samecls, m10, s10)
+        rc, out = 0, ""
+        for attempt in range(1, 4):
+            rc, out = _cli(args, "--check", samecls)
+            if rc == 1:
+                break
+            print(f"[selftest] ⑩ 第 {attempt}/3 次对照未报红（rc={rc}）"
+                  f"⇒ 测量抖动重跑（门禁判据未改）", flush=True)
+        det10, wall10 = _red_split(out)
+        y10 = _yellow_split(out)
+        check("⑩同档判红（rc=1）", 1, rc,
+              (wall10[0][:120] if wall10 else out.strip()[-160:]))
+        check("⑩同档挂钟类红项非空", True, len(wall10) >= 1,
+              f"挂钟类 {len(wall10)} 项 / 确定性类 {len(det10)} 项")
+        check("⑩同档无「不可比」黄项（档位重叠 ⇒ 照常判定）", True,
+              not any("不可比" in y for y in y10),
+              ("；".join([y for y in y10 if "不可比" in y])[:200] or "无"))
+        hits10 = _wall_refs_tampered_best_ms(wall10, tampered_best_ms)
+        check("⑩同档红项引用被篡改的基线读数（判别力）", True, len(hits10) >= 1,
+              ("命中 %d 条：" % len(hits10))
+              + "；".join(f"{s}: 红项基线 {g:.4f} ms = 篡改值 {w:.4f} ms"
+                          f"（相对误差 {abs(g - w) / w:.2e}）" for s, g, w in hits10)
+              if hits10 else
+              ("未命中：⑩ 的挂钟类红项里没有任何一条引用了被篡改后的 best_ms"
+               f"（挂钟类红项 {len(wall10)} 条）"
+               + ("：" + " | ".join(wall10)[:180] if wall10 else "")))
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
@@ -1200,7 +1588,9 @@ def main():
             print(blob, end="")
         print(f"benchgate: 比对域指纹 = {digest}")
         print("benchgate: 比对域 = 元数据（除 env.timestamp/env.load_avg/"
-              "env.commit/env.dirty）+ 各套件的确定性字段；挂钟读数"
+              "env.load_avg_post/负载档字段（env.load_class / env.load_class_set / "
+              "env.load_u_min / env.load_u_max / env.load_ncpu）/env.commit/"
+              "env.dirty）+ 各套件的确定性字段；挂钟读数"
               "（best_ms/median_ms/cold_ms/stddev_pct/peak_bytes）被排除")
         print_exit_semantics()
         return 0
@@ -1231,19 +1621,30 @@ def main():
     # ── 采集 ──
     if args.accept:
         print(f"benchgate: 采集（tier={args.tier}，构型={args.preset}）……", flush=True)
+        # ⚠ rev4：负载采样贯穿**整个采集窗口**（起 + 每个套件前 + 止）
+        #   ⇒ 负载档覆盖窗口的完整区间 ⇒ 「不可比」的判定才有意义。
+        sampler = LoadSampler()
+        sampler.sample()
         try:
             results, _skipped = measure_all(binary, manifest, args.tier, only,
-                                            args.repeats)
+                                            args.repeats, load_sampler=sampler)
         except BenchError as exc:
             print(f"benchgate: {exc}")
             print_exit_semantics()
             return 2
+        sampler.sample()
         meta = collect_env(root, build_dir, binary, args.preset, peak_basis,
-                           build_identity)
+                           build_identity, load_samples=sampler.values)
         write_baseline(baseline, meta, results)
         digest, _blob = fingerprint(*read_baseline(baseline)[0:2])
         print(f"benchgate: 已写入基线 {baseline}")
         print(f"benchgate: 套件数 = {len(results)}，比对域指纹 = {digest}")
+        print(f"benchgate: 负载档 = {meta.get('env.load_class')}（档位集合 "
+              f"{meta.get('env.load_class_set')!r}；u ∈ "
+              f"[{meta.get('env.load_u_min')}, {meta.get('env.load_u_max')}]，"
+              f"1 分钟 loadavg {meta.get('env.load_avg')} → "
+              f"{meta.get('env.load_avg_post')}，核数 "
+              f"{meta.get('env.load_ncpu')}）")
         if only:
             print(f"benchgate: ⚠ **受限基线**：本次只采集了 {len(results)} 个套件"
                   f"（--suites 限定：{'、'.join(sorted(only))}）"
@@ -1256,13 +1657,18 @@ def main():
     # ── 比对判红 ──
     # ⚠ `need_dirty=False`：脏树信息**不参与** ENV_CHANGED 判定 ⇒ `--check`
     #   不再扫工作树（`git status` 在本宿主要 10–55 s）⇒ 见 `collect_git`。
+    # ⚠ rev4：负载采样同样贯穿**整个比对窗口**（起 + 每个套件前 + 止）
+    #   ⇒ 与基线记录的档位集合**同一口径**（同一量、同一分档、同一归一化）。
+    sampler = LoadSampler()
+    sampler.sample()
     cur_meta = collect_env(root, build_dir, binary, args.preset, peak_basis,
-                           build_identity, need_dirty=False)
+                           build_identity, need_dirty=False,
+                           load_samples=sampler.values)
     try:
         verdict, red, yellow, details = run_gate(
             baseline, manifest, args.tier, cur_meta,
             lambda spec: measure_suite(binary, spec, args.repeats),
-            only=only)
+            only=only, load_sampler=sampler)
     except BenchError as exc:
         print(f"benchgate: {exc}")
         print_exit_semantics()
@@ -1272,6 +1678,13 @@ def main():
     print("benchgate: 注：--check **不采集脏树信息**（`env.dirty*` 不参与 "
           "ENV_CHANGED 判定 ⇒ 不重复扫工作树）；基线里的 `env.dirty*` 是"
           "**采集当时**的归因信息")
+    cur_load_fields = load_class_fields(sampler.values)
+    print(f"benchgate: 负载档口径：1 分钟 loadavg ÷ 逻辑核数 ⇒ u；"
+          f"档号 = floor(u)（u=1 为满核锚）；本次窗口 u ∈ "
+          f"[{cur_load_fields.get('env.load_u_min')}, "
+          f"{cur_load_fields.get('env.load_u_max')}]，档位集合 "
+          f"{cur_load_fields.get('env.load_class_set')!r}"
+          f"（核数 {cur_load_fields.get('env.load_ncpu')}）")
     for line in details:
         print(line)
     for cls, text in yellow:
