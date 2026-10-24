@@ -35,6 +35,13 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-23  rev1  初版（D-10 裁定 214 ① 的验收判据）
+ *      2026-10-24  rev2  **判别力补强**（纯测试 · ABI 零漂移 · 生产代码零改动）：
+ *                    新增 `CaseHostCountDiscrimination` —— 注入**计数宿主**
+ *                    ⇒ 把「宿主分配/释放计数」**真的驱动起来** ⇒ ⇒ 原
+ *                    `CaseArenaResetAccounting` 末尾的「计数不变」断言在
+ *                    **默认宿主**上下文里**恒真**（默认宿主**不计数** ⇒
+ *                    读数恒为 0 ⇒ 0 == 0）⇒ 本 rev 补上**有牙**的判据
+ *                    （计数必须前进 + 复位不动 + 销毁前进）。
  *============================================================================*/
 #include "XF/Core/Mem.h"
 #include "XF/Core/Diag.h"
@@ -43,6 +50,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 
 namespace {
 
@@ -63,6 +71,48 @@ HeapStats ReadHeap()
     HeapStats h{0, 0, 0};
     (void)XfMem_Stats(&h.live, &h.peak, &h.allocs);
     return h;
+}
+
+// ── 计数宿主（宿主调用计数的**判别力**装置）──────────────────────────────
+///
+/// ⚠ **为什么必须注入宿主**：XF 的宿主调用计数（`XfMemHost_Count` 读的两个
+///   计数器）**只在注入了自定义宿主时**才递增（实现侧 `HostAlloc` /
+///   `HostFree` 的**注入分支**里 `fetch_add`）⇒ ⇒ **默认宿主不计数** ⇒ ⇒
+///   在默认宿主上下文里读到的计数**恒为 0** ⇒ ⇒ 任何「计数不变」型断言在
+///   默认宿主下**恒真**（两边都是 0 ⇒ 判别力为零）⇒ ⇒ 必须**注入计数宿主**
+///   把计数**真的驱动起来**，断言才有牙。
+/// ⚠ 探针状态放**函数内静态**（避开 L013 的文件作用域静态可变状态）。
+struct HostProbe {
+    uint64_t allocCalls = 0;   ///< 宿主分配回调被调次数
+    uint64_t freeCalls  = 0;   ///< 宿主释放回调被调次数
+};
+
+/// 计数宿主的探针（单例）
+HostProbe& Probe()
+{
+    static HostProbe p;
+    return p;
+}
+
+/// 注入宿主的分配实现（**必须**返回 `align` 对齐、至少 `size` 字节的块；
+///   XF 请求的字节数**已含 64 B 尺寸前缀** ⇒ 不得少给）
+void* ProbeAlloc(void* ctx, size_t size, size_t align)
+{
+    (void)ctx;
+    HostProbe& p = Probe();
+    p.allocCalls += 1;
+    // ⚠ `aligned_alloc` 要求 size 是 align 的倍数 ⇒ 取整（XF 请求的恒是 64 倍数）
+    const size_t rounded = (size + (align - 1)) & ~(align - 1);
+    return std::aligned_alloc(align, rounded);
+}
+
+/// 注入宿主的释放实现（**必须**与 `ProbeAlloc` 配对）
+void ProbeFree(void* ctx, void* q)
+{
+    (void)ctx;
+    HostProbe& p = Probe();
+    p.freeCalls += 1;
+    std::free(q);
 }
 
 /// ② 堆级记账的**粒度**：记的是**实际向宿主要到的字节**（取整到对齐之后）
@@ -245,6 +295,10 @@ void CaseArenaResetAccounting()
     // · 宿主字节**不变**（块保留而非释放）
     const HeapStats h2 = ReadHeap();
     XF_ASSERT_EQ(h2.live, h1.live);
+    // ⚠ **口径提示（判别力）**：此处读的是**默认宿主**上下文 ⇒ 默认宿主
+    //   **不计入**这两个计数器 ⇒ ⇒ 读数**恒为 0** ⇒ ⇒ 下面两条断言在**默认
+    //   宿主**下是「0 == 0」的**恒真**断言（判别力为零）⇒ ⇒ **有牙**的等价
+    //   判据在 `CaseHostCountDiscrimination`（注入计数宿主 ⇒ 计数真的动）。
     uint64_t hostA1 = 0;
     uint64_t hostF1 = 0;
     (void)XfMemHost_Count(&hostA1, &hostF1);
@@ -252,6 +306,96 @@ void CaseArenaResetAccounting()
     XF_ASSERT_EQ(hostF1, hostF0);
 
     XfArena_Destroy(arena);
+}
+
+/// **宿主分配/释放计数断言的判别力验证**。
+///   · `XfMemHost_Count` 的两个计数**只在注入自定义宿主时**递增 ⇒ ⇒ 默认
+///     宿主上下文里读到的计数**恒为 0** ⇒ ⇒ 「计数不变」型断言在默认宿主
+///     下**恒真**（无判别力）⇒ ⇒ 本用例**注入计数宿主**把计数驱动起来。
+///   · 判据：① 注入后计数从 **0** 起（**只打印不断言**：口径未裁定）；② 分配
+///     ⇒ **分配计数前进**（这是「量具有牙」的**前置条件** —— 没有它，下面
+///     两条仍是「两边都是 0」的恒真）；③ `XfArena_Reset` ⇒ **块保留**（公共
+///     头承诺「块保留而非释放」⇒ 步末批量清理不再向宿主要内存）⇒ ⇒ 两个
+///     计数**都不动**；④ `XfArena_Destroy` ⇒ **归还宿主** ⇒ ⇒ 释放计数**前进**。
+void CaseHostCountDiscrimination()
+{
+    // · 前置：换宿主契约（`Mem.h` 的 `XfMem_SetHost` 警告）要求**无存活
+    //   XF 对象** ⇒ 此刻堆计量必须归零（此前各用例均已配对释放）
+    const HeapStats hPre = ReadHeap();
+    XF_ASSERT_EQ(hPre.live, 0u);
+
+    // · **默认宿主上下文**的计数读数（实测口径）：此前各用例已做过多次
+    //   分配/释放 ⇒ 若默认宿主**也计入**这两个计数器，此处读数应 > 0 ⇒ ⇒
+    //   实测为 0 ⇒ ⇒ **默认宿主不计入**（口径的事实依据）。
+    //   ⚠ **只打印不断言**：计数口径在公共头散文（「宿主分配器调用次数」）与
+    //   实现（**只计注入宿主**的调用）之间**有漂移** ⇒ ⇒ 公共面裁定不在本批
+    //   ⇒ ⇒ 不把未裁定的口径**钉死**成断言（避免造出未来的假红灯）。
+    uint64_t aDef = 0;
+    uint64_t fDef = 0;
+    XF_ASSERT_OK(XfMemHost_Count(&aDef, &fDef));
+
+    // · 注入计数宿主（**必须在任何分配之前** —— `Mem.h` 的契约）
+    XfMemHost host;
+    host.alloc = &ProbeAlloc;
+    host.free  = &ProbeFree;
+    // ⚠ `ctx` **不得为 NULL**（实现侧 `XfMem_SetHost` 的入参校验：注入宿主时
+    //   ctx 为空 ⇒ `XF_BAD_PARAM`）⇒ ⇒ 传探针单例的地址
+    host.ctx   = &Probe();
+    XF_ASSERT_OK(XfMem_SetHost(&host));
+
+    uint64_t a0 = 0;
+    uint64_t f0 = 0;
+    XF_ASSERT_OK(XfMemHost_Count(&a0, &f0));
+    // ⚠ 不对 `a0`/`f0` 断「等于 0」（口径未裁定 ⇒ 同上，只留实测读数）
+
+    XfArena* arena = nullptr;
+    XF_ASSERT_OK(XfArena_Create(4096, &arena));
+    for (int32_t i = 0; i < 20; ++i) {
+        void* p = nullptr;
+        XF_ASSERT_OK(XfArena_Alloc(arena, 512, &p));
+        XF_ASSERT_TRUE(p != nullptr);
+    }
+    XfArenaStat st{};
+    XF_ASSERT_OK(XfArena_Stat(arena, &st));
+    XF_ASSERT_GE(st.blockNums, 2u);  // 确实扩了块（否则下面两条不成立）
+
+    uint64_t a1 = 0;
+    uint64_t f1 = 0;
+    XF_ASSERT_OK(XfMemHost_Count(&a1, &f1));
+    // ★ **量具有牙的前置条件**：计数**真的前进**了 ⇒ ⇒ 下面的「计数不动」
+    //   才不是「两边都是 0」的恒真
+    XF_ASSERT_GT(a1, a0);
+    XF_ASSERT_EQ(f1, f0);             // 尚未释放 ⇒ 释放计数不动
+
+    // · `XfArena_Reset`：**块保留** ⇒ ⇒ 既不向宿主要新块、也不归还宿主
+    XF_ASSERT_OK(XfArena_Reset(arena));
+    uint64_t a2 = 0;
+    uint64_t f2 = 0;
+    XF_ASSERT_OK(XfMemHost_Count(&a2, &f2));
+    XF_ASSERT_EQ(a2, a1);
+    XF_ASSERT_EQ(f2, f1);
+
+    // · `XfArena_Destroy`：**归还宿主** ⇒ ⇒ 释放计数**前进**
+    XfArena_Destroy(arena);
+    uint64_t a3 = 0;
+    uint64_t f3 = 0;
+    XF_ASSERT_OK(XfMemHost_Count(&a3, &f3));
+    XF_ASSERT_GT(f3, f2);
+
+    std::printf("  默认宿主上下文计数：alloc %llu / free %llu\n",
+                static_cast<unsigned long long>(aDef),
+                static_cast<unsigned long long>(fDef));
+    std::printf("  计数宿主：块 %u / alloc %llu→%llu→%llu / free %llu→%llu→%llu\n",
+                st.blockNums,
+                static_cast<unsigned long long>(a0),
+                static_cast<unsigned long long>(a1),
+                static_cast<unsigned long long>(a2),
+                static_cast<unsigned long long>(f0),
+                static_cast<unsigned long long>(f1),
+                static_cast<unsigned long long>(f2));
+
+    // · 复原内置分配器（此后 XF 走默认宿主；此刻**无存活 XF 对象** ⇒ 合规）
+    XF_ASSERT_OK(XfMem_SetHost(nullptr));
 }
 
 /// 负路径（口径改动不得放宽入参校验）
@@ -281,6 +425,7 @@ int main()
     CaseArenaMultiBlockGlobal();
     CaseArenaDestroySymmetry();
     CaseArenaResetAccounting();
+    CaseHostCountDiscrimination();
     CaseNegative();
 
     // · **零 fatal 诊断**：实现内的自洽守卫（O(1) 维护的 `usedTotal` vs 各块
