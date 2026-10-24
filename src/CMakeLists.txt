@@ -193,11 +193,19 @@ xf_add_library(xf_mesh SOURCES
     Mesh/Renumber/Stub.cpp
     Mesh/Repair/Stub.cpp
     Mesh/Sew/Stub.cpp
-    Mesh/Symmetry/Stub.cpp
+    Mesh/Symmetry/SymmetryApi.cpp
+    Mesh/Symmetry/SymmetryCore.cpp
     Mesh/Topology/Stub.cpp
 )
 target_link_libraries(xf_mesh PUBLIC xf_math xf_core)
 target_compile_definitions(xf_mesh PRIVATE XF_LAYER=3)
+# ⚠ **层内私有头的包含路径**（与 L2 `LinalgInternal.h` / L8 `SolverInternal.h` 同构范式）：
+#   `src/Mesh/Mesh/MeshInternal.h` 收容 L3 网格的族私有内部形态（`XfMeshImpl` 等）⇒
+#   对称性核心经它取节点坐标（**公共面 `Mesh.h` 无节点坐标访问入口**）⇒ 包含路径加
+#   `src/Mesh/Mesh`。
+#   ⚠ lint L001 的「层内私有头」分支专门放行这一形态（判据：引用者在 `src/` 下
+#   **且**该 basename 在 `src/` 下确实存在）⇒ 拼错文件名仍判红。
+target_include_directories(xf_mesh PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Mesh/Mesh)
 
 # ── L4 Field：场量描述 / DOF 映射 / 边界条件 ─────────────────────────────
 xf_add_library(xf_field SOURCES

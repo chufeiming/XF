@@ -248,6 +248,25 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_elem_kernel CACHE INTERNAL "" FORCE)
 add_test(NAME unit_elem_kernel COMMAND xf_tests_elem_kernel)
 set_tests_properties(unit_elem_kernel PROPERTIES TIMEOUT 900)
 
+# ── L3 Mesh 对称性族单测（`XfSymm_Defaults` / `XfMesh_ProbeSymmetry` /
+#   `XfMesh_VerifySymmetry` / `XfMesh_AskSymmetryBreaks` 四入口）────────────
+# ✅ 2026-10-24 接线（负责人集成验证 · 裁定 243）：`Mesh/Symmetry` 四入口
+#   **真实实现**进构建（`src/Mesh/Symmetry/SymmetryApi.cpp` + `SymmetryCore.cpp`）；
+#   该族的 `Stub.cpp` 已随之移除（实现落地 ⇒ 桩无引用 ⇒ 留着会被孤儿门禁判红）。
+# ⚠ **判别力**：套件含**零泄漏**断言（探测前后堆存活字节增量 = 0）⇒ 若分箱网格
+#   不释放则必红 ⇒ 断言**有牙齿**（不是恒真）。
+# ⚠ 负责人验收另补三组断言（裁定 243）：① 证据字段伪造被拒 ② vtable structSize 门
+#   ③ 分箱网格零泄漏（堆存活字节增量 = 0 ⇒ 泄漏即红）。
+add_executable(xf_tests_mesh_symmetry Unit/Mesh/TestSymmetry.cpp)
+target_link_libraries(xf_tests_mesh_symmetry PRIVATE xf_mesh xf_core)
+target_include_directories(xf_tests_mesh_symmetry PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_symmetry CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh_symmetry COMMAND xf_tests_mesh_symmetry)
+set_tests_properties(unit_mesh_symmetry PROPERTIES TIMEOUT 900)
+
 # ── L2 移位求逆族单测（A−σI 构造 + 因子挂接，362 断言）─────────────────────
 # ✅ 2026-10-20 接线：独立 oracle = 测试里自己从 CSR 数组现算稠密 (A−σI) 再逐元素比。
 add_executable(xf_tests_linalg_eigen_shift Unit/Linalg/TestEigenShift.cpp)

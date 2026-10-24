@@ -6459,7 +6459,7 @@
     {
       "id": "S2-MESH-SYMMETRY",
       "title": "S2 实现·批次 2：`Mesh/Symmetry.h` 全部 4 个入口（`XfSymm_Defaults` `XfMesh_ProbeSymmetry` `XfMesh_VerifySymmetry` `XfMesh_AskSymmetryBreaks`）⇒ 19 篇 S2 退出条件 2.5 对称性探测",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.5 + 实测：4 入口全为桩",
@@ -6481,13 +6481,13 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 4 个入口全部真实实现 ② **确定性**：对称性探测**不得**用随机向量抽样（`D-05` 裁定 2 已删除该口径）⇒ 须按**确定性**规则（固定顺序 / 固定散列）实现 ③ 阴性对照：非对称网格**必须**被检出且报对码 ④ 断言锚对齐 18 篇对应行 ⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n🚀 **2026-10-24 批 已派工**（负责人派工 · 写面独占）：`Mesh/Symmetry.h` 全部 4 入口实现（对应 `19 篇 §2` 退出条件 2.5 对称性探测）· 写面：`src/Mesh/Symmetry/` + `tests/Unit/Mesh/TestSymmetry.cpp`（CMake 接线由负责人在集成批统一做）\n⚠ **2026-10-24 首派被 runtime 拆除（`lost`）· 裁定 237**：盘上**只有 `00_plan.md`**（964 B）⇒ **零实现** ⇒ ⇒ 本项**转 `ready`**（待下一轮重派）⇒ ⇒ ★ 归因：首派 **7 路并发超出安全带**（平台上限 10 ≠ 本项目安全带 ≈ 4）⇒ ⇒ **已把并发降回 3 路**，S2 实现批**下一轮优先**。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。\n🚀 **2026-10-24 批 已派工**（负责人派工 · 写面独占）：`Mesh/Symmetry.h` 全部 4 入口实现（对应 `19 篇 §2` 退出条件 2.5 对称性探测）· 写面：`src/Mesh/Symmetry/` + `tests/Unit/Mesh/TestSymmetry.cpp`（CMake 接线由负责人在集成批统一做）\n⚠ **2026-10-24 首派被 runtime 拆除（`lost`）· 裁定 237**：盘上**只有 `00_plan.md`**（964 B）⇒ **零实现** ⇒ ⇒ 本项**转 `ready`**（待下一轮重派）⇒ ⇒ ★ 归因：首派 **7 路并发超出安全带**（平台上限 10 ≠ 本项目安全带 ≈ 4）⇒ ⇒ **已把并发降回 3 路**，S2 实现批**下一轮优先**。\n【2026-10-24 验收通过（负责人独立复核 · 裁定 243）】交付 = `src/Mesh/Symmetry/SymmetryApi.cpp`（308 行 · rev2）+ `SymmetryCore.cpp`（315 行 · rev2）+ `SymmetryInternal.h`（75 行 · 族内私有头）+ `tests/Unit/Mesh/TestSymmetry.cpp`（338 行 · rev2）；**公共头零改动**（abi 快照 2688 行 / 2213 条逐字节不变）⇒ **删桩与实现同笔提交**（`src/Mesh/Symmetry/Stub.cpp` 已 `git rm`）。**负责人独立复现**（隔离 worktree）：build rc=0 · **warning 0** · `asserts=118 failed=0`（组员自报 105 ⇒ 差 13，其中负责人新增 7 条可数 ⇒ 余 6 条未查清 ⇒ 以实测为准，不猜）。★ **独立发现并修复 3 处组员未自报的缺陷**：① `XfSymmVtable.structSize` 门缺失（冻结头明写「必须 ==」⇒ 旧版 vtable ⇒ 越界读指针字段 + 垃圾函数指针调用）② 破坏节点 `deviation` 在邻域无命中时**报 0.0**（与「完美对称」不可区分 ⇒ 失真）⇒ 改**全表精确最近点**（顺带闭合组员缺口 ⑦）③ 「证据字段伪造」未测 ⇒ 补两组断言。★ **判别力证据**：隔离副本 3 处突变（去掉 structSize 门 / `Issued()` 只比变换 / 不释放分箱网格）⇒ 共 **8 条断言变红** ⇒ 三组新断言**有牙齿**。★ **组员「`gate_xref_anchor` 既存红」的归因不成立**（纯 HEAD 副本与主树同实参**同绿**⇒ 机制 = 档位不一致）⇒ **不另案**。★ **首跑 ctest 102/103 的唯一红 `gate_ruling_ref` 是负责人自引入**（接线注释提前引用了尚未定义的「裁定 243」⇒ 悬空）⇒ **落台账后 103/103 全绿**。⚠ **待裁（触及冻结头 ⇒ 安静窗口单批）**：`matchRate` / `matchedPairs` 口径与头注「点对数」自相矛盾（完美镜像按点对计仅 0.5 ⇒ 恒低于 0.98 阈值 ⇒ 契约不成立）⇒ 采信「匹配节点数」口径但**头待改**；G1/G2/G6 同窗口。⚠ **覆盖缺口**：`XF_OOM`（状态表 32 槽 ⇒ 第 33 个并存网格）无自动用例 ⇒ 下一批补；状态表 32 槽 vs Mesh 层 4096 槽 ⇒ 容量口径不一致（登记）。⚠ **组员 10 条契约缺口**逐条登记于裁定 243 ⑩（②③⑥⑦⑧ 属冻结头侧缺口）。",
       "blockedBy": []
     },
     {
       "id": "S2-MESH-QUALITY",
       "title": "S2 实现·批次 3：`Mesh/Quality.h` 全部 6 个入口（`XfQuality_Defaults` `XfMesh_ElemQuality` `XfMesh_QualityStats` `XfMesh_QualityHistogram` `XfMesh_QualityMask` `XfMesh_AskNegativeJacobian`）⇒ 19 篇 S2 退出条件 2.2 网格质量检查",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.2 + 18 篇 F1-13 + 实测：6 入口全为桩",
