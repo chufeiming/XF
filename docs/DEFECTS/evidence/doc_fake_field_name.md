@@ -293,7 +293,7 @@ exit=0
 
 | # | 量具的错 | 怎么发现的 | 后果 | 修法 |
 |---|---|---|---|---|
-| ① | `_w18_hdrblocks.py` v1 把 **struct 类型表**当 **enum 类型表**用 ⇒ 误报「公共面**无此类型** `XfStepOutcome`」 | 手工核对 `include/XF/Solver/Convergence.h:105` | **假警报**：差点把一个存在的公共类型当成缺失 | v2 重建 `build_type_members()`：struct 与 enum **都**收，键为 `(kind, members)` |
+| ① | `_w18_hdrblocks.py` v1 把 **struct 类型表**当 **enum 类型表**用 ⇒ 误报「公共面**无此类型** `XfStepOutcome`」 | 手工核对 `include/XF/Solver/Convergence.h:105` ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文未声明行号基线（此处按本文末次落库 commit `910a9a3` 实测）；成稿时该行号指向枚举 `XfStepOutcome` 的定义行，至 HEAD 该行号**仍指向同一行**（仅底层类型由无固定类型改为 `: int`，枚举成员与取值未变）⇒ **本行结论不变，请按符号名 `XfStepOutcome` 核对**。 | **假警报**：差点把一个存在的公共类型当成缺失 | v2 重建 `build_type_members()`：struct 与 enum **都**收，键为 `(kind, members)` |
 | ② | `_w18_audit.py` 用 `path.relative_to(ROOT)` ⇒ 传相对路径直接崩 | 跑阳性对照时 `ValueError: 'build/_w18_hist.txt' is not in the subpath of ...` | 对照跑不起来 | 改 `path.resolve().relative_to(ROOT)` |
 | ③ | camelCase 过滤把**全小写字段声明**（`nlgeom` `restart` `solver` `sink`）整个挡掉 | 人工裁定表里 11 个覆盖项"不在候选集里" | **漏报** 4 个真实 A 类缺陷 | 形态 **P9**（代码块内字段声明）豁免 camelCase 约束，新增形态标 `FIELD_DECL` |
 | ④ | `RE_FIELD_DECL` 的类型字符类**不含 `*`** ⇒ 指针型字段（`void* sinkCtx;`）匹配不到 | 同上（`sinkCtx` 仍未进候选集） | **漏报** 1 个真实 A 类缺陷 | 类型字符类补 `*&` |
@@ -1096,7 +1096,7 @@ txt/XF/21_架构决策记录.md:2
 - **2 块不带标记**：`09 篇:118-192`（`Step.h`）与 `09 篇:744-796`（`Converge.h`）。
 - `Step.h` 块 ⇒ **A-1**（见 §3.5）。
 - `Converge.h` 块 ⇒ 枚举 `XfStepOutcome` 的 **8 个成员与公共面逐字一致**
-  （`include/XF/Solver/Convergence.h:105-114`）⇒ **不是名字缺陷**，
+  （`include/XF/Solver/Convergence.h:105-114`）⇒ **不是名字缺陷**， ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文未声明行号基线（此处按本文末次落库 commit `910a9a3` 实测）；成稿时该行号区间指向枚举 `XfStepOutcome` 的整块定义（`typedef enum` 至闭合花括号，含 8 个成员），至 HEAD 该区间**仍落在同一块**（仅底层类型改为 `: int`，8 个成员与取值未变）⇒ **本行结论不变，请按符号名 `XfStepOutcome` 核对**。
   只是**自称的文件名错**（真名 `Convergence.h`）⇒ 判 **D**（是否订正文件名待裁）。
 
 ---

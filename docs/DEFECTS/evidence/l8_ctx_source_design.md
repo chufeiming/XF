@@ -334,10 +334,10 @@ if (st != XF_OK) { XfAnalysis_Destroy(ana); return st; }
     st = XfSolver_AskVerdict(ctx, &v);          /* Fault.h:121：ctx 级读判定 */
     if (st == XF_OK && v.hasVerdict) {
         if (v.outcome != XF_STEP_CONVERGED) {
-            /* 数值失败：不是状态码，是判定 + 故障（Convergence.h:58-67） */
+            /* 数值失败：不是状态码，是判定 + 故障（Convergence.h:58-67） */ ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 commit `5e0af54` 为准；成稿时该行号区间指向枚举 `XfStepOutcome` 的整块定义（`typedef enum` 至闭合花括号，含 `XF_STEP_CONTINUE` … `XF_STEP_TERM_NOSOLUTION` 共 8 个步进结局），至 HEAD 该区间已落在文件头『变更』段 rev4 记录中部，而该枚举仍在文件更靠后处（`typedef enum XfStepOutcome : int {` 起，8 个成员与取值未变）⇒ **本行结论不变，请按符号名 `XfStepOutcome` 核对**。
             XfConvergeAction act;
             XfSolver_NextAction(v.fault, &act, NULL);   /* Convergence.h:171 */
-            /* 宿主自行决定：切割 / 放宽 / 换求解器 …（枚举化建议动作，Convergence.h:99-113） */
+            /* 宿主自行决定：切割 / 放宽 / 换求解器 …（枚举化建议动作，Convergence.h:99-113） */ ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 commit `5e0af54` 为准；成稿时该行号区间指向枚举 `XfConvergeAction` 的整块定义（`typedef enum` 至闭合花括号，含 `XF_ACT_NONE` … `XF_ACT_FIX_MODEL` 共 13 个建议动作），至 HEAD 该区间已落在 include 守卫收尾、宏 `XF_CONV_MAX_DOF` 与枚举 `XfStepOutcome` 开头处，而该枚举仍在文件更靠后处（`typedef enum XfConvergeAction : int {` 起，13 个成员与取值未变）⇒ **本行结论不变，请按符号名 `XfConvergeAction` 核对**。
         }
     }
     /* 分析级读端（零破坏，裁定 164②③）：analysis → 其 ctx 槽 的只读转发 */

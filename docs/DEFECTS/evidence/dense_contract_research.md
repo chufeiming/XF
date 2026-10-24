@@ -33,7 +33,7 @@
 - `include/XF/Linalg/` 现有 6 个头：`Backend.h / Eigen.h / Oper.h / Ordering.h / Precond.h / Sparse.h` —— **没有稠密头**。⇒ 1.2 当前**无契约可依**（`queue.json:273` 的原话）。
 - `04 篇` 确实有稠密设计（§2 三级分层、§2.2 微核、§2.3 打包、§3.1 分解算法表），但那是**设计意图**，不是可编译的契约。
 - ⚠ **取证时点声明（重要）**：本报告写作期间 `include/XF/Linalg/Sparse.h` 被他人改到 **rev4（2026-10-20）**，其中与稠密层直接相关的三条是：①**删除**了「Solve 前做 1e-3 随机向量对称性抽查」（`Sparse.h:24-32`：理由是抽样违反确定性纪律、且与「只由调用方声明」自相矛盾、且每次求解加 O(nnz) 开销），显式校验改由 `Oper.h` 的 `XfMat_CheckSymmetry` 承担；②**补齐**了 `XfMat_Solve`/`XfMat_Factorize` 的失败矩阵（`Sparse.h:239-245`、`:266-269`），其中明确 `SINGULAR`(1)、`ILL_COND`(3)、`FILL_EXCEED`(6)、`NO_BACKEND`(8)、`BACKEND_CAP`(9) **早已存在**于 `Status.h`；③**分解入口不降级**（`Sparse.h:270-273`：降级只归 `XfMat_Solve`）。
-  ⇒ 本报告的全部行号与语义**以 rev4 为准**；§2 的状态码映射、§5 冲突 3/11、§2.5 的对称性检查论证均已按 rev4 重写。**注意 `Sparse.h:106` 的枚举注释是 rev4 的 stale 遗留**（§5 冲突 11）。
+  ⇒ 本报告的全部行号与语义**以 rev4 为准**；§2 的状态码映射、§5 冲突 3/11、§2.5 的对称性检查论证均已按 rev4 重写。**注意 `Sparse.h:106` 的枚举注释是 rev4 的 stale 遗留**（§5 冲突 11）。 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向枚举 `XfMatSymmetry` 的注释行（原文「（由**调用方**声明，本层只做**抽样**校验）」），至 HEAD 该行号已落在文件头『变更』段 rev5 说明中部，而该枚举注释**已被 rev9 订正**为「本层**不推断、不抽查**、显式校验归 `Oper.h` 的 `XfMat_CheckSymmetry`」⇒ **本文 §5 冲突 11 所指的 stale 注释在 HEAD 已不存在（两处表述不再矛盾），请按枚举名 `XfMatSymmetry` 核对**。
 
 ### 1.2 既有契约给出的五条硬约束（起草时必须遵守）
 
@@ -181,7 +181,7 @@ XfStatus XfDense_LuSolve(const XfDenseLu* lu, const XfScalar* b, XfScalar* x);
   - n == 0 ⇒ XF_OK，因子句柄为空（阶数 0），`LuSolve` 对空 rhs 保持 x 原值。
   - `arena`/`a`/`out` 为 NULL，或 n < 0 ⇒ `XF_BAD_PARAM`。
   - A 含 NaN/Inf ⇒ `XF_OVERFLOW`。
-  - Arena 分配失败 ⇒ `XF_OOM`（`Mem.h:142`；`Sparse.h:266` 同款：「内存超限返回 XF_OOM（**不静默降级**）」）。
+  - Arena 分配失败 ⇒ `XF_OOM`（`Mem.h:142`；`Sparse.h:266` 同款：「内存超限返回 XF_OOM（**不静默降级**）」）。 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向入口 `XfMat_Factorize` 的 `@return` 行（「内存超限返回 XF_OOM（**不静默降级**，由调用方决定）」），至 HEAD 该行号已落在枚举 `XfSolverKind` 的首个成员（`XF_DIRECT_LU`）一行，而该 `@return` 句仍在 `XfMat_Factorize` 的 `@return` 段内（**不静默降级** 一语未变）⇒ **本行结论不变，请按符号名 `XfMat_Factorize` 核对**。
 - **求解**：`LuSolve(lu, b, x)` 解 A x = b。**失败绝不清零 x**（`Sparse.h:251-253` / ADR-04-10「求解失败绝不清零解向量」的同款纪律：上层若误用"半解"继续非线性迭代，表现为"收敛到错误答案"）。x 与 b 别名（原地）是否允许 ⇒ 建议**允许**（同 `Oper.h:279-280` 的 `XfVec_Axpy`），但契约要写明"逐元素处理 ⇒ 与先复制再算逐位相同"。
 
 ### 2.5 族 E · LDLᵀ（2 入口）
@@ -193,7 +193,7 @@ XfStatus XfDense_LdltSolve(const XfDenseLdlt* ldlt, const XfScalar* b, XfScalar*
 ```
 
 - **算法冻结**：无 pivot 的 Cholesky 变体（`04 篇:144`），**要求 A 严格 SPD**。
-- **对称性检查（稠密层独有的能力）**：`LdltFactor` 在分解前做 **O(n²) 精确对称性检查**（相对 O(n³) 分解可忽略），发现 A ≠ Aᵀ ⇒ **`XF_LINALG_ILL_COND`**（与 `Oper.h:211` 的 `XfMat_CheckSymmetry` 及 `Sparse.h:245` 的失败矩阵**同一码**，理由见 §5 冲突 3）。
+- **对称性检查（稠密层独有的能力）**：`LdltFactor` 在分解前做 **O(n²) 精确对称性检查**（相对 O(n³) 分解可忽略），发现 A ≠ Aᵀ ⇒ **`XF_LINALG_ILL_COND`**（与 `Oper.h:211` 的 `XfMat_CheckSymmetry` 及 `Sparse.h:245` 的失败矩阵**同一码**，理由见 §5 冲突 3）。 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向入口 `XfMat_Solve` 的 `@return` 失败矩阵末行（「对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`」），至 HEAD 该行号已落在 include 守卫块内（`#include "XF/Core/Handle.h"` 一行），而该条**仍在** `XfMat_Solve` 的 `@return` 段内（**但码已由 rev12 订正为 `XF_LINALG_SHAPE`**，原写的 `XF_LINALG_ILL_COND` 在该头中已被标为**旧事实**）⇒ **本行所据的「同一码」口径在 HEAD 已不成立，请按 rev 标识与码名 `XF_LINALG_SHAPE` 核对**。
   ⚠ **这条与 `Sparse.h` rev4 的"本层不推断、不抽查"是否冲突？——不冲突，但必须写清理由**：`Sparse.h:24-32` 删除的是**随机抽样**（三条理由：抽样点随调用变 ⇒ 违反确定性；抽样本身是推断；每次求解加 O(nnz) 开销）。稠密层的**精确全量比较**三条都不占：①全量比较是确定性的（同一输入恒同结论）；②它不是"从样本推断"，而是**直接验证调用方声明的前置条件**；③O(n²) 相对 O(n³) 分解可忽略。⇒ **建议保留自动精确检查**，但头注必须写明它与 rev4 的关系；若负责人要求"稠密层也不自动做"，则降级为"仅提供显式入口 `XfDense_CheckSymmetry` + 头注警告"（§7 裁定点 8）。
 - **负路径**：
   - A 非正定（主元 ≤ 0）或奇异 ⇒ **`XF_LINALG_SINGULAR`**（`04 篇:144` 原文：「需矩阵**严格** SPD；否则 XF_LINALG_SINGULAR」）。
@@ -555,7 +555,7 @@ static void test_lu()
 |---|---|---|---|---|
 | **1** | **秩亏无既有状态码**：`Status.h` 的 L2 段 1–11 已占满（`:123-125,149-156`），"秩亏"既不是 `SINGULAR` 的字面义（"直解遇零/近零主元"），也不是 `ILL_COND`（"条件数超阈值"） | `Status.h:123-125` | **不新增码**：秩亏用**成功路径出参**（`QrFactor` 的 `rankOut`）表达；唯一性不成立时由 `QrSolve` 报**复用** `XF_LINALG_SINGULAR`。这样 `Status.h`（已冻结）**零改动** | ✅ 需裁定（是否接受 SINGULAR 承载"秩亏"） |
 | **2** | **析构入口自相矛盾**：`Sparse.h:285` 有 `XfMat_Destroy`（矩阵由 Arena 创建），`Precond.h:32-34` 明确"不提供单独析构" | 两者并存 | Dense.h **不提供** `Destroy`（跟 `Precond.h` + `Mem.h:24-27`） | ✅ 需裁定（若负责人偏好跟 `Sparse.h` 一致，则加 3 个 Destroy 入口，入口数 19→22） |
-| **3** | **对称性检查的返回码**：既有约定已经统一到 `XF_LINALG_ILL_COND`——`Oper.h:211` 的 `XfMat_CheckSymmetry` 不符即报 `ILL_COND`（`Oper.h:200`），`Sparse.h:245` 的 `XfMat_Solve` 失败矩阵也把"对称性声明与矩阵结构矛盾"归到 `XF_LINALG_ILL_COND`。但 `ILL_COND` 是 **FATAL** 级（`Status.h:125`）⇒ 一次误标对称会让上层丢弃整个 Analysis | `Oper.h:195-211`；`Sparse.h:239-245` | 稠密**沿用 `XF_LINALG_ILL_COND`**（不新造码、不偏离既有约定）。⚠ 稠密的检查是**精确**的（无误报），比稀疏的抽样**更可信**，故 FATAL 的代价在稠密场景下更可接受 | ⚠ 半裁（返回码沿用，但"是否自动检查"另裁，见 §7 裁定点 8） |
+| **3** | **对称性检查的返回码**：既有约定已经统一到 `XF_LINALG_ILL_COND`——`Oper.h:211` 的 `XfMat_CheckSymmetry` 不符即报 `ILL_COND`（`Oper.h:200`），`Sparse.h:245` 的 `XfMat_Solve` 失败矩阵也把"对称性声明与矩阵结构矛盾"归到 `XF_LINALG_ILL_COND`。但 `ILL_COND` 是 **FATAL** 级（`Status.h:125`）⇒ 一次误标对称会让上层丢弃整个 Analysis ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向入口 `XfMat_Solve` 的 `@return` 失败矩阵末行（「对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`」），至 HEAD 该行号已落在 include 守卫块内（`#include "XF/Core/Handle.h"` 一行），而该条**仍在** `XfMat_Solve` 的 `@return` 段内（**但码已由 rev12 订正为 `XF_LINALG_SHAPE`**，原写的 `XF_LINALG_ILL_COND` 在该头中已被标为**旧事实**）⇒ **本行所据的「同一码」口径在 HEAD 已不成立，请按 rev 标识与码名 `XF_LINALG_SHAPE` 核对**。 | `Oper.h:195-211`；`Sparse.h:239-245` | 稠密**沿用 `XF_LINALG_ILL_COND`**（不新造码、不偏离既有约定）。⚠ 稠密的检查是**精确**的（无误报），比稀疏的抽样**更可信**，故 FATAL 的代价在稠密场景下更可接受 | ⚠ 半裁（返回码沿用，但"是否自动检查"另裁，见 §7 裁定点 8） |
 | **4** | **`XfVec_Dot` 与 `XfDense_Dot` 语义相邻** | `Oper.h:315` | 并存 + 两处 `@see` 交叉引用 + Dense.h 文件头写明"本头向量级入口作用于**稠密缓冲**，不是 `XfField`" | ❌（按此执行即可） |
 | **5** | **范数归属**：`Oper.h:311-312` 明确"本层**不复用** L4 的 `XfField_Norm`…范数类需求由 L4 承担" | `Oper.h:311-312` | `XfDense_Nrm2` 作用于稠密缓冲/矩阵列，**不**作用于 `XfField` ⇒ 不违反该条；但头注必须写明"场范数仍归 L4 `XfField_Norm`" | ❌ |
 | **6** | **行主序 vs 列主序**：`Value.h:69,74,81,94` 全行主序；经典 BLAS/LAPACK 列主序；`04 篇:161` 超节点因子列优先 | — | 公共面**行主序连续**；列主序只作实现内部打包；将来需要列主序公共入口 ⇒ **新入口** | ❌ |
@@ -563,9 +563,9 @@ static void test_lu()
 | **8** | **对称不定无入口**：`04 篇:145` 要求对称不定走 Bunch–Kaufman，但本次 0.1.0 只有 LU/LDLᵀ/QR | `04 篇:151-154` | 0.1.0 **不加** Bunch–Kaufman；在 `XfDense_LdltFactor` 头注写明"对称不定矩阵应改用 `XfDense_LuFactor`"，并把 Bunch–Kaufman 登记为未来扩展（走新入口） | ⚠ 需裁定（是否 0.1.0 就补） |
 | **9** | **F32 场喂不进稠密入口**：`Value.h:49`「全内核内部恒为双精度」+ `Entity.h:63-68` 的 `XF_VALUE_F32` 存在 ⇒ `XfField_View` 可能给出 F32 数据段，而稠密入口只吃 `XfScalar*`（F64） | `Value.h:49`、`Entity.h:65` | Dense.h 声明 **F64 only**；转换缺口登记给 L4/L8，**不**为此新增入口 | ❌ |
 | **10** | **既有三个头无守卫地重复定义已归档的状态码**：`Oper.h:65`(`SHAPE`)、`Precond.h:66`(`PRECOND_APPLIC`)、`Backend.h:70`(`NO_BACKEND`/`BACKEND_CAP`) 与 `Status.h:149,152,153,154` **同名重复定义**（替换列表相同 ⇒ C 的 benign redefinition，不报错），而 `Status.h:145-147` 描述的"条件编译守卫"惯例**并未在这些头里落实** | 实测 grep：`Oper.h` 内无 `#ifndef XF_LINALG_SHAPE`/`#ifdef XF_LINALG` | Dense.h 若**不**新占号（建议 1）⇒ 本冲突不触及；但**若**决定新占 12 号，**必须**带 `#if !defined(XF_LINALG_xxx)` 守卫，否则日后归档到 `Status.h` 时会出现同名不同替换列表的**硬报错** | ❌（按建议 1 则不触及；附此告警） |
-| **11** | **`Sparse.h` 内部两处对对称性校验的表述自相矛盾**（rev4 遗留）：文件头 `Sparse.h:24-32` 已改口为「本层不推断、**不抽查**」，但同一头 `Sparse.h:106` 的 `XfMatSymmetry` 枚举注释仍写「（由**调用方**声明，本层只做**抽样**校验）」 | `Sparse.h:24-32` vs `Sparse.h:106` | **不属我的文件，不改**；仅报告：DENSE 起草人若引用 `XfMatSymmetry` 的语义，**以文件头 rev4 段为准**（枚举注释是 stale）。建议负责人顺手把 `Sparse.h:106` 改成「（由**调用方**声明，本层不推断；显式校验走 `Oper.h` 的 `XfMat_CheckSymmetry`）」——这是一处**纯文档**修正，不动 ABI | ⚠ 建议负责人修（纯文档） |
+| **11** | **`Sparse.h` 内部两处对对称性校验的表述自相矛盾**（rev4 遗留）：文件头 `Sparse.h:24-32` 已改口为「本层不推断、**不抽查**」，但同一头 `Sparse.h:106` 的 `XfMatSymmetry` 枚举注释仍写「（由**调用方**声明，本层只做**抽样**校验）」 | `Sparse.h:24-32` vs `Sparse.h:106` ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向枚举 `XfMatSymmetry` 的注释行（原文「（由**调用方**声明，本层只做**抽样**校验）」），至 HEAD 该行号已落在文件头『变更』段 rev5 说明中部，而该枚举注释**已被 rev9 订正**为「本层**不推断、不抽查**、显式校验归 `Oper.h` 的 `XfMat_CheckSymmetry`」⇒ **本文 §5 冲突 11 所指的 stale 注释在 HEAD 已不存在（两处表述不再矛盾），请按枚举名 `XfMatSymmetry` 核对**。 | **不属我的文件，不改**；仅报告：DENSE 起草人若引用 `XfMatSymmetry` 的语义，**以文件头 rev4 段为准**（枚举注释是 stale）。建议负责人顺手把 `Sparse.h:106` 改成「（由**调用方**声明，本层不推断；显式校验走 `Oper.h` 的 `XfMat_CheckSymmetry`）」——这是一处**纯文档**修正，不动 ABI | ⚠ 建议负责人修（纯文档） |
 
-**冲突点分布**：需负责人裁定 **3 处**（#1 秩亏码、#2 析构入口、#3 的"是否自动检查"半裁）+ 需负责人改文档 **2 处**（#7 目录树、#11 `Sparse.h:106` stale 注释）+ 其余 6 处按建议执行即可。
+**冲突点分布**：需负责人裁定 **3 处**（#1 秩亏码、#2 析构入口、#3 的"是否自动检查"半裁）+ 需负责人改文档 **2 处**（#7 目录树、#11 `Sparse.h:106` stale 注释）+ 其余 6 处按建议执行即可。 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向枚举 `XfMatSymmetry` 的注释行（原文「（由**调用方**声明，本层只做**抽样**校验）」），至 HEAD 该行号已落在文件头『变更』段 rev5 说明中部，而该枚举注释**已被 rev9 订正**为「本层**不推断、不抽查**、显式校验归 `Oper.h` 的 `XfMat_CheckSymmetry`」⇒ **本文 §5 冲突 11 所指的 stale 注释在 HEAD 已不存在（两处表述不再矛盾），请按枚举名 `XfMatSymmetry` 核对**。
 
 ---
 
@@ -594,7 +594,7 @@ static void test_lu()
 |---|---|---|
 | **新算子**（列主序变体、Batched GEMM、SVD、特征、Bunch–Kaufman、秩判定查询、迭代精修） | **新入口**（`XfDense_Xxx`），不动既有入口 | ABI 只增不改；§6.2 |
 | **新策略**（换主元策略、换 QR 正交化方式） | **新入口**（如 `XfDense_LuFactorPivot`）——⚠ **不要**做成既有入口的 flag | `Oper.h:172` 的 `XfMat_SpMVTranspose` 独立入口先例；`Backend.h:216-218,277`「同名拒绝覆盖」的同源思路：**能变成新入口就别变成参数** |
-| **枚举扩展** | `XfDenseUplo` **尾部追加**（既有值不变 ⇒ ABI 安全）；⚠ **不做空洞预留**——XF 既有枚举（`Sparse.h:107-112`、`Precond.h:69-80`、`Backend.h:73-79`）全是连续列举、无 reserved 值 | 枚举值追加不改既有值 |
+| **枚举扩展** | `XfDenseUplo` **尾部追加**（既有值不变 ⇒ ABI 安全）；⚠ **不做空洞预留**——XF 既有枚举（`Sparse.h:107-112`、`Precond.h:69-80`、`Backend.h:73-79`）全是连续列举、无 reserved 值 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号区间指向枚举 `XfMatSymmetry` 的整块定义（`typedef enum` 至闭合花括号，含 4 个成员），至 HEAD 该区间已落在文件头『变更』段 rev5 说明中部，而该枚举仍在文件更靠后处（`typedef enum XfMatSymmetry : int {` 起，成员与取值未变）⇒ **本行结论不变，请按符号名 `XfMatSymmetry` 核对**。 | 枚举值追加不改既有值 |
 | **结构体扩展** | ⚠ **不可依赖**：`structSize` 在 XF 是**响亮的破坏探测器**而非向前兼容机制（`Sparse.h:64-66`）；`structSize` 必须 `== sizeof(X)` ⇒ **增长即破坏性变更** | `Sparse.h:126,195`；`Precond.h:87` |
 | **参数槽预留** | **不建议预留**"以后再说"的参数：冻结契约里的**语义空洞**比缺一个入口更糟（`Precond.h:18-21`「把算法冻结在契约里，换来的是同一矩阵在任何调用方手里构出同一层次」）⇒ 缺的能力**以后用新入口补** | `Precond.h:18-21` |
 | **布局扩展** | 列主序公共入口 ⇒ **新入口**（既有入口的"行主序"语义不可更改） | §3.4 |
@@ -610,7 +610,7 @@ static void test_lu()
 |---|---|---|---|
 | 1 | **秩亏是否独立状态码**（新占 L2-12）？ | **不新占**：秩走成功路径出参，唯一性不成立时复用 `XF_LINALG_SINGULAR` | 冻结后再想加码 = 破坏性变更（`Status.h` 已冻结且 L2 段已占满） |
 | 2 | **因子句柄是否提供 `Destroy`**？ | **不提供**（跟 `Precond.h`，走 Arena 生命周期） | 冻结后再加 = 3 个新入口 + 与 `Mem.h:24-27` 的"两套纪律"矛盾 |
-| 3 | **稠密对称性检查的返回码**（`XF_BAD_PARAM` vs `XF_LINALG_ILL_COND`）？ | **`XF_LINALG_ILL_COND`**——既有约定已统一到它（`Oper.h:200`、`Sparse.h:245`）；稠密是**精确**检查（无误报），FATAL 级的代价在稠密场景更可接受 | 冻结后改码 = 破坏性变更 |
+| 3 | **稠密对称性检查的返回码**（`XF_BAD_PARAM` vs `XF_LINALG_ILL_COND`）？ | **`XF_LINALG_ILL_COND`**——既有约定已统一到它（`Oper.h:200`、`Sparse.h:245`）；稠密是**精确**检查（无误报），FATAL 级的代价在稠密场景更可接受 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 rev4 为准；成稿时该行号指向入口 `XfMat_Solve` 的 `@return` 失败矩阵末行（「对称性声明与矩阵结构矛盾返回 `XF_LINALG_ILL_COND`」），至 HEAD 该行号已落在 include 守卫块内（`#include "XF/Core/Handle.h"` 一行），而该条**仍在** `XfMat_Solve` 的 `@return` 段内（**但码已由 rev12 订正为 `XF_LINALG_SHAPE`**，原写的 `XF_LINALG_ILL_COND` 在该头中已被标为**旧事实**）⇒ **本行所据的「同一码」口径在 HEAD 已不成立，请按 rev 标识与码名 `XF_LINALG_SHAPE` 核对**。 | 冻结后改码 = 破坏性变更 |
 | 4 | **19 篇 1.2 是否要求覆盖 04 篇 §2.1 全表**（即补 `Swap`/`Rot`/`Ger`/`Syr2k` ⇒ 23 入口）？ | **按 19 冻结**，4 个延后（内部量，无 XF 调用方） | 影响 ABI 快照规模与验收口径；补是纯增量，成本接近零 |
 | 5 | **`n == 0` 是 `XF_OK` 还是 `XF_BAD_PARAM`**？ | **`XF_OK` + 空操作**（`Mem.h:86`、`Oper.h:290-291` 的取向） | 冻结后改 = 破坏性变更；且两种取向对上层残差清零路径影响相反 |
 | 6 | **0.1.0 是否补对称不定（Bunch–Kaufman）入口**？ | **不补**（`04 篇:145` 是 1.2 之后的规划）；在 `LdltFactor` 头注写明"对称不定改用 LU" | 补 = 1~2 入口 + 一个新的失败码语义（不定 ⇒ 非 SINGULAR） |

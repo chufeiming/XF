@@ -305,7 +305,7 @@
 
 | 入口 | `@return`（**已订正**，工作树 rev8） | 实现 |
 |---|---|---|
-| `XfMat_Data`（声明 `Sparse.h:265`） | `Sparse.h:253-258`（rev8 订正：原写「mat/data 为 NULL 返回 `XF_BAD_PARAM」——那是**旧事实**） | `src/Linalg/Sparse/Csr.cpp:1446`（函数）→ `return XF_STALE_HANDLE;` 在 **`:1453`** |
+| `XfMat_Data`（声明 `Sparse.h:265`） ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以本文件成稿时为准；成稿时该行号指向入口 `XfMat_Data` 的**声明行**，至 HEAD 该行号已落在枚举 `XfSolverKind` 的定义行，而 `XfMat_Data` 的声明仍在该头内（其 `@return` 段亦仍写明句柄失效返回 `XF_STALE_HANDLE`）⇒ **本行结论不变，请按符号名 `XfMat_Data` 核对**。 | `Sparse.h:253-258`（rev8 订正：原写「mat/data 为 NULL 返回 `XF_BAD_PARAM」——那是**旧事实**） ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以本文件成稿时为准；成稿时该行号区间指向 `XfMat_Data` 的 `@return` 段 rev8 订正散文（原写「mat/data 为 NULL 返回 `XF_BAD_PARAM`」——那是**旧事实**），至 HEAD 该区间已落在枚举 `XfMatSymmetry` 的注释与定义处，而该 rev8 订正散文仍在 `XfMat_Data` 的 `@return` 段内（**旧事实** 一语未变）⇒ **本行结论不变，请按符号名 `XfMat_Data` 核对**。 | `src/Linalg/Sparse/Csr.cpp:1446`（函数）→ `return XF_STALE_HANDLE;` 在 **`:1453`** |
 | `XfMat_Zero`（声明 `Sparse.h:287`） | `Sparse.h:282-285`（rev8 订正：原写「mat 非法返回 `XF_BAD_PARAM`」） | `src/Linalg/Sparse/Csr.cpp:1489` → `return` 在 **`:1493`** |
 | `XfMat_Nnz`（声明 `Sparse.h:298`） | `Sparse.h:293-296`（rev8 订正：原写「mat/nnz 为 NULL 返回 `XF_BAD_PARAM`」） | `src/Linalg/Sparse/Csr.cpp:1502` → `return` 在 **`:1509`** |
 

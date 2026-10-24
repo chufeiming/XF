@@ -35,7 +35,7 @@
 | 不变量：**全字段定长、不含指针所有权（诊断零分配）** | `Convergence.h:36`（头注）、`:124` |
 | 线程：immutable，**故障对象随分析存活**（⇒ 归属分析） | `Convergence.h:37`、`:152` |
 | 分类枚举 `XF_CONV_F_*`（15 值）+ `XF_CONV_F_NONE`（语义「无（**调用方不填**）」） | `Convergence.h:70-86`（`:71`） |
-| 建议动作枚举 `XF_CONV_ACT`/`XfConvergeAction`（13 值） | `Convergence.h:99-113` |
+| 建议动作枚举 `XF_CONV_ACT`/`XfConvergeAction`（13 值） | `Convergence.h:99-113` ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 commit `11e3403` 为准；成稿时该行号区间指向枚举 `XfConvergeAction` 的整块定义（`typedef enum` 至闭合花括号，含 `XF_ACT_NONE` … `XF_ACT_FIX_MODEL` 共 13 个建议动作），至 HEAD 该区间已落在 include 守卫收尾、宏 `XF_CONV_MAX_DOF` 与枚举 `XfStepOutcome` 开头处，而该枚举仍在文件更靠后处（`typedef enum XfConvergeAction : int {` 起，13 个成员与取值未变）⇒ **本行结论不变（13 值不变），请按符号名 `XfConvergeAction` 核对**。 |
 
 ⇒ **该结构体是「内核产出、调用方只读」的**，公共入口里它**只以指针出现**（`Convergence.h:157/171/185`）⇒ 承载设计**无需给它加字段**。
 
@@ -90,7 +90,7 @@
 - **形态（三件）**：
   - **C1 通道下沉到 ctx**：新增公开入口 `XfSolver_AskFaultCtx(void* ctx, const XfConvergeFault** fault)`（**新符号**）；内核在**求解上下文**内嵌一个 fault 槽（`src/` 私有）；`XfSolver_AskFault(void* analysis, ...)`（`Convergence.h:157`）**保留为只读转发**（analysis → 其 ctx 槽）⇒ **读端行为不变、向后兼容**。
     - 同构先例：`XfNewton_AskReport(void* ctx, XfNewtonReport* report)`（`Nonlinear.h:159`）=「按 ctx 取诊断」的成例。
-  - **C2 强制 verdict 出参**：凡可能不收敛的 L8 入口加**必填**出参（`int32_t* outcome`，取 `XfStepOutcome`，`Convergence.h:58-67`），或仿 `XfNewtonReport.outcome`（`Nonlinear.h:109`）的 `outcome` 字段。
+  - **C2 强制 verdict 出参**：凡可能不收敛的 L8 入口加**必填**出参（`int32_t* outcome`，取 `XfStepOutcome`，`Convergence.h:58-67`），或仿 `XfNewtonReport.outcome`（`Nonlinear.h:109`）的 `outcome` 字段。 ⚠ **HEAD 现状（2026-10-24 复核于 HEAD `7b7307f`）**：本文行号以 commit `11e3403` 为准；成稿时该行号区间指向枚举 `XfStepOutcome` 的整块定义（`typedef enum` 至闭合花括号，含 `XF_STEP_CONTINUE` … `XF_STEP_TERM_NOSOLUTION` 共 8 个步进结局），至 HEAD 该区间已落在文件头『变更』段 rev4 记录中部，而该枚举仍在文件更靠后处（`typedef enum XfStepOutcome : int {` 起，8 个成员与取值未变）⇒ **本行结论不变，请按符号名 `XfStepOutcome` 核对**。
     - 先例：`Nonlinear.h:139-140`「数值不收敛不产生错误码，只体现于 `report->outcome`」；`Transient.h:117-118`（`XF_OK` + 失败计数）；`Transient.h:186-187`（`int32_t* converged`）。
   - **C3 不收敛 ⇒ 写 fault**：层在判定不收敛时把 `XfConvergeFault`（`Convergence.h:125-144`，**结构体不改**）填入 ctx 槽，`code` 取 `XF_CONV_F_*`（`Convergence.h:70-86`）。
 - **波及面**：① 公共面**纯新增** 1~2 个符号（`AskFaultCtx` + 可能的 verdict 载体）；② 4~6 处入口**加出参**（FN 行变 ⇒ minor bump + `--accept`）；③ `src/` 内部 ctx 加槽 + 层内写 fault；④ `Analysis.h` **无需改**（`AskFault` 转发即可）；⑤ 散文/矩阵同批改（同甲④）。
