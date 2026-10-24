@@ -5912,7 +5912,7 @@
     {
       "id": "DOC-LINE-REF-STALE",
       "title": "订正：全仓 **1364 处**头文件行号引用**陈旧**（**自始误引 936** + **活指针漂移 428**）⇒ ⇒ 分批（按文档 / 按目标头）⇒ ⚠ **936 的订正候选不唯一**（断言文本多处出现）⇒ ⇒ 只能给**实测候选集** ⇒ ⇒ **人工择一**",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "D-10 裁定 184（头文件行号引用普查）",
@@ -7093,7 +7093,7 @@
     {
       "id": "CLEANUP-DEAD-VERIFY-SCRIPTS",
       "title": "项目清洁（**已确证**）：`tools/verify/*.sh` **恒绿且未注册** ⇒ `hdrcheck.sh` 末行 `exit 0`（无论 FAIL 多少）· `syntaxcheck.sh` 无显式 `exit` ⇒ 末条 `echo` 决定 rc=0 ⇒ 这两个是「**公共头自包含 + 零告警**」（接口先行的最低要求）的**唯一载体**，却**永远绿、且不在 ctest 里** ⇒ 另有 `run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp` ⇒ **已失效的脚本留在树里**",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
       "owner": null,
       "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-9",
@@ -7343,7 +7343,7 @@
     {
       "id": "ELEM-BEAM-CONTRACT-BATCH",
       "title": "梁单元**公共面合批**（13 项不可拆）：`XF_ELEM_BEAM2 = 23` + `XfElemGeom.section` + 新头 `include/XF/Elem/Beam.h` + 「结构位移+转角」DOF 场族 + 网格**多族**模型 + ★ `XfElem_Register` 的 `structSize` **向前兼容**判据 + ABI 重基线 + BREAKING-CHANGES + minor 0.2.0→0.3.0",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "D-10 裁定 217（三裁决：① 采信技术方案 ② structSize 判据向前兼容 ③ 公共面合批 · 一次到位）· 依据 docs/DEFECTS/evidence/elem_beam_contract_proposal.md（组员方案 · 零公共面改动 · §7.3 明确列 12 项）+ 负责人独立复核（`ElemKernel.h:37/:309/:333` · `src/Elem/ElemKernel/Stub.cpp:38-42`）",
@@ -7963,7 +7963,7 @@
     {
       "id": "BENCH-FLOPS-MODEL-FINALIZE",
       "title": "FLOPs 模型**定版** + 基线重采：`docs/BENCH/flops-model.txt` 由 `model.status=draft` 转**定版** ⇒ `model.version` 递增（1.0.0 → 1.1.0）⇒ ⇒ 按 17 篇 §4.6「**改模型即基线作废重采**」**重采** `docs/BENCH/current-bench.txt` ⇒ ⇒ 结清「定版」这一步（模型**已入库并版本化**，但**仍 draft** ⇒ 尚未由本模型产出过任何 FLOPs 读数 ⇒ ⇒ 本步若不做 ⇒ 模型永远停在 draft ⇒ ⇒ 基线字段无从校验）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "`BENCH-FLOPS-MODEL` 落地后的**下游**（定版 + 重采）· 17 篇 §4.6「**改模型即基线作废重采**」· **登记前已按主题搜既有项**：`BENCH-FLOPS-MODEL`（模型**定义与版本化** · 已 done）与 `G6-LOAD-CLASS-BASELINE`（**格式 + 判黄机制** · 其判据⑨ **明文禁止**在本项里重采基线）⇒ ⇒ **两者都不覆盖**「定版 + 重采」⇒ ⇒ 本项为**必要**新登记（**非重复项**）",
@@ -8058,7 +8058,7 @@
     {
       "id": "ASSERT-VACUITY-CENSUS",
       "title": "**全仓「断言无判别力」普查**（★ 「全绿没有信息量」的量化形态）⇒ ⇒ 两类同族失效：① **恒真断言**（断言成立但**恒成立** ⇒ 删掉被测行为它照样绿）⇒ ⇒ 起点已确证 2 处：`tests/Unit/Core/TestMem.cpp` 的宿主计数断言（**已由 `MEM-HOSTCOUNT-DISCRIMINATION` 补强**）· `tests/Unit/Linalg/TestPrecondAmg.cpp:895` / `:896`（同型 · **未修**）② **写了但不执行**（PENDING 跳过 ⇒ 断言**不产生判别力**）⇒ ⇒ 目标：给出**全仓清单 + 每条的判别力对照（绿→红→绿）+ 处置建议**",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "`MEM-HOSTCOUNT-DISCRIMINATION` 组员的**同型发现**（`TestPrecondAmg.cpp:895/896`）· 负责人裁定登记· **登记前已按主题搜既有项**：全队列**无**覆盖「恒真断言普查」的既有项（搜 `恒真` / `判别力` / `零宿主调用` ⇒ 只命中`MEM-HOSTCOUNT-DISCRIMINATION` 自身与无关项）⇒ ⇒ **必要**新登记",
@@ -8082,7 +8082,7 @@
     {
       "id": "NV-LEDGER-UNIFY",
       "title": "**NV 编号唯一化**：`16 篇` 的 NV 台账与另一处 NV 编号**并存两套** ⇒ ⇒ 覆盖矩阵里依赖 NV 锚的 **6 行****不得给 `▲`**（锚有歧义 ⇒ 判据指向不明）⇒ ⇒ 目标：给出**两套编号的逐条对照** + **唯一化方案** + 落点",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "`COV-REFRESH-S2` 组员的硬发现 ③（★ **第一轮复发**）· 负责人裁定登记 · **登记前已按主题搜既有项**：全队列**无**覆盖「NV 台账编号统一」的既有项（搜 `NV-` / `台账编号` / `两套编号` ⇒ 无命中；`G14-LEDGER` 是**门禁**台账，**不同主题**）⇒ ⇒ **必要**新登记",
@@ -8106,7 +8106,7 @@
     {
       "id": "COV-PUBLIC-CONTRACT-GAPS",
       "title": "**公共面缺口登记**：覆盖矩阵五族中 **13 行**对应的能力在**公共头无冻结声明** ⇒ ⇒ 按 `18 篇 §1.1`，「无契约」⇒ 只能判 `◻`（未开始）⇒ ⇒ 目标：把这 13 项**登记进 `22 篇` 的契约缺口台账** ⇒ ⇒ **不得**为了让矩阵好看而**给能力「补一个声明」**",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": null,
       "source": "`COV-REFRESH-S2` 组员的硬发现 ④（13 行公共面缺口 · 组员**未越界**改 `22 篇` ⇒ 由负责人立批）· **登记前已按主题搜既有项**：全队列**无**覆盖「覆盖矩阵 ⇒ 公共面缺口登记」的既有项（搜 `22篇` / `CONTRACT-GAP` ⇒ 无命中）⇒ ⇒ **必要**新登记",
