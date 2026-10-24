@@ -306,7 +306,13 @@ def pick_next(data: dict) -> dict | None:
     for it in items:
         if it.get("status") != "ready":
             continue
-        blocked_by = set(it.get("blockedBy", []))
+        # ⚠ **null 防护**（rev6 · 负责人修）：队列里存在 `"blockedBy": null` 的项
+        #   ⇒ `.get(k, default)` 的 default **只对「键缺失」生效**，键存在但值为
+        #   `null` 时返回 `None` ⇒ ⇒ `set(None)` ⇒ TypeError ⇒ ⇒ **`--status` 与
+        #   `--next` 双双崩溃** ⇒ ⇒ **常驻开发机制的核心派工器直接不可用**。
+        #   ⇒ 与本文件其余 5 处（`:246` `:247` `:259` `:276` `:277`）的
+        #   `or []` 写法对齐 —— 本行是**唯一**漏防护的一处。
+        blocked_by = set(it.get("blockedBy") or [])
         if blocked_by and not blocked_by.issubset(done):
             continue
         # ⚠ 与在飞项撞文件（含**目录包含**与**连带写面**）⇒ 顺延
