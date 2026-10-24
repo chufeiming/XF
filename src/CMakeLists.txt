@@ -217,9 +217,20 @@ xf_add_library(xf_field SOURCES
     Field/Boundary/Stub.cpp
     Field/DofReorder/Stub.cpp
     Field/DofReorder/DofReorder.cpp
+    Field/DofReorder/DofReorderRemap.cpp
 )
 target_link_libraries(xf_field PUBLIC xf_mesh xf_core)
 target_compile_definitions(xf_field PRIVATE XF_LAYER=4)
+# ⚠ **层内私有头的包含路径**（与 L3 `MeshInternal.h` / L2 `LinalgInternal.h` /
+#   L8 `SolverInternal.h` 同构范式）：`src/Mesh/Mesh/MeshInternal.h` 收容 L3 的
+#   DOF 映射槽位表与两个层内接缝（`XfDofMapInt_AskLayout` 读编号布局 ·
+#   `XfDofMapInt_CreateDerived` 造派生映射）⇒ L4 的 `XfDofPerm_Remap` /
+#   `XfDofSubset_Remap` 才可能造出「真正的 `XfDofMap`」（句柄槽位表在 **L3 私有**
+#   ⇒ **L4 无法自铸**）⇒ 包含路径加 `src/Mesh/Mesh`。
+#   ⚠ **公共面零变化**（接缝是**私有**声明 ⇒ **ABI 中性**）⇒ 不触发 ABI 重基线。
+#   ⚠ lint L001 的「层内私有头」分支专门放行这一形态（判据：引用者在 `src/` 下
+#     **且**该 basename 在 `src/` 下确实存在）⇒ 拼错文件名仍判红。
+target_include_directories(xf_field PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Mesh/Mesh)
 
 # ── L5 Elem：单元族 / 形函数 / 积分点 / 雅可比 ───────────────────────────
 xf_add_library(xf_elem SOURCES

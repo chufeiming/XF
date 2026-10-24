@@ -53,16 +53,13 @@
  *============================================================================*/
 #include "XF/Field/DofReorder.h"
 
+#include "DofReorderInternal.h"   // 契约版本常量（同族共用一份 ⇒ 不产生第二份真相）
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
 namespace {
-
-/// `XfDofPerm` 的契约版本（与 `structSize` 构成双版本门）。
-/// ⚠ 公共头未给出版本号常量 ⇒ 本层取 1（首个落地版本）；日后给该结构**加字段**
-///   时必须递增此值（公共头 `version` 字段注释即此意）。
-constexpr int32_t kDofPermVersion = 1;
 
 /// Arena 的类型化分配薄壳（`XfArena_Alloc` 是 `void**` 形参，C++ 下不接受
 /// `int64_t**` 的隐式转换）。
@@ -207,7 +204,8 @@ XfStatus XfDofPerm_Verify(XfDofPerm* perm)
         //   互异且都在 [0,n) ⇒ `perm` 是满射 ⇒ `permInv` 的每个位置都被
         //   第一方向钉死 ⇒ 「`perm[permInv[i]] == i`」自动成立。
         //   ⇒ 它真正能抓的是**两次读之间的表损坏**（撕裂读）⇒ 单元测试**无法**
-        //   用等长表把它单独打红（如实登记，见 `notes.md` 的阳性对照一节）。
+        //   用等长表把它单独打红（如实登记，见 `tests/Unit/Field/TestDofReorderA.cpp`
+        //   的 `CaseVerifyDetectsBrokenTables` 与同款「防御冗余」登记）。
         if (perm->perm[static_cast<size_t>(u)] != i) {
             perm->verified = 0;
             return XF_FIELD_PERM_VERIFY_FAILED;

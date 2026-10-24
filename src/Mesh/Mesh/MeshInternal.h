@@ -24,15 +24,26 @@
  *------------------------------------------------------------------------------
  *  依赖:   mesh/mesh（`XfMesh` / `XfDofMap` / `XfMeshStat` / `XfArena`）、core/handle
  *  导出:   XfMeshImpl、XfDofMapImpl、XfMeshSlotTable、XfDofSlotTable、
- *          XfMeshInt_Resolve、XfDofMapInt_Resolve、XfMeshInt_InvalidateDofMaps
+ *          XfMeshInt_Resolve、XfDofMapInt_Resolve、XfMeshInt_InvalidateDofMaps、
+ *          XfDofMapInt_AskLayout、XfDofMapInt_CreateDerived
  *  不变量: 槽位 0 永不分配；槽位复用时世代号 +1（8 位 · 255 回绕到 0）；
- *          `fieldSet` 临时约定**全层只此一处**；表内只存内部形态
+ *          `fieldSet` 临时约定**全层只此一处**；表内只存内部形态；
+ *          **派生映射**（`permInv != nullptr`）**不参与** `XfMesh_DofMap` 的
+ *          复用扫描（否则同 (网格, 场族) 的再次请求会拿回派生映射 ⇒ 编号
+ *          静默错位）
  *  线程:   句柄表**非** thread-safe（写路径仅 Create / DofMap / Destroy，
  *          与 `Sparse.h` 的 ctx-confined 纪律同款）；读路径可并发只读
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-23  rev1  初版（S2-MESH-CORE-IMPL 拆批 · 裁定 224：七个入口
  *                      由桩转真实实现；场族临时约定集中于本头一处）
+ *      2026-10-24  rev2  **新增 L4 → L3 的两个层内接缝**（队列项
+ *                      `S2-FIELD-DOFREORDER-A` 批次 2/2）：`XfDofMapInt_AskLayout`
+ *                      （读编号布局：节点内宽度 / 节点数 / 总数）与
+ *                      `XfDofMapInt_CreateDerived`（造**派生**映射句柄）⇒ ⇒
+ *                      **L4 的 `XfDofPerm_Remap` / `XfDofSubset_Remap` 才可能
+ *                      产出「真正的 `XfDofMap`」**（句柄槽位表在 L3 私有 ⇒
+ *                      L4 无法自铸句柄）。**私有结构 ⇒ ABI 中性**（不进公共面）
  *============================================================================*/
 #ifndef XF_MESH_MESHINTERNAL_H
 #define XF_MESH_MESHINTERNAL_H
@@ -88,6 +99,11 @@ typedef struct XfDofMapImpl {
     int32_t  fieldSet;     ///< 场族（取自上表常量块）
     uint32_t slotGen;      ///< 句柄 ABA 世代号
     uint8_t  live;         ///< 1 = 槽位占用
+    int32_t  dofPerNode;   ///< 节点内自由度宽度（**显式存**，不靠 dofNums/nodeNums
+                          ///<   反推：子集映射的总数与节点数不再成整数倍）
+    const int64_t* permInv;///< **目标号 → 源号**（长度 = `dofNums`；NULL = 自然序）
+                          ///<   —— 重排 / 子集映射的「谁占哪个号」记在这里；
+                          ///<   指向**调用方 Arena**（寿命随 Arena）
 } XfDofMapImpl;
 
 /// 网格槽位表 / DOF 映射槽位表（**值数组**：本层零堆分配 ⇒ 无泄漏、无析构）
@@ -108,6 +124,42 @@ XfMeshImpl* XfMeshInt_Resolve(XfMesh h);
 
 /// 句柄 → DOF 映射内部对象；非法/悬空句柄返回 NULL（**唯一**解析点 · 定义于 MeshDof.cpp）
 XfDofMapImpl* XfDofMapInt_Resolve(XfDofMap h);
+
+/// 层内接缝（**L4 → L3 · 查询**）：读出映射的编号布局。
+///
+/// ⚠ **L4 的 `XfDofMap_RemapAsk` 需要「节点内宽度」，而公共面没有读它的入口**
+///   （`XfDofMap_Count` 只给总数；`Mesh.h` 头注明写了这个缺口）⇒ 本接缝是
+///   **该缺口的层内落点**：公共面**零变化**，能力在层内补齐。
+/// @param[in]  dofMap    DOF 映射句柄。
+/// @param[out] dofPerNode 出参节点内自由度宽度（**必填**）。
+/// @param[out] nodeNums   出参节点数（可空）。
+/// @param[out] dofNums    出参自由度总数（可空）。
+/// @return XF_OK；句柄非法或 `dofPerNode` 为 NULL 返回 XF_BAD_PARAM。
+/// @note **失败时一个出参都不写**（失败即「无此结果」）。
+XfStatus XfDofMapInt_AskLayout(XfDofMap dofMap, int32_t* dofPerNode,
+                                int32_t* nodeNums, int64_t* dofNums);
+
+/// 层内接缝（**L4 → L3 · 写入 · 派生映射的唯一写入点**）：造一个**派生**
+/// DOF 映射句柄（重排 / 子集后的编号）。
+///
+/// ⚠ **为什么需要它**：DOF 映射句柄的槽位表在 **L3 私有** ⇒ L4 **无法自铸**
+///   `XfDofMap` 句柄 ⇒ L4 的 `XfDofPerm_Remap` / `XfDofSubset_Remap` 若不借本
+///   接缝，就**产不出「真正的 `XfDofMap`」**（裁定 3 的 B-10 闭合点落空）。
+/// ⚠ **派生映射不参与 `XfMesh_DofMap` 的复用扫描**（见 `XfDofMapImpl.permInv`）
+///   ⇒ 同 (网格, 场族) 再次请求拿到的仍是**自然序**映射。
+/// @param[in]  arena      Arena 作用域（`permInv` 的副本在其上分配 ⇒ Arena 须
+///                       活得比派生映射久）。
+/// @param[in]  src        源映射（提供节点数 / 场族 / 网格归属）。
+/// @param[in]  dofNums    派生映射的自由度总数（置换：与源同；子集：子集阶数）。
+/// @param[in]  dofPerNode 节点内自由度宽度（**沿用源映射的宽度**）。
+/// @param[in]  permInv    目标号 → 源号（长度 = `dofNums`；NULL = 与源同序）。
+/// @param[out] out        出参派生映射句柄。
+/// @return XF_OK；参数非法返回 XF_BAD_PARAM；Arena 不足返回 XF_OOM；
+///         槽位耗尽返回 XF_OOM。
+/// @note **失败时 `*out` 不被写**（失败即「无此结果」）。
+XfStatus XfDofMapInt_CreateDerived(XfArena* arena, XfDofMap src, int64_t dofNums,
+                                    int32_t dofPerNode, const int64_t* permInv,
+                                    XfDofMap* out);
 
 /// 使某网格派生的全部 DOF 映射失效（网格销毁时调用 · 定义于 MeshDof.cpp）
 void XfMeshInt_InvalidateDofMaps(uint32_t meshSlot, uint32_t meshSlotGen);
