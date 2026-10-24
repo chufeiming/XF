@@ -17,8 +17,8 @@
 | **产出** | 一张**逐行**的映射表：表 B 每一行 → 现锚 → **实测存在的** `tests/` 内 `Case*` 锚（含 `file:line`）**或**「待建 + 该建什么用例」 |
 | **产出不覆盖** | 判据①的达标结论（`●`/`▲`/`◐`/`◻` 档位）、正本改写、门禁上线、锚 ID 登记表设计 |
 | **写面** | `docs/DEFECTS/evidence/cov_anchor_remap.md`（**本文件，唯一**） |
-| **时点** | commit `7874e54`（网格核心批已入库）+ 工作树余量（并行任务，见 §10.3）。⚠ **树在移动**：`tests/` 树在本件取证期间发生变化（`tests/Unit/Mesh/` 新增并入库）⇒ 本件所有 `file:line` 是**时点快照**，**权威解析器是 §4 每行的「复算命令」** |
-| **树摘要** | `tests/` 树 117 个文件；`Case*` 定义 484 行 / 49 个文件 / 404 个 distinct 名 |
+| **时点** | ★ **本件为第 2 稿**（刷新稿）：基线 = commit `ef6a7e1`（`7874e54` 之后 **13** 个触及 `tests/` 的提交已入库，见 §12）。⚠ **树在移动**：基线之后 `tests/` 仍会变 ⇒ 本件所有 `file:line` 是**时点快照**，**权威解析器是 §4 每行的「复算命令」** |
+| **树摘要** | `tests/` 树 **117** 个文件（`.cpp` **58** 个）；`Case*` 定义 **520** 行 / **55** 个文件 / **433** 个 distinct 名（★ 第 1 稿读数 484 / 49 / **已过期**，订正见 §12） |
 
 ### 0.2 前提订正：「52」不是锚列规模（**已实测**）
 
@@ -68,18 +68,18 @@
 
 | 口径 | 实测值 | 复算命令 |
 |---|---|---|
-| `void Case<名字>()` 形态的**定义**行数 | **484** | `P='^[[:space:]]*(static[[:space:]]+)?(inline[[:space:]]+)?void[[:space:]]+Case[A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)[[:space:]]*$'`；`grep -rhE "$P" tests/ --include=*.cpp \| wc -l` |
-| 分布在 `*.cpp` 文件数 | **49** | `grep -rlE "$P" tests/ --include=*.cpp \| wc -l` |
-| **distinct** 名字数 | **404** | `grep -rhoE "$P" tests/ --include=*.cpp \| grep -oE 'Case[A-Za-z0-9_]*' \| sort -u \| wc -l` |
-| **同名多义**（跨套件重名）名字数 | **32** | `grep -rhoE "$P" tests/ --include=*.cpp \| grep -oE 'Case[A-Za-z0-9_]*' \| sort \| uniq -d \| wc -l` |
+| `void Case<名字>()` 形态的**定义**行数 | **520** | `P='^[[:space:]]*(static[[:space:]]+)?(inline[[:space:]]+)?void[[:space:]]+Case[A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)[[:space:]]*$'`；`grep -rhE "$P" tests/ --include=*.cpp \| wc -l` |
+| 分布在 `*.cpp` 文件数 | **55** | `grep -rlE "$P" tests/ --include=*.cpp \| wc -l` |
+| **distinct** 名字数 | **433** | `grep -rhoE "$P" tests/ --include=*.cpp \| grep -oE 'Case[A-Za-z0-9_]*' \| sort -u \| wc -l` |
+| **同名多义**（跨套件重名）名字数 | **35** | `grep -rhoE "$P" tests/ --include=*.cpp \| grep -oE 'Case[A-Za-z0-9_]*' \| sort \| uniq -d \| wc -l` |
 | 带参的 `Case*` **辅助函数**（**非**套件入口） | **31** | `grep -rnE 'void +Case[A-Za-z0-9_]*\(' tests/ --include=*.cpp \| grep -vE '\([[:space:]]*\)[[:space:]]*$' \| wc -l` |
 
 > ⚠ **口径陷阱（实测踩过）**：若用 `grep -rhoE '^void +Case…\(\)$'`（**不带** `static`/`inline` 前缀、
-> **不带**前导空白容差），实测只得 **445** 行 / **365** 个 distinct 名 ⇒ **少了 10 个定义**。
+> **不带**前导空白容差），实测只得 **510** 行 / **423** 个 distinct 名 ⇒ **少了 10 个定义 / 10 个名字**。
 > ⇒ 表 B 的锚**必须**用**完整形态**匹配，否则会漏掉带前缀的定义。
 >
-> ⚠ **`Case*` 名字不是全局唯一的**：32 个名字跨套件重名（如 `CaseDeterminism` 出现 23 次、
-> `CaseCrossAnalysisIsolation` 4 次、`CaseBadParams` 5 次）⇒
+> ⚠ **`Case*` 名字不是全局唯一的**：35 个名字跨套件重名（如 `CaseDeterminism` 出现 25 次、
+> `CaseDefaults` 7 次、`CaseBadParams` 5 次、`CaseCrossAnalysisIsolation` 4 次）⇒
 > **重指时必须带 `file:line`，只写名字不构成可解引用**。这是本文件把 `file:line` 列为**必填**的原因。
 
 ---
@@ -102,15 +102,38 @@
 | 断言位置 | 断言内容 | 含义 |
 |---|---|---|
 | `tests/Unit/Field/TestFieldCore.cpp:142`（`CaseStubFailureSemantics`） | `XfField_HaloExchange` 返 `XF_NOT_IMPLEMENTED` | halo **未实现** |
-| `tests/Unit/Solver/TestFluid.cpp:780`（`CaseBuildCellsNotImplemented`） | `XfFluid_BuildCells` 返 `XF_NOT_IMPLEMENTED` | CFD **控制体未建** |
+| `tests/Unit/Solver/TestFluid.cpp:780`（`CaseBuildCellsNotImplemented`，定义行 `:766`） | `XfFluid_BuildCells` 返 `XF_NOT_IMPLEMENTED` | CFD **控制体未建** |
+| `tests/Unit/Solver/TestAnalysis.cpp:547`（`CaseRunStepBackendNotWired`） | `XfAnalysis_RunStep` 返 `XF_NOT_IMPLEMENTED` | **分析步后端未接线**（⇒ **F6-01** 的能力本身） |
+| `tests/Unit/Solver/TestConvergence.cpp:536`（`CaseArclenNeverUseArclen`） | 断言**不用**弧长 | **弧长法未实现**（⇒ **F6-04** 的能力本身） |
+| `tests/Unit/Field/TestDofReorderA.cpp:27`（文件头声明） | `XfDofMap_RemapAsk` / `XfDofPerm_Remap` / `XfDofSubset_Remap` 属**批次 2/2**，**不在**该文件断言面内 | 该文件**只**覆盖批次 1/2 ⇒ **不得**据此宣称「自由度重映射已全覆盖」 |
 
-⇒ **这两处绝不能被当成「halo / CFD 能力有锚」**。
-本文件在相应行（**F0-07**、**F12-02**、**F7-02** 等）一律标「待建」，
-并把上述位置写进「择一依据 · 备注」列作为**反向证据**。
+⇒ **这五处绝不能被当成「halo / CFD / 分析步 / 弧长 / 自由度重映射 能力有锚」**。
+本文件在相应行（**F0-07**、**F12-02**、**F7-02**、**F6-01**、**F6-04**、**F9-11** 等）一律**不把**它们放进「候选真实锚」列，
+而是把它们写进「择一依据 · 备注」列作为**反向证据**。
+★ **第 1 稿的违反已在本稿订正**：F6-01（候选二 = `CaseRunStepBackendNotWired`）、F6-04（候选 = `CaseArclenNeverUseArclen`）、
+F0-07（候选 = `CaseStubFailureSemantics`）三行**曾把反向证据写进候选列** ⇒ 本稿全部移出。
 
 > ⚠ **第三处（`XfMesh_Stats`）在取证期间已失效** ⇒ 见 §7.1：网格核心实现落地后，
 > `tests/Unit/TestCore.cpp` 的 `CaseStubContract` 断言与新实现**冲突**
 > （**测试侧缺陷线索**，不属本件写面）⇒ ★ 该缺陷**已被并发任务按建议订正**（裁定 228 ①）⇒ **闭环**。
+
+### 2.2′ 「恒真断言」**不得**当锚（H-G，本稿新增硬发现）
+
+★ **判别力口径**（本稿新增，与 §2.2 的「反向证据」并列，且**同样只许变严**）：
+**一个断言若恒为真，则它对任何判据都没有判别力 ⇒ 不得充当断言锚。**
+恒真的两种可测形态（本稿实测到 **2** 处，均在**版本对账**用例内）：
+
+| # | 位置 | 断言内容 | 为何恒真（**逐字比对**） |
+|---|---|---|---|
+| 1 | `tests/Unit/TestCore.cpp:387`（`CaseVersionMatchesHeader`，定义行 `:380`） | `XF_ASSERT_EQ(XF_ABI_VERSION, (XF_VERSION_MAJOR << 16) \| XF_VERSION_MINOR);` | 与 `include/XF/XF.h:57` 的 `#define XF_ABI_VERSION ((XF_VERSION_MAJOR << 16) \| XF_VERSION_MINOR)` **逐字相同** ⇒ 编译后**两侧是同一个表达式** ⇒ 恒真 |
+| 2 | `tests/Unit/TestCore.cpp:410`（`CaseVersionMatchesCMake`） | `XF_ASSERT_EQ(XF_CMAKE_VERSION_MAJOR, XF_VERSION_MAJOR);`（另 2 条分量 + 1 条三元组 + 1 条 ABI 标签同型） | `CMakeLists.txt:31-47` 用 `file(STRINGS …)` **从公共头 `include/XF/XF.h` 解析**出 `XF_HEADER_VERSION_*` ⇒ `:53-57` 用它喂 `project(XF VERSION …)` ⇒ `:86-88` 注入 `XF_CMAKE_VERSION_*=${PROJECT_VERSION_*}` ⇒ ⇒ **三者同源** ⇒ 断言退化为「解析器跟解析器比」⇒ 恒真 |
+
+⇒ **与仓库既有纪律同族**：`AGENTS.md §4`「每条门禁规则必须有一条能触发它的反例测试」·
+裁定 238「断言恒真 ⇒ 判据无牙」· 本文件 §7.2「『0 命中』必须实跑验证，否则它只是『我没搜对』的同义词」。
+⇒ ⚠ **第 1 稿曾把这两个用例当作 F0-10 / F13-01 / F13-04 的锚**，本稿**已撤回**（三行改判「待建」）。
+⇒ ⚠ **复算命令**：
+`diff <(sed -n '387p' tests/Unit/TestCore.cpp | sed 's/.*XF_ASSERT_EQ(XF_ABI_VERSION, //; s/);$//') <(sed -n '57p' include/XF/XF.h | sed 's/^#define XF_ABI_VERSION //')`
+⇒ ⇒ 两行**逐字相同** ⇒ 恒真（**实测**；此处不写 `|` 裸竖线 ⇒ 不破表格列）。
 
 ### 2.3 「候选集」规则
 
@@ -122,7 +145,7 @@
 ### 2.4 「取证期间变动过的套件」规则（`tests/Unit/Mesh/**`）
 
 取证期间**并行任务**在 `tests/Unit/Mesh/` 落地了 `TestMesh.cpp`（29 个用例 / 145 条断言），
-并已注册为 ctest 目标 `unit_mesh`（`tests/CMakeLists.txt:111`）。
+并已注册为 ctest 目标 `unit_mesh`（`tests/CMakeLists.txt:124`）。
 ★ 该套件与网格实现已**同批入库**（commit `7874e54`）⇒ **不再是在途文件**；
 但它在本件取证期间**在途未入库且多次变化** ⇒ 其 `file:line` 仍是**时点快照**。
 
@@ -142,32 +165,32 @@
 
 | 处置 | 行数 | 说明 |
 |---|---|---|
-| **重指** | **3** | F0-01 · F0-08 · F0-10 |
-| **部分重指** | **54** | 见表 §4 |
-| **待建** | **127** | 见表 §4 |
+| **重指** | **2** | F0-01 · F0-08 |
+| **部分重指** | **51** | 见表 §4 |
+| **待建** | **131** | 见表 §4 |
 | **不适用（`—`）** | **9** | F1-15 · F2-09 · F2-11 · F5-11 · F7-05 · F7-09 · F7-16 · F9-12 · F12-11 |
 | **合计** | **193** | — |
 
-> ⇒ **可挂真实锚的行 = 57**（重指 3 + 部分重指 54）；**纯待建 = 127**；**不需要锚 = 9**。
-> ⇒ **没有任何一行被编造出锚名**：127 行如实标「待建」，并给出拟用名与断言内容。
-> ⇒ **待建用例名共 181 个**（「部分重指」的 54 行也各带一个「待建补全」用例名），
-> 与 `tests/` 内现有 **404** 个 `Case*` 名字**零冲突**（校验器 C3 通过）。
-> ⚠ **口径**：404 = **零参 `void Case*()` 定义的互异名**（**484** 个定义行 · **49** 个含定义文件），
-> 读数时点 = HEAD `7874e54` + 工作树余量（**含带参辅助函数则 515 行 / 427 名**；与正本读数的对账见 §7.0）。
+> ⇒ **可挂真实锚的行 = 53**（重指 2 + 部分重指 51）；**纯待建 = 131**；**不需要锚 = 9**。
+> ⇒ **没有任何一行被编造出锚名**：131 行如实标「待建」，并给出拟用名与断言内容。
+> ⇒ **待建用例名共 182 个**（「部分重指」的 51 行也各带一个「待建补全」用例名），
+> 与 `tests/` 内现有 **433** 个 `Case*` 名字**零冲突**（校验器 C3 通过）。
+> ⚠ **口径**：433 = **零参 `void Case*()` 定义的互异名**（**520** 个定义行 · **55** 个含定义文件），
+> 读数时点 = HEAD `ef6a7e1`（**含带参辅助函数则 551 行 / 456 名**；与正本读数的对账见 §7.0）。
 
 ### 3.2 契约已冻结、但 `tests/` 内**零断言**的面（本次实测对照）
 
 > **口径（必读，防止复算对不上）**：两列都是「**含匹配的行数**」
 > （模式 `\bXf<前缀>[A-Za-z0-9_]*`；`include/XF/**/*.h` 与 `tests/**/*.cpp` 各自统计**含该模式的行数**，
-> 非出现次数、非去重标识符数）⇒ 与首稿读数逐项吻合（23/27 行原值不变）。
+> 非出现次数、非去重标识符数）⇒ 与第 1 稿读数**逐项比对**：**27** 个口径中 **21** 项原值不变、**6** 项已变（`XfMesh_` `XfDofMap_` `XfElem_` `XfStream_` `XfField_` `XfMem_`）⇒ 本表已按本稿实测更新。
 > 复算（以 `XfMesh_` 为例，其余同理）：
 > `grep -rcE '\bXfMesh_[A-Za-z0-9_]*' include/XF --include=*.h | awk -F: '{s+=$2} END {print s}'`
 > ⚠ 本表是**时点快照**（网格套件在取证期间在途变动、现已入库）⇒ **复算即为准**。
 
 | 公共面 | `include/XF` 内命中 | `tests/` 内命中 | 影响的表 B 行族 |
 |---|---|---|---|
-| `XfMesh_` | 188 | **95**（`tests/Unit/Mesh/TestMesh.cpp`、`tests/Unit/TestCore.cpp`） | F1-10 / F0-08（已部分覆盖） |
-| `XfDofMap_` | 18 | **10**（`tests/Unit/Mesh/TestMesh.cpp`） | F1-11（已部分覆盖） |
+| `XfMesh_` | 233 | **135**（`tests/Unit/Mesh/TestMesh.cpp` 88 · `tests/Unit/Mesh/TestSymmetry.cpp` 36 · `tests/Unit/TestCore.cpp` 7 · `tests/Unit/Field/TestDofReorderA.cpp` 4） | F1-10 / F0-08（已部分覆盖） |
+| `XfDofMap_` | 22 | **14**（`tests/Unit/Mesh/TestMesh.cpp` 10 · `tests/Unit/Field/TestDofReorderA.cpp` 4） | F1-11（已部分覆盖） |
 | `XfLoad_` | 26 | **0** | F3-01…F3-09 / F3-11 |
 | `XfConstraint_` | 34 | **0** | F4 全族 |
 | `XfContact_` | 29 | **0** | F5 全族 |
@@ -181,12 +204,12 @@
 | `XfNewton_` | 12 | **0** | F6-04 |
 | `XfOpt_` / `XfSurrogate_` | 12 / 6 | **0 / 0** | F10 全族 / F8-10 |
 | `XfCosi_` / `XfOverset_` | 15 / 11 | **0 / 0** | F7-13 / F8-05 / F12-08 |
-| `XfElem_`（`Eval.h`/`ElemKernel.h`） | 66 | **4**（仅 `XfElem_AskInfo`，在 `tests/Unit/TestCore.cpp`） | F1-01…F1-09 / F13-06 |
-| `XfResultIO_` / `XfMeshIO_` / `XfModelIO_` / `XfStream_` | 17 / 14 / 14 / 30 | **0 / 0 / 0 / 0** | F1-12 / F9-09 / F12-07 / F12-10 / F12-12 |
+| `XfElem_`（`Eval.h`/`ElemKernel.h`） | 67 | **32**（`tests/Unit/Elem/TestElemKernel.cpp` 28 · `tests/Unit/TestCore.cpp` 4） | F1-01…F1-09 / F13-06 |
+| `XfResultIO_` / `XfMeshIO_` / `XfModelIO_` / `XfStream_` | 17 / 14 / 14 / 32 | **0 / 0 / 0 / 0** | F1-12 / F9-09 / F12-07 / F12-10 / F12-12 |
 | `XfFluid_` | 28 | **77**（**全在** `tests/Unit/Solver/TestFluid.cpp`，且控制体未建） | F7 全族 |
-| `XfField_` | 58 | **206**（L0 视图层：`tests/Unit/Linalg/TestOperHandle.cpp`、`tests/Unit/Field/TestFieldCore.cpp`） | F9-01 |
-| `XfMem_` | 12 | **58**（`tests/Unit/Core/TestMemSized.cpp`、`tests/Unit/Core/TestMem.cpp`） | F0-03 / F12-05 |
-| `XfDiag_` | 19 | **12**（`tests/Unit/TestCore.cpp`、`tests/Unit/Core/TestMem.cpp`） | F12-06 / F13-09 |
+| `XfField_` | 74 | **206**（L0 视图层：`tests/Unit/Linalg/TestOperHandle.cpp` 62 · `tests/Unit/Field/TestFieldCore.cpp` 40 · `tests/Unit/Core/TestFieldView.cpp` 37 · `tests/Unit/Linalg/TestSolve.cpp` 27 · `tests/Numeric/TestSolverAgreement.cpp` 16 · `tests/Unit/Linalg/TestIterKrylovW34.cpp` 9 · `tests/Unit/Solver/TestCoupledFault.cpp` 6 · `tests/Unit/Linalg/TestPrecond.cpp` 4 + 5 个各 1 处） | F9-01 |
+| `XfMem_` | 11 | **63**（`tests/Unit/Core/TestMemSized.cpp` 29 · `tests/Unit/Core/TestMem.cpp` 10 · `tests/Unit/Linalg/TestSolve.cpp` 7 · `tests/Unit/TestCore.cpp` 3 · `tests/Unit/Mesh/TestSymmetry.cpp` 3 + 5 个各 2 处） | F0-03 / F12-05 |
+| `XfDiag_` | 19 | **14**（`tests/Unit/TestCore.cpp` 8 · `tests/Unit/Elem/TestElemKernel.cpp` 2 + 4 个各 1 处） | F12-06 / F13-09 |
 | `XfPool_` | 4 | **16**（`tests/Unit/Core/TestConcurrency.cpp`、`tests/Unit/Core/TestMemSized.cpp`） | F12-01 |
 
 > ⇒ **这是本项最重要的横向结论**：
@@ -194,7 +217,8 @@
 > **Form（载荷·约束·接触）/ Material / Element / IO / TopoOpt / Multiphysics / Script / CLI / Export**
 > 这九个面**要么只有契约、要么只有桩、要么连契约都没有** ⇒ 表 B 的多数行**现在没有、也不可能有**真实锚。
 > ⇒ **唯一例外是 Mesh**：并行任务在取证期间落地了 `tests/Unit/Mesh/TestMesh.cpp`（29 用例），
-> 使 F1-10 / F1-11 / F0-08 / F4-01 / F9-01 有了**部分**挂靠（详见 §2.4）。
+> 使 F1-10 / F1-11 / F0-08 / F4-01 / F9-01 有了**部分**挂靠（详见 §2.4）；
+> ★ **第 2 稿补充**：`tests/Unit/Mesh/TestSymmetry.cpp` 与 `tests/Unit/Field/TestDofReorderA.cpp` 已入库 ⇒ `XfMesh_` 断言面 **135** 行（§3.2）⇒ F1-11 的候选集**加 1**（见 §4.1）。
 
 ---
 
@@ -216,7 +240,7 @@
 
 | 编号 | 现锚 | 判定标准（摘要） | 处置 | 候选真实锚（实测 `file:line`） | 择一依据 · 备注 | 待建用例（拟名 ⇒ 断言内容） | 复算命令 |
 |---|---|---|---|---|---|---|---|
-| F1-01 | `TestL5_ElemInfo_All23Types` | 23 族全部在 `XfElem_AskInfo` 返回正确的 `nodeNums/dim/gpNums/order`… | **部分重指** | `CaseElemInfo`（`tests/Unit/TestCore.cpp:307`） | 现锚只覆盖 HEX8/SHELL4 **2 族**（该用例内 **HEX8 族断言块** · **SHELL4 族断言块**）+ 坏枚举/空出参（该用例内**负路径两条断言**）⇒ 23 族主干未覆盖 | `CaseElemInfoAll23Types` ⇒ 遍历 23 个 `XF_ELEM_*` 族逐族断言 `XfElem_AskInfo` 的 `nodeNums/dim/gpNums/order` 自洽；TET10/HEX20 求积权重和 = 解析体积 | `grep -rn 'void CaseElemInfo()' tests/ --include=*.cpp` |
+| F1-01 | `TestL5_ElemInfo_All23Types` | 23 族全部在 `XfElem_AskInfo` 返回正确的 `nodeNums/dim/gpNums/order`… | **部分重指** | `CaseElemInfo`（`tests/Unit/TestCore.cpp:329`） | 现锚只覆盖 HEX8/SHELL4 **2 族**（该用例内 **HEX8 族断言块** · **SHELL4 族断言块**）+ 坏枚举/空出参（该用例内**负路径两条断言**）⇒ 23 族主干未覆盖 | `CaseElemInfoAll23Types` ⇒ 遍历 23 个 `XF_ELEM_*` 族逐族断言 `XfElem_AskInfo` 的 `nodeNums/dim/gpNums/order` 自洽；TET10/HEX20 求积权重和 = 解析体积 | `grep -rn 'void CaseElemInfo()' tests/ --include=*.cpp` |
 | F1-02 | `TestL5_Shell4_Sphere` | 壳单元给出弯曲解 vs 球壳解析（NV-05），含厚度方向 5 点积分与边缘刚体模态 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 单元**求值/刚度**层零断言 ⇒ 壳单元弯曲解无断言 | `CaseShell4SphereBending` ⇒ 壳单元弯曲解 vs 球壳解析（NV-05）；含厚度方向 5 点积分与边缘刚体模态计数 | `grep -rnE -e 'XfElem_Evaluate' -e 'XfElem_Stiffness' -e 'XfElem_Mass' -e 'XfElem_InternalForce' -e 'XfElem_NodalOutput' -e 'XfElem_Transport' -e 'XfElem_Resolve' -e 'XfElem_Shape' -e 'XfElem_GaussCount' -e 'XfElem_GaussOutput' tests/ --include=*.cpp` |
 | F1-03 | `TestL5_Line3_Timoshenko` | 空间框架悬臂挠度 vs Timoshenko 解（NV-09），且剪切项显著非零 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 空间框架/梁单元零断言；且测试侧 NV 台账**无**「空间框架悬臂」基准（见 §6 NV 对照表） | `CaseLine3Timoshenko` ⇒ 空间框架悬臂挠度 vs Timoshenko 解（NV-09）；剪切项显著非零 | `grep -rnE -e '^void Case[A-Za-z0-9_]*Beam' -e '^void Case[A-Za-z0-9_]*Frame' -e '^void Case[A-Za-z0-9_]*Truss' -e '^void Case[A-Za-z0-9_]*Timoshenko' tests/ --include=*.cpp` |
 | F1-04 | `TestL6_Superelement_Consistent` | 子结构凝聚矩阵与整体矩阵解在凝聚自由度上一致（位级，线性情形） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 子结构凝聚零断言 | `CaseSuperelementConsistent` ⇒ 子结构凝聚矩阵与整体矩阵解在凝聚自由度上**位级**一致（线性情形） | `grep -rnE -e '^void Case[A-Za-z0-9_]*Superelem' -e '^void Case[A-Za-z0-9_]*Substruct' -e '^void Case[A-Za-z0-9_]*Condens' tests/ --include=*.cpp` |
@@ -226,7 +250,7 @@
 | F1-08 | `TestL5_Spring_Series` | 弹簧单元串联网络解 vs 解析（等效刚度串联） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 弹簧单元零断言 | `CaseSpringSeriesEquivalent` ⇒ 弹簧单元串联网络解 vs 解析（等效刚度串联） | `grep -rnE -e '^void Case[A-Za-z0-9_]*Spring' tests/ --include=*.cpp` |
 | F1-09 | `TestL7_MixedMesh_TieContinuity` | 实体-壳绑定（Tie）后应力连续、位移协调，无多余刚体模态 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 绑定（Tie/装配）零断言 | `CaseTieShellSolidContinuity` ⇒ 实体-壳绑定（Tie）后应力连续、位移协调，无多余刚体模态 | `grep -rnE -e 'XfConstraint_' -e 'XfContact_' -e 'XfAssembly_' tests/ --include=*.cpp` |
 | F1-10 | `TestL3_Mesh_TopologyConsistency` | `XfMesh_Stats` 计数与手工建模一致，`XfMesh_AskFaceAdjacency` 邻接对称且无重复 | **部分重指** | `CaseXfMesh_Stats_ReportsSixFieldsExactly`（`tests/Unit/Mesh/TestMesh.cpp:391`）<br>`CaseXfMesh_Stats_IsDeterministic`（`tests/Unit/Mesh/TestMesh.cpp:451`） | 「统计计数」主干**已逐字段精确断言**（该用例内逐项断言 nodeNums/elemNums/faceNums/edgeNums/dofNums/fixedDofNums/linalgNums）+ 确定性用例 ⇒ 半覆盖；**面邻接 `XfMesh_AskFaceAdjacency` 未覆盖**（该套件自述属缝合批 `S2-MESH-SEW`）⇒ 面邻接判据仍待建；⚠ 该套件**已接入构建**（`tests/CMakeLists.txt:111` `add_test(NAME unit_mesh ...)`），它与网格实现**同批入库**（`7874e54`）且作者自述「跑起来必然红」⇒ 本文件**未编译/未跑 ctest** ⇒ 该锚的**运行结果未实测**；⚠ 该套件在本件取证期间**在途未入库**、现已入库（commit `7874e54`）⇒ 行号仍是**时点快照**，**复核请用本列命令重定位**（备注内不写子行号，理由同上） | `CaseMeshFaceAdjacencySymmetric` ⇒ `XfMesh_AskFaceAdjacency` 的邻接**对称**、无重复、无自环（并与手工建模的邻接表逐项一致） | `grep -rn 'void CaseXfMesh_Stats_ReportsSixFieldsExactly()' tests/ --include=*.cpp` |
-| F1-11 | `TestL3_DofMap_TwoFieldSets` | 同一网格建结构 3/节点 + 温度 1/节点两条映射且自由度不重复编号 | **部分重指** | `CaseXfMesh_DofMap_BuildsTwoIndependentMappings`（`tests/Unit/Mesh/TestMesh.cpp:560`）<br>`CaseXfDofMap_Count_ReportsFieldSetWidth`（`tests/Unit/Mesh/TestMesh.cpp:624`） | 「结构 3/节点 + 温度 1/节点两条映射」**已覆盖且断言有效**（该用例**不受** `kCreateConnectivityPending` 守卫；用例内断言：两条句柄不同、计数分别 = 3×nodeNums 与 1×nodeNums、彼此不等；另见计数用例 `CaseXfDofMap_Count_ReportsFieldSetWidth` 断言计数与场族宽度一致）；「**自由度不重复编号**」**未单独断言** ⇒ 仍需补全；⚠ 该套件**已接入构建**（`tests/CMakeLists.txt:111`）与网格实现**同批入库**（`7874e54`）、作者自述「跑起来必然红」⇒ 本文件**未编译/未跑 ctest** ⇒ **运行结果未实测**；⚠ 该套件在本件取证期间**在途未入库**、现已入库（commit `7874e54`）⇒ 行号仍是**时点快照**，**复核请用本列命令重定位** | `CaseMeshDofMapNoDuplicateNumbering` ⇒ 两条映射（结构 3/节点 · 温度 1/节点）合并后的**全局自由度编号无重复**（逐位核对编号集合） | `grep -rn 'void CaseXfMesh_DofMap_BuildsTwoIndependentMappings()' tests/ --include=*.cpp` |
+| F1-11 | `TestL3_DofMap_TwoFieldSets` | 同一网格建结构 3/节点 + 温度 1/节点两条映射且自由度不重复编号 | **部分重指** | `CaseXfMesh_DofMap_BuildsTwoIndependentMappings`（`tests/Unit/Mesh/TestMesh.cpp:560`）<br>`CaseXfDofMap_Count_ReportsFieldSetWidth`（`tests/Unit/Mesh/TestMesh.cpp:624`）<br>`CaseMeshMappingsDoNotCollide`（`tests/Unit/Field/TestDofReorderA.cpp:406`） | 「结构 3/节点 + 温度 1/节点两条映射」**已覆盖且断言有效**（候选一**不受** `kCreateConnectivityPending` 守卫；用例内断言：两条句柄不同、计数分别 = 3×nodeNums 与 1×nodeNums、彼此不等；候选二断言计数与场族宽度一致）；★ **候选三为第 2 稿新增**（独立于网格套件、不受其守卫）：该用例内断言结构 3/节点 + 温度 1/节点两条映射句柄不同、计数 = **12** 与 **4**、合计 **16** ⇒ 锁住了「两条独立映射 + 合并总数」这**可观测的一半**；但它验的是「合并总数上建的置换**双射**」，**不是**「两条映射各自的全局编号无重复」⇒ ⇒「**自由度不重复编号**」**仍未被断言**（候选三所在文件头自述：同头 `XfDofMap_RemapAsk`/`XfDofPerm_Remap`/`XfDofSubset_Remap` 属**批次 2/2**，**不在**其断言面内 · `tests/Unit/Field/TestDofReorderA.cpp:27`）⇒ 本行仍需补全；⚠ 网格套件**已接入构建**（`tests/CMakeLists.txt:124`）与网格实现**同批入库**（`7874e54`）、作者自述「跑起来必然红」⇒ 本文件**未编译/未跑 ctest** ⇒ **运行结果未实测**；⚠ 该套件在本件取证期间**在途未入库**、现已入库 ⇒ 行号仍是**时点快照**，**复核请用本列命令重定位** | `CaseMeshDofMapPerNumberNoDuplicate` ⇒ 两条映射（结构 3/节点 · 温度 1/节点）合并后的**全局自由度编号无重复**（**逐位**核对编号集合，非仅「总数双射」） | `grep -rn 'void CaseXfMesh_DofMap_BuildsTwoIndependentMappings()' tests/ --include=*.cpp` |
 | F1-12 | `TestIO_BdfInpMsh_Roundtrip` | 读入 Nastran BDF / Abaqus INP / Gmsh MSH 各 1 例；畸形文件 → `XF_IO_MALFORMED`… | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ IO 读入/写出零断言（`IO/` 层全为桩） | `CaseBdfInpMshRoundtrip` ⇒ 读入 Nastran BDF / Abaqus INP / Gmsh MSH 各 1 例；畸形文件 → `XF_IO_MALFORMED`，超限 → `XF_IO_BOMB` | `grep -rnE -e 'XfMeshIO_' -e 'XfModelIO_' -e 'XfResultIO_' -e 'XfStream_' tests/ --include=*.cpp` |
 | F1-13 | `TestL3_Mesh_QualityGuards` | 负雅可比 → `XF_MESH_DEGENERATE`；重复节点 → `XF_MESH_DUPLICATE`… | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | ⚠ **三个子项本批均无有效断言**：退化（`XF_MESH_DEGENERATE`）与非流形（`XF_MESH_NON_MANIFOLD`）的断言**被 `kCreateConnectivityPending` 守卫提前 return 跳过**（该常量在文件内定义且当前 = `true`）⇒ 作者自述「**本批不可判定**·契约缺口」；重复节点用例（`CaseXfMesh_Create_RejectsCoincidentNodes`）**有效断言的是 `XF_BAD_PARAM`**，**不是** `XF_MESH_DUPLICATE` ⇒ 三个子项**无一**被有效覆盖 ⇒ 仍须待建；⚠ 本列命令**实为 3 处命中**（网格套件内 2 处：标「待后续批」的**注释行** + 守卫内被跳过的**断言行**；`tests/Unit/TestCore.cpp` 的**状态码登记表** 1 处）⇒ **无一是有效断言**，与上句一致；⚠ 该套件在本件取证期间**在途未入库**、现已入库（commit `7874e54`）⇒ **复核请用本列命令重定位** | `CaseMeshQualityGuards` ⇒ 退化单元 ⇒ `XF_MESH_DEGENERATE`、重复节点 ⇒ `XF_MESH_DUPLICATE`、非流形边 ⇒ `XF_MESH_NON_MANIFOLD`（三者**齐备**；现有 `CaseXfMesh_Create_Rejects*` 因 `kCreateConnectivityPending` 本批跳过 ⇒ 须随公共面带族参数的合批启用） | `grep -rnF 'XF_MESH_DEGENERATE' tests/ --include=*.cpp` |
 | F1-14 | `TestG8_DomainBalance` | 分区负载不均衡度 ≤ 1.2（单元数口径），且域数改变后结果 `BITWISE` 一致 | **部分重指** | `CaseConcurrentViaXfApi`（`tests/Unit/Core/TestConcurrency.cpp:383`）<br>`CaseConcurrentViaStd`（`tests/Unit/Core/TestConcurrency.cpp:390`） | 现候选验的是**线程并发度 + 归约精确**（:350 观测并发度 == 参与者数；:366 违规计数 == 0；:373 归约 == 期望），**不是**域数改变后的逐位一致 ⇒ 域数口径仍无断言 | `CaseDomainBalanceBitwise` ⇒ 分区负载不均衡度 ≤1.2（单元数口径）；**域数改变后结果 `BITWISE` 一致** | `grep -rn 'void CaseConcurrentViaXfApi()' tests/ --include=*.cpp` |
@@ -320,10 +344,10 @@
 
 | 编号 | 现锚 | 判定标准（摘要） | 处置 | 候选真实锚（实测 `file:line`） | 择一依据 · 备注 | 待建用例（拟名 ⇒ 断言内容） | 复算命令 |
 |---|---|---|---|---|---|---|---|
-| F6-01 | `TestL8_Static_Cantilever` | 线性静力：悬臂梁挠度 vs 解析（NV-01）；刚度阵正定且约束后无非物理零频 | **部分重指** | `CaseNV01Cantilever`（`tests/Numeric/TestNumericAnalytic.cpp:94`）<br>`CaseRunStepBackendNotWired`（`tests/Unit/Solver/TestAnalysis.cpp:547`） | 候选一验**闭式解自身**；候选二**证明分析步后端未接线**（反向证据）⇒ 主干未覆盖。沿用 cov_refresh_stable.md:145 | `CaseStaticCantileverVsAnalytic` ⇒ 线性静力：悬臂梁挠度 vs 解析（NV-01）；刚度阵正定且约束后无非物理零频 | `grep -rn 'void CaseNV01Cantilever()' tests/ --include=*.cpp` |
+| F6-01 | `TestL8_Static_Cantilever` | 线性静力：悬臂梁挠度 vs 解析（NV-01）；刚度阵正定且约束后无非物理零频 | **部分重指** | `CaseNV01Cantilever`（`tests/Numeric/TestNumericAnalytic.cpp:94`） | 候选验**闭式解自身**（`:104` w(L) vs PL³/3EI）⇒ 不含 FE 求解器结果 ⇒ 主干未覆盖。⚠ **第 1 稿的候选二 `CaseRunStepBackendNotWired`（`tests/Unit/Solver/TestAnalysis.cpp:547`）已移出候选列**：该用例内断言 `XfAnalysis_RunStep` 返 `XF_NOT_IMPLEMENTED` ⇒ 断言的正是**本行自己的能力**（线性静力分析步）⇒ 属**反向证据**（§2.2）⇒ 不得当锚。沿用 cov_refresh_stable.md:145 | `CaseStaticCantileverVsAnalytic` ⇒ 线性静力：悬臂梁挠度 vs 解析（NV-01）；刚度阵正定且约束后无非物理零频 | `grep -rn 'void CaseNV01Cantilever()' tests/ --include=*.cpp` |
 | F6-02 | `TestL8_Nonlinear_NoStatusCode` | 非线性静力：拉伸-卸载路径可逆；不收敛走 `XfStepOutcome` + `XfConvergeFault`，不塞状态码（09 篇 §7） | **部分重指** | `CaseNonConvergedFault`（`tests/Unit/Solver/TestTransient.cpp:273`）<br>`CaseAskFaultForward`（`tests/Unit/Solver/TestAnalysis.cpp:694`） | 「不塞状态码 + 走 fault」主干**已实测**；「拉伸-卸载可逆」未断言（Nonlinear 族实现是桩）。沿用 cov_refresh_stable.md:146 | `CaseNonlinearUnloadReversible` ⇒ 非线性静力：拉伸-卸载路径可逆；**不收敛走 `XfStepOutcome` + `XfConvergeFault`，不塞状态码** | `grep -rn 'void CaseNonConvergedFault()' tests/ --include=*.cpp` |
 | F6-03 | `TestL8_Buckling_Oppelt` | 特征值屈曲：Oppelt 梁 `λ_cr` 相对误差 ≤1%（NV-02）；前 10 阶特征值正交 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中；全仓无屈曲族公共头；NV-02 编号错位（测试侧 NV-02=闭合圆环拉伸）。沿用 cov_refresh_stable.md:147 | `CaseBucklingOppelt` ⇒ 特征值屈曲：Oppelt 梁 `λ_cr` 相对误差 ≤1%（NV-02）；前 10 阶特征值正交 | `grep -rnE -e '^void Case[A-Za-z0-9_]*Buckl' -e '^void Case[A-Za-z0-9_]*Oppelt' tests/ --include=*.cpp` |
-| F6-04 | `TestL8_ArcLength_ThroughLimitPoint` | 弧长法：越过极限点不失败，路径连续；路径长度单调（`LSD` 弧长型判据） | **待建** | `CaseArclenNeverUseArclen`（`tests/Unit/Solver/TestConvergence.cpp:536`） | 0 命中 ⇒ 非线性族（`XfNewton_Solve`/`XfNewton_DetectSnapback`）零断言；⚠ **订正 cov_refresh_stable.md:148**：「`include/XF` 内 `ArcLen` 0 命中」已过时——契约**存在**（include/XF/Solver/Nonlinear.h:88 `XfArcLenSpec`、:109 `arcLen` 字段）；现有 `CaseArclenNeverUseArclen`（tests/Unit/Solver/TestConvergence.cpp:536）断言的是**不用**弧长 ⇒ 仍无正向锚 | `CaseArcLengthThroughLimitPoint` ⇒ 弧长法：越过极限点**不失败**，路径连续；路径长度单调 | `grep -rnE -e 'XfNewton_' tests/ --include=*.cpp` |
+| F6-04 | `TestL8_ArcLength_ThroughLimitPoint` | 弧长法：越过极限点不失败，路径连续；路径长度单调（`LSD` 弧长型判据） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 非线性族（`XfNewton_Solve`/`XfNewton_DetectSnapback`）零断言；⚠ **订正 cov_refresh_stable.md:148**：「`include/XF` 内 `ArcLen` 0 命中」已过时——契约**存在**（include/XF/Solver/Nonlinear.h:88 `XfArcLenSpec`、:109 `arcLen` 字段）；⚠ **第 1 稿的候选 `CaseArclenNeverUseArclen`（`tests/Unit/Solver/TestConvergence.cpp:536`）已移出候选列**：该用例断言的是**不用**弧长 ⇒ 属**反向证据**（§2.2）⇒ 本行**仍为「待建」**（弧长法本身仍无正向断言） | `CaseArcLengthThroughLimitPoint` ⇒ 弧长法：越过极限点**不失败**，路径连续；路径长度单调 | `grep -rnE -e 'XfNewton_' tests/ --include=*.cpp` |
 | F6-05 | `TestL8_Mode_RigidBox` | 模态：箱体频率 vs 解析（NV-07）误差 ≤0.5%；刚体模态 6 个零频 | **部分重指** | `CaseNV06AcousticBox`（`tests/Numeric/TestNumericAnalytic.cpp:337`） | 候选只验闭式；NV-07 编号错位（测试侧 NV-06=声腔箱体）。沿用 cov_refresh_stable.md:149 | `CaseModeRigidBoxFrequency` ⇒ 模态：箱体频率 vs 解析（NV-07）误差 ≤0.5%；刚体模态 6 个零频 | `grep -rn 'void CaseNV06AcousticBox()' tests/ --include=*.cpp` |
 | F6-06 | `TestL8_Transient_SecondOrder` | 瞬态：无阻尼自由振动的周期误差随 Δt 以二阶收敛（NV 式对拍，16 篇 §4.2） | **部分重指** | `CaseNonConvergedFault`（`tests/Unit/Solver/TestTransient.cpp:273`）<br>`CaseDefaults`（`tests/Unit/Solver/TestTransient.cpp:128`） | 候选是**瞬态族协议**（默认配置/收敛判定/不收敛故障），非收敛阶；`tests/Numeric/TestNumericConvergence.cpp` 只验**收敛阶原语自身**。沿用 cov_refresh_stable.md:150 | `CaseTransientSecondOrder` ⇒ 瞬态：无阻尼自由振动的周期误差随 Δt 以二阶收敛 | `grep -rn 'void CaseDefaults()' tests/ --include=*.cpp` |
 | F6-07 | `TestL8_FreqResponse_SDOF` | 频响：单自由度 SDOF 的共振峰位置与幅值 vs 解析 | **部分重指** | `CaseVerdictOnConvergence`（`tests/Unit/Solver/TestSpectral.cpp:185`） | 候选是**频谱族协议**，不含 SDOF 解析对拍。沿用 cov_refresh_stable.md:151 | `CaseFreqResponseSdof` ⇒ 频响：单自由度 SDOF 的共振峰位置与幅值 vs 解析 | `grep -rn 'void CaseVerdictOnConvergence()' tests/ --include=*.cpp` |
@@ -391,7 +415,7 @@
 | F9-08 | `TestL9_ResultDb_Addressable` | 结果数据库：按帧/按场寻址 O(1)；并发只读 | **部分重指** | `CaseLayout`（`tests/Unit/Post/TestResultModel.cpp:296`）<br>`CaseCapacity`（`tests/Unit/Post/TestResultModel.cpp:316`）<br>`CaseThreePaths`（`tests/Unit/Post/TestResultModel.cpp:466`） | ⚠ **择一依据**：这三个候选**全部**验的是 `XfCycleSpectrum` 结构体（布局/容量/三条路径），**不是**结果数据库寻址 ⇒ 只能作**旁证**（Post 层确有单测存在），不能作锚。沿用 cov_refresh_stable.md:180 | `CaseResultDbAddressable` ⇒ 结果数据库：按帧/按场寻址 O(1)；并发只读 | `grep -rn 'void CaseLayout()' tests/ --include=*.cpp` |
 | F9-09 | `TestL9_Export_Roundtrip` | 导出：VTK/CSV/JSON 三格式往返一致（浮点按位数保真） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 导出零断言。沿用 cov_refresh_stable.md:181 | `CaseExportRoundtrip` ⇒ 导出：VTK/CSV/JSON 三格式往返一致（浮点按位数保真） | `grep -rnE -e 'XfResultIO_' -e 'XfStream_' tests/ --include=*.cpp` |
 | F9-10 | `TestL9_Derived_Mises` | 派生量：von Mises、主应力（特征值）、安全系数逐点对照手算 | **部分重指** | `CaseTensorInvariants`（`tests/Unit/Math/TestMath.cpp:477`）<br>`CaseInvariantContract`（`tests/Unit/Math/TestTensor.cpp:68`）<br>`CaseEigenKnownSpectrum`（`tests/Unit/Math/TestTensor.cpp:278`） | ⚠ **择一依据**：候选一/二验 `XfTensor_EquivalentStress`（等效应力 ⇒ Mises 家族量，:492）与不变量；候选三验**主应力 = 特征值**。三者都在 **L2 Math** 层，**不是** `Post/Derived` 的逐点派生量；安全系数无断言。`Mises` 字面在 tests/ 内 0 命中 | `CaseDerivedMisesPointwise` ⇒ 派生量：von Mises、主应力（特征值）、安全系数逐点对照手算 | `grep -rn 'void CaseTensorInvariants()' tests/ --include=*.cpp` |
-| F9-11 | `TestL9_FieldInterpolate_Linear` | 场插值/投影：跨单元线性插值与解析线性场一致 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 场插值/投影零断言（⚠ 下列计数**非本行命令**：本行命令实返 **0** 处；另以 `grep -rnF 'Interp'`（**大写 I**，区分大小写）实测 **4** 处命中，**全部**是疲劳族 `CaseInterpolation` 的寿命查表插值）。沿用 cov_refresh_stable.md:183 | `CaseFieldInterpolateLinear` ⇒ 场插值/投影：跨单元线性插值与解析线性场一致 | `grep -rnE -e 'XfDerived_' -e 'XfDofPerm_' -e 'XfDofSubset_' tests/ --include=*.cpp` |
+| F9-11 | `TestL9_FieldInterpolate_Linear` | 场插值/投影：跨单元线性插值与解析线性场一致 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | ⚠ **本行命令实返 **49** 处**（**全部**集中于 `tests/Unit/Field/TestDofReorderA.cpp`：48 行命中 `XfDofPerm_` + 1 行**注释**同时命中 `XfDofPerm_` 与 `XfDofSubset_`）⇒ ⚠ **第 1 稿此处写「实返 0 处」是错的 ⇒ 已订正** ⇒ 但这 49 行**无一是 `void Case*()` 定义行**（实测 0 行）⇒ 且其内容是**自由度置换**（`XfDofPerm_*`），**不是**场插值 ⇒ ⇒ **本行仍判「待建」**；另 `grep -rnF 'Interp'`（**大写 I**，区分大小写）实测 **4** 处命中，**全部**是疲劳族 `CaseInterpolation` 的寿命查表插值（`tests/Unit/Solver/TestFatigue.cpp:176/207/549/1224`）。沿用 cov_refresh_stable.md:183 | `CaseFieldInterpolateLinear` ⇒ 场插值/投影：跨单元线性插值与解析线性场一致 | `grep -rnE -e 'XfDerived_' -e 'XfDofPerm_' -e 'XfDofSubset_' tests/ --include=*.cpp` |
 | F9-12 | `—` | 明确不做（§16.1）：可视化与 Web 查看器属展示层；XF 写标准格式由外部工具消费 | **不适用（`—`）** | —（锚列为 `—`，**明确不做** ⇒ 不需要锚） | 锚列为 `—`（**明确不做**，§16.1 可视化/Web 查看器） | — | `grep -n 'F9-12' txt/XF/18_功能覆盖矩阵.md` |
 | F9-13 | `TestT4_ConvergenceHistory` | 收敛历史：每增量残差/能量/接触状态可导出并可快照 | **部分重指** | `CaseRuleTableCoversAllCodes`（`tests/Unit/Solver/TestConvergence.cpp:179`）<br>`CaseFaultIsReadOnly`（`tests/Unit/Solver/TestConvergence.cpp:771`） | 候选验的是**收敛规则表语义**与 fault 只读性，非历史导出。沿用 cov_refresh_stable.md:185 | `CaseConvergenceHistorySnapshot` ⇒ 收敛历史：每增量残差/能量/接触状态可导出并可快照 | `grep -rn 'void CaseRuleTableCoversAllCodes()' tests/ --include=*.cpp` |
 | F9-14 | `TestL9_Report_Template` | 自动报告：模板化输出含收敛、GCI、不确定度（17 篇 §9 口径） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 自动报告零断言（`CaseReport`（tests/Unit/Linalg/TestSolve.cpp:792）是**求解器报告**，非模板化报告）；公共面无报告生成入口。沿用 cov_refresh_stable.md:186 | `CaseReportTemplate` ⇒ 自动报告：模板化输出含收敛、GCI、不确定度 | `grep -rnE -e '^void Case[A-Za-z0-9_]*ReportTemplate' -e '^void Case[A-Za-z0-9_]*AutoReport' tests/ --include=*.cpp` |
@@ -435,7 +459,7 @@
 | F12-03 | `TestG8_CheckpointRestart` | 检查点重启 ≡ 一次跑完（`BITWISE`，16 篇 D-06） | **部分重指** | `CaseRestart`（`tests/Unit/Solver/TestAnalysis.cpp:851`） | ⚠ **择一依据**：候选验的是 `XfStep_Restart` 的**增量索引合法性**（:861 合法 0、:862/:863 非法 1/−1、:867 销毁后失效），**不是**检查点-重启逐位一致 ⇒ 只能作**弱旁证** | `CaseCheckpointRestartBitwise` ⇒ 检查点重启 ≡ 一次跑完（`BITWISE`） | `grep -rn 'void CaseRestart()' tests/ --include=*.cpp` |
 | F12-04 | `TestL12_Batch_Isolation` | 批处理：多作业串行执行互不污染（全局状态隔离断言） | **部分重指** | `CaseCrossAnalysisIsolation`（`tests/Unit/Solver/TestTransient.cpp:411`）<br>`CaseCrossAnalysisIsolation`（`tests/Unit/Solver/TestHeat.cpp:500`）<br>`CaseCrossAnalysisIsolation`（`tests/Unit/Solver/TestSpectral.cpp:459`）<br>`CaseCrossAnalysisIsolation`（`tests/Unit/Solver/TestFluid.cpp:597`） | ⚠ **择一依据**：四个候选同名，**跨 4 个套件各一份**（同名不同义风险）⇒ 重指必须写 `file:line` 才能定位；且它们验的是**同进程跨分析**隔离，不是**多作业批处理**隔离 | `CaseBatchIsolation` ⇒ 批处理：多作业串行执行互不污染（全局状态隔离断言） | `grep -rn 'void CaseCrossAnalysisIsolation()' tests/ --include=*.cpp` |
 | F12-05 | `TestL12_Monitor_Callbacks` | 监控：进度/内存峰值/诊断计数可订阅（`XfMem_Stats` 对账） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 监控/订阅零断言 | `CaseMonitorCallbacks` ⇒ 监控：进度/内存峰值/诊断计数可订阅（`XfMem_Stats` 对账） | `grep -rnE -e 'XfSession_' -e 'XfReg_Subscribe' tests/ --include=*.cpp` |
-| F12-06 | `TestL0_Diag_CountMatches` | 日志：状态码序列 + 严重级完整；`XfDiag_Count` 与日志条数一致 | **部分重指** | `CaseDiag`（`tests/Unit/TestCore.cpp:286`） | 候选断言 `XfDiag_Count` 返回值（该用例内 `XfDiag_Count(&f,&s,&w)` 三个计数 + `w >= 1` 断言）与 `XfDiag_Report` 正负路径，**未**做「计数 == 日志条数」对账 ⇒ 弱旁证 | `CaseDiagCountMatchesLog` ⇒ 日志：状态码序列 + 严重级完整；`XfDiag_Count` 与日志条数一致 | `grep -rn 'void CaseDiag()' tests/ --include=*.cpp` |
+| F12-06 | `TestL0_Diag_CountMatches` | 日志：状态码序列 + 严重级完整；`XfDiag_Count` 与日志条数一致 | **部分重指** | `CaseDiag`（`tests/Unit/TestCore.cpp:308`） | 候选断言 `XfDiag_Count` 返回值（该用例内 `XfDiag_Count(&f,&s,&w)` 三个计数 + `w >= 1` 断言）与 `XfDiag_Report` 正负路径，**未**做「计数 == 日志条数」对账 ⇒ 弱旁证 | `CaseDiagCountMatchesLog` ⇒ 日志：状态码序列 + 严重级完整；`XfDiag_Count` 与日志条数一致 | `grep -rn 'void CaseDiag()' tests/ --include=*.cpp` |
 | F12-07 | `TestL9_BigResult_ChunkedWrite` | 大结果集：分帧写出，峰值内存与总结果量解耦 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 分帧写出零断言 | `CaseBigResultChunkedWrite` ⇒ 大结果集：分帧写出，峰值内存与总结果量解耦 | `grep -rnE -e 'XfResult_' -e 'XfResultIO_' tests/ --include=*.cpp` |
 | F12-08 | `TestL12_CoSim_Adapter` | 共仿真：外部求解器数据经适配层映射为 `XfField`，接口稳定 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 共仿真适配层零断言 | `CaseCoSimAdapter` ⇒ 共仿真：外部求解器数据经适配层映射为 `XfField`，接口稳定 | `grep -rnE -e 'XfCosi_' tests/ --include=*.cpp` |
 | F12-09 | `TestL12_ParamStudy_Repeatable` | 参数化研究：同一模型 N 次改参数求解，结果独立且可复现 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 参数化研究零断言（⚠ 下列计数**非本行命令**：本行命令实返 **0** 处；另以 `grep -rniF 'sweep'`（**不区分大小写**）实测 **14** 处命中，**全部**是数值基准的 **JacobiSweep** / `amgSweep` 等**迭代参数**） | `CaseParamStudyRepeatable` ⇒ 参数化研究：同一模型 N 次改参数求解，结果独立且可复现 | `grep -rnE -e '^void Case[A-Za-z0-9_]*ParamStudy' -e '^void Case[A-Za-z0-9_]*ParamId' -e '^void Case[A-Za-z0-9_]*Sweep' tests/ --include=*.cpp` |
@@ -449,31 +473,31 @@
 
 | 编号 | 现锚 | 判定标准（摘要） | 处置 | 候选真实锚（实测 `file:line`） | 择一依据 · 备注 | 待建用例（拟名 ⇒ 断言内容） | 复算命令 |
 |---|---|---|---|---|---|---|---|
-| F13-01 | `TestABI_CCompile_Snippet` | C API 全族可被 C 编译器（不经 C++）编译链接 | **部分重指** | `CaseVersionMatchesHeader`（`tests/Unit/TestCore.cpp:358`） | 候选只做**版本宏对账**（该用例内 major/minor/patch 三条 + `XF_ABI_VERSION` 一条）；「C 编译器实际编译链接」无 `Case*` 断言（ctest `gate_abi` 是另一条路径） | `CaseAbiCCompileSnippet` ⇒ C API 全族可被 C 编译器（不经 C++）编译链接 | `grep -rn 'void CaseVersionMatchesHeader()' tests/ --include=*.cpp` |
-| F13-02 | `TestLint_NoCppInPublicHeader` | `xf::` 内部 API 仅在 `src/` 使用，公共头零 C++ 内部符号（lint 判据） | **部分重指** | `CaseLint`（`tests/Gate/TestGateCounterexamples.cpp:303`） | 候选是 **lint 规则的阳性对照**（:307 判 L001、:326 判 L003）⇒ 证明「规则会红」，**不是**对**真实**公共头树的断言 | `CaseNoCppInPublicHeader` ⇒ `xf::` 内部 API 仅在 `src/` 使用，公共头零 C++ 内部符号 | `grep -rn 'void CaseLint()' tests/ --include=*.cpp` |
+| F13-01 | `TestABI_CCompile_Snippet` | C API 全族可被 C 编译器（不经 C++）编译链接 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | ⚠ **第 1 稿的候选 `CaseVersionMatchesHeader`（`tests/Unit/TestCore.cpp:380`）不可作锚**（§2.2′ 恒真断言）：其 3 条版本分量断言与运行时查询比对，因 `src/Core/Service/Version.cpp:45` 的 `XfVersion_Ask` **直接回读同一组宏** ⇒ **编译期恒等**；其 ABI 断言（`tests/Unit/TestCore.cpp:387`）与 `include/XF/XF.h:57` **逐字相同** ⇒ **恒真** ⇒ ⇒ 该候选**不承载**「C 编译器实际编译链接」⇒ 本行**改判「待建」**（ctest `gate_abi` 是**另一条路径**）。⚠ 本行命令实返 **0** 处命中 ⇒ 确无 C 编译夹具 | `CaseAbiCCompileSnippet` ⇒ C API 全族可被 C 编译器（不经 C++）编译链接 | `grep -rnE -e 'CCompile' -e 'C_Snippet' -e 'CSnippet' -e 'C_Compile' tests/ --include=*.cpp` |
+| F13-02 | `TestLint_NoCppInPublicHeader` | `xf::` 内部 API 仅在 `src/` 使用，公共头零 C++ 内部符号（lint 判据） | **部分重指** | `CaseLint`（`tests/Gate/TestGateCounterexamples.cpp:310`） | 候选是 **lint 规则的阳性对照**（:307 判 L001、:326 判 L003）⇒ 证明「规则会红」，**不是**对**真实**公共头树的断言 | `CaseNoCppInPublicHeader` ⇒ `xf::` 内部 API 仅在 `src/` 使用，公共头零 C++ 内部符号 | `grep -rn 'void CaseLint()' tests/ --include=*.cpp` |
 | F13-03 | `TestF13_Script_Parity` | 脚本建模与 C API 建模结果 `BITWISE` 相同（脚本只是包装，不引入语义） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 脚本建模零断言 | `CaseScriptParity` ⇒ 脚本建模与 C API 建模结果 `BITWISE` 相同（脚本只是包装） | `grep -rnE -e '^void Case[A-Za-z0-9_]*Script' tests/ --include=*.cpp` |
-| F13-04 | `TestABI_OldPlugin_Loads` | vtable 只增不改：新增方法后旧插件二进制可继续加载（ABI 快照零漂移验证） | **部分重指** | `CaseVersionMatchesHeader`（`tests/Unit/TestCore.cpp:358`） | 候选只做版本宏对账；「旧插件二进制可加载」无 `Case*` 断言（ctest `gate_abi` 走另一条路径） | `CaseAbiOldPluginLoads` ⇒ vtable 只增不改：新增方法后旧插件二进制可继续加载（ABI 快照零漂移验证） | `grep -rn 'void CaseVersionMatchesHeader()' tests/ --include=*.cpp` |
+| F13-04 | `TestABI_OldPlugin_Loads` | vtable 只增不改：新增方法后旧插件二进制可继续加载（ABI 快照零漂移验证） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | ⚠ **第 1 稿的候选 `CaseVersionMatchesHeader`（`tests/Unit/TestCore.cpp:380`）不可作锚**（§2.2′ 恒真断言）：版本分量断言**编译期恒等**、ABI 断言与 `include/XF/XF.h:57` **逐字相同** ⇒ **恒真** ⇒ ⇒ 该候选**不承载**「旧插件二进制可加载 / ABI 快照零漂移」⇒ 本行**改判「待建」**（ctest `gate_abi` 走**另一条路径**，非 `Case*`）。⚠ 本行命令实返 **0** 处命中 ⇒ 确无插件加载夹具 | `CaseAbiOldPluginLoads` ⇒ vtable 只增不改：新增方法后旧插件二进制可继续加载（ABI 快照零漂移验证） | `grep -rnE -e 'OldPlugin' -e 'Plugin_Load' -e 'LoadPlugin' -e 'XfPlugin_' tests/ --include=*.cpp` |
 | F13-05 | `TestL6_UserMaterial_Parity` | 用户材料经 vtable 注册，与内置材料同输入 `BITWISE` 相同 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 用户材料 vtable 零断言；`CaseUserVtableReplace`（tests/Unit/Linalg/TestPrecond.cpp:842）是**预条件子** vtable，语义不同 ⇒ 不可作锚 | `CaseUserMaterialParity` ⇒ 用户材料经 vtable 注册，与内置材料同输入 `BITWISE` 相同 | `grep -rnE -e 'XfMatl_Register' -e 'XfMatl_AskVtable' tests/ --include=*.cpp` |
 | F13-06 | `TestL5_UserElem_Quality` | 用户单元：求积权重和 = 体积；刚度阵对称正定 | **部分重指** | `CaseQuadGauss`（`tests/Unit/Math/TestMath.cpp:770`）<br>`CaseQuadSimplex`（`tests/Unit/Math/TestMath.cpp:851`） | 候选验**通用求积规则**（:780 Σw=2、:870 Σw=1）⇒ 「权重和 = 体积」的方法论已具备，但**用户单元族**无断言（`XfElem_AskInfo` 只覆盖 2 族） | `CaseUserElemQuality` ⇒ 用户单元：求积权重和 = 体积；刚度阵对称正定 | `grep -rn 'void CaseQuadGauss()' tests/ --include=*.cpp` |
 | F13-07 | `TestL13_SolverBackend_Parity` | 后端替换：同一矩阵经不同后端求解，解差 ≤ 容差 | **部分重指** | `CaseSingularCrossFamily`（`tests/Numeric/TestSolverAgreement.cpp:802`）<br>`CaseSpMVBitwiseVsRaw`（`tests/Unit/Linalg/TestOperHandle.cpp:300`） | ⚠ **择一依据**：候选一验**稀疏族 vs 稠密族**对账，候选二验 **SpMV vs 原始算法**逐位一致 ⇒ 两者都是「实现路径」对账，**不是**「后端注册/替换」对账 ⇒ 只能作方法论旁证 | `CaseSolverBackendParity` ⇒ 后端替换：同一矩阵经不同后端求解，解差 ≤ 容差 | `grep -rn 'void CaseSingularCrossFamily()' tests/ --include=*.cpp` |
 | F13-08 | `TestL9_ExporterPlugin` | 导出器扩展：新导出器注册不影响既有格式输出 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 导出器/后端插件注册零断言 | `CaseExporterPlugin` ⇒ 导出器注册：新导出器注册不影响既有格式输出 | `grep -rnE -e 'XfReg_Register' -e 'XfReg_LoadPlugin' -e 'XfBackend_Register' -e 'XfBackend_LoadPlugin' tests/ --include=*.cpp` |
-| F13-09 | `TestL0_DiagSink_Counting` | sink 收到的记录数与计数一致 | **部分重指** | `CaseDiag`（`tests/Unit/TestCore.cpp:286`） | 候选断言 `XfDiag_Count`（该用例内 `XfDiag_Count` 调用）与 `XfDiag_Report`（该用例内正负路径两条），**未验 sink**（`XfDiag_SetSink` 在 tests/ 内 0 命中）⇒ 弱旁证 | `CaseDiagSinkCounting` ⇒ `XfDiag_SetSink`/`XfDiag_Count` 契约：sink 收到的记录数与计数一致 | `grep -rn 'void CaseDiag()' tests/ --include=*.cpp` |
+| F13-09 | `TestL0_DiagSink_Counting` | sink 收到的记录数与计数一致 | **部分重指** | `CaseDiag`（`tests/Unit/TestCore.cpp:308`）<br>`CaseCheckCapsSemanticsAndDeterminism`（`tests/Unit/Elem/TestElemKernel.cpp:256`） | ⚠ **择一依据（第 2 稿新增候选二）**：候选一覆盖**计数侧**（该用例内 `XfDiag_Count` + `XF_ASSERT_GE(w, 1)` + `XfDiag_Report` 正负路径三条），**不验 sink**；候选二覆盖**接收侧**（该套件 `main()` 内 `XfDiag_SetSink(ElemDiagSink, &Trace())`（`tests/Unit/Elem/TestElemKernel.cpp:291`）⇒ 该用例内断言 sink 收到的 **NOTE 记录数 = +1**、**ERROR 记录数 = +1**）⇒ ⚠ **第 1 稿称 `XfDiag_SetSink` 在 tests/ 内无任何命中**：**已过期** ⇒ 现为 **2 处命中**（`tests/Unit/Elem/TestElemKernel.cpp:291` 与 `:297`）⇒ ⇒ 两候选**各覆盖一半**、**均未**做「sink 收到的记录数 **与** `XfDiag_Count` 对账」⇒ 本行**仍为「部分重指」** | `CaseDiagSinkCounting` ⇒ `XfDiag_SetSink`/`XfDiag_Count` 契约：**同一个 sink 上**把收到的记录数与 `XfDiag_Count` 的计数**逐项对账**（不再靠两个用例各测一半） | `grep -rn 'void CaseDiag()' tests/ --include=*.cpp` |
 | F13-10 | `TestDocs_ExamplesCompile` | 示例工程可从文档复制运行（示例即测试，失败即门禁红） | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | 0 命中 ⇒ 示例工程零断言（`docs` 在 tests/ 内的多处命中全是**注释里的路径引用**，非示例夹具） | `CaseDocsExamplesCompile` ⇒ 示例工程可从文档复制运行（示例即测试，失败即门禁红） | `grep -rnE -e '^void Case[A-Za-z0-9_]*Example' -e '^void Case[A-Za-z0-9_]*Docs' tests/ --include=*.cpp` |
 
 ### 4.14 F0 底座（10 行）
 
 | 编号 | 现锚 | 判定标准（摘要） | 处置 | 候选真实锚（实测 `file:line`） | 择一依据 · 备注 | 待建用例（拟名 ⇒ 断言内容） | 复算命令 |
 |---|---|---|---|---|---|---|---|
-| F0-01 | `TestL0_Status_Segments` | 段号唯一、未知码按 SERIOUS、0 恒为成功 | **重指** | `CaseStatus`（`tests/Unit/TestCore.cpp:53`）<br>`CaseStatusText`（`tests/Unit/TestCore.cpp:173`） | 段号/严重级/字符串化 + 未知码→SERIOUS + `XF_OK==0` **已实测**；「段号唯一」无独立断言。沿用 cov_refresh_stable.md:124 | — | `grep -rn 'void CaseStatus()' tests/ --include=*.cpp` |
-| F0-02 | `TestL0_Handle_Generation` | 世代失配 → `XF_STALE_HANDLE` | **部分重指** | `CaseHandle`（`tests/Unit/TestCore.cpp:229`） | 候选只测位域解析与 `XF_HANDLE_VALID`，**无**世代失配断言 ⇒ 弱旁证。沿用 cov_refresh_stable.md:125 | `CaseHandleGenerationStale` ⇒ 世代失配 → `XF_STALE_HANDLE` | `grep -rn 'void CaseHandle()' tests/ --include=*.cpp` |
-| F0-03 | `TestL0_Mem_QuotaAndPeak` | 配额超限 → `XF_OOM`；`XfMem_ResetPeak` 后峰值重置 | **部分重指** | `CaseAmgEstimateMemory`（`tests/Unit/Linalg/TestPrecondAmg.cpp:820`）<br>`CasePairingAndPeak`（`tests/Unit/Core/TestMemSized.cpp:214`）<br>`CaseMem`（`tests/Unit/TestCore.cpp:248`） | ⚠ **择一依据**：`CaseAmgEstimateMemory` 内含 `XfMem_ResetPeak()`（:867）+ `peak1 == peak0`（:894）⇒ 是**唯一**实测到峰值重置语义的用例；`CasePairingAndPeak` 验 peak ≥ live（:229）；`CaseMem` 验基本分配/对齐/Reset。「配额超限 → `XF_OOM`」**无**断言（`XfMem_Quota`/`XfMem_SetLimit` 全仓 0 命中）。沿用 cov_refresh_stable.md:126 | `CaseMemQuotaOom` ⇒ 配额超限 → `XF_OOM`；`XfMem_ResetPeak` 后峰值重置 | `grep -rn 'void CaseAmgEstimateMemory()' tests/ --include=*.cpp` |
-| F0-04 | `TestL0_Diag_MacroSemantics` | 断言失败返回状态码而非崩溃 | **部分重指** | `CaseDiag`（`tests/Unit/TestCore.cpp:286`） | 候选只覆盖 `XfDiag_FillText`/`XfDiag_Report`；三个断言宏 `XF_CHECK` / `XF_PROPAGATE` / `XF_UNREACHABLE` 在 tests/ 内**各 0 命中**（逐个实测）。沿用 cov_refresh_stable.md:127 | `CaseDiagMacroSemantics` ⇒ `XF_CHECK`/`XF_PROPAGATE`/`XF_UNREACHABLE`：断言失败返回状态码而非崩溃 | `grep -rn 'void CaseDiag()' tests/ --include=*.cpp` |
+| F0-01 | `TestL0_Status_Segments` | 段号唯一、未知码按 SERIOUS、0 恒为成功 | **重指** | `CaseStatus`（`tests/Unit/TestCore.cpp:75`）<br>`CaseStatusText`（`tests/Unit/TestCore.cpp:195`） | 段号/严重级/字符串化 + 未知码→SERIOUS + `XF_OK==0` **已实测**；「段号唯一」无独立断言。沿用 cov_refresh_stable.md:124 | — | `grep -rn 'void CaseStatus()' tests/ --include=*.cpp` |
+| F0-02 | `TestL0_Handle_Generation` | 世代失配 → `XF_STALE_HANDLE` | **部分重指** | `CaseHandle`（`tests/Unit/TestCore.cpp:251`） | 候选只测位域解析与 `XF_HANDLE_VALID`，**无**世代失配断言 ⇒ 弱旁证。沿用 cov_refresh_stable.md:125 | `CaseHandleGenerationStale` ⇒ 世代失配 → `XF_STALE_HANDLE` | `grep -rn 'void CaseHandle()' tests/ --include=*.cpp` |
+| F0-03 | `TestL0_Mem_QuotaAndPeak` | 配额超限 → `XF_OOM`；`XfMem_ResetPeak` 后峰值重置 | **部分重指** | `CaseAmgEstimateMemory`（`tests/Unit/Linalg/TestPrecondAmg.cpp:820`）<br>`CasePairingAndPeak`（`tests/Unit/Core/TestMemSized.cpp:214`）<br>`CaseMem`（`tests/Unit/TestCore.cpp:270`） | ⚠ **择一依据**：`CaseAmgEstimateMemory` 内含 `XfMem_ResetPeak()`（:867）+ `peak1 == peak0`（:894）⇒ 是**唯一**实测到峰值重置语义的用例；`CasePairingAndPeak` 验 peak ≥ live（:229）；`CaseMem` 验基本分配/对齐/Reset。「配额超限 → `XF_OOM`」**无**断言（`XfMem_Quota`/`XfMem_SetLimit` 全仓 0 命中）。沿用 cov_refresh_stable.md:126 | `CaseMemQuotaOom` ⇒ 配额超限 → `XF_OOM`；`XfMem_ResetPeak` 后峰值重置 | `grep -rn 'void CaseAmgEstimateMemory()' tests/ --include=*.cpp` |
+| F0-04 | `TestL0_Diag_MacroSemantics` | 断言失败返回状态码而非崩溃 | **部分重指** | `CaseDiag`（`tests/Unit/TestCore.cpp:308`） | 候选只覆盖 `XfDiag_FillText`/`XfDiag_Report`；三个断言宏 `XF_CHECK` / `XF_PROPAGATE` / `XF_UNREACHABLE` 在 tests/ 内**各 0 命中**（逐个实测）。沿用 cov_refresh_stable.md:127 | `CaseDiagMacroSemantics` ⇒ `XF_CHECK`/`XF_PROPAGATE`/`XF_UNREACHABLE`：断言失败返回状态码而非崩溃 | `grep -rn 'void CaseDiag()' tests/ --include=*.cpp` |
 | F0-05 | `TestG8_Pool_Determinism` | 域数改变结果 `BITWISE` 相同（G8） | **部分重指** | `CaseConcurrentViaXfApi`（`tests/Unit/Core/TestConcurrency.cpp:383`）<br>`CaseConcurrentViaStd`（`tests/Unit/Core/TestConcurrency.cpp:390`） | 候选验**线程并发 + 归约精确**；「域数改变结果逐位相同」无断言（`ForEach` 只以 1 域调用）。沿用 cov_refresh_stable.md:128 | `CasePoolDomainBitwise` ⇒ `XfPool`/`XfParallelConfig`：域数改变结果 `BITWISE` 相同（G8） | `grep -rn 'void CaseConcurrentViaXfApi()' tests/ --include=*.cpp` |
 | F0-06 | `TestL2_Mat_PatternStable` | 模式建立后 `Assemble` 不改变 nnz；对称性抽样检出谎报 | **部分重指** | `CaseCreatePatternNegative`（`tests/Unit/Linalg/TestSparse.cpp:322`）<br>`CaseSymmetry`（`tests/Unit/Linalg/TestSparse.cpp:609`）<br>`CaseOrderingDeterminism`（`tests/Unit/Linalg/TestSparse.cpp:646`） | ⚠ **择一依据**：候选一验模式建立负路径；候选二/三验对称性与排序确定性。**无一条**做「模式 nnz 前后比对」⇒ 弱旁证。沿用 cov_refresh_stable.md:129 | `CaseMatPatternStable` ⇒ 模式建立后 `Assemble` 不改变 nnz；对称性抽样检出谎报 | `grep -rn 'void CaseCreatePatternNegative()' tests/ --include=*.cpp` |
-| F0-07 | `TestL4_Field_HaloOrdered` | halo 交换后重叠区逐位一致，乱序发送结果不变 | **部分重指** | `CaseStubFailureSemantics`（`tests/Unit/Field/TestFieldCore.cpp:113`） | 2 处命中（tests/Unit/Field/TestFieldCore.cpp:141-142）断言 `XfField_HaloExchange` 返 `XF_NOT_IMPLEMENTED` ⇒ **反向证据**（halo 未实现），非正向锚；⚠ **订正 cov_refresh_stable.md:130**（该件原记「halo 在 tests/ 内零命中」，已过时） | `CaseHaloOverlapBitwise` ⇒ halo 交换后重叠区逐位一致；乱序发送结果不变 | `grep -rnF 'Halo' tests/ --include=*.cpp` |
+| F0-07 | `TestL4_Field_HaloOrdered` | halo 交换后重叠区逐位一致，乱序发送结果不变 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | ⚠ **本行第 1 稿的唯一候选是反向证据**：`CaseStubFailureSemantics`（`tests/Unit/Field/TestFieldCore.cpp:113`）内 **2** 处命中（`:141` 注释 + `:142` 断言）断言 `XfField_HaloExchange` 返 `XF_NOT_IMPLEMENTED` ⇒ 断言的是「halo **未实现**」⇒ **不得**当锚（§2.2）⇒ ⇒ 本行**改判「待建」**（第 1 稿标「部分重指」是误用反向证据）。⚠ 本行命令实返 **2** 处命中，**全部**是上述反向证据 ⇒ 无一是正向断言 | `CaseHaloOverlapBitwise` ⇒ halo 交换后重叠区逐位一致；乱序发送结果不变 | `grep -rnF 'Halo' tests/ --include=*.cpp` |
 | F0-08 | `TestL3_Mesh_SoAInvariant` | 统计计数与实际数组长度一致 | **重指** | `CaseXfMesh_Stats_ReportsSixFieldsExactly`（`tests/Unit/Mesh/TestMesh.cpp:391`） | 统计 7 个字段**逐项精确断言**（该用例内逐字段），且按构造网格的**已知**节点/单元数比对 ⇒ 「统计计数与实际数组长度一致」主干已覆盖；⚠ 该套件**已接入构建**（`tests/CMakeLists.txt:111`），与网格实现**同批入库**（`7874e54`）、作者自述「跑起来必然红」⇒ 本文件**未编译/未跑 ctest** ⇒ **运行结果未实测**；⚠ 该套件在本件取证期间**在途未入库**、现已入库（commit `7874e54`）⇒ 行号仍是**时点快照**，**复核请用本列命令重定位** | — | `grep -rn 'void CaseXfMesh_Stats_ReportsSixFieldsExactly()' tests/ --include=*.cpp` |
-| F0-09 | `TestL5_ElemInfo_SelfConsistent` | 23 族字段自洽（nodeNums×order、dim、gpNums） | **部分重指** | `CaseElemInfo`（`tests/Unit/TestCore.cpp:307`） | 候选只断言 **2 族**（该用例内 HEX8 族断言块 · SHELL4 族断言块）+ 坏枚举 + 空出参（该用例内负路径两条）⇒ 23 族未覆盖。沿用 cov_refresh_stable.md:132 | `CaseElemInfoSelfConsistent` ⇒ `XfElemInfo` 族静态描述：23 族字段自洽（nodeNums×order、dim、gpNums） | `grep -rn 'void CaseElemInfo()' tests/ --include=*.cpp` |
-| F0-10 | `TestABI_Snapshot_Check` | `tools/abi.py --check` 可运行并零漂移 | **重指** | `CaseVersionMatchesHeader`（`tests/Unit/TestCore.cpp:358`） | `XF_ABI_VERSION` 与头常量一致**已实测**（该用例内 `XF_ABI_VERSION` 断言）；`tools/abi.py --check` 零漂移走 ctest `gate_abi`（另一条路径，非 `Case*`）。沿用 cov_refresh_stable.md:133 | — | `grep -rn 'void CaseVersionMatchesHeader()' tests/ --include=*.cpp` |
+| F0-09 | `TestL5_ElemInfo_SelfConsistent` | 23 族字段自洽（nodeNums×order、dim、gpNums） | **部分重指** | `CaseElemInfo`（`tests/Unit/TestCore.cpp:329`） | 候选只断言 **2 族**（该用例内 HEX8 族断言块 · SHELL4 族断言块）+ 坏枚举 + 空出参（该用例内负路径两条）⇒ 23 族未覆盖。沿用 cov_refresh_stable.md:132 | `CaseElemInfoSelfConsistent` ⇒ `XfElemInfo` 族静态描述：23 族字段自洽（nodeNums×order、dim、gpNums） | `grep -rn 'void CaseElemInfo()' tests/ --include=*.cpp` |
+| F0-10 | `TestABI_Snapshot_Check` | `tools/abi.py --check` 可运行并零漂移 | **待建** | —（`tests/` 内**无**实测存在的对应 `Case*`） | ⚠ **第 1 稿的候选 `CaseVersionMatchesHeader`（`tests/Unit/TestCore.cpp:380`）不可作锚**（§2.2′ 恒真断言）：其 ABI 断言（`tests/Unit/TestCore.cpp:387`）与 `include/XF/XF.h:57` 的宏定义**逐字相同** ⇒ **恒真**；另 3 条版本分量断言因 `src/Core/Service/Version.cpp:45` 的 `XfVersion_Ask` **直接回读同一组宏** ⇒ **编译期恒等**、无牙齿 ⇒ ⇒ 两者都**不承载**「`abi.py --check` 可运行且零漂移」⇒ 本行**改判「待建」**（ctest `gate_abi` 走**另一条路径**，非 `Case*`）。⚠ 本行命令实返 **1** 处命中（`tests/Unit/TestCore.cpp:18` 文件头**注释**里的 `tools/abi.py` 路径引用，**非断言**）⇒ 工具路径**无** `Case*` 断言 | `CaseAbiGateZeroDrift` ⇒ `tools/abi.py --check` 可运行且**零漂移**：公共头 ABI 快照与 `docs/ABI/` 基线逐字节一致（并含「基线缺失 ⇒ 判红」的负路径） | `grep -rnF 'abi.py' tests/ --include=*.cpp` |
 
 ---
 
@@ -488,16 +512,16 @@
 | F3 | 9 | 14 | F10 | 10 | 10 |
 | F4 | 13 | 14 | F11 | 5 | 10 |
 | F5 | 14 | 14 | F12 | 9 | 13 |
-| F6 | 10 | 18 | F13 | 4 | 10 |
-| F7 | 9 | 13 | F0 | 0 | 7 |
-| **合计** | **127** | **181** | — | — | — |
+| F6 | 10 | 18 | F13 | **6** | 10 |
+| F7 | 9 | 13 | F0 | **1** | **8** |
+| **合计** | **131** | **182** | — | — | — |
 
-> ⇒ **「处置=待建」行 127 个**；**待建用例名 token 数 181** ⇒ ★ **互异拟名 = 180**
-> （`CaseModeRigidBoxFrequency` 被 **F1-06** 与 **F6-05** **共用**一个名 ⇒ 181 − 1 = 180）。
+> ⇒ **「处置=待建」行 131 个**；**待建用例名 token 数 182** ⇒ ★ **互异拟名 = 181**
+> （`CaseModeRigidBoxFrequency` 被 **F1-06** 与 **F6-05** **共用**一个名 ⇒ 182 − 1 = 181）。
 > ⚠ **口径**：第 3 列是**该族全部行**（待建行 + 部分重指行的「待建补全」名）带的名字数，
 > **不是**「处置=待建」行数 ⇒ 故两列不相等（F0 族「待建行 0」但「名字 7」——7 个名全部来自「部分重指」行）。
-> ⚠ **另**：备注里出现的 `CaseXfMesh_Create_Rejects*` 是**对既有测试的引用**（不是拟名），**不计入** 181。
-> ⇒ 180 个互异拟名**与 `tests/` 内现有 404 个 `Case*` 名字零冲突**（校验器 C3 通过 ⇒ 逐个按**集合交**核对）。
+> ⚠ **另**：备注里出现的 `CaseXfMesh_Create_Rejects*` 是**对既有测试的引用**（不是拟名），**不计入** 182。
+> ⇒ 181 个互异拟名**与 `tests/` 内现有 433 个 `Case*` 名字零冲突**（校验器 C3 通过 ⇒ 逐个按**集合交**核对）。
 > 复算：见 §8.4 的 C3（输出 `C3_todo_total 181` / `C3_todo OK`）与 §8.6 的互异名复算。
 
 ### 5.2 拟用名的命名约定（建议，供负责人裁定）
@@ -560,19 +584,22 @@
 
 ⇒ **与本件实测逐字一致**（193 行 / 184 / 183 / 0 命中）⇒ **本件结论已被正本采纳**（互证成立 ✅）。
 
-⇒ ★ **`Case*` 计数亦已被上游订正**（**本件复验时点的正本原文**）：
+⇒ ★ **`Case*` 计数亦已被上游订正**（**正本现行原文** · `txt/XF/18_功能覆盖矩阵.md:69`）：
 
 > 全树现有**零参** `void Case*()` 定义 **484** 行 / **互异名 404** 个
 > （★ **口径**：零参 `void Case*()` 定义行；含带参辅助函数则为 515 行 / 427 名 · 读数钉在 commit `181bc97` + 网格核心批）
 
-⇒ **与本件实测逐字一致**（484 定义行 / 404 互异名 / 含带参 515 行 427 名）⇒ **本件与正本已无偏差** ✅。
+⇒ ⚠ **该互证对「第 1 稿」成立、对「第 2 稿」已失效**：本稿实测 **520** 行 / **433** 互异名（含带参 551 行 / 456 名）⇒
+⇒ ⇒ **正本 `18 篇:69` 的 `Case*` 读数已过期**（它仍钉在 `181bc97` + 网格核心批）⇒ ⇒ **须由负责人重新落正本**（本件**不改正本**，见 §9 U14）。
+⇒ ⇒ **锚列规模那一组（193 / 184 / 183 / 0 命中）在第 2 稿时点仍然逐字成立** ⇒ **该组互证不受影响** ✅。
 
 ⇒ **历史留档**（本件曾报的那 1 处偏差，现已不存在）：
 正本 `667e843` 当时写的是「**398** 个 · 读数钉在 commit `a66900f`」，
 而本件实测 `a66900f` 处零参口径仅 **368** 个（368 < 398 < 404）⇒ **398 测于「在途文件落地中途」**，
 ⇒ ⚠ 其标注的时点（`a66900f`）**并非**它的测量时点。
 ⇒ 该读数**已由上游订正为 484 / 404 并补上口径** ⇒ **本件的订正建议已闭环，无需再提**。
-⇒ **本件的 404 同样带时点属性** ⇒ 故 §3.1 与本节均标注了口径与时点，**且 §4 每行给了复算命令**。
+⇒ ★ **但「带时点属性」这件事在第 2 稿再次兑现**：484 / 404 只在 `181bc97` 时点为真 ⇒ ⇒ **规模型数字必须随时点刷新**（`AGENTS.md §7` ⑯ 的三件套：来源 · 范围口径 · 复算命令）。
+⇒ **本件的 433 同样带时点属性** ⇒ 故 §3.1 与本节均标注了口径与时点，**且 §4 每行给了复算命令**。
 
 ### 7.1 ★ 本件报出的测试侧缺陷**已被并发任务采纳并订正**（裁定 228 ①）⇒ 线索闭环
 
@@ -621,6 +648,9 @@
 而备注原写「0 命中」⇒ **已订正**（备注写明 8 处 + 另两个符号各 0 命中）。
 ⇒ ⇒ **教训（升级）**：**只查「待建」行是不够的**——「部分重指」行同样会藏假零命中
 ⇒ ⇒ **探针的覆盖面必须等于映射表的覆盖面**（193 行全跑）。
+⇒ ★ **第 2 稿又抓到 1 处同族缺陷**：**F9-11** 的备注写「本行命令实返 0 处」，实测**实返 49 处**（`XfDofPerm_*` 自由度置换族，非插值）⇒ **已订正**为「49 处命中（0 个 `Case*` 定义）」，**行处置不变**（仍「待建」）。
+⇒ ★ **第 2 稿另抓到 3 处「反向证据被写进候选列」**（F6-01 / F6-04 / F0-07）⇒ **已全部移出候选列**（见 §2.2 与 §4）。
+⇒ ★ **第 2 稿再抓到 3 处「恒真断言被当锚」**（F0-10 / F13-01 / F13-04）⇒ **已改判「待建」**（见 §2.2′）。
 ⇒ **教训**：**「搜不到」的第一嫌疑是「搜错了」**，不是「不存在」；
 **「0 命中」必须实跑验证，否则它只是「我没搜对」的同义词**。
 
@@ -652,10 +682,10 @@ cd /mnt/e/MiniMax/XF
 grep -rEn 'Test(L0|L2|L3|L4|L5|L6|L7|L8|L9|L10|L11|T2|T4|T9|G8|ABI|IO|F13|Bench)_[A-Za-z0-9_]*' \
   tests/ src/ include/ tools/ | wc -l
 # ⇒ 0
-# ⚠ 现锚在 docs/ 下有 229 处命中（既有证据件对它们的**引用**，非测试代码）
+# ⚠ 现锚在 docs/ 下有 231 处命中（既有证据件对它们的**引用**，非测试代码）
 grep -rEn 'Test(L0|L2|L3|L4|L5|L6|L7|L8|L9|L10|L11|T2|T4|T9|G8|ABI|IO|F13|Bench)_[A-Za-z0-9_]*' \
   docs/ | wc -l
-# ⇒ 229（实测；随证据件增减而变）
+# ⇒ 231（实测；随证据件增减而变）
 # 逐个锚在 tests/ 内的命中数 ⇒ 期望全部 0（脚本见 §8.4）
 ```
 
@@ -664,9 +694,9 @@ grep -rEn 'Test(L0|L2|L3|L4|L5|L6|L7|L8|L9|L10|L11|T2|T4|T9|G8|ABI|IO|F13|Bench)
 ```bash
 cd /mnt/e/MiniMax/XF
 P='^[[:space:]]*(static[[:space:]]+)?(inline[[:space:]]+)?void[[:space:]]+Case[A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)[[:space:]]*$'
-grep -rhE "$P" tests/ --include=*.cpp | wc -l                                          # ⇒ 484
-grep -rhoE "$P" tests/ --include=*.cpp | grep -oE 'Case[A-Za-z0-9_]*' | sort -u | wc -l  # ⇒ 404
-grep -rhoE "$P" tests/ --include=*.cpp | grep -oE 'Case[A-Za-z0-9_]*' | sort | uniq -d | wc -l  # ⇒ 32 个重名
+grep -rhE "$P" tests/ --include=*.cpp | wc -l                                          # ⇒ 520
+grep -rhoE "$P" tests/ --include=*.cpp | grep -oE 'Case[A-Za-z0-9_]*' | sort -u | wc -l  # ⇒ 433
+grep -rhoE "$P" tests/ --include=*.cpp | grep -oE 'Case[A-Za-z0-9_]*' | sort | uniq -d | wc -l  # ⇒ 35 个重名
 ```
 
 ### 8.4 本文件的**自校验器**（逐行复算 + 引用解析）
@@ -675,13 +705,13 @@ grep -rhoE "$P" tests/ --include=*.cpp | grep -oE 'Case[A-Za-z0-9_]*' | sort | u
 cd /mnt/e/MiniMax/XF
 # 校验器（本次产出，非入库脚本；随本件落盘时附于临时目录）
 #   C1 覆盖：193 行全覆盖、无重复、顺序与表 B 一致
-#   C2 引用：96 处候选锚逐处核对「该 file:line 上确实是 void <名字>() 定义行」
-#   C3 待建：181 个拟名 token / 180 个互异拟名 与现有锚零冲突（集合交），且每个拟名都带断言描述
+#   C2 引用：92 处候选锚逐处核对「该 file:line 上确实是 void <名字>() 定义行」
+#   C3 待建：182 个拟名 token / 181 个互异拟名 与现有锚零冲突（集合交），且每个拟名都带断言描述
 #   C4 命令：每个非「不适用」行都带复算命令与备注
 # ⇒ 输出末行 VERIFY_RC=0 为通过（本次实测 VERIFY_RC=0）
 #
 # 另有「探针自检」两支：
-#   ① 待建行探针（127 行）：逐条实跑，核对备注里的命中数
+#   ① 待建行探针（131 行）：逐条实跑，核对备注里的命中数
 #      ⇒ 本次实测 PROBE_RC=0（FALSE_ZERO_CLAIMS=0 · UNSTATED_COUNT=0）
 #   ② ★ 扩展探针（全部 193 行）：区分「零断言探测」与「候选锚验证」两类命令
 #      ⇒ 本次实测 PROBE_ALL_RC=0（ZERO_PROBE_COUNT_MISMATCH=0）—— 详见 §8.7
@@ -692,7 +722,7 @@ cd /mnt/e/MiniMax/XF
 ```bash
 # 样例 1 —— 验证「候选锚存在」：F1-01 的候选 CaseElemInfo
 cd /mnt/e/MiniMax/XF && grep -rn 'void CaseElemInfo()' tests/ --include=*.cpp
-# ⇒ tests/Unit/TestCore.cpp:307:void CaseElemInfo()
+# ⇒ tests/Unit/TestCore.cpp:329:void CaseElemInfo()
 
 # 样例 2 —— 验证「该能力面零断言」：F5-01 的待建依据
 cd /mnt/e/MiniMax/XF && grep -rnF 'XfContact_' tests/ --include=*.cpp
@@ -707,22 +737,20 @@ cd /mnt/e/MiniMax/XF && grep -rnF 'XfFluid_BuildCells' tests/ --include=*.cpp
 
 | 口径 | 值 |
 |---|---|
-| 「待建」行数 | **127** |
-| 其探针命中数 = **0** 的行数 | **122** |
-| 其探针命中数 > **0** 的行数 | **5**（**全部**在备注中写明命中数与命中性质） |
+| 「待建」行数 | **131** |
+| 其探针命中数 = **0** 的行数 | **123** |
+| 其探针命中数 > **0** 的行数 | **8**（**全部**在备注中写明命中数与命中性质） |
 | **备注声称「0 命中」但实测非 0** 的行数 | **0**（`PROBE_RC=0`） |
 
-> ⇒ **这 5 行**（命中数与性质见备注）：**F1-13**（3 处：注释行 + 守卫内断言行 + 状态码登记表）·
-> **F7-02**（6 处：`XfFluid_BuildCells` 桩契约）· **F7-08**（6 处：`XfHeat_ViewFactor` 负路径）·
-> **F12-02**（2 处：`XfField_HaloExchange` 反向断言）· **F11-03**（1 处：`XF_CYCLEM_RAINFLOW` 枚举纪律）。
+⇒ **这 8 行**（命中数与性质见备注）：**F1-13**（3 处） · **F7-02**（6 处） · **F7-08**（6 处） · **F9-11**（49 处） · **F11-03**（1 处） · **F12-02**（2 处） · **F0-07**（2 处） · **F0-10**（1 处）。
 > ⚠ **F11-03 由 0 命中变为 1 命中**：本轮把该行命令的字面由 `Rainflow` 改为 **`RAINFLOW`**，
 > 使命令实返与备注所述（1 处）**一致**（原文大小写不一致 ⇒ 复算者照抄会误判，见 §7.2 的同类教训）。
 
 原始输出（可复现）：
 
 ```
-TODO_rows_zero_hit	122
-TODO_rows_nonzero_hit	5
+TODO_rows_zero_hit	123
+TODO_rows_nonzero_hit	8
 FALSE_ZERO_CLAIMS	0
 UNSTATED_COUNT	0
 PROBE_RC=0
@@ -733,10 +761,11 @@ PROBE_RC=0
 
 ### 8.7 ★ 扩展探针：**全部 193 行**的复算命令都实跑（本次实测）
 
-⇒ **为什么要有它**：§8.6 的探针只覆盖 **127 条「待建」行** ⇒ 「部分重指」的 54 行**从未被实跑核对**
+⇒ **为什么要有它**：§8.6 的探针只覆盖 **131 条「待建」行** ⇒ 「部分重指」的 51 行**从未被实跑核对**
 ⇒ ★ **本次复核实测到 1 处假零命中**：**F9-06** 的命令含 `XfTransient_AskEnergy`（实返 **8** 处），
 而备注原写「0 命中」⇒ **已订正**（备注改为写明 8 处 + `XfResult_EnergyCheck` / `XfMatl_EnergyCheck` **各 0 命中**）。
 ⇒ ⇒ 探针**已扩到全部 193 行**，并区分两类命令：
+> ⚠ **第 2 稿口径订正**：**9 条「不适用（`—`）」行的命令是「行定位」**（`grep -n 'F<n>-<nn>' txt/XF/18_功能覆盖矩阵.md`）⇒ **不是「能力面探测」** ⇒ ⇒ 本表把它们**单独计入 `rows_not_applicable_excluded`**、**不并入** `zero_probe_rows`；⇒ 否则「实返行数 > 0」会被误判成「备注未写明命中数」。
 
 | 命令类别 | 判据 | 判红条件 |
 |---|---|---|
@@ -747,8 +776,9 @@ PROBE_RC=0
 
 ```
 rows_total	193
-zero_probe_rows	129
-zero_probe_rows_with_0_hits	122
+rows_not_applicable_excluded	9
+zero_probe_rows	132
+zero_probe_rows_with_0_hits	123
 ---- ZERO-PROBE count mismatch (note count != real count) ----
 ZERO_PROBE_COUNT_MISMATCH	0
 ---- CANDIDATE-VERIFY rows whose note says '0 命中' (manual review only) ----
@@ -756,14 +786,13 @@ F9-01    hits=1  grep -rn 'void CaseBindAndView()' tests/ --include=*.cpp
 F9-05    hits=1  grep -rn 'void CaseRoundTripAndDeterminism()' tests/ --include=*.cpp
 F9-10    hits=1  grep -rn 'void CaseTensorInvariants()' tests/ --include=*.cpp
 F11-10   hits=1  grep -rn 'void CaseCriticalPlaneShear()' tests/ --include=*.cpp
-F13-09   hits=1  grep -rn 'void CaseDiag()' tests/ --include=*.cpp
 F0-03    hits=1  grep -rn 'void CaseAmgEstimateMemory()' tests/ --include=*.cpp
 F0-04    hits=1  grep -rn 'void CaseDiag()' tests/ --include=*.cpp
-CANDIDATE_WITH_ZERO_CLAIM	7
+CANDIDATE_WITH_ZERO_CLAIM	6
 PROBE_ALL_RC=0
 ```
 
-⚠ **上表 7 行「人工复核项」的复核结论（本次逐条实测）**：这些备注里的「0 命中」**均指向另一个已点名的断言对象**，
+⚠ **上表 6 行「人工复核项」的复核结论（本次逐条实测）**：这些备注里的「0 命中」**均指向另一个已点名的断言对象**，
 且该对象在 `tests/` 内**逐个实测为 0** ⇒ **均真、不是缺陷**：
 
 | 行 | 备注点名的「0 命中」对象 | 实测命中 |
@@ -772,9 +801,12 @@ PROBE_ALL_RC=0
 | F9-05 | `XfResult_` | **0** |
 | F9-10 | `Mises` | **0** |
 | F11-10 | `Fatemi` / `Socie` | **0 / 0** |
-| F13-09 | `XfDiag_SetSink` | **0** |
 | F0-03 | `XfMem_Quota` / `XfMem_SetLimit` | **0 / 0** |
 | F0-04 | `XF_CHECK` / `XF_PROPAGATE` / `XF_UNREACHABLE` | **0 / 0 / 0** |
+
+> ⇒ ★ **F13-09 已于第 2 稿退出本表**：它原先以「`XfDiag_SetSink` 在 tests/ 内 0 命中」入表，
+> ⇒ 现该符号**实为 2 处命中**（`tests/Unit/Elem/TestElemKernel.cpp:291` / `:297`）⇒ **不再是「0 命中」声明** ⇒
+> ⇒ F13-09 改列**候选二** `CaseCheckCapsSemanticsAndDeterminism`（sink 接收侧）并**移出**本表 ⇒ **本表由 7 行缩为 6 行**。
 
 ---
 
@@ -795,6 +827,9 @@ PROBE_ALL_RC=0
 | U11 | **本文件自身未经 `plancheck.py` 等门禁自检** | 未验证 | 见 U2 |
 | U12 | ~~正本 `18 篇` §1.4 的 `Case*` 计数（398）与本件实测（404）的偏差~~ | **已闭环** | ★ 上游已把该读数订正为 **484 行 / 互异名 404**（含带参 515 行 / 427 名）并补上口径 ⇒ **与本件实测逐字一致** ⇒ 本件此前报出的偏差**已不存在**（见 §7.0） |
 | U13 | **网格套件的守卫常量 `kCreateConnectivityPending` 入库后复测仍为 `true`** | 已复测 | ⇒ F1-13 的三个子项（退化 / 非流形 / 重复节点）**仍无有效断言** ⇒ 该行**仍判「待建」**；守卫何时改 `false` 由该批作者裁定（**不在本件写面**） |
+| U14 | **正本 `18 篇:69` 的 `Case*` 读数（484 / 404）已过期** | 已实测 · 需负责人落正本 | 本稿实测 **520** 行 / **433** 互异名（基线 HEAD `ef6a7e1`）⇒ 正本该读数仍钉在 `181bc97` ⇒ ⇒ **锚列规模组（193 / 184 / 183 / 0）仍逐字成立**，**只有 `Case*` 计数组过期** ⇒ 本件**不改正本** |
+| U15 | **本稿新增的「恒真断言不得当锚」判据（§2.2′）只实测到版本对账一族** | 部分主观 | 已逐字比对证明 2 处恒真（`tests/Unit/TestCore.cpp:387` 与 `:410`）；**其余 431 个 `Case*` 未逐个做恒真筛查** ⇒ ⇒ 本条**只禁**已实证的恒真断言，**未**推广为「全部 `Case*` 均已验非恒真」 |
+| U16 | **`CMakeLists.txt:154-157` 的注释与其所守护的断言互相矛盾**（**不在本件写面**，仅登记） | 已实测 | 注释称注入的 `PROJECT_VERSION_*` 与公共头宏是「两条独立事实」，但 `CMakeLists.txt:31-47` 的 `XF_HEADER_VERSION_*` **本身**解析自公共头、`:53-57` 喂给 `project()` ⇒ ⇒ 「独立」前提不成立 ⇒ ⇒ 详见 §2.2′ |
 
 ---
 
@@ -802,7 +837,7 @@ PROBE_ALL_RC=0
 
 ### 10.1 写面自检
 
-- ✅ **唯一写入** = `docs/DEFECTS/evidence/cov_anchor_remap.md`（新建）。
+- ✅ **唯一写入** = `docs/DEFECTS/evidence/cov_anchor_remap.md`（★ **第 2 稿为「就地刷新」**：该文件在基线 HEAD `ef6a7e1` **已存在**（由提交 `7268665` 入库），故本稿是**更新**而非新建 ⇒ 见 §12）。
 - ✅ 未改 `txt/XF/**`（正本）、`tests/**`、`src/**`、`include/**`、`tools/**`、
   `docs/BACKLOG/queue.json`、`docs/DEFECTS/evidence/README.md`。
 - ✅ 未 `git add` / `git commit` / `git push` / `git stash`。
@@ -811,11 +846,12 @@ PROBE_ALL_RC=0
 ### 10.2 产物自检
 
 - ✅ **193/193 行全覆盖**，顺序与表 B 一致（校验器 C1 通过）。
-- ✅ **96 处候选锚引用逐处核对**：该 `file:line` 上**确实**是 `void <名字>()` 定义行（校验器 C2 通过 ⇒ **零编造**）。
-- ✅ **181 个待建名与现有 404 个 `Case*` 名字零冲突**（校验器 C3 通过 ⇒ 「待建」确实**尚不存在**）。
+- ✅ **92 处候选锚引用逐处核对**：该 `file:line` 上**确实**是 `void <名字>()` 定义行（校验器 C2 通过 ⇒ **零编造**）。
+- ✅ **182 个待建名与现有 433 个 `Case*` 名字零冲突**（校验器 C3 通过 ⇒ 「待建」确实**尚不存在**）。
 - ✅ 每个非「不适用」行都带**至少一条复算命令**与**择一依据/备注**（校验器 C4 通过）。
 - ✅ 多候选行**均列出候选集 + 择一依据**，**未**「猜一个就写上」。
-- ✅ 反向证据（§2.2 的两处 `XF_NOT_IMPLEMENTED` 断言）**未被**当成锚。
+- ✅ 反向证据（§2.2 的**五处** `XF_NOT_IMPLEMENTED` / 批次外声明）**未被**当成锚（第 1 稿的 3 处误用已在第 2 稿移出候选列）。
+- ✅ **恒真断言**（§2.2′，2 处）**未被**当成锚。
 - ✅ **每条「0 命中」都实跑验证过**（探针自检 `PROBE_RC=0`）⇒ 无「没搜对却写成 0 命中」的假断言。
 - ✅ 每行的复算命令**不含裸 `|`**（多模式一律 `grep -rnE -e 'p1' -e 'p2'`）⇒ 表格列数不被撑破
   （**逐行复算器**复核：193 行**全部 8 列**，`E2E_RC=0`）。
@@ -831,8 +867,8 @@ PROBE_ALL_RC=0
 | `docs/BACKLOG/queue.json` · `AGENTS.md` · `README.md` · `tools/gen_stub.py` · `tools/unimplscan.py` · `docs/DEFECTS/**`（若干） | 并行任务的其它改动 |
 | `src/Core/Service/Mem.cpp` · `tests/Unit/Core/TestMemSized.cpp` | 并行任务的其它改动（已入库） |
 
-本文件的读数时点 = commit `7874e54`（网格核心批）+ 工作树余量
-（⚠ 见 §7.0：正本 `18 篇` §1.4 的 `Case*` 读数**已被上游订正为 484 / 404**，与本件**一致**）。
+本文件的读数时点 = commit `ef6a7e1`（第 1 稿的 `7874e54` + 其后 **13** 个触及 `tests/` 的提交）。
+⚠ 见 §7.0：正本 `18 篇:69` 的 `Case*` 读数仍为 **484 / 404**，**已过期**（本件实测 **520 / 433**）⇒ 需负责人落正本。
 ⚠ **因树在移动，本件的 `file:line` 是时点快照**；§4 每行的「复算命令」才是权威解析器。
 
 ---
@@ -840,5 +876,123 @@ PROBE_ALL_RC=0
 ## 11. 待登记的证据索引行（**供负责人登记到 `docs/DEFECTS/evidence/README.md`；本文件未改该索引**）
 
 ```markdown
-| `cov_anchor_remap.md` | **表 B「断言锚」列逐行重指映射（证据件）**：覆盖表 B **全部 193 行 / 183 个互异现锚**（**不是**上一轮的 52 行——52 是刷新覆盖行数）⇒ 现锚在 `tests/` 内 **0 命中**（实测）⇒ 逐行给出「现锚 → **实测存在**的 `Case*`（带 `file:line`）/ 待建（拟用名 + 断言内容）」：**重指 3 行 · 部分重指 54 行 · 待建 127 行 · 不适用 9 行**（锚列为 `—`）⇒ 引用锚 **96 处逐处核对存在**（零编造）· 待建名 token **181** 个 / **互异拟名 180** 个（`CaseModeRigidBoxFrequency` 被 F1-06 与 F6-05 共用）与现有 **404** 个 `Case*` **零冲突**（零参 `void Case*()` 口径 · 484 定义行 / 49 文件 / 含带参 515 行 427 名 · 时点 HEAD `7874e54`）· **193 行的复算命令已全部实跑**（扩展探针）⇒ 其中 **127 条待建行**的「0 命中」逐条验证（`FALSE_ZERO_CLAIMS=0`）⇒ 横向结论：**Form / Material / Element / IO / TopoOpt / Multiphysics / Script / CLI / Export 九个面契约已冻结但断言为零**（Mesh 面因并行任务落地 `tests/Unit/Mesh/TestMesh.cpp` 而**部分**覆盖）⇒ ★ **正本 `18 篇` §1.4 已按本件结论订正（裁定 222）⇒ 193 行 / 184 / 183 / 0 命中逐字互证成立**；其 `Case*` 读数**亦已被上游订正为 484 行 / 互异名 404**（含带参 515 / 427）⇒ **与本件逐字一致，无偏差** ⇒ 订正 `cov_refresh_stable.md` **3 处**已过时读数（`ArcLen` / `Prestress` 契约实存 · `halo` 现为 2 处反向证据）⇒ ★ 另报 **1 条测试侧缺陷线索**：`tests/Unit/TestCore.cpp` 的 `CaseStubContract` 期望 `XfMesh_Stats` → `XF_NOT_IMPLEMENTED`，而新落地实现返 `XF_BAD_PARAM` ⇒ **该线索已被并发任务采纳并订正**（裁定 228 ① · 期望改 `XF_BAD_PARAM` + 加严负路径 + 桩期纪律改挂 `XfMesh_AskFaceAdjacency`）⇒ **闭环** | —（队列项 `COV-REPOINT-ANCHORS`；尚无验收裁定） | ⚠ **反向证据不得当锚**：`XfField_HaloExchange` / `XfFluid_BuildCells` 两处断言的是「返 `XF_NOT_IMPLEMENTED`」⇒ **不得**用作 halo / CFD 的锚；⚠ **取证期间变动过的文件行号会漂移**（`tests/Unit/Mesh/**` 取证期间在途未入库、现已入库 `7874e54`）⇒ 复核请用各行「复算命令」重定位 |
+| `cov_anchor_remap.md` | **表 B「断言锚」列逐行重指映射（证据件）**：覆盖表 B **全部 193 行 / 183 个互异现锚**（**不是**上一轮的 52 行——52 是刷新覆盖行数）⇒ 现锚在 `tests/` 内 **0 命中**（实测）⇒ 逐行给出「现锚 → **实测存在**的 `Case*`（带 `file:line`）/ 待建（拟用名 + 断言内容）」：**重指 2 行 · 部分重指 51 行 · 待建 131 行 · 不适用 9 行**（锚列为 `—`）⇒ 引用锚 **92 处逐处核对存在**（零编造）· 待建名 token **182** 个 / **互异拟名 181** 个（`CaseModeRigidBoxFrequency` 被 F1-06 与 F6-05 共用）与现有 **433** 个 `Case*` **零冲突**（零参 `void Case*()` 口径 · 520 定义行 / 55 文件 / 含带参 551 行 456 名 · 时点 HEAD `ef6a7e1`）· **193 行的复算命令已全部实跑**（扩展探针）⇒ 其中 **127 条待建行**的「0 命中」逐条验证（`FALSE_ZERO_CLAIMS=0`）⇒ 横向结论：**Form / Material / Element / IO / TopoOpt / Multiphysics / Script / CLI / Export 九个面契约已冻结但断言为零**（Mesh 面因并行任务落地 `tests/Unit/Mesh/TestMesh.cpp` 而**部分**覆盖）⇒ ★ **正本 `18 篇` §1.4 已按本件结论订正（裁定 222）⇒ 193 行 / 184 / 183 / 0 命中逐字互证成立**；其 `Case*` 读数**亦已被上游订正为 484 行 / 互异名 404**（含带参 515 / 427）⇒ **与本件逐字一致，无偏差** ⇒ 订正 `cov_refresh_stable.md` **3 处**已过时读数（`ArcLen` / `Prestress` 契约实存 · `halo` 现为 2 处反向证据）⇒ ★ 另报 **1 条测试侧缺陷线索**：`tests/Unit/TestCore.cpp` 的 `CaseStubContract` 期望 `XfMesh_Stats` → `XF_NOT_IMPLEMENTED`，而新落地实现返 `XF_BAD_PARAM` ⇒ **该线索已被并发任务采纳并订正**（裁定 228 ① · 期望改 `XF_BAD_PARAM` + 加严负路径 + 桩期纪律改挂 `XfMesh_AskFaceAdjacency`）⇒ **闭环**；⇒ ★ **第 2 稿新增**：**「反向证据被写进候选列」3 处**（F6-01 / F6-04 / F0-07）+ **「恒真断言被当锚」3 处**（F0-10 / F13-01 / F13-04）⇒ **均已移出候选列并改判「待建」**；**新增正向候选 2 处**（F1-11 的 `CaseMeshMappingsDoNotCollide`、F13-09 的 `CaseCheckCapsSemanticsAndDeterminism`）；**订正 1 处假零命中**（F9-11：0 ⇒ 49）| —（队列项 `COV-REPOINT-ANCHORS`；尚无验收裁定） | ⚠ **反向证据不得当锚**：`XfField_HaloExchange` / `XfFluid_BuildCells` 两处断言的是「返 `XF_NOT_IMPLEMENTED`」⇒ **不得**用作 halo / CFD 的锚；⚠ **取证期间变动过的文件行号会漂移**（`tests/Unit/Mesh/**` 取证期间在途未入库、现已入库 `7874e54`）⇒ 复核请用各行「复算命令」重定位 |
 ```
+
+---
+
+## 12. 第 2 稿的刷新记录（**基线 HEAD `ef6a7e1`**）
+
+> ⚠ **本文件在基线 HEAD 已存在**（由提交 `7268665` 入库 · 844 行）⇒ **本稿是「就地刷新」，不是「新建」**。
+> ⇒ 本节登记本稿**相对第 1 稿**的全部改动与其依据（来源 · 范围口径 · 复算命令）。
+
+### 12.1 触发事由：树在移动
+
+- 第 1 稿读数时点 = commit `7874e54`（网格核心批）+ 工作树余量。
+- 本稿基线 = commit `ef6a7e1` ⇒ **其间 13 个提交触及 `tests/`**（`git log --oneline 7874e54..HEAD -- tests/`）：
+  `2778460`（版本三腿对账）· `82f1dd7`（Mem.h 散文）· `050a81c`（DofReorder 批次 1/2）· `13973fe`（xref_anchor）·
+  `103152c`（裁定 250/251/252）· `3196e71`（Mesh 三个纯默认值入口）· `7c68972`（S2-MESH-SYMMETRY）·
+  `7d85cd2`（Elem 族 vtable 注册侧）· `466a816` · `3ad2c63` · `bdfa7de` · `4380aee` · `0518ea6`。
+- ⇒ **`Case*` 定义数 484 → 520**（新增 **29** 个互异名），**含定义文件数 49 → 55**（新增 6 个套件）。
+- ⇒ **13 处已引用的 `file:line` 漂移**（见 §12.3 第 1 条与 §12.4）。
+
+### 12.2 6 个新套件与 29 个新 `Case*` 名（**实测**）
+
+| 新套件 | ctest 目标（`tests/CMakeLists.txt` 行号） | 该套件的新增用例名（**实测**） |
+|---|---|---|
+| `tests/Unit/Field/TestDofReorderA.cpp` | `unit_field_dofreorder_a`（`:71`） | **10**：`CaseBuildBijectivePermutation` · `CaseBuildRejectsNonBijective` · `CaseBuildRejectsBadParams` · `CaseVerifyDetectsBrokenTables` · `CaseMapSingleLookup` · `CaseMapRequiresVerified` · `CaseRemapListBatch` · `CaseRemapListNegativePaths` · `CaseBuildArenaOutOfMemory` · **`CaseMeshMappingsDoNotCollide`**（`:406`） |
+| `tests/Unit/Elem/TestElemKernel.cpp` | `unit_elem_kernel`（`:261`） | **5**：`CaseRegisterRejectsInvalid` · `CaseRegisterSucceedsAndDuplicateRejected` · `CaseAskVtableRejects` · `CaseCheckCapsBasics` · **`CaseCheckCapsSemanticsAndDeterminism`**（`:256`） |
+| `tests/Unit/Mesh/TestSymmetry.cpp` | `unit_mesh_symmetry`（`:280`） | **5**：`CaseProbeRejectsInvalid` · `CaseProbePaths` · `CaseVerifyPaths` · `CaseAskSymmetryBreaks` · `CaseNoHeapLeak` |
+| `tests/Unit/Mesh/TestQualityDefaults.cpp` | `unit_mesh_quality_defaults`（`:1497`） | **4**：`CaseDefaultsWritten` · `CaseNullRejects` · `CaseNoInputStructSizeGate` · `CaseThresholdOrdering` |
+| `tests/Unit/Mesh/TestRenumberDefaults.cpp` | `unit_mesh_renumber_defaults`（`:1507`） | **5**：`CaseDefaultsWritten` · `CaseNullRejects` · `CaseNoInputStructSizeGate` · `CaseArenaLeftUnset` · `CaseDeterministicNoStateCarry` |
+| `tests/Unit/Mesh/TestRepairDefaults.cpp` | `unit_mesh_repair_defaults`（`:1517`） | **2**：`CaseOracle` · `CaseNullParam` |
+| `tests/Unit/TestCore.cpp`（**既有**套件 `xf_tests_core`） | `unit_core` | **1**：`CaseVersionMatchesCMake`（`:410`） |
+
+⇒ ★ **守恒自检**：上表定义位点合计 **10 + 5 + 5 + 4 + 5 + 2 + 1 = 32** 处；
+**互异名 29** 个（差额 **3** = `CaseDefaultsWritten` / `CaseNullRejects` / `CaseNoInputStructSizeGate`
+各在 **2** 个文件里各定义一次 ⇒ 32 − 3 = **29** ✅ ⇒ **与 §1.2 的「404 → 433」增量 29 逐字吻合**。
+
+⇒ **29 个新名的复算命令**（来源 = `git` 两侧对比；范围口径 = 零参 `void Case*()` 互异名）：
+
+```bash
+cd /mnt/e/MiniMax/XF
+P='^[[:space:]]*(static[[:space:]]+)?(inline[[:space:]]+)?void[[:space:]]+Case[A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)[[:space:]]*$'
+git grep -h -E "$P" 7874e54 -- 'tests/*.cpp' 'tests/**/*.cpp' | grep -oE 'Case[A-Za-z0-9_]*' | sort -u > /tmp/old_names.txt
+grep -rhoE "$P" tests/ --include=*.cpp | grep -oE 'Case[A-Za-z0-9_]*' | sort -u > /tmp/new_names.txt
+comm -13 /tmp/old_names.txt /tmp/new_names.txt | wc -l      # ⇒ 29
+comm -13 /tmp/old_names.txt /tmp/new_names.txt              # ⇒ 29 个名字本身
+```
+
+### 12.3 本稿的**行级**改动（逐条可复算）
+
+| # | 改动 | 依据（实测） | 复算命令 |
+|---|---|---|---|
+| 1 | **13 处 `file:line` 重新定位** | 行号漂移（`TestCore.cpp` 7 处 + `TestGateCounterexamples.cpp` 1 处 + 同一 `TestCore.cpp` 引用在多行复现） | 见 §12.4 的定位脚本 ⇒ 落盘后 `STALE_CITATIONS = 0` |
+| 1b | **候选列引用数 96 → 92**（−6 移出 + 2 新增）· **互异候选名 66 → 64** · 备注列引用 1 → 6 | 同口径复算（只算 §4「候选真实锚」列） | §12.4 的脚本（把范围收到 §4 候选列） |
+| 2 | **F0-07：部分重指 → 待建** | 其唯一候选 `CaseStubFailureSemantics` 断言 `XfField_HaloExchange` 返 `XF_NOT_IMPLEMENTED` ⇒ **反向证据**（§2.2） | `grep -rnF 'Halo' tests/ --include=*.cpp` ⇒ 2 |
+| 3 | **F6-01：移出 `CaseRunStepBackendNotWired`** | 该用例断言 `XfAnalysis_RunStep` 返 `XF_NOT_IMPLEMENTED` ⇒ **反向证据**（§2.2） | `grep -rn 'void CaseRunStepBackendNotWired' tests/ --include=*.cpp` |
+| 4 | **F6-04：移出 `CaseArclenNeverUseArclen`** | 该用例断言**不用**弧长 ⇒ **反向证据**（§2.2） | `grep -rn 'void CaseArclenNeverUseArclen' tests/ --include=*.cpp` |
+| 5 | **F0-10：重指 → 待建** | 唯一候选的 ABI 断言与 `include/XF/XF.h:57` **逐字相同** ⇒ **恒真**（§2.2′） | 见 §2.2′ 的 `diff` 命令 |
+| 6 | **F13-01 / F13-04：部分重指 → 待建** | 同上（唯一候选恒真） | 同上 |
+| 7 | **F1-11：候选集 +1**（`CaseMeshMappingsDoNotCollide`） | 该用例独立复现「结构 3/节点 + 温度 1/节点两条映射」且**不受**网格套件的 `kCreateConnectivityPending` 守卫 | `grep -rn 'void CaseMeshMappingsDoNotCollide' tests/ --include=*.cpp` |
+| 8 | **F1-11：待建拟名 `CaseMeshDofMapNoDuplicateNumbering` → `CaseMeshDofMapPerNumberNoDuplicate`** | 前者语义已部分被候选三覆盖（合并总数双射），新名区分「**逐位**核对编号集合」 | `grep -rn 'CaseMeshDofMapNoDuplicateNumbering' tests/ --include=*.cpp` ⇒ 0（改名不撞车） |
+| 9 | **F13-09：候选集 +1**（`CaseCheckCapsSemanticsAndDeterminism`）+ 订正「0 命中」 | `XfDiag_SetSink` 现为 **2** 处命中（`tests/Unit/Elem/TestElemKernel.cpp:291` / `:297`） | `grep -rnF 'XfDiag_SetSink' tests/ --include=*.cpp` ⇒ 2 |
+| 10 | **F9-11：订正假零命中「0 处」→「49 处」** | `grep -rnE -e 'XfDerived_' -e 'XfDofPerm_' -e 'XfDofSubset_' tests/ --include=*.cpp` ⇒ 49（其中 `Case*` 定义行 **0**） | 同左 |
+| 11 | **§3.2 公共面对照表刷新**（27 个口径中 6 个变） | 见 §3.2 口径注 | `grep -rcE '\bXf<前缀>[A-Za-z0-9_]*' include/XF --include=*.h`（逐前缀，§3.2 已给） |
+| 12 | **§1.2 / §3.1 / §5.1 / §8 的规模数字全部刷新** | 484→520 · 49→55 · 404→433 · 32→35 · 181→182 · 180→181 · 127→131 · 96→92 | §8.3 的命令 |
+| 13 | **`tests/CMakeLists.txt:111` → `:124`** | `add_test(NAME unit_mesh …)` 现行行号 | `grep -n 'add_test(NAME unit_mesh ' tests/CMakeLists.txt` ⇒ 124 |
+
+### 12.4 行号漂移的定位脚本（**可复算**）
+
+```bash
+cd /mnt/e/MiniMax/XF
+# 取出本文档 §4 中全部 `Case*`（`file:line`）引用，逐处核对「该行确实是 void <名字>() 定义行」
+# 并打印「引用行号 ⇒ 现行行号」的对照
+python3 - <<'PY'
+import re, pathlib
+DEF = re.compile(r"^\s*(?:static\s+|inline\s+)*void\s+(Case[A-Za-z0-9_]*)\s*\(\s*\)\s*(?:\{)?\s*$")
+defs = {}
+for p in sorted(pathlib.Path("tests").rglob("*.cpp")):
+    for n, tl in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        m = DEF.match(tl)
+        if m:
+            defs.setdefault(m.group(1), []).append((str(p), n))
+md = pathlib.Path("docs/DEFECTS/evidence/cov_anchor_remap.md").read_text(encoding="utf-8")
+stale = 0
+for cm in re.finditer(r"`(Case[A-Za-z0-9_]+)`[^|]*?`([^`]+):(\d+)`", md):
+    name, path, line = cm.group(1), cm.group(2), int(cm.group(3))
+    c = [x for x in defs.get(name, []) if x[0] == path] or defs.get(name, [])
+    if c and (c[0][0] != path or c[0][1] != line):
+        stale += 1
+        print("%s: %s:%d -> %s:%d" % (name, path, line, c[0][0], c[0][1]))
+print("STALE_CITATIONS =", stale)
+PY
+# ⇒ 第 2 稿落盘后 STALE_CITATIONS = 0（第 1 稿为 13）
+```
+
+### 12.6 ★ 主树工作区的**在途漂移**（复核须知；本稿落盘时实测）
+
+本件的读数基线 = **HEAD `ef6a7e1`**（隔离副本 `/tmp/xf-covanchor/wt`）⇒ 本件所有 `file:line` 都是**该基线的快照**。
+★ **本稿落盘时，主树工作区已有并行任务的未提交改动** ⇒ 实测对照：
+
+| 口径 | HEAD `ef6a7e1`（本件基线） | 主树工作区（落盘时快照） |
+|---|---|---|
+| `Case*` 定义行 | **520** | **530** |
+| 含定义文件数 | **55** | **55** |
+| 互异名 | **433** | **443** |
+| 本件 **92** 处候选引用中**行号已漂移**的 | — | **1**（`CaseMeshMappingsDoNotCollide`：`tests/Unit/Field/TestDofReorderA.cpp:406` → **`:415`**） |
+| 本件 **92** 个候选名在主树工作区**缺失**的 | — | **0** |
+
+⇒ ⇒ **本件的锚「身份」在主树工作区全部仍然成立**（92 个候选名一个不缺）⇒ ⇒ **只有 1 处行号需要重新定位**。
+⇒ ⇒ **复核请直接跑 §4 每行的「复算命令」**（那是本件的**权威解析器**）。
+⇒ ⚠ 若负责人要在**主树工作区**落正本，该行建议写成 **`:415`**（或用复算命令现取），以免复核者按 `:406` 扑空。
+
+**复算命令**：`grep -rn 'void CaseMeshMappingsDoNotCollide' tests/ --include=*.cpp`
+
+### 12.5 本稿**未**做的事（如实列出）
+
+- ❌ 未改 `txt/XF/**`（正本）⇒ 正本 `18 篇:69` 的 `Case*` 读数仍为 484 / 404（**已过期**，见 §9 U14）。
+- ❌ 未改 `tests/**` / `src/**` / `include/**` / `tools/**` / `docs/BACKLOG/queue.json` / `docs/DEFECTS/evidence/README.md`。
+- ❌ 未编译、未跑 `ctest`、未跑任何门禁脚本 ⇒ **§2.2′ 的「恒真」判定是源码逐字比对，不是运行结果**。
+- ❌ 未 `git add` / `git commit` / `git push` / `git stash` / `git checkout` / `git restore`。
+- ❌ 未逐个筛查其余 431 个 `Case*` 是否恒真（见 §9 U15）。
