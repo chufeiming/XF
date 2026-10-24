@@ -1422,3 +1422,39 @@ else()
         "不会注册为 CTest 用例。这**不会**让构建失败，但意味着本地少了这些门禁"
         "——请在 CI 中补齐。")
 endif()
+
+# ── L3 Mesh 三个「纯默认值」入口单测（Q1 / R1 批次 · 裁定 248 集成批）──────────
+# ✅ 2026-10-24 接线：`XfQuality_Defaults` / `XfRenumber_Defaults` / `XfRepair_Defaults`
+#    三个纯默认值入口由真实实现承担（各族其余入口仍需族前置 ⇒ 桩保留）。
+# ⚠ **判别力**：三套件均含**哨兵预填**断言（每个字段都必须被覆盖成默认值 ⇒
+#    只写一半字段即露馅）+ **NULL 入参 ⇒ 出参逐字段未被改写**断言
+#    ⇒ 撤实现只留桩时必红（负责人独立复现的阳性对照：43/30 · 41/32 · 37/13）。
+add_executable(xf_tests_mesh_quality_defaults Unit/Mesh/TestQualityDefaults.cpp)
+target_link_libraries(xf_tests_mesh_quality_defaults PRIVATE xf_mesh xf_core)
+target_include_directories(xf_tests_mesh_quality_defaults PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_quality_defaults CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh_quality_defaults COMMAND xf_tests_mesh_quality_defaults)
+set_tests_properties(unit_mesh_quality_defaults PROPERTIES TIMEOUT 900)
+
+add_executable(xf_tests_mesh_renumber_defaults Unit/Mesh/TestRenumberDefaults.cpp)
+target_link_libraries(xf_tests_mesh_renumber_defaults PRIVATE xf_mesh xf_core)
+target_include_directories(xf_tests_mesh_renumber_defaults PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_renumber_defaults CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh_renumber_defaults COMMAND xf_tests_mesh_renumber_defaults)
+set_tests_properties(unit_mesh_renumber_defaults PROPERTIES TIMEOUT 900)
+
+add_executable(xf_tests_mesh_repair_defaults Unit/Mesh/TestRepairDefaults.cpp)
+target_link_libraries(xf_tests_mesh_repair_defaults PRIVATE xf_mesh xf_math xf_core)
+target_include_directories(xf_tests_mesh_repair_defaults PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_repair_defaults CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh_repair_defaults COMMAND xf_tests_mesh_repair_defaults)
+set_tests_properties(unit_mesh_repair_defaults PROPERTIES TIMEOUT 900)

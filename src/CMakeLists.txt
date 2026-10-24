@@ -189,8 +189,11 @@ xf_add_library(xf_mesh SOURCES
     Mesh/Mesh/MeshDof.cpp
     Mesh/Mesh/MeshQuery.cpp
     Mesh/Mesh/Stub.cpp
+    Mesh/Quality/QualityDefaults.cpp
     Mesh/Quality/Stub.cpp
+    Mesh/Renumber/RenumberDefaults.cpp
     Mesh/Renumber/Stub.cpp
+    Mesh/Repair/RepairDefaults.cpp
     Mesh/Repair/Stub.cpp
     Mesh/Sew/Stub.cpp
     Mesh/Symmetry/SymmetryApi.cpp
