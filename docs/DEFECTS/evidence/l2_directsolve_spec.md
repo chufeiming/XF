@@ -366,6 +366,13 @@ L2 要以场承载它们 ⇒ 只能调 `XfField_BindData` 自造场 ⇒ `Core/Fi
 **公共头独立语法检查**（`-fsyntax-only`），**根本不跑测试** ⇒ 建议改为 `ctest -R solver_agreement`（或同时保留 hdrcheck 作为附加）。
 （`tools/verify/run_l2.sh` 亦然：它编的是 `build/wip-linalg/` 的工作副本，**不是**受管的 `src/Linalg/` ⇒ 现状已滞后。）
 
+> ⚠ **2026-10-24 已订正**（裁定 255 ④）：上一句是**订正前**的实况（保留原文，不改写历史）⇒ 该脚本现改指受管源码
+> `src/Linalg/Sparse/Csr.cpp` · `src/Linalg/Oper/Oper.cpp` · `src/Linalg/Ordering/Ordering.cpp` +
+> `tests/Unit/Linalg/TestSparse.cpp`，旗串增 `-Isrc/Linalg`（私有头 `src/Linalg/LinalgInternal.h`），
+> 链接行增 `src/Core/Service/Field.cpp`（`XfField_View` / `XfField_ViewMut`）⇒ **复算口径逐字节不变**
+> （输出 md5 = `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0`）⇒ 证据：
+> `docs/DEFECTS/evidence/run_l2_fix_report.md`。
+
 ---
 
 ## 6. 风险与未决项
@@ -423,6 +430,9 @@ L2 要以场承载它们 ⇒ 只能调 `XfField_BindData` 自造场 ⇒ `Core/Fi
 - `src/Linalg/Backend/Stub.cpp`（9 个入口全为桩）、`src/Core/Service/Status.cpp` 的 `XfStatus_Severity` 逐码登记；
 - `docs/BACKLOG/queue.json` 全 20 项（`GATE-UNI`=blocked/`OPER-HANDLE-IMPL`=blocked/`DENSE-CONTRACT`=ready 等）；
 - `docs/DEFECTS/README.md`、`docs/DEFECTS/evidence/README.md`、`tools/verify/{hdrcheck,run_l2}.sh`、`tests/CMakeLists.txt`；
+  - ⚠ **2026-10-24 补注**：上列 `tools/verify/run_l2.sh` 已按裁定 255 ④ 改指受管源码 `src/Linalg/**` +
+    `tests/Unit/Linalg/TestSparse.cpp`（旗串增 `-Isrc/Linalg`；链接行增 `src/Core/Service/Field.cpp`）
+    ⇒ 该脚本**自足且可复现** ⇒ 「它编的是工作副本」这一观察**已失效**（原文保留，不改写）。
 - `tools/depscan.py`（D001/D002/D003 的真实口径）、`tools/plancheck.py`（**实跑：140 文件 / 1 处发现，且该处属在飞的 `Eigen.cpp`**）;
 - `docs/ABI/XF_0.2.0-abi.txt`（`XfMat_Solve`/`XfMat_Factorize` 已在快照内 ⇒ 改签名 = 破坏性变更）；
 - `txt/XF/04 篇`（§6、§7、§10、§11、§12、§14、§15、附录 A）、`txt/XF/20 篇`（R-003/004/014/016/021/024/026/027/028/031/034）、

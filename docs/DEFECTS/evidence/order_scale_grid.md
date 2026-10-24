@@ -14,7 +14,7 @@
 | 构建/运行 | `wsl -d Ubuntu-26.04 -- bash -lc "bash /mnt/e/MiniMax/XF/build/order_scale_grid/run.sh"` |
 | 被测库 | `build/dev/src/libxf_linalg.a` + `libxf_math.a` + `libxf_core.a` |
 | 库新鲜度 | `libxf_linalg.a` mtime **2026-10-20 22:42:20** 晚于 `src/Linalg/Ordering/Ordering.cpp` mtime **2026-10-20 05:40:27** ⇒ 库含当前实现 |
-| 旗串 | `-std=c++20 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wdouble-promotion -Wcast-qual -Wcast-align -Wold-style-cast -Woverloaded-virtual -Wredundant-decls -Wnon-virtual-dtor -Wnull-dereference -Wformat=2 -Wundef -Werror`（同仓内 CMake Dev 配置 + `tools/verify/run_l2.sh` 严格集）⇒ **编译零告警** |
+| 旗串 | `-std=c++20 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wdouble-promotion -Wcast-qual -Wcast-align -Wold-style-cast -Woverloaded-virtual -Wredundant-decls -Wnon-virtual-dtor -Wnull-dereference -Wformat=2 -Wundef -Werror`（同仓内 CMake Dev 配置 + `tools/verify/run_l2.sh` 严格集）⇒ **编译零告警** ⚠ **2026-10-24 订正**（裁定 255 ④）：`tools/verify/run_l2.sh` 的**实际**严格集是 `-std=c++20 -Iinclude -Isrc -Isrc/Linalg -Itests/Framework -Wall -Wextra -Werror -Wconversion -Wold-style-cast -Wcast-qual -Wdouble-promotion` ⇒ **本行所列是其超集**（「严格集」≠「全集」）；其中 `-Isrc/Linalg` 系本批**新增**（私有头 `src/Linalg/LinalgInternal.h`） |
 | 运行环境 | WSL Ubuntu-26.04 / g++ / 单线程（排序实现本身即单线程） |
 
 **判据口径（本报告只验证、不改判据）** —— 逐字取自 `docs/DEFECTS/D-02-linalg-sparse-three-defects.md`：

@@ -380,6 +380,8 @@ Apply 后 ‖(PAPᵀ)(Px) − Ax‖∞ = 8.882e-16
 [LinalgSparse] asserts=1103 failed=0
 ```
 
+> ⚠ **口径标注（2026-10-24 补 · 裁定 255 ⑤）**：本节读数是 **ND 修复之前的当时快照**（历史数字**原样保留**，不改写）⇒ **当前值见 §6.2 实测表 / §6.4 基线重登记（979→758 · 96→95 · `0xce69f903193f8ce5`→`0xc83c137b135bb945`）/ §6.6 生效判据表**（ND = `nnz(L) 758` · 带宽 `95` · 指纹 `0xc83c137b135bb945`；§6.5「仍开放」亦记 ND 带宽 95）⇒ 复现命令：`bash tools/verify/run_l2.sh`（2026-10-24 修正批后输出 md5 = `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0`；commit 待负责人统一落库）⇒ 证据：`docs/DEFECTS/evidence/run_l2_fix_report.md`。
+
 **判据按 4.2 分层**：RCM 走带宽判据；AMD/COLAMD/ND 走填充判据
 （`nnz(L) < 1009`）。实测带宽照常打印，未掩盖。
 

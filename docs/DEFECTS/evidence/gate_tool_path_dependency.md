@@ -467,15 +467,30 @@ wsl -e bash -lc 'cd /mnt/e/MiniMax/XF && bash build/_w19_scan.sh'
   tools/verify/demo/run_demo_solver.sh:70 F1完整相对路径       OUT_DIR/run2.txt
   tools/verify/demo/run_demo_solver.sh:73 F1完整相对路径       OUT_DIR/run2.txt
   tools/verify/demo/run_demo_solver.sh:73 F1完整相对路径       OUT_DIR/run2.txt
-  tools/verify/run_l2.sh:10          F1完整相对路径       src/Core/Service/Diag.cpp
-  tools/verify/run_l2.sh:10          F1完整相对路径       src/Core/Service/Handle.cpp
-  tools/verify/run_l2.sh:7           F1完整相对路径       build/wip-linalg/Csr.cpp
-  tools/verify/run_l2.sh:7           F1完整相对路径       build/wip-linalg/Oper.cpp
-  tools/verify/run_l2.sh:8           F1完整相对路径       build/wip-linalg/Ordering.cpp
-  tools/verify/run_l2.sh:8           F1完整相对路径       build/wip-linalg/TestSparse.cpp
-  tools/verify/run_l2.sh:9           F1完整相对路径       src/Core/Service/Mem.cpp
-  tools/verify/run_l2.sh:9           F1完整相对路径       src/Core/Service/Status.cpp
+  tools/verify/run_l2.sh:23          F1完整相对路径       src/Linalg/Oper/Oper.cpp
+  tools/verify/run_l2.sh:23          F1完整相对路径       src/Linalg/Sparse/Csr.cpp
+  tools/verify/run_l2.sh:24          F1完整相对路径       src/Linalg/Ordering/Ordering.cpp
+  tools/verify/run_l2.sh:24          F1完整相对路径       tests/Unit/Linalg/TestSparse.cpp
+  tools/verify/run_l2.sh:25          F1完整相对路径       src/Core/Service/Mem.cpp
+  tools/verify/run_l2.sh:25          F1完整相对路径       src/Core/Service/Status.cpp
+  tools/verify/run_l2.sh:26          F1完整相对路径       src/Core/Service/Diag.cpp
+  tools/verify/run_l2.sh:26          F1完整相对路径       src/Core/Service/Handle.cpp
+  tools/verify/run_l2.sh:27          F1完整相对路径       src/Core/Service/Field.cpp
 ```
+
+> ⚠ **2026-10-24 定向复扫（裁定 255 ④ 修正批）**：上面 `tools/verify/run_l2.sh` 的 **9 行**是
+> **本批修正之后**的实测输出（量具 A = `build/_w19_scan_paths.py` + `_w19_catalog.sh` 的 `[A]` 段
+> **同一 awk/sort 口径**）⇒ 与 2026-10-22 快照的 **8 行**相比：编译行改指受管源码
+> `src/Linalg/Sparse/Csr.cpp` · `src/Linalg/Oper/Oper.cpp` · `src/Linalg/Ordering/Ordering.cpp` +
+> `tests/Unit/Linalg/TestSparse.cpp`，链接行增 `src/Core/Service/Field.cpp`
+> ⇒ ★ **旧副本路径 `build/wip-linalg/*.cpp` 已全部消失**（原 4 行 → 现 4 行受管路径 + 1 行新链接源）。
+> 复算命令：`python3 build/_w19_scan_paths.py . > /tmp/tsv`，再按 `_w19_catalog.sh` 的 `[A]` 段 awk
+> 过滤 `tools/verify/run_l2.sh`。
+> ★ 本批**只定向复扫本文件**：下方 `[B]` 聚合表仍是 2026-10-22 的**全量快照**（`tools/verify/` 下其它
+> 文件在 2026-10-24 有改动 ⇒ 全量重生成会把他人写面卷进来 ⇒ 不在本批写面）。
+> 另：量具**只为含路径字面量的段出行** ⇒ 旧脚本的注释段无字面量 ⇒ 它当年**不在 `[B]` 表里**；
+> 修正后本文件注释段含字面量 ⇒ 下次全量重扫会新增一行
+> `tools/verify/run_l2.sh  7 条   (其中 F1 完整相对路径去重 2 个)`。
 
 **`comment` / `docstr` 段逐文件聚合**（`build/_w19_catalog.sh` 的 `[B]` 段，**逐字**）：
 
