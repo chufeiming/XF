@@ -207,17 +207,17 @@ def collect_ledgers(root: pathlib.Path) -> tuple[dict[str, set[int]], dict[str, 
 
 
 def iter_repo_files(root: pathlib.Path):
-    """遍历仓库文件（跳过 build/ 与 .git/）。"""
+    """遍历仓库文件（跳过 build/ 与 .git/ 与**仓内工作副本**目录）。"""
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = os.path.relpath(dirpath, root).replace(os.sep, "/")
         if rel_dir == ".":
             dirnames[:] = [d for d in dirnames if d not in ("build", ".git")]
+        # ⚠ **仓内工作副本**（`.probe/` 或 linked worktree）不是受管面 ⇒ 不进扫描面
+        dirnames[:] = [d for d in dirnames if not _skip_work_copy(root, dirpath, d)]
         for fn in sorted(filenames):
             full = pathlib.Path(dirpath) / fn
             rel = _rel(full, root)
-            if rel in EXCLUDED:
-                continue
-            if rel.startswith("build/") or "/build/" in rel:
+            if rel in EXCLUDED or rel.startswith("build/") or "/build/" in rel:
                 continue
             yield rel, full
 
@@ -565,7 +565,60 @@ def main() -> int:
         print("ruling_ref_check: 台账缺失：%s（门禁不可用）" % D10_LEDGER,
               file=sys.stderr)
         return 2
-    return run(root, strict=args.strict, report=args.report)
+    code = run(root, strict=args.strict, report=args.report)
+    _report_work_copies()
+    return code
+
+
+# ── 仓内工作副本排除（`.probe/` 等）────────────────────────────────────────
+# ⚠ **先例**：`tools/lint.py` 早已排除路径含 `.probe` 的文件 ⇒ 本门禁同款处置
+#   （先例**不等于**结论 ⇒ 本文件**单独自证**：见下方「验收证据」）。
+# ⚠ **只排除副本，不放宽任何真树判据**：阈值 / 集合 / 规则一条未动；本处置
+#   只在**目录层**剪掉「同一 commit 的第二份拷贝」⇒ 真树覆盖**逐字不变**。
+WORK_COPY_DIRS = (".probe",)
+_SKIPPED_WORK_COPIES: dict[str, str] = {}
+
+
+def _skip_work_copy(root: pathlib.Path, dirpath: str, name: str) -> bool:
+    """`dirpath/name` 是否为**仓内工作副本**目录 ⇒ 是则不进扫描面。
+
+    两条判据（**只认副本**，不猜测、不放宽任何真树判据）：
+      ① **目录名**在 `WORK_COPY_DIRS` 内（`.probe` —— 先例：`tools/lint.py`）；
+      ② 目录内含 `.git` **文件**（linked worktree 的签名 ⇒ 与目录名无关 ⇒
+         覆盖「其它工作副本目录」，如 `.probe/<任务>/wt`）。
+    ⚠ **只作用于子目录**：扫描根本身**不判**（扫描根可能就是一个 worktree）。
+    """
+    cand = pathlib.Path(dirpath) / name
+    reason = ""
+    if name in WORK_COPY_DIRS:
+        reason = "目录名 %s（先例：`tools/lint.py` 的同名排除）" % name
+    else:
+        marker = cand / ".git"
+        if marker.is_file():
+            try:
+                head = marker.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                head = ""
+            if head.startswith("gitdir:"):
+                reason = "linked worktree（`.git` 是文件 ⇒ 工作副本根）"
+    if not reason:
+        return False
+    rel = os.path.relpath(cand, root).replace(os.sep, "/")
+    _SKIPPED_WORK_COPIES.setdefault(rel, reason)
+    return True
+
+
+def _report_work_copies() -> None:
+    """打印被跳过的仓内工作副本目录（**可审计**：一眼看出跳过了哪些目录）。
+
+    ⚠ **无副本时一个字都不打印** ⇒ 真树的输出与既有**逐字一致**。
+    """
+    if not _SKIPPED_WORK_COPIES:
+        return
+    print("ruling_ref_check: 跳过仓内工作副本 %d 个目录"
+          "（**不属于受管面** ⇒ 不进扫描面）：" % len(_SKIPPED_WORK_COPIES))
+    for rel in sorted(_SKIPPED_WORK_COPIES):
+        print("  [跳过] %s —— %s" % (rel, _SKIPPED_WORK_COPIES[rel]))
 
 
 if __name__ == "__main__":
