@@ -54,9 +54,14 @@
  *                        ⚠ 均为**修正**而非新增能力，仍属 0.1.0 的 B2 批次。
  *      2026-10-19  rev3  **转发化**（实施 ADR-0025）：①新增依赖 `core/field`；
  *                        ②`XfField_Data` 改为转发 L0 的 `XfField_View`，
- *                        实现移入 `src/Field/Data/Field.cpp`（真实实现，
+ *                        实现移入 `src/Field/Field/FieldCore.cpp`（真实实现，
  *                        不再是桩）；③**未新增、未删除任何入口**，
  *                        既有签名逐字未动（ADR-0016：已冻结头只增不改）。
+ *      2026-10-24  rev4  **新建「失败矩阵」块**（`00 篇 §1.3`；G14 批次
+ *                        `S2-FAILMATRIX-BATCH`）：7 个入口逐行列码（散文承诺 +
+ *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性；另订正 rev3
+ *                        的实现路径字面（原路径**不存在**）⇒ **行数未变**
  *============================================================================*/
 #ifndef XF_FIELD_FIELD_H
 #define XF_FIELD_FIELD_H
@@ -186,6 +191,44 @@ XfStatus XfField_Norm(XfField field, int32_t order, double* value);
  * @param[in] field 场句柄；空句柄为无操作。
  */
 void XfField_Destroy(XfField field);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14 批次 `S2-FAILMATRIX-BATCH` 新建块）
+ *
+ *   入口                    失败状态码                                                       出参
+ *   --------------------- ----------------------------------------------------------- ---------
+ *   XfField_Create        XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OOM                  保持原值
+ *   XfField_Data          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_STALE_HANDLE         保持原值
+ *   XfField_AskSpec       XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfField_DomainRange   XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfField_HaloExchange  XF_NOT_IMPLEMENTED / XF_INVALID_DATA                        本入口不出参
+ *   XfField_Clone         XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfField_Norm          XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   --------------------- ----------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
+ *    本头各入口的失败路径**一律不写出参**（`XfField_Create` 失败时 `field` 保持
+ *    调用方原值；`XfField_Data` 失败时 `data` 保持原值）。
+ *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 是本头当前的事实**：本头 8 个入口中**仅 `XfField_Data`
+ *    已有真实实现**（`src/Field/Field/FieldCore.cpp`，转发 L0 的 `XfField_View`），其余
+ *    7 个仍是生成桩（`src/Field/Field/Stub.cpp`，恒返该码）⇒ 表中列它是**面向未来的
+ *    正确写法**（桩换成真实实现后该码即退场，**不删码**——删属改契约）。
+ *  · `XF_STALE_HANDLE` = 场句柄**未绑定数据段**（`XfField_Data`）；`XF_OOM` = 内存不足
+ *    （`XfField_Create`）；`XF_INVALID_DATA` = 通信未完成（`XfField_HaloExchange`）——
+ *    **这会破坏确定性**，属错误（数值失败 ≠ 内核失败）；`XF_BAD_PARAM` = 参数本身非法
+ *    （`arena`/`field`/`dst` 为 NULL、`spec` 非法、`order` 越界、域号越界）。
+ *  · ⚠ **`XfField_HaloExchange` 不列 `XF_BAD_PARAM`**：其 `@return` **只承诺**
+ *    `XF_INVALID_DATA`（散文未提该码）⇒ 按「**只有 `@return` 散文算承诺**」的口径不列
+ *    ⇒ **提请负责人确认是否补写**（本批**不改散文**）。
+ *  · `XfField_HaloExchange` **没有出参** ⇒ 该行出参列记「本入口不出参」；
+ *    `XfField_Destroy` 是 **`void` 入口**：**没有失败码**（空句柄 = 无操作）⇒
+ *    **不进本表**（`Linalg/Sparse.h` 的 `XfMat_Destroy` 同款处置：void 入口一律不入
+ *    失败矩阵）。
+ *  · 本表**不列** `XF_OK`（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

@@ -69,6 +69,10 @@
  *                           XfMesh_AskFaceAdjacency）。
  *                        ⚠ 上述均为**修正**而非新增能力，故仍属 0.1.0 的
  *                          B2 批次，不触发 minor 递增。
+ *      2026-10-24  rev5  **新建「失败矩阵」块**（`00 篇 §1.3`；G14 批次
+ *                        `S2-FAILMATRIX-BATCH`）：8 个入口逐行列码（散文承诺 +
+ *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性
  *============================================================================*/
 #ifndef XF_MESH_MESH_H
 #define XF_MESH_MESH_H
@@ -294,6 +298,53 @@ void XfMesh_Destroy(XfMesh mesh);
  */
 XfStatus XfMesh_AskFaceAdjacency(XfMesh mesh, const int64_t** rowPtr,
                                  const int64_t** faceElem, int64_t* faceElemNums);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14 批次 `S2-FAILMATRIX-BATCH` 新建块）
+ *
+ *   入口                       失败状态码                                                       出参
+ *   ------------------------ ----------------------------------------------------------- ---------
+ *   XfElem_AskInfo           XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_Create            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE /    保持原值
+ *                            XF_MESH_NON_MANIFOLD
+ *   XfMesh_AskGen            XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_Stats             XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_Bounds            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE      保持原值
+ *   XfMesh_DofMap            XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfDofMap_Count           XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskFaceAdjacency  XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   ------------------------ ----------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
+ *    本头各入口的失败路径**一律不写出参**（`XfMesh_Create` 失败时 `*mesh` 保持
+ *    调用方原值；`XfMesh_Bounds` 失败时包围盒保持原值；`XfMesh_AskGen` 失败时
+ *    `*gen` 保持原值）。
+ *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 是本头当前的事实**：本头 9 个入口中**仅
+ *    `XfMesh_AskFaceAdjacency` 仍是生成桩**（`src/Mesh/Mesh/Stub.cpp`，恒返该码）；
+ *    其余 8 个入口已落地 ⇒ 表中仍列该码是**契约槽位**（**只增不删**：桩换成真实实现
+ *    后该码即退场，**不删**——删属改契约）。
+ *  · `XF_MESH_DEGENERATE` = 退化单元（零体积/负雅可比）；`XF_MESH_NON_MANIFOLD` =
+ *    非流形（边被超过两个单元共享）；`XF_BAD_PARAM` = 参数本身非法（空指针/越界/
+ *    非法枚举/长度不符/重合节点）——**重合节点走 `XF_BAD_PARAM`**（本头未承诺
+ *    `XF_MESH_DUPLICATE`）。
+ *  · `XfMesh_Destroy` 是 **`void` 入口**：**没有失败码**（空句柄/重复销毁 = 无操作）⇒
+ *    **不进本表**（`Linalg/Sparse.h` 的 `XfMat_Destroy` 同款处置：void 入口一律不入
+ *    失败矩阵）。
+ *  · ⚠ **实现与散文的两处已知落差**（本表**不列**那两个码 ⇒ 调用方照本表写 `switch`
+ *    会落进 `default` ⇒ **提请负责人补写 `XfMesh_Create` 的 `@return`**；本批**不改
+ *    散文**）：① `XfMesh_Create` 的**当前实现**还会返回 `XF_OOM`（Arena 配额不足/槽位
+ *    耗尽）与 `XF_OVERFLOW`（节点数超 `UINT32_MAX`、坐标含非有限值），而其 `@return`
+ *    **未承诺**这两个码；② 反向：该入口的 `@return` 承诺了 `XF_MESH_DEGENERATE` /
+ *    `XF_MESH_NON_MANIFOLD`，而**当前实现从不返回**它们（退化/非流形校验尚未落地）。
+ *  · ⚠ **`XfMesh_Bounds` 的 `XF_MESH_DEGENERATE` 承诺写在 `@note`**（不在 `@return`）
+ *    ⇒ 按「**只有 `@return` 散文算承诺**」的机器口径它会被记成 PM002（只告警）⇒
+ *    **提请负责人把该承诺移进 `@return`**（本批**不改散文**）；本表**列**它，因为实现
+ *    确实会返回它（漏列会让调用方的 `switch` 落进 `default`）。
+ *  · 本表**不列** `XF_OK`（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

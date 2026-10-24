@@ -42,6 +42,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（接口先行批次 B11：L3 网格加工工具链——修复）
+ *      2026-10-24  rev2  **新建「失败矩阵」块**（`00 篇 §1.3`；G14 批次
+ *                        `S2-FAILMATRIX-BATCH`）：8 个入口逐行列码（散文承诺 +
+ *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性
  *============================================================================*/
 #ifndef XF_MESH_REPAIR_H
 #define XF_MESH_REPAIR_H
@@ -262,6 +266,43 @@ XfStatus XfMesh_AskNodeMap(XfMesh mesh, const int64_t** oldToNew,
  */
 XfStatus XfMesh_AskRegionId(XfMesh mesh, const int32_t** regionIds,
                             int64_t* elemNums);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14 批次 `S2-FAILMATRIX-BATCH` 新建块）
+ *
+ *   入口                         失败状态码                                                       出参
+ *   -------------------------- ----------------------------------------------------------- ---------
+ *   XfRepair_Defaults          XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_Repair              XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE /    保持原值
+ *                              XF_MESH_NON_MANIFOLD / XF_OOM
+ *   XfMesh_AskRepairLog        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskMergedNodes      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskPendingActions   XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskDegenerateElems  XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskNodeMap          XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskRegionId         XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   -------------------------- ----------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
+ *    本头各入口的失败路径**一律不写出参**（`XfMesh_Repair` 失败时 `repaired` 保持
+ *    原值；退化单元改由 `XfMesh_AskDegenerateElems` 在**源网格**上定位）。
+ *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 是本头当前的事实**：本头 8 个入口中**仅
+ *    `XfRepair_Defaults` 已有真实实现**（`src/Mesh/Repair/RepairDefaults.cpp`），其余
+ *    7 个仍是生成桩（`src/Mesh/Repair/Stub.cpp`，恒返该码）⇒ 表中列它是**面向未来的
+ *    正确写法**（桩换成真实实现后该码即退场，**不删码**——删属改契约）。
+ *  · `XF_MESH_DEGENERATE` = 修复后**仍有退化单元**（零体积/负雅可比 ⇒ 按 `Mesh.h` 的
+ *    不变量连创建都不允许）；`XF_MESH_NON_MANIFOLD` = 步骤②检出非流形；`XF_OOM` =
+ *    Arena 配额不足；`XF_BAD_PARAM` = 参数本身非法（`arena` 为 NULL、`weldTol` 非有限
+ *    或为负、出参为 NULL、`cap ≤ 0`）。
+ *  · ⚠ **`XF_MESH_NOT_SEWN` 未列入本表**：它只出现在 `XfMesh_Repair` 的 `@warning`
+ *    （「源网格仍须完成 `XfMesh_Sew`……未缝合时返回 XF_MESH_NOT_SEWN」），**不在
+ *    `@return` 里** ⇒ 按「**只有 `@return` 散文算承诺**」的口径不列 ⇒ **提请负责人把
+ *    该承诺补进 `@return`**（本批**不改散文**）。
+ *  · 本表**不列** `XF_OK`（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

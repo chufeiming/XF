@@ -43,6 +43,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（接口先行批次 B11：L3 网格加工工具链——重排）
+ *      2026-10-24  rev2  **新建「失败矩阵」块**（`00 篇 §1.3`；G14 批次
+ *                        `S2-FAILMATRIX-BATCH`）：8 个入口逐行列码（散文承诺 +
+ *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性
  *============================================================================*/
 #ifndef XF_MESH_RENUMBER_H
 #define XF_MESH_RENUMBER_H
@@ -250,6 +254,39 @@ XfStatus XfDofMap_AskDomainRange(XfDofMap dofMap, int32_t domainId,
  */
 XfStatus XfDofMap_AskProfile(XfDofMap dofMap, int64_t* bandwidth,
                              int64_t* profile);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14 批次 `S2-FAILMATRIX-BATCH` 新建块）
+ *
+ *   入口                       失败状态码                                                       出参
+ *   ------------------------ ----------------------------------------------------------- ---------
+ *   XfRenumber_Defaults      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_Renumber          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OOM                  保持原值
+ *   XfMesh_RenumberDof       XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OOM                  保持原值
+ *   XfMesh_AskPermutation    XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfDofMap_AskPermutation  XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_AskProfile        XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfDofMap_AskDomainRange  XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfDofMap_AskProfile      XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   ------------------------ ----------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
+ *    本头各入口的失败路径**一律不写出参**（`XfMesh_Renumber` 失败时 `out` 保持
+ *    原值；置换视图改由 `XfMesh_AskPermutation` 等只读入口事后查询）。
+ *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 是本头当前的事实**：本头 8 个入口中**仅
+ *    `XfRenumber_Defaults` 已有真实实现**（`src/Mesh/Renumber/RenumberDefaults.cpp`），
+ *    其余 7 个仍是生成桩（`src/Mesh/Renumber/Stub.cpp`，恒返该码）⇒ 表中列它是**面向
+ *    未来的正确写法**（桩换成真实实现后该码即退场，**不删码**——删属改契约）。
+ *  · `XF_OOM` = Arena 配额不足（重排在建模期 Arena 上分配置换表与输出网格）；
+ *    `XF_NOT_IMPLEMENTED` = **MILD**：`XF_RENUM_DOF` 目标请改用 `XfMesh_RenumberDof`，
+ *    `method == XF_ORDER_NATURAL` 时**不产出**不做优化的恒等置换（宁可不产出，也不让
+ *    调用方误以为拿到了优化结果）；`XF_BAD_PARAM` = 参数本身非法（`arena` 为 NULL、
+ *    `method`/`target` 越界、两个出参均为 NULL、域号越界）。
+ *  · 本表**不列** `XF_OK`（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

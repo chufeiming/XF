@@ -43,6 +43,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（接口先行批次 B11：L3 网格加工工具链——质量）
+ *      2026-10-24  rev2  **新建「失败矩阵」块**（`00 篇 §1.3`；G14 批次
+ *                        `S2-FAILMATRIX-BATCH`）：6 个入口逐行列码（散文承诺 +
+ *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性
  *============================================================================*/
 #ifndef XF_MESH_QUALITY_H
 #define XF_MESH_QUALITY_H
@@ -266,6 +270,38 @@ XfStatus XfMesh_QualityMask(XfMesh mesh, int32_t metric, int32_t grade,
  */
 XfStatus XfMesh_AskNegativeJacobian(XfMesh mesh, int64_t firstElem, int64_t cap,
                                     XfBadJacobian* out, int64_t* got);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14 批次 `S2-FAILMATRIX-BATCH` 新建块）
+ *
+ *   入口                          失败状态码                                                       出参
+ *   --------------------------- ----------------------------------------------------------- ---------
+ *   XfQuality_Defaults          XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_ElemQuality          XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_QualityStats         XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE      保持原值
+ *   XfMesh_QualityHistogram     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE      保持原值
+ *   XfMesh_QualityMask          XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE      保持原值
+ *   XfMesh_AskNegativeJacobian  XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   --------------------------- ----------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
+ *    本头各入口的失败路径**一律不写出参**（`XfMesh_ElemQuality` 失败时 `out`/
+ *    `got` 保持调用方原值；`XfMesh_QualityStats` 失败时 `stat` 保持原值）。
+ *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 是本头当前的事实**：本头 6 个入口中**仅
+ *    `XfQuality_Defaults` 已有真实实现**（`src/Mesh/Quality/QualityDefaults.cpp`），
+ *    其余 5 个仍是生成桩（`src/Mesh/Quality/Stub.cpp`，恒返该码）⇒ 表中列它是**面向
+ *    未来的正确写法**（桩换成真实实现后该码即退场，**不删码**——删属改契约）。
+ *  · `XF_MESH_DEGENERATE` = **空网格**（无单元可分级/可分桶）——**不是**单元退化
+ *    （那由 `grade == XF_QG_Q4` 表达）；`XF_BAD_PARAM` = 参数本身非法（出参为 NULL、
+ *    越界枚举、`cap ≤ 0`）。
+ *  · ⚠ **本头刻意不承诺 `XF_ELEM_JACOBIAN`**（L5 段的码）：L3 引用 L5 的宏即构成
+ *    依赖向上（D001）⇒ 负雅可比改由 `XfMesh_AskNegativeJacobian` 的清单与
+ *    `grade == XF_QG_Q4` 表达（见该入口的 `@note`）。
+ *  · 本表**不列** `XF_OK`（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */

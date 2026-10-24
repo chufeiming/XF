@@ -41,6 +41,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（接口先行批次 B11：L3 网格加工工具链——对称性）
+ *      2026-10-24  rev2  **新建「失败矩阵」块**（`00 篇 §1.3`；G14 批次
+ *                        `S2-FAILMATRIX-BATCH`）：4 个入口逐行列码（散文承诺 +
+ *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
+ *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性
  *============================================================================*/
 #ifndef XF_MESH_SYMMETRY_H
 #define XF_MESH_SYMMETRY_H
@@ -251,6 +255,41 @@ XfStatus XfMesh_VerifySymmetry(XfMesh mesh, const XfSymmCand* cand,
  */
 XfStatus XfMesh_AskSymmetryBreaks(XfMesh mesh, int32_t item,
                                   const XfSymmBreak** breaks, int64_t* nums);
+
+/* ---------------------------------------------------------------------------
+ *  入口失败矩阵（`00 篇 §1.3`；G14 批次 `S2-FAILMATRIX-BATCH` 新建块）
+ *
+ *   入口                        失败状态码                                                       出参
+ *   ------------------------- ----------------------------------------------------------- ---------
+ *   XfSymm_Defaults           XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
+ *   XfMesh_ProbeSymmetry      XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE      保持原值
+ *   XfMesh_VerifySymmetry     XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_OVERFLOW             保持原值（`XF_OVERFLOW` 除外）
+ *   XfMesh_AskSymmetryBreaks  XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_NOT_FOUND       保持原值
+ *   ------------------------- ----------------------------------------------------------- ---------
+ *
+ *  共同纪律（对全表成立）：
+ *  · 本表**含 `XF_OVERFLOW`** ⇒ 它是 `00 篇 §1.3` 的**唯一豁免**（破坏条目超容量属
+ *    调用方**可自行处置**的情形）⇒ **除 `XF_OVERFLOW` 外**，一切失败**保持出参原值**
+ *    （`XfMesh_VerifySymmetry` 返 `XF_OVERFLOW` 时**仍写出参**：`got` 给所需条数）。
+ *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
+ *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
+ *  · ⚠ **`XF_NOT_IMPLEMENTED` 在本头是**契约槽位**而非当前事实**：本头 4 个入口**全部
+ *    是真实实现**（`src/Mesh/Symmetry/SymmetryApi.cpp`，**无生成桩**）⇒ 当前**没有任何
+ *    入口恒返**它；按裁定 156 ⑥「矩阵块每行前瞻性列该码」本表**每行仍列** ⇒ 契约槽位
+ *    **只增不删**（桩换成真实实现后该码退场，**不删**）。
+ *  · `XF_MESH_DEGENERATE` = 网格无节点（探测不到任何候选）；`XF_MESH_NOT_FOUND` =
+ *    **尚未校验**即查询破坏清单（实体在、清单未建）；`XF_BAD_PARAM` = 参数本身非法
+ *    （`cand` 为 NULL、`item` 越界、`report`/`breaks` 组合无法给出结论）。
+ *  · ⚠ **实现与散文的一处已知落差**（本表**列**该码 ⇒ `switch` 不会落进 `default`，
+ *    但实现当前**从不返回**它 ⇒ **提请负责人对齐实现**；本批**不改散文**）：
+ *    `XfMesh_ProbeSymmetry` 的 `@return` 承诺「网格无节点返回 `XF_MESH_DEGENERATE`」，
+ *    而**当前实现只返 `XF_BAD_PARAM`**（无节点时的退化判定尚未落地）。
+ *  · ⚠ **`XF_MESH_SYMMETRY_BROKEN`（MESH 段序号 10）本表不列**：五项校验的结论是
+ *    **「结果」不是「失败」**——某一项不过时本入口仍返 `XF_OK`，结论在
+ *    `report->itemPass[]` 与破坏清单里（见 `XfMesh_VerifySymmetry` 的 `@note`）⇒
+ *    **提请负责人裁定该码的归属**（当前**无入口返回它**）。
+ *  · 本表**不列** `XF_OK`（失败矩阵只列失败码）。
+ * ------------------------------------------------------------------------- */
 
 #ifdef __cplusplus
 } /* extern "C" */
