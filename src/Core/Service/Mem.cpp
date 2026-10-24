@@ -27,7 +27,9 @@
  *          · **宿主字节口径**（`XfMem_Stats`）：记**实际向宿主要到的字节**
  *            （`RoundUp` 之后）⇒ 单次少记量归零；arena **块**在 `ArenaGrow`
  *            记入、在 `XfArena_Destroy` **对称递减**（⚠ **堆侧递减**在 rev4
- *            补齐，见下 ⇒ `Mem.h` 的 `@warning` 待散文单订正）。
+ *            补齐，见下 ⇒ `Mem.h` 的 `@warning` 已由散文单订正）。
+ *            ⚠ **rev4 订正**（裁定 223 ④ · 散文单 `DOC-MEM-RESETPEAK-PROSE` 落地）：
+ *            **堆侧**记**用户载荷**（不含 64 B 尺寸前缀）⇒ 与 arena 侧**口径不同源**
  *          · **Arena 全域口径**（`XfArena_Stat`）：`used` = **各块 `used`
  *            之和**、`peak` = **全域已用峰值** ⇒ 与 `capacity` **同口径** ⇒
  *            ⇒ **扩块时 `used` 不再下降**（旧口径取 head 单块 ⇒ 扩块瞬间
@@ -160,7 +162,7 @@ inline size_t HostBytes(size_t size)
 //   ⇒ ⇒ 公共面**零改动**（ABI 零漂移）· 释放调用点**一处不改**。
 //
 // ⚠ **为什么前缀必须占「整数个对齐单元」**：`XF_ARENA_ALIGN = 64`
-//   （`Mem.h:65` 承诺返回指针 64 对齐）⇒ ⇒ 前缀 = 64 ⇒ `base ≡ 0 (mod 64)`
+//   （`Mem.h:76` 承诺返回指针 64 对齐）⇒ ⇒ 前缀 = 64 ⇒ `base ≡ 0 (mod 64)`
 //   ⇒ ⇒ `base + 64 ≡ 0 (mod 64)` ⇒ **不破对齐契约**（前缀取 8 B 会把载荷
 //   对齐降为 8 B ⇒ 不可接受）。
 constexpr size_t kPrefixBytes = kAlign;   // 64：前缀 = 一个对齐单元
@@ -414,7 +416,7 @@ XfStatus XfMem_Alloc(size_t size, void** out)
     }
     WritePrefix(base, payloadBytes, size);
     // ⚠ **对齐守卫**（判据 (a)）：宿主契约要求返回 `align` 对齐的块 ⇒ `base` 是
-    //   64 对齐 ⇒ 返回指针 `base + 64` **仍** 64 对齐（`Mem.h:65` 的承诺）⇒ ⇒
+    //   64 对齐 ⇒ 返回指针 `base + 64` **仍** 64 对齐（`Mem.h:76` 的承诺）⇒ ⇒
     //   ⇒ 违约（宿主没给对齐块）即走断言通道报告，**不静默**。
     XF_ASSERT((reinterpret_cast<uintptr_t>(base) % kAlign) == 0u, XF_INVALID_DATA);
     char* user = static_cast<char*>(base) + kPrefixBytes;

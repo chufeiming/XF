@@ -28,6 +28,14 @@
  *
  *      **禁裸 new/delete**（01 篇 §5）：`operator new` 的全局重载**不提供**，
  *      强制所有分配经过 XfMem/XfArena，这样配额统计与消毒器覆盖才完整。
+ *
+ *      **计量口径（与 `src/Core/Service/Mem.cpp` 文件头「计量口径」段同源）**：
+ *          堆级 `liveBytes` = 堆侧**用户载荷**（**不含**每分配 64 B 尺寸前缀）
+ *          + **当前存活 arena 块**的宿主字节 ⇒ ⇒ **两侧口径不同源** ⇒ ⇒ 宿主
+ *          **持有量**的**下界**（**不可**当「用户数据字节」）。
+ *          Arena 全域口径（`XfArena_Stat`）：`used` = 各块 `used` 之和、
+ *          `peak` = **全域已用峰值**（与 `capacity` 同口径）⇒ ⇒ 载荷**只**计入
+ *          该口径（双计）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle
  *  导出:   XfArena、XfMemHost、XfAllocFn、XfFreeFn、XfArenaStat、XF_ARENA_ALIGN、
@@ -39,6 +47,21 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-11  rev1  初版（接口先行批次 B1：Core 契约层冻结）
+ *      2026-10-24  rev2  **散文订正**（队列项 `DOC-MEM-RESETPEAK-PROSE` · 裁定
+ *                        223 ④ · **纯散文 · ABI 零漂移**：接口签名 / 结构体字
+ *                        段 / 枚举 / 宏 **一字未动**）：① `liveBytes` = 真·存活
+ *                        字节（堆侧用户载荷 + 当前存活 arena 块字节 ⇒ 两侧口径
+ *                        不同源 ⇒ 宿主持有量的**下界**；64 B 尺寸前缀不计入；
+ *                        arena 部分随销毁**回落** ⇒ 非单调）② `peakBytes` = 存
+ *                        活字节的历史峰值（复位后 `peak < live` **合法**）
+ *                        ③ `allocNums` = 向宿主要内存的次数（arena 载荷不计
+ *                        入 · 尺寸前缀不另计）④ `XfArena_Reset` / `XfArena_Stat`
+ *                        补**峰值纪元重启**语义 ⑤ `@warning` 补「不得当『峰值
+ *                        内存』引用（须用进程 RSS）」+「**RSS 与 `liveBytes`
+ *                        无固定大小关系**」（⚠ **原拟措辞「RSS ≥ liveBytes」
+ *                        不落地** —— 实现**不保证**该不等式 ⇒ arena 块按整块
+ *                        计入而只有被触页才驻留 ⇒ 理由见裁定 257）
+ *                        ⑥ 头注补「计量口径」段（与 `Mem.cpp` 文件头对齐）。
  *============================================================================*/
 #ifndef XF_CORE_MEM_H
 #define XF_CORE_MEM_H
@@ -92,16 +115,39 @@ XfStatus XfMem_Alloc(size_t size, void** out);
 /**
  * @brief 堆释放（配对 XfMem_Alloc / XfArena_Alloc）。[STABLE]
  * @param[in] p 待释放指针（NULL 为无操作）。
- * @warning 释放非 XF 分配的指针是未定义行为；XF 不做来源校验（成本高于收益）。
+ * @warning 释放非 XF 分配的指针是未定义行为；XF 以**块首魔数**自证来源 ⇒ ⇒
+ *          **不匹配**时走**诊断通道报告**（**不静默**）且**不递减**计量（尺寸
+ *          不可知 ⇒ 计数宁可偏高、不可失真）⇒ ⇒ 并**按旧语义**释放调用方
+ *          给的指针。
  */
 void XfMem_Free(void* p);
 
 /**
  * @brief 查询堆统计（用于 OOM 前兆监控与基准归因）。[STABLE]
- * @param[out] liveBytes 当前存活字节（可空）。
- * @param[out] peakBytes 历史峰值字节（可空）。
- * @param[out] allocNums 累计分配次数（可空）。
- * @note 峰值只增不减，XF_Mem_ResetPeak 可复位（基准测试需要）。
+ * @param[out] liveBytes **真·存活字节**（可空）：堆侧**用户载荷**（请求字节
+ *              对齐到 64 B，**不含**每分配的 64 B 尺寸前缀）+ **当前存活
+ *              arena 块**的宿主字节 ⇒ ⇒ 分配记入、释放**对称递减** ⇒ ⇒
+ *              **成对释放后归零**。
+ *              ⚠ **两侧口径不同源**（堆侧不含尺寸前缀；arena 侧含块头与块
+ *              尾余量）⇒ ⇒ **不是单一物理量**、**不可**当作「用户数据字节」
+ *              ⇒ ⇒ 是宿主**持有量**的**下界**。
+ *              ⚠ arena 部分**随 arena 销毁回落** ⇒ ⇒ **非单调**（历史「累计
+ *              分配字节」的语义已作废）。
+ * @param[out] peakBytes **存活字节的历史峰值**（可空）：只在分配时前进 ⇒ ⇒
+ *              释放**不**使其回落；`XfMem_ResetPeak` **从 0 重启纪元** ⇒ ⇒
+ *              ⇒ **复位后 `peak < live` 是合法读数**（非矛盾、非缺陷）。
+ * @param[out] allocNums **向宿主要内存的次数**（可空，累计口径）：arena
+ *              **载荷**分配不经此路（载荷从块内切出、不向宿主要内存）⇒ ⇒
+ *              **不计入**；每分配的**尺寸前缀不另计一次**（同一次请求）。
+ * @note 峰值在**本纪元内**只增不减，`XfMem_ResetPeak` 可复位（基准测试需要）。
+ * @warning ⚠ **不得**把 `liveBytes` / `peakBytes` 当「**峰值内存**」引用 ⇒ ⇒
+ *          「进程真实驻留」须用**进程 RSS**（`VmHWM` 高水位）⇒ ⇒ 且
+ *          **RSS 与 `liveBytes` 无固定大小关系**（`liveBytes` = XF **向宿主要到**
+ *          的字节数 · 是宿主持有量的**下界**：**不含**分配器碎片与**非 XF 内存**）
+ *          ⇒ ⇒ **两个方向都可能发生**：① **arena 块按整块计入、而只有被触页才驻留**
+ *          ⇒ ⇒ `RSS < liveBytes` **可发生**（1 MB 块只用 10 KB 即属此例）；
+ *          ② **RSS 另含代码段/栈/分配器元数据等非 XF 内存** ⇒ ⇒ `RSS > liveBytes`
+ *          **亦可发生** ⇒ ⇒ ⇒ **两者互不可替代，不可由其一推算另一**。
  */
 XfStatus XfMem_Stats(size_t* liveBytes, size_t* peakBytes, uint64_t* allocNums);
 
@@ -154,12 +200,15 @@ XfStatus XfArena_Alloc(XfArena* arena, size_t size, void** out);
 XfStatus XfArena_Calloc(XfArena* arena, size_t size, void** out);
 
 /**
- * @brief Arena 重置（used 归零，块全部保留供复用）。[STABLE]
+ * @brief Arena 重置（**载荷归零**、块全部保留供复用；峰值纪元重启）。[STABLE]
  * @param[in] arena Arena。
  * @return XF_OK；arena 为 NULL 返回 XF_BAD_PARAM。
  * @note 这是**步末批量清理临时量**的主路径；复位后旧指针全部失效。
  *       块保留而非释放，是为了让下一步的分配不重新向宿主要内存——
  *       步内反复 alloc/free 是求解器最常见的性能陷阱之一。
+ * @note ⚠ 复位后 `used` **不是 0**（= 块头字节 × 块数；载荷必须跳过块头 ⇒
+ *       归零会让首个载荷压住块头 ⇒ `docs/DEFECTS/D-01`）⇒ 且 `peak` **纪元
+ *       重启**（= 复位后的**当前已用**，不是 0）⇒ ⇒ 恒有 **`peak ≥ used`**。
  */
 XfStatus XfArena_Reset(XfArena* arena);
 
@@ -168,6 +217,13 @@ XfStatus XfArena_Reset(XfArena* arena);
  * @param[in]  arena Arena。
  * @param[out] stat  出参统计。
  * @return XF_OK；arena/stat 为 NULL 返回 XF_BAD_PARAM。
+ * @note ⚠ **三口径同源**：`capacity` = 各块容量之和（**全域**）· `used` =
+ *       **各块 `used` 之和**（全域已用；**含块头字节**）· `peak` = **全域已用
+ *       峰值** ⇒ ⇒ 与 `capacity` **同口径** ⇒ ⇒ **扩块时 `used` 不再下降**。
+ * @note ⚠ arena **载荷**计入本口径（`used` / `peak`）而**不**重复计入堆级
+ *       `liveBytes`（载荷字节**已含**在块的宿主字节里 ⇒ 再记一次 = **双计**）
+ *       ⇒ ⇒ 本结构的 `allocNums` = **载荷分配次数**（`XfArena_Reset` 后归零），
+ *       与 `XfMem_Stats` 的 `allocNums`（= 向宿主要内存的次数）**不同口径**。
  */
 XfStatus XfArena_Stat(const XfArena* arena, XfArenaStat* stat);
 
@@ -176,6 +232,9 @@ XfStatus XfArena_Stat(const XfArena* arena, XfArenaStat* stat);
  * @return XF_OK。
  * @note 基准的"内存-时间"归因必须复位后重测，否则第二次运行永远显示首轮的
  *       峰值——这是基准工具最常见的一处假信号。
+ * @note ⚠ 复位 = **峰值纪元从 0 重启**（只清 `peakBytes`，**不动**
+ *       `liveBytes`）⇒ ⇒ 复位后 `peak` 从 0 重新爬升 ⇒ ⇒ **复位后
+ *       `peak < live` 是合法读数**（不是矛盾、不是缺陷）。
  */
 XfStatus XfMem_ResetPeak(void);
 
