@@ -19,7 +19,8 @@
  *------------------------------------------------------------------------------
  *  依赖:   xf/xf.h、xf/mesh/mesh.h、tests/framework/assert
  *  导出:   （无；测试目标只提供 main）
- *  不变量: 本文件内所有断言均通过；CaseVersionMatchesHeader 是版本事实源
+ *  不变量: 本文件内所有断言均通过；CaseVersionMatchesHeader + CaseVersionMatchesCMake
+ *          共同构成**版本三腿对账**（头宏 ⇄ 运行时查询 ⇄ CMake 声明）
  *  线程:   non-thread-safe（串行）
  *------------------------------------------------------------------------------
  *  变更:
@@ -40,12 +41,33 @@
  *                        「出参为 NULL 也被拒」负路径 ③ **桩期纪律改挂**到至今
  *                        仍是桩的 `XfMesh_AskFaceAdjacency`，并**加严**为
  *                        「两个指针出参**身份不变**」（原断言只查值型出参）
+ *      2026-10-24  rev5  **补上版本对账的第三腿**（队列项
+ *                        `GATE-VERSION-TRIPLE-CHECK`）：新增
+ *                        `CaseVersionMatchesCMake` —— 断言 **CMake 侧声明的版本**
+ *                        （`project(XF VERSION ...)` 的 `PROJECT_VERSION_*`，由根
+ *                        `CMakeLists.txt` 注入）== **公共头宏** `XF_VERSION_*`。
+ *                        ⇒ 此前只断言「运行时值 == 头宏」**两腿** ⇒ CMake 侧漂移
+ *                        （**实测**：头宏 0.2.0 / CMake 0.1.0）**无任何门禁发现**。
+ *                        ⚠ 该断言**带阳性对照**（故意把 CMake 侧改错 ⇒ 判红）
  *============================================================================*/
 #include "XF/XF.h"
 #include "XF/Mesh/Mesh.h"
 #include "XF/Elem/Eval.h"   // XF_ELEM_GEOM_MISMATCH（L5 段序号 4，已归档进 Core/Status.h）
 
 #include "Assert.h"   // include 路径已由 tests/CMakeLists.txt 指向 tests/Framework
+
+// ⚠ **第三腿的编译期前提**：CMake 必须把**它自己声明的版本**注入进来。
+//   缺了就**编译期报错**（不是运行期静默跳过）——「静默跳过」= 断言恒真
+//   = 第三腿根本没被断言，那比没有这条断言更坏（它会假装门禁已覆盖）。
+#ifndef XF_CMAKE_VERSION_MAJOR
+#error "XF_CMAKE_VERSION_MAJOR 未定义：版本第三腿断言要求根 CMakeLists.txt 注入 CMake 侧声明的版本（PROJECT_VERSION_*）"
+#endif
+#ifndef XF_CMAKE_VERSION_MINOR
+#error "XF_CMAKE_VERSION_MINOR 未定义：同上"
+#endif
+#ifndef XF_CMAKE_VERSION_PATCH
+#error "XF_CMAKE_VERSION_PATCH 未定义：同上"
+#endif
 
 namespace {
 
@@ -365,6 +387,44 @@ void CaseVersionMatchesHeader()
     XF_ASSERT_EQ(XF_ABI_VERSION, (XF_VERSION_MAJOR << 16) | XF_VERSION_MINOR);
 }
 
+// ── 版本对账·**第三腿**：CMake 侧声明的版本 == 公共头宏 ──────────────────
+///
+/// ⚠ **为什么第三腿必须单独断言**（队列项 `GATE-VERSION-TRIPLE-CHECK`）：
+///   前两腿（头宏 ⇄ 运行时查询）**在编译期就恒等** —— `Version.cpp` 直接用
+///   `XF_VERSION_*` 宏给运行时量赋值 ⇒ 头宏一改，运行时量跟着改 ⇒ 这条
+///   断言**没有牙齿**（它证明不了「CMake 侧没漂移」）。
+///   **真正会漂的是构建系统声明的版本**（根 `CMakeLists.txt` 的
+///   `project(XF VERSION ...)`）：它与公共头宏是**两条独立事实** ⇒ ⇒ 必须断言。
+///   **本仓已实测过这个漂移**：头宏 0.2.0 而 CMake 声明 0.1.0 ⇒ 构型横幅与
+///   CMake 派生的安装/导出元数据全是 0.1.0，而**无任何门禁/测试发现** ⇒ ⇒
+///   静默缺口（表面全绿，实则第三腿根本没被断言）。
+///
+/// ⚠ **断言的判别力来自「注入的是什么」**：`XF_CMAKE_VERSION_*` 由根
+///   `CMakeLists.txt` 从 **`PROJECT_VERSION_*`**（= CMake 自己声明的版本）
+///   注入，**不是**从公共头派生的中间量 ⇒ ⇒ 本断言比的是**两条独立事实**。
+///   ⚨ 若哪天改成注入派生量，本断言即退化为**恒真**（派生量按定义等于头宏）
+///   ⇒ ⇒ 根 `CMakeLists.txt` 里那段注释是本断言的**存在前提**，不得改动。
+/// ⚠ **阳性对照（已实测）**：故意把 CMake 侧版本改错（派生后覆盖 MINOR
+///   ⇒ `project()` 声明 0.1.0）⇒ 本用例 `failed=3`（套件 rc=1 / ctest rc=8）
+///   ⇒ 恢复后 `failed=0`（rc=0）⇒ 断言**有牙齿**（不是恒真断言）。
+void CaseVersionMatchesCMake()
+{
+    // ① 逐分量对账：CMake 声明的版本 == 公共头宏（谁是真相源：**公共头**）
+    XF_ASSERT_EQ(XF_CMAKE_VERSION_MAJOR, XF_VERSION_MAJOR);
+    XF_ASSERT_EQ(XF_CMAKE_VERSION_MINOR, XF_VERSION_MINOR);
+    XF_ASSERT_EQ(XF_CMAKE_VERSION_PATCH, XF_VERSION_PATCH);
+    // ② 整体三元组再对一次（防「分量各自对、拼装/传输中错位」——例如只改了
+    //    注入宏的一部分，或把 PATCH 挂到 MINOR 上）
+    XF_ASSERT_EQ(XF_CMAKE_VERSION_MAJOR * 10000 + XF_CMAKE_VERSION_MINOR * 100
+                     + XF_CMAKE_VERSION_PATCH,
+                 XF_VERSION_MAJOR * 10000 + XF_VERSION_MINOR * 100
+                     + XF_VERSION_PATCH);
+    // ③ 负路径：CMake 侧版本**不得**与头宏相同却与 ABI 标签脱节
+    //    （ABI 标签 = 主<<16 | 次；它随 minor 递增，是门禁 G5 的冻结粒度）
+    XF_ASSERT_EQ((XF_CMAKE_VERSION_MAJOR << 16) | XF_CMAKE_VERSION_MINOR,
+                 XF_ABI_VERSION);
+}
+
 }  // namespace
 
 int main()
@@ -379,6 +439,7 @@ int main()
     CaseElemInfo();
     CaseStubContract();
     CaseVersionMatchesHeader();
+    CaseVersionMatchesCMake();
     XfTest::Report("Unit/Core");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }
