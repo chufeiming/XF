@@ -1,0 +1,828 @@
+# XF Sparse FLOPs Counting Model — XF 稀疏 FLOPs 计数模型
+#
+# ── 机器可读头（行式 key=value；门禁脚本可直读）────────────────────────────
+# ⚠ **值里不写行内注释**（`#` 会被朴素解析器吞进值里）⇒ ⇒ 说明一律另起 `#` 注释行。
+#
+# ⚠ **文件名解析约定**：本文件出现的**裸文件名**（不带目录的 `Xxx.cpp` / `Xxx.h`）
+#   一律按 `src/Linalg/<族>/<文件名>` 解析（族 = `Sparse` / `Oper` / `Iter` /
+#   `Precond` / `Solve` / `Dense` / `Eigen` / `Ordering` / `Backend`）；
+#   `include/XF/Linalg/` 下的公共头一律写全路径。
+#   ⇒ 例外：**所有 `文件:行` 引用一律写全路径**（可直接 grep）。
+#
+# model.status 的取值：draft —— **未定版**（公式已由源码推导，但**尚未实测校验**；
+#   复验通过后才定版）。⚠ 复验 FAIL 前的任何入库都按 draft 看待。
+#
+# model.scope 的取值：sparse —— 只覆盖稀疏路径；稠密/特征值路径不在本模型内。
+model.version          = 1.0.0
+model.status           = draft
+model.file             = docs/BENCH/flops-model.txt
+model.scope            = sparse
+model.kernel_commit    = 181bc9796a8decf12c23d09299381b8f27fb6807
+model.kernel_sources   = src/Linalg/{Sparse,Oper,Iter,Precond,Solve}/*.cpp
+# model.kernel_anchor：判据是「行内容」，不是行号本身。
+model.kernel_anchor    = file:line
+model.unit             = flop
+# model.mul_add：FMA（`acc += a*b`）记 2，不记 1（§1.2）。
+model.mul_add          = 2
+model.mul              = 1
+# model.add：加与减同记 1。
+model.add              = 1
+# model.div：真除法，不按「乘以倒数」展开（§1.3）。
+model.div              = 1
+model.sqrt             = 1
+# model.cmp：比较/分支/循环边界 = 0 flops（另列 cmp_count，§1.4）。
+model.cmp              = 0
+# model.mov：赋值/拷贝/索引/访存 = 0 flops（§1.4）。
+model.mov              = 0
+model.invalidation     = 本文件任一条改动 ⇒ （定版后）model.version 必须递增 ⇒ 基线作废重采
+model.boundary         = 只用于同内核跨版本相对比较；禁止与硬件计数器或稠密 GFLOPS 混谈
+# model.verification：公式由源码循环推导；尚未在套件上实测校验（见证据件 §7.1）。
+model.verification     = derived-from-source
+#
+# ⚠ **本文件是受管资产**（与 `docs/BENCH/current-bench.txt` 同级）：改模型 = 改判据
+#   ⇒ **历史基线的 FLOPs 读数一律作废** ⇒ 必须重采（`tools/benchgate.py --accept`）。
+# ⚠ **本模型不是硬件计数器**：它数的是「源码里做了多少次浮点运算」，不是「CPU 执行了
+#   多少条浮点指令」⇒ ⇒ **禁止**与 `perf stat` 的浮点指令计数混谈或换算（见 §5）。
+# ⚠ **公式一律参数化**：本文件**不写死任何规模相关数字** ⇒ 规模变了不必改本文件。
+#   规模相关的数字只允许出现在**按公式代入**的推导里（推导与证据见
+#   `docs/DEFECTS/evidence/flops_model_note.md`）。
+# -----------------------------------------------------------------------------
+
+## 0. 本模型是什么 / 不是什么
+
+`17 篇 §4.6`（稀疏 FLOPs 计数模型）要求：稀疏运算没有硬件计数器，只能建模估算，因此
+模型须**公开并版本化**、只用于**同内核跨版本**的相对比较、**不与硬件计数器或稠密
+GFLOPS 混谈**，且直解的 FLOPs 与**填充量**强相关 ⇒ 必须与 `factorNums` 同时报。
+
+本文件即该模型。它给出：
+
+| 节 | 内容 |
+|---|---|
+| §1 | **计数口径**：一次乘加记几次、比较/除法/开方怎么记、变长循环怎么记 |
+| §2 | **逐算子公式**：输入规模 → 公式 → 计数口径；每条公式带 `文件:行` 内核循环证据 |
+| §3 | **填充量与 FLOPs 的并列报法**（直解族 / 迭代族 / AMG 族各一套） |
+| §4 | **使用边界**（同内核跨版本；禁止与硬件计数器、稠密 GFLOPS 混谈） |
+| §5 | **与 G6 门禁的关系**（可比性三元组：模型版本 + 内核提交 + 环境指纹） |
+| §6 | **覆盖清单**（覆盖哪些算子；未覆盖哪些、为什么） |
+| §7 | **接入 G6 的建议**（**只出建议，不改 `tools/benchgate.py`**） |
+| §8 | **变更记录** |
+
+### 0.1 记号
+
+| 记号 | 含义 | 来源 |
+|---|---|---|
+| `n` | 阶数 | — |
+| `nnz` | **存储**的非零元数（对称声明时**按一半计**） | `src/Linalg/Sparse/Csr.cpp:110` |
+| `n_diag` | 存储中对角元的个数 | — |
+| `nnz_exp` | 对称补全后**实际参与累加**的非零项数 | §2.A2 |
+| `nnzL` | 因子 L 的非零元数（**含单位对角**） | `src/Linalg/Solve/Solve.cpp:858` |
+| `nnzL_s` | L 的**严格**下三角非零元数 = `nnzL − n` | 推导自上式 |
+| `T` | **幸存三元组数**：`FactorIc` 内层循环中通过模式过滤的 `(i,j,k)` 三元组个数（`k < j`，且 `k` 同时属于 row `i` 与 row `j` 的**严格**下三角模式） | 推导自 §2.D5 |
+| `nnzU` | U 的**严格**上三角非零元数 | `src/Linalg/Solve/Solve.cpp:815-823` |
+| `m_k` | 直解第 `k` 列的**活动列长度**（`w->cols[k].len`） | `src/Linalg/Solve/Solve.cpp:391-392` |
+| `u_k` | 直解第 `k` 行的 **U 严格上三角项数** | `src/Linalg/Solve/Solve.cpp:456-457` |
+| `n_L` / `nnz_L` | AMG 某层的阶数 / **实际遍历的非零元数**（= `rowPtr[n_L]`） | `src/Linalg/Precond/Precond.cpp:1378`（`rowPtr` 字段）；⚠ **不得**用 `AmgLevel::nnz`（容量口径）——见 §2.D4 |
+| `SGS_L` / `SGS_U` | AMG 某层的**严格下三角 / 严格上三角**非零元数（SGS 扫掠分别扫这两半） | `src/Linalg/Precond/Precond.cpp:2783`、`:2793` |
+| `S_L` / `R_L` | AMG 某层的**一个平滑步**成本 / **粗层校正前那次残差 SpMV** 成本 | `src/Linalg/Precond/Precond.cpp:2899-2908`、`:2914` |
+| `P_k` | AMG 第 `k` 层的插值（`P`）非零元数 | `src/Linalg/Precond/Precond.cpp:2866-2879` |
+| `b` | 块乘的右端个数 | — |
+| `iters` | 迭代次数 | — |
+| `s(β)` | SpMV 缩放项系数：`β = 0 ⇒ 1`；`β ≠ 0 ⇒ 3` | `src/Linalg/Sparse/Csr.cpp:360,890` |
+
+---
+
+## 1. 计数口径（**可比性的前提**）
+
+> ★ **口径不是细节，是可比性的前提**：同一模型版本下，两个读数只有**口径完全相同**才
+> 能比。口径变了就是**换了尺子**，历史读数立即作废。
+
+### 1.1 基本运算的记法
+
+| 记号 | 源码形态 | 计数 | 说明 |
+|---|---|---|---|
+| MUL | 任何一次乘法 `a * b`（**嵌在更大表达式里也一样只记 1**） | **1 flop** | 例：`beta * (p[i] - omega * v[i])` 里的**两个**乘法各记 1 |
+| ADD | 任何一次加/减 `a + b` / `a - b` | **1 flop** | 加与减**同记 1**（不区分加减号）；**一元负号 `-x` 不单独记**（并入其所在的乘法） |
+| FMA | `acc += a * b` | **2 flops** | MUL + ADD（见 §1.2） |
+| DIV | 任何一次除法 `a / b`（**标量除法同样记 1**） | **1 flop** | **真除法**，**不**按「乘以倒数」展开；例：`alpha = rhoOld / pq` 记 1 |
+| SQRT | `std::sqrt(x)` | **1 flop** | `std::hypot` 同记 1（其内部实现未公开，**未实测**） |
+| CMP | 比较 / 分支 / 循环边界判定 | **0 flops** | 另列 `cmp_count` 指标（§1.4） |
+| MOV | 赋值 / 拷贝 / 索引 / 访存 | **0 flops** | 另列访存量（§3.4） |
+
+★ **口径的适用面（**必须**按此逐条核对，否则公式与口径脱节）**：
+① **每一次**除法都记 1，**包括迭代器内部的标量除法**（如 `alpha = rhoOld / pq`、
+`beta = rhoNew / rhoOld`、`omega = ts / tt`）——⇒ **不得**只数向量循环里的除法；
+② 一个表达式里**嵌套**几个乘法/加法就记几个（`beta * (p[i] - omega * v[i])` = 3 次
+运算：`omega*v[i]`、`p[i]-(…)`、`beta*(…)`；再加上外层 `r[i] + (…)` 共 **4** 次）；
+③ **比较/分支一律 0**（`if (hnext <= …)`、`ResidOk(…)`、`AllFinite(…)` 都不计）。
+
+### 1.2 为什么乘加算 2 而不是 1
+
+源码里的 `acc += val[k] * x[c]` 是**两次**浮点运算（一次乘、一次加）。编译器**可能**把
+它融合为一条 FMA 指令（1 条指令、2 个 FLOP 口径），但那是**指令口径**；本模型是
+**运算口径** ⇒ ⇒ 乘加一律记 **2**。
+
+⇒ ★ **这条直接决定了本模型不能与硬件计数器混谈**：硬件浮点指令计数器数的是**指令**，
+本模型数的是**运算**；两者分母不同（融合与否、向量宽度、是否走 FMA 通路都不同）
+⇒ ⇒ **禁止**把本模型的读数与 `perf` 的浮点指令计数放在同一张表里比较，也**禁止**
+相除/相乘换算（§4）。
+
+### 1.3 除法记 1、且不按倒数展开
+
+XF 的除法是**真除法**（`/ piv`、`/ diag[j]`、`/ ukk`），不是「先算倒数再相乘」。
+⇒ 本模型记 **1 flop**，与「一次除法 = 1 flop」的教科书口径一致。
+⚠ 若将来某条路径改成「预乘倒数」，**该路径的公式必须改写**（倒数乘法记 1，乘法记 1
+⇒ 2 flop）⇒ ⇒ **改实现 ⇒ 改公式 ⇒ 改 `model.version`**。
+
+### 1.4 变长循环（CSR 行长度不等）怎么记
+
+CSR 的行长度 `len_i = rowPtr[i+1] − rowPtr[i]` **逐行不等** ⇒ ⇒ 任何按行累加的量
+**必须**写成 `Σ_i` 形式，**不得**用「平均行长 × n」之类的近似：
+
+| 量 | 精确写法 | 常见特化 |
+|---|---|---|
+| 一般 SpMV 的累加项数 | `Σ_i len_i = nnz` | — |
+| 对称补全 SpMV 的累加项数 | `Σ_i #{stored (i,c) : c ≤ i} + Σ_i #{stored (r,i) : r > i}` | **存储恰为对称算子下三角时** `= 2·nnz − n_diag`（§2.A2） |
+| 直解 L 的严格下三角项数 | `Σ_k m_k = nnzL_s` | — |
+| 直解对称族的填充产生量 | `Σ_k C(m_k, 2)` | — |
+| 直解一般族的更新位置数 | `Σ_k m_k · u_k` | — |
+
+⚠ **`cmp_count` 与 `flops` 不同量纲**：像 IC 构造里的「公共模式扫描」（`src/Linalg/Precond/Precond.cpp:976-986`）
+这类**只做比较、不做算术**的循环，其工作量用 `cmp_count` 记，**不计入 flops**
+⇒ ⇒ 报告里 **flops 与 cmp_count 必须分列**，不得相加。
+
+### 1.5 什么**不**算 flop
+
+| 事项 | 记法 | 理由 |
+|---|---|---|
+| 整数运算（索引、计数、指针） | 0 flops | 不是浮点运算 |
+| 比较 / 分支 | 0 flops（另列 `cmp_count`） | §1.4 |
+| 访存 / 拷贝 | 0 flops（另列字节量） | §3.4 |
+| 结构操作（符号分析、排序、聚合、模式装配） | 0 flops | 纯整数 ⇒ ⇒ 这些阶段的成本**必须用时间与字节描述**，不得用 FLOPs |
+| 失败路径 | 不计数 | 失败不是「无此结果」，不得计入 |
+
+---
+
+## 2. 逐算子公式
+
+> 每条给三样：**输入规模 → 公式 → 计数口径**，并附 `文件:行` 的**内核循环证据**
+> （证据是从实现里数出来的，不是从教科书抄的）。★ XF 的算子有**填充、非对称、块结构**
+> 等实现差异 ⇒ ⇒ **教科书公式直接套用会错**（例：对称矩阵只存下三角 ⇒ 补全后的
+> 非零元数是 `2·nnz − n_diag`，**不是** `nnz`）。
+
+### A. 稀疏矩阵–向量乘法（SpMV 族）
+
+#### A1. `XfCsr_SpMVRaw`（一般存储 / `symMode = 0`）
+
+- **输入规模**：`n`（阶数）、`nnz`（存储非零元数）
+- **公式**：`flops = 2·nnz + n·s(β)`
+- **计数口径**：每非零项 1 MUL + 1 ADD = 2；每行缩放 `s(β)` ∈ {1, 3}
+- **证据**：
+  - 累加：`src/Linalg/Sparse/Csr.cpp:887-889`（`acc += val[k] * x[colIdx[k]]`）
+  - 缩放：`src/Linalg/Sparse/Csr.cpp:890`（`β=0 ⇒ α·acc`；否则 `α·acc + β·y[i]`）
+
+#### A2. `XfCsr_SpMVRawSym`（对称补全 / `symMode = 1`）→ `SpMVExpanded`
+
+- **输入规模**：`n`、`nnz`（**存储**半边）、`n_diag`
+- **公式**：`flops = 2·nnz_exp + n·s(β)`，其中
+  `nnz_exp = Σ_i #{stored (i,c) : c ≤ i} + Σ_i #{stored (r,i) : r > i}`；
+  **当存储恰为对称算子的下三角时** `nnz_exp = 2·nnz − n_diag`
+- **计数口径**：同 A1（每项 2 flops）
+- **证据**：
+  - 下三角项（每项 2 flops）：`src/Linalg/Sparse/Csr.cpp:348-353`
+  - 镜像补上的严格上三角项（每项 2 flops）：`src/Linalg/Sparse/Csr.cpp:354-359`
+  - 缩放：`src/Linalg/Sparse/Csr.cpp:360`
+  - 对称存储**只存一半**：`src/Linalg/Sparse/Csr.cpp:110`
+- ★ **与教科书的差异**：教科书常写「SpMV = 2·nnz」。XF 对称矩阵**只存下三角**
+  （`src/Linalg/Sparse/Csr.cpp:110` 注释「对称按一半计」），计算时**必须补全**
+  ⇒ ⇒ 补全后的参与项数是 `2·nnz − n_diag`，**不是** `nnz`。
+- ⚠ **镜像构造的额外成本**：`BuildMirror`（`src/Linalg/Sparse/Csr.cpp:289-331`）每次调用
+  做 **3 趟 O(nnz+n) 扫描**（计数、前缀和、归并）⇒ **0 flops**（纯整数）⇒ ⇒ 但
+  **访存量 ≈ 3·(nnz+n)** ⇒ ⇒ 在时间上不可忽略 ⇒ 报 SpMV 成本时必须一并报
+  「**含/不含镜像构造**」（见 §3.4）。
+
+#### A3. `XfCsr_SpMVTransposeRaw`（一般转置）
+
+- **输入规模**：`n`、`nnz`
+- **公式**：`flops = 2·nnz + n·s(β)`（+ 镜像构造：0 flops）
+- **证据**：累加 `src/Linalg/Sparse/Csr.cpp:929-932`；缩放 `src/Linalg/Sparse/Csr.cpp:933`
+
+#### A4. `SpMVTransposeExpanded`（对称补全转置）
+
+- **输入规模**：`n`、`nnz`、`n_diag`
+- **公式**：`flops = 2·nnz_exp + n·s(β)`（`nnz_exp` 同 A2）
+- **证据**：累加 `src/Linalg/Sparse/Csr.cpp:378-389`；缩放 `src/Linalg/Sparse/Csr.cpp:390`
+- ⇒ **对称补全下 `SpMVTranspose ≡ SpMV` 逐位相同** ⇒ **两者 FLOPs 相同**
+
+#### A5. 句柄级入口（`src/Linalg/Oper/Oper.cpp`）
+
+`XfMat_SpMV`（`:481`）、`XfMat_MulVec`（`:503`）、`XfMat_MulVecTranspose`
+（`:514`）、`XfMat_SpMVBlock`（`:547`）、`XfMat_MulVecBlock`（`:561`）
+—— **转发**到 Raw 级同一实现 ⇒ ⇒ **FLOPs 与对应 Raw 入口相同**；句柄层多出的只有
+形状校验与别名检查（整数比较 ⇒ 0 flops，计入 `cmp_count`）。
+
+- **块乘公式**：`flops = b · (2·nnz_exp + n·s(β))`（`b` 个右端各做一次）
+
+### B. 向量级算子
+
+| 算子 | 公式 | 证据 |
+|---|---|---|
+| `XfVec_AxpyRaw`（`y ← y + α·x`） | `2·n` | `src/Linalg/Sparse/Csr.cpp:1015` |
+| `XfVec_ScalRaw`（`x ← α·x`） | `n` | `src/Linalg/Sparse/Csr.cpp:1030` |
+| `XfVec_DotRaw`（点积） | `2·n` | `src/Linalg/Sparse/Csr.cpp:1048` |
+| 2-范数 `Norm2` | `2·n + 1` | `src/Linalg/Iter/Iter.cpp:118`、`src/Linalg/Iter/IterKrylov.cpp:108` |
+
+⚠ `Norm2` 有**两份逐字同构**的实现（`src/Linalg/Iter/Iter.cpp` 与
+`src/Linalg/Iter/IterKrylov.cpp`）⇒ 同一公式。
+
+### C. 迭代求解
+
+#### C1. PCG（`XfIter_Solve`，`kind = XF_ITER_PCG`）
+
+- **输入规模**：`n`、`nnz_exp`、`iters`、预条件器施加成本 `flops_prec`
+- **单次迭代（不含预条件施加）**：
+  `flops_iter = 2·nnz_exp + 13·n + 3`
+  - SpMV `q = A·p`：`2·nnz_exp + n` —— `src/Linalg/Iter/Iter.cpp:547`
+  - 点积 `pᵀq`：`2n` —— `src/Linalg/Iter/Iter.cpp:555`
+  - ★ **标量除法 `alpha = rhoOld / pq`**：**1** —— `src/Linalg/Iter/Iter.cpp:565`
+  - `x += α·p`：`2n` —— `src/Linalg/Iter/Iter.cpp:570`
+  - `r −= α·q`：`2n` —— `src/Linalg/Iter/Iter.cpp:571`
+  - `‖r‖₂`：`2n + 1` —— `src/Linalg/Iter/Iter.cpp:573`
+  - 点积 `rᵀz`：`2n` —— `src/Linalg/Iter/Iter.cpp:612`
+  - ★ **标量除法 `beta = rhoNew / rhoOld`**：**1** —— `src/Linalg/Iter/Iter.cpp:622`
+  - `p = z + β·p`：`2n` —— `src/Linalg/Iter/Iter.cpp:628`
+  - ⇒ 向量部分 `12n + 1`，加 SpMV 的 `2·nnz_exp + n`，加**两次标量除法 `+2`**
+    ⇒ ⇒ `2·nnz_exp + 13n + 3`
+    ⚠ ★ **v1.0.0 初稿漏记两次标量除法（每轮少 2 flop）⇒ 已按 §1.1「DIV = 1」改正**
+    （改前 → 改后的逐条对照见证据件 §9）
+- **初始段**：`2·nnz_exp + 9n + 2 + flops_prec`
+  （`Norm2(b)` `src/Linalg/Iter/Iter.cpp:490`；SpMV `:497`；axpy `:502`；
+  `Norm2(r)` `:504`；`ApplyPrec` `:525`；点积 `:530`）
+- **真残差复核**（递推残差达标时必做）：`2·nnz_exp + 5n + 1`
+  （SpMV `src/Linalg/Iter/Iter.cpp:582`；axpy `:587`；`Norm2` `:589`）
+- **总式**：
+  `flops_PCG = iters·(2·nnz_exp + 13n + 3) + (2·nnz_exp + 9n + 2)
+   + n_check·(2·nnz_exp + 5n + 1) + iters·flops_prec`
+  其中 `n_check` = 真残差复核次数（≤ `iters`；「递推残差达标但真残差不达标」时每轮一次）
+- ⚠ **迭代次数变多 ⇒ FLOPs 变多，但内核没变慢** ⇒ ⇒ 迭代族套件必须并列报 `iters`。
+
+#### C2. GMRES(m)（`SolveGmres`，右预条件 · 重启）
+
+- **输入规模**：`n`、`nnz_exp`、`m`（循环长度）、实际步数
+- **第 k 个 Arnoldi 步（k 从 0 计）**：
+  `flops_arnoldi(k) = 2·nnz_exp + (4k + 10)·n + 6k + 9 + flops_prec`
+  - 预条件施加 —— `src/Linalg/Iter/IterKrylov.cpp:383-384`
+  - 算子施加（1 次对称补全 SpMV）：`2·nnz_exp + n`
+    —— `src/Linalg/Iter/IterKrylov.cpp:389`
+  - ★ **第 1 次 `‖w‖₂`**：`2n + 1` —— `src/Linalg/Iter/IterKrylov.cpp:397`
+    （`wnormBefore`，供 `:453` 的 breakdown 判据用 ⇒ **是独立的一次范数**）
+  - 改进 Gram–Schmidt：对 `i = 0..k` 各做 1 次点积（`2n`）与 1 次 axpy（`2n`）
+    ⇒ `4n·(k+1)` —— `src/Linalg/Iter/IterKrylov.cpp:404`、`:412`
+  - ★ **第 2 次 `‖w‖₂`**：`2n + 1` —— `src/Linalg/Iter/IterKrylov.cpp:415`
+    （`hnext`，用 Gram–Schmidt **之后**的 `w`）
+  - Givens 旋转：`≈ 6k + 6`（**近似**）
+    - 施加已有旋转：每 `i < k` 两行各 2 MUL + 1 ADD = 3 ⇒ `6k`
+      —— `src/Linalg/Iter/IterKrylov.cpp:425-432`
+    - 新旋转：`std::hypot` 记 1 SQRT（`:435`）+ `cs[k]=…/rho` 与 `sn[k]=…/rho` 两次除法
+      （`:444`、`:445`）+ `g` 的两次乘法（`:448`、`:449`）⇒ 5
+    - breakdown 判据 `kGmresBreakRel * wnormBefore` 1 次乘法 —— `:453`
+    ⇒ ⇒ `6k + 6`
+    ⇒ ⚠ **「近似」的原因是 `std::hypot` 的内部实现未公开**（**未实测**）⇒ 该项
+    在总量里占比随 `k` 线性增长，**不可**当作可忽略量
+  - `V_{k+1} = w / hnext`：`n` 次除法 —— `src/Linalg/Iter/IterKrylov.cpp:459-461`
+  - ⇒ 合计：`n` 系数 `1（SpMV）+ 2 + 4(k+1) + 2 + 1` = `4k + 10`；
+    常数项 `2（两次 sqrt）+ 6k + 6 + 1` = `6k + 9`
+  - ⚠ ★ **v1.0.0 初稿只计了 1 次 Norm2（写成 `(2n + 1)`）⇒ 漏 `2n + 1`**
+    ⇒ **已改正**（改前 → 改后的逐条对照见证据件 §9）
+- **每循环收尾**：
+  - 回代 `R·y = g`：`kStop·(kStop+1) + (kStop+1)`
+    —— `src/Linalg/Iter/IterKrylov.cpp:474-486`
+  - `x ← x + Σ y_i·z_i`：`2n·(kStop+1)` —— `src/Linalg/Iter/IterKrylov.cpp:489-494`
+  - 真残差复核：`2·nnz_exp + 5n + 1` —— `src/Linalg/Iter/IterKrylov.cpp:497`
+- ★ **GMRES 的每步成本随 k 线性增长**（Gram–Schmidt 的 `O(k)` 次向量运算）⇒ ⇒
+  **不存在单一「每迭代 FLOPs」常数** ⇒ 模型只能给**逐步公式** ⇒ 报总量必须给
+  `Σ_k flops_arnoldi(k)`，不得用「迭代数 × 单步常数」近似。
+
+#### C3. BiCGSTAB（`SolveBicgstab`，右预条件）
+
+- **输入规模**：`n`、`nnz_exp`、`iters`
+- **单次迭代 · 标准路径（未提前收敛；不含预条件施加与真残差复核）**：
+  `flops_iter = 4·nnz_exp + 28·n + 8`（`iter > 1`）/ `4·nnz_exp + 28·n + 5`（`iter = 1`）
+  - 算子施加 **两次**（`v = A·p̂`、`t = A·ŝ`）：各 `2·nnz_exp + n`
+    —— `src/Linalg/Iter/IterKrylov.cpp:635`、`:703`
+  - 点积 `r̂ᵀr` `2n`（`:604`）、`r̂ᵀv` `2n`（`:652`）、`tᵀt` `2n`（`:712`）、
+    `tᵀs` `2n`（`:723`）
+  - ★ `p = r + β·(p − ω·v)`：**4n** —— `src/Linalg/Iter/IterKrylov.cpp:628`
+    ⇒ 逐元素 4 次运算：`ω·v[i]`（1 MUL）· `p[i] − (…)`（1 SUB）·
+    `β·(…)`（1 MUL）· `r[i] + (…)`（1 ADD）
+    ⚠ ★ **v1.0.0 初稿写成 `3n`（漏了外层那次加法）⇒ 已改正**
+  - ★ **标量除法 `beta = (rho/rhoPrev)·(alpha/omega)`**：**3**（2 DIV + 1 MUL）
+    —— `src/Linalg/Iter/IterKrylov.cpp:621`
+    ⚠ ⇒ **只在 `iter > 1` 时发生**（`:617` 的 `if (iter > 1)`）⇒ ⇒ 首轮少这 3 flop
+  - ★ **标量除法 `alpha = rho / rhv`**：**1** —— `src/Linalg/Iter/IterKrylov.cpp:662`
+  - ★ **标量除法 `omega = ts / tt`**：**1** —— `src/Linalg/Iter/IterKrylov.cpp:730`
+  - `s = r − α·v`：`2n` —— `src/Linalg/Iter/IterKrylov.cpp:667-669`
+  - `x += α·p̂ + ω·ŝ`：`4n`；`r = s − ω·t`：`2n`
+    —— `src/Linalg/Iter/IterKrylov.cpp:739-742`
+  - 范数三处各 `2n+1`（`:643`、`:671`、`:745`）⇒ 常数项 `+3`
+  - ⇒ **`n` 系数逐项加总**（按源码顺序）：
+    `2（r̂ᵀr）+ 4（p 更新）+ 1（第一次 SpMV）+ 2（‖v‖）+ 2（r̂ᵀv）+ 2（s 更新）
+     + 2（‖s‖）+ 1（第二次 SpMV）+ 2（tᵀt）+ 2（tᵀs）+ 4（x 更新）+ 2（r 更新）
+     + 2（‖r‖）` = `28`
+    ⇒ **常数项**：`3（beta）+ 1（‖v‖ 的 sqrt）+ 1（alpha）+ 1（‖s‖ 的 sqrt）
+     + 1（omega）+ 1（‖r‖ 的 sqrt）` = `8`（`iter = 1` 时无 beta ⇒ `5`）
+    ⇒ **`nnz_exp` 系数**：`2 + 2 = 4`
+  - ⚠ ★ **v1.0.0 初稿写成 `4·nnz_exp + 27n + 3`（`p` 更新少记 1n、三处标量除法全漏）
+    ⇒ 已改正**（改前 → 改后的逐条对照见证据件 §9）
+- **提前收敛分支**（`:680-696` 命中 `ResidOk`）：**跳过**第二次预条件与算子施加、
+  `tᵀt` / `tᵀs` / `omega` / `x` 与 `r` 的更新，改为
+  `x += α·p̂`（`2n`）+ 真残差复核（`2·nnz_exp + 4n + 1`）
+  ⇒ ⇒ 该分支单轮 = `4·nnz_exp + 23n + 7`
+  —— `src/Linalg/Iter/IterKrylov.cpp:680-696`
+- **初始段**：`2·nnz_exp + 6n + 2`
+  （`Norm2(b)` `src/Linalg/Iter/IterKrylov.cpp:578`；真残差 `:586`）
+- **周期性真残差复核**：每 `kBicgstabRefresh = 50` 轮一次
+  （`src/Linalg/Iter/IterKrylov.cpp:101`、`:768-769`）⇒ 每次
+  `2·nnz_exp + 5n + 1`
+- **总式**：
+  `flops_BiCGSTAB = iters·(4·nnz_exp + 28n + 8) − 3（首轮无 beta 项）
+   + 2·flops_prec·iters + n_refresh·(2·nnz_exp + 5n + 1) + (2·nnz_exp + 6n + 2)`
+  ⇒ ⚠ 提前收敛的轮次按**提前收敛分支**的单轮值替换。
+
+### D. 预条件器
+
+#### D1. Jacobi
+
+- **公式**：`flops = n`（每分量一次除法）
+- **证据**：`src/Linalg/Precond/Precond.cpp:4358`（`XF_PRECOND_JACOBI` 分支）
+
+#### D2. IC 施加（`ApplyIc`）
+
+- **输入规模**：`n`、`nnzL_s`（IC(0) ⇒ 等于 A 的严格下三角模式项数）
+- **公式**：`flops = 4·nnzL_s + n`
+  - 前代（每 L 项 1 MUL + 1 SUB = 2）—— `src/Linalg/Precond/Precond.cpp:1064-1066`
+  - 对角缩放（`n` 次除法）—— `src/Linalg/Precond/Precond.cpp:1073`
+  - 回代散射（每 L 项 2）—— `src/Linalg/Precond/Precond.cpp:1082`
+- ⚠ **IC(0) 不引入任何填充** ⇒ `nnzL_s` 就是 A 的严格下三角项数（构造期即定）
+  —— `src/Linalg/Precond/Precond.cpp:954-955`
+
+#### D3. ILU 施加（`ApplyIlu`）
+
+- **输入规模**：`n`、`nnzL_s`、`nnzU`（U 的严格上三角项数）
+- **公式**：`flops = 2·nnzL_s + 2·nnzU + n`
+  - 前代 —— `src/Linalg/Precond/Precond.cpp:1036-1038`
+  - 回代 —— `src/Linalg/Precond/Precond.cpp:1043-1045`
+  - 对角除法 —— `src/Linalg/Precond/Precond.cpp:1050`
+- ⚠ **对称模式下 ILU 走的是 `ApplyIc` 而不是 `ApplyIlu`**
+  （`src/Linalg/Precond/Precond.cpp:4395` 的 `p->symMode != 0` 分支）⇒ ⇒
+  对称矩阵上的 ILU 预条件成本用 **D2** 的公式，**不是** D3。
+
+#### D4. SA-AMG 施加（`AmgApply` → `AmgCycle`）
+
+- **输入规模**：**逐层**：`n_L`、`nnz_L`（**实际遍历项数**，见下方★）、`P_L`（插值非零元数）、
+  层数、`ν₁`、`ν₂`、循环型（V/W）、粗层阶数 `m`
+- **公式（逐层递推）**：
+  `flops_amg_cycle(L) = (ν₁+ν₂)·S_L + cyc·(R_L + 4·P_L + flops_amg_cycle(L+1))`
+  其中
+  - `S_L` = **一个平滑步**的成本（对称层特化）：`4·nnz_L + 4·n_L`
+  - `R_L` = **粗层校正前的那次残差 SpMV**：`2·nnz_L + 3·n_L`
+- **一个平滑步**（前平滑 `src/Linalg/Precond/Precond.cpp:2899-2908`、
+  后平滑 `:2918-2927`，两者逐字同构）：
+  - 1 次 SpMV（`α = −1, β = 1` ⇒ `2·nnz_L + 3·n_L`）—— `:2903` / `:2922`
+  - 1 次 SGS 扫掠 —— `src/Linalg/Precond/Precond.cpp:2904` / `:2923`
+    - 前扫（`j < i`）：每项 1 MUL + 1 SUB = 2 ⇒ `2·SGS_L` —— `:2784`
+    - 前扫对角：每行 1 次除法 ⇒ `n_L` —— `:2787`
+    - 后扫（`j > i`）：每项 2 ⇒ `2·SGS_U` —— `:2794`
+    - 后扫对角：每行 1 次除法 ⇒ `n_L` —— `:2797`
+    - ⇒ `2·SGS_L + 2·SGS_U + 2·n_L`
+  - 1 次累加 `x[i] += r[i]`：**`n_L`**（1 ADD/元素）—— `:2906` / `:2925`
+    ⚠ ★ **v1.0.0 初稿写成 `2·n_L`（误当成 axpy）⇒ 已改正**
+  - ⇒ **通用式**：`2·nnz_L + 2·(SGS_L + SGS_U) + 6·n_L`
+  - ⇒ **对称层特化**（层矩阵对称 ⇒ `SGS_L + SGS_U = nnz_L − n_L`）：
+    **`S_L = 4·nnz_L + 4·n_L`**
+    ⚠ ★ **v1.0.0 初稿写成 `4·nnz_L + 6·n_L`，且其自身的三分量之和
+    （`2·nnz_L+3n_L` + `2·(nnz_L−n_L)+2n_L` + `2n_L`）实和为 `4·nnz_L + 5·n_L`
+    ⇒ 两处都不自洽 ⇒ 已按源码改正**（对照见证据件 §9）
+- **一个粗层校正块**（`src/Linalg/Precond/Precond.cpp:2910-2916`）：
+  - ★ **残差 SpMV**（`r = b − A·x`）：`2·nnz_L + 3·n_L` —— `:2914`
+    ⚠ ★ **v1.0.0 初稿漏了这次 SpMV ⇒ 已补**
+  - 限制 `bc[b] += P[i][b]·r[i]`：`2·P_L` —— `:2868`
+  - 延拓 `s += P[i][b]·xc[b]`：`2·P_L` —— `:2876`
+  - ⇒ `R_L + 4·P_L`（`R_L = 2·nnz_L + 3·n_L`）
+- ★★ **`nnz_L` 的口径（必须用「实际遍历项数」，**不得**用 `AmgLevel.nnz`）**：
+  - SpMV 实际遍历的是 `rowPtr[i] .. rowPtr[i+1]` ⇒ ⇒ **项数 = `rowPtr[n_L]`**
+    —— 这是模型参数 `nnz_L` 的定义。
+  - ⚠ **`AmgLevel::nnz` 是「分配容量口径」**（其字段自注
+    `src/Linalg/Precond/Precond.cpp:1377`）⇒ ⇒ **拿它当 SpMV 项数会高估**
+    （容量 ≥ 实际）⇒ ⇒ **模型禁止用 `AmgLevel::nnz` 作 `nnz_L` 的代理**。
+  - **实测（本仓当前三处赋值点）**：`:3068`（`CopyCsr`）、`:3109`（第 0 层）、
+    `:2649`（Galerkin 粗层）—— 在这三处 `AmgLevel::nnz` **恰好**等于 `rowPtr[n_L]`
+    （`ExpandSymmetric` 的 `nnzFull = full[n]` 且 `newRow[n] = nnzFull`，
+    `src/Linalg/Precond/Precond.cpp:1542`、`:1576`；Galerkin 的
+    `next->rowPtr[a+1] = pos` 且 `pos` 累加到 `total`，`:2680`）
+    ⇒ ⇒ **但这是「实现事实」，不是契约** ⇒ ⇒ 模型仍以 `rowPtr[n_L]` 为准。
+- **最粗层直解**（`AmgCoarseSolve` —— `src/Linalg/Precond/Precond.cpp:2802`）：
+  稠密 Cholesky 回代/前代 ⇒ `2·m²`
+  —— `src/Linalg/Precond/Precond.cpp:2810`、`:2817`
+  ⇒ ⚠ **兜底路径**（粗层过大 ⇒ 走 `kAmgCoarseFallbackSweeps` 次 SGS 兜底扫掠，
+  `src/Linalg/Precond/Precond.cpp:2828`）⇒ 公式**不同** ⇒ 报告须标注走的哪条。
+- **缺省配置**：`ν₁ = ν₂ = amgSweep`（缺省 `1`，`src/Linalg/Precond/Precond.cpp:1248`、
+  `:1458-1460`）；循环型缺省 V 循环（`cyc = 1`，`src/Linalg/Precond/Precond.cpp:1469`）
+- ★ **AMG 的层数、每层 `nnz_L`、插值非零元数随矩阵而变** ⇒ ⇒ **不得**用单一常数
+  近似；必须**逐层参数化**并报「层数 + 每层规模」。
+- ⚠ **`gmresDepth > 0` 的 FGMRES 路径未覆盖**（见 §6）。
+
+#### D5. IC 构造（`FactorIc`）
+
+- **输入规模**：`n`、`nnzL_s`、`T`（**幸存三元组数**，定义见 §0.1）
+- **公式**：`flops = 4·nnzL_s + 3·T + n`
+  - 每下三角项基线 **4** = `l_ij = s / d_j`（1 DIV）——
+    `src/Linalg/Precond/Precond.cpp:992`；`dsum += l_ij·l_ij·d_j`
+    （2 MUL + 1 ADD = 3）—— `:996`
+  - 每**幸存三元组** **3** = `s -= l_ik·l_jk·d_k`（2 MUL + 1 SUB = 3）——
+    `src/Linalg/Precond/Precond.cpp:987` ⇒ 共 `3·T`
+  - 对角 **1/行** = `d_i = a_ii − dsum`（1）—— `src/Linalg/Precond/Precond.cpp:1013`
+    ⇒ `n`
+- ⚠ **公共模式扫描只做比较**（`src/Linalg/Precond/Precond.cpp:976-986`）⇒ **0 flops**
+  ⇒ 计入 `cmp_count` ⇒ ⇒ **不得**把扫描步数混进 flops。
+- ⚠ ★ **`T` 不是可省略的细节**：内层循环对每个严格下三角项 `(i,j)` 扫描
+  **row `j` 的整个严格下三角段**（`k < j` 的候选 `k`），`continue` 过滤器
+  （`src/Linalg/Precond/Precond.cpp:984-986`）只让**幸存三元组**执行 `s -=`
+  ⇒ ⇒ 每项的候选 `k` 个数**不是 1** ⇒ ⇒ `T` 随矩阵结构变化
+  ⇒ ⇒ **`T` 不可由 `n` / `nnzL_s` 推出** ⇒ ⇒ 报 IC 构造的 FLOPs **必须同时报 `T`**
+  ⇒ ⇒ 该量在基线里的字段名见 §7.1（`flops_surviving_triplets`）。
+- ⚠ ★ **诚实披露：旧式「每下三角项固定 7 flop」为何被废止**
+  （初稿假设「每项恰有 1 个 `k` 且该 `k` 必幸存」⇒ 该假设**不成立**）：
+  - **稀疏矩阵上高估** —— 幸存 `T = 0` 时，旧式比实际多算 `3·nnzL_s`；
+  - **稠密下三角上低估** —— 每项的候选 `k` 数随行号增长且全部幸存
+    ⇒ 单项实际 `4 + 3·(候选数)` 远大于 7；
+  - ⇒ ⇒ 旧式**既非上界也非下界** ⇒ ⇒ **不得**当作任何方向的界使用。
+
+#### D6. ILU 构造（`FactorIlu`）
+
+- **输入规模**：`n`、`nnzL_s`、`U_count`（更新位置总数）
+- **公式**：`flops = nnzL_s + 2·U_count`
+  - 乘子 `l_ik = w_ik / u_kk`（1 DIV）—— `src/Linalg/Precond/Precond.cpp:585`
+  - 更新 `acc_j -= l_ik·u_kj`（1 MUL + 1 SUB = 2）——
+    `src/Linalg/Precond/Precond.cpp:604`、`:613`
+- ⚠ `SelectFills`（`src/Linalg/Precond/Precond.cpp:451`）的选取/排序以整数比较为主
+  ⇒ **0 flops** ⇒ 计入 `cmp_count`。
+
+### E. 直解（LU / LDLT）
+
+#### E1. 符号阶段（`Eliminate(numeric = false)`）—— **0 flops**
+
+- **输入规模**：`n`、`m_k`、`u_k`
+- **公式**：`flops = 0`（纯整数结构操作）
+- **证据**：`src/Linalg/Solve/Solve.cpp:1059`（符号遍调用 `Eliminate(&w, false, …)`）
+- **填充产生量**（**与 flops 不同量纲，必须并列报**）：
+  - 对称族：每列 `k` 产生 `C(m_k, 2)` 个新位置
+    —— `src/Linalg/Solve/Solve.cpp:433-451`
+  - 一般族：每列 `k` 产生 `m_k · u_k` 个更新位置
+    —— `src/Linalg/Solve/Solve.cpp:454-478`
+
+#### E2. 数值阶段（对称 LDLT，`Eliminate(numeric = true, symOp = true)`）
+
+- **输入规模**：`n`、`{m_k}`
+- **公式**：`flops = Σ_k [ 4·m_k + 3·m_k·(m_k−1)/2 ]`
+  - 乘子 `mult_i = M_ik / piv`（1 DIV）—— `src/Linalg/Solve/Solve.cpp:404`
+  - 对角更新 `M_ii -= mult_i·piv·mult_i`（2 MUL + 1 SUB = 3）—— `:430`
+  - 非对角更新 `M_jb -= mult_jb·piv·mult_ja`（3）—— `:448`
+  ⇒ 每列 `m_k` 次除法 + `3·m_k` + `3·C(m_k, 2)`
+- **等价写法**（用 `nnzL_s`）：`flops = 4·(nnzL_s) + (3/2)·Σ_k m_k·(m_k−1)`
+- ⚠ **`m_k` 随填充增长** ⇒ ⇒ 数值阶段的 FLOPs 与填充量**强耦合** ⇒ ⇒ 必须并列报
+  `factor_nums`（§3）。
+
+#### E3. 数值阶段（一般 LU，`symOp = false`）
+
+- **输入规模**：`n`、`{m_k}`、`{u_k}`
+- **公式**：`flops = Σ_k [ m_k + 2·m_k·u_k ]`
+  - 乘子（1 DIV）—— `src/Linalg/Solve/Solve.cpp:404`
+  - 更新 `M_ij -= mult_i·U_kj`（1 MUL + 1 SUB = 2）—— `src/Linalg/Solve/Solve.cpp:475`
+
+#### E4. 三角求解（`TriSolve`）
+
+- **输入规模**：`n`、`nnzL_s`、`nnzU`
+- **公式**：
+  - LDLT：`flops = 4·nnzL_s + n`
+    （前代 `2·nnzL_s` —— `src/Linalg/Solve/Solve.cpp:1211`；对角 `n` 次除法 —— `:1217`；
+    回代 `2·nnzL_s` —— `:1223`）
+  - LU：`flops = 2·nnzL_s + 2·nnzU + n`
+    （前代 —— `:1211`；回代 `2·nnzU` —— `:1232`；对角 `n` 次除法 —— `:1234`）
+
+#### E5. 置换与结构准备 —— **0 flops**
+
+`MakePermutation` / `BuildInitial` / `FlattenStructure` / `RebuildWork` /
+`InjectValues` —— 整数与访存主导 ⇒ **0 flops**（`InjectValues` 只搬数值，不做算术）
+—— `src/Linalg/Solve/Solve.cpp:802`、`:865`、`:896`
+
+### F. 排序 —— **0 flops**
+
+`XfOrder_*`（`src/Linalg/Ordering/Ordering.cpp`）的各族（自然序 / RCM / ND / NDS /
+AMD-like / COLAMD）—— **整数与指针操作为主 ⇒ 0 flops**。
+⚠ **但排序决定填充** ⇒ ⇒ 报直解族读数时必须并列报**排序族名**与**因子非零元数**
+（否则「FLOPs 变高」无法区分是「排序变差」还是「内核变慢」）。
+
+### G. 建模（两遍装配）—— **0 flops**
+
+`XfMat_CreatePattern` / `XfMat_Assemble` / CSR 自建 —— 整数与访存主导 ⇒ **0 flops**
+—— `tools/bench/BenchMain.cpp:366-377`
+
+⇒ ★ **后果**：`linalg/model/*` 套件的 FLOPs **恒为 0** ⇒ ⇒ 这些套件**不得**报任何
+「每秒浮点运算」派生量（否则会算出 `0 flops / 0.0002 s = 0` 或除零的无穷大）。
+
+---
+
+## 3. 填充量与 FLOPs 的并列报法
+
+> ★ `17 篇 §4.6` 第三条：「直解的 FLOPs 与填充量强相关 ⇒ 必须与 `factorNums` 同时报
+> （否则「FLOPs 变高」可能只是「填充变多」）」。
+
+### 3.1 为什么必须并列（**因果**）
+
+直解的数值阶段工作量由**因子结构**决定：
+
+- 对称族：`Σ_k C(m_k, 2)` 的更新位置数 —— `src/Linalg/Solve/Solve.cpp:433-451`
+- 一般族：`Σ_k m_k · u_k` —— `src/Linalg/Solve/Solve.cpp:454-478`
+
+⇒ ⇒ **同一矩阵、同一排序，换一个更差的排序 ⇒ FLOPs 上升，而内核代码一行没改。**
+⇒ ⇒ 「FLOPs 变高」有两种成因：
+
+| 成因 | 含义 | 判别所需 |
+|---|---|---|
+| (a) **工作总量变大** | 填充变多 / 迭代次数变多 | `factor_nums` / `iters` |
+| (b) **单位工作变贵** | 每单位 FLOPs 的耗时变长（真实性能回退） | `flops_est` 与 `best_ms` 的比值 |
+
+⇒ ⇒ **只报 FLOPs 判不了是哪种** ⇒ ⇒ 必须并列报填充量。
+⇒ ⇒ 迭代族同理：PCG 每轮成本 = `2·nnz_exp + 13n + 3` + 预条件成本 ⇒ **迭代次数变多
+⇒ FLOPs 变多，但内核没变慢** ⇒ ⇒ 必须并列报 `iters`。
+
+### 3.2 直解族：三个量必须并列
+
+| 量 | 来源 | 口径 |
+|---|---|---|
+| `factor_nums` | `XfSolveReport.factorNums` = `f->nnzL` | `src/Linalg/Solve/Solve.cpp:1452-1455`；**含单位对角**（`:858`） |
+| `factor_bytes` | `XfSolveReport.factorBytes` | `src/Linalg/Solve/Solve.cpp:1176` |
+| `flops_est` | **本模型**（§2.E） | 模型版本随读数一起报 |
+
+★ **口径陷阱（必须随读数一起报）**：`factorNums` 是 **int32**
+（`include/XF/Linalg/Sparse.h:391-395`），3D 直解的因子非零元数可达 `1e10` 量级
+⇒ ⇒ **会溢出** ⇒ ⇒ 契约规定溢出时以 `factor_bytes` 为准 ⇒ ⇒ **模型要求**：任何
+直解族读数必须带一个**是否溢出**的显式标注（`FLOPS_FILL_OK` / `FLOPS_FILL_OVERFLOW`），
+否则「`factor_nums` 没变」这句话在大模型下是**假绿**。
+
+⚠ **另注**：`factor_nums` 只含 **L**（不含 LU 族的 U）⇒ ⇒ 一般算子（LU）族必须
+**额外**报 U 的规模，否则「因子规模」是**半个**因子。
+
+### 3.3 迭代族与 AMG 族：并列什么
+
+| 族 | 必须并列的量 | 为什么 |
+|---|---|---|
+| PCG / GMRES / BiCGSTAB | `iters` + **预条件器族的因子规模**（IC 的 `nnzL_s`；ILU 的 `nnzL_s + nnzU`；AMG 的**层数 + 每层 `nnz_L` + `P_L`**） | 每轮成本 = 算子成本 + 预条件成本；两者都随迭代次数放大 |
+| SA-AMG | **层数 `L`** + 每层 `n_L`/`nnz_L`/`P_L` + 粗层阶数 `m` + 走的是 V 还是 W 循环 + 粗层直解还是 SGS 兜底 | `flops_amg_cycle` 是**逐层递推**的（§2.D4）⇒ 单层规模不足以复算 |
+| 直解 | `factor_nums` + `factor_bytes` + **排序族名** | 排序决定填充（§2.F） |
+
+### 3.4 时间与访存：FLOPs 覆盖不到的部分
+
+| 项 | 口径 | 说明 |
+|---|---|---|
+| 镜像构造 `BuildMirror` | **0 flops** + 访存 ≈ `3·(nnz+n)` 项 | `src/Linalg/Sparse/Csr.cpp:289-331`；SpMV 的**时间**含它，但 **FLOPs 不含** ⇒ 报 SpMV 成本时须标「含/不含镜像构造」 |
+| 符号分析 | **0 flops** + 访存 `O(nnz(L))` | `src/Linalg/Sparse/Csr.cpp:1088`；**精确列计数**（非估计） |
+| 排序 | **0 flops** + 访存/比较次数 | `src/Linalg/Ordering/Ordering.cpp` |
+| 结构操作（模式装配、聚合、插值构造、Galerkin 粗算子） | **0 flops** + 访存 | `src/Linalg/Precond/Precond.cpp:1742`、`:2492`、`:2600` |
+| AMG 粗层 Cholesky **构造**（一次） | `(m−1)·m·(m+1)/3 + 2m` | `src/Linalg/Precond/Precond.cpp:2742`（推导见证据件） |
+
+⇒ ⇒ **一条 FLOPs 读数单独存在时没有意义**：必须与「时间 + 字节 + 填充量」并列。
+
+---
+
+## 4. 使用边界（**强制**）
+
+1. **只用于同内核跨版本的相对比较。**
+   本模型的读数是「同一模型、同一算例、同一环境指纹」下的**相对量**。跨内核版本比较
+   的前提是**三者同时相同**：`model.version` 相同 **且** 内核提交相同 **且** 环境指纹
+   相同（§5）。
+
+2. ★ **禁止与硬件计数器混谈。**
+   本模型是**运算口径**估算（一次乘/加各记 1）；硬件浮点指令计数器是**指令口径**
+   （且受 FMA 融合、向量宽度、指令吞吐影响）⇒ ⇒ 两者**分母不同** ⇒ ⇒
+   **禁止**放在同一张表里比较，**禁止**相除/相乘换算，**禁止**写「本模型折合
+   X 条浮点指令」。
+
+3. ★ **禁止与稠密 GFLOPS 混谈。**
+   稠密 GFLOPS 是「峰值浮点吞吐」口径；本模型是「稀疏算子的运算量估算」⇒ ⇒
+   **禁止**写「本实现达到 X GFLOPS」⇒ ⇒ 只能写「本模型估得 `flops_est` 次浮点运算」
+   与「实测 `best_ms` ms」⇒ ⇒ 派生量**只允许**在**同模型同内核**内部做比值，
+   且**不得**命名为 GFLOPS（建议名：`flops_rate`，单位 flops/ms）。
+
+4. **指纹不同不得直接比对**（`17 篇 §4.7`）：见 §5。
+
+5. **改模型即基线作废重采**：`model.version` 一变 ⇒ 所有历史基线的 FLOPs 读数
+   **不可比** ⇒ ⇒ 必须重采（`tools/benchgate.py --accept`）。
+
+6. **模型只描述源码当前实际做的事。**
+   本文件是**事实的描述**，不是意图的描述（`00 篇 §3` 第 12 条）⇒ ⇒ 内核循环一改，
+   公式必须跟着改 ⇒ ⇒ 改内核 ⇒ 复审模型 ⇒ 公式变了 ⇒ `model.version` 递增。
+
+---
+
+## 5. 与 G6 门禁的关系：可比性三元组
+
+`17 篇 §4.7`（环境指纹）规定：「指纹不同的两份数据不得直接比对」，指纹含
+CPU/核数/缓存/内存/OS/编译器版本与旗串/预设名/模型校验和/二进制校验和。
+
+⇒ ⇒ **在本模型之上，可比性由三元组共同决定**：
+
+| 维度 | 载体 | 变化时的处置 |
+|---|---|---|
+| **模型版本** | `model.version`（+ `model.flops_model_sha256`） | 标 `MODEL_CHANGED` ⇒ **不判定**（**不判红**，也不默默判绿）⇒ 历史基线作废重采 |
+| **内核提交** | `env.commit`（已在基线里） | 变更本身**不**使读数不可比（**同内核跨版本比较正是本模型的用途**）⇒ ⇒ **不得**把 `env.commit` 纳入「不可比」判定 |
+| **环境指纹** | `env.*`（`17 篇 §4.7` 全套） | 标 `ENV_CHANGED` ⇒ **不判定**（现状已是如此） |
+
+⚠ ★ **「内核提交变了」≠「不可比」**：那正是本模型存在的理由（比较同内核跨版本）。
+⚠ ★ **「模型版本变了」≠「代码回退」**：那是**换了尺子** ⇒ ⇒ 判红 = 假红 ⇒ ⇒
+**明确不得判红**。
+
+⚠ **`env.commit` 已被排除在指纹比对域外**
+（`tools/benchgate.py:178-190` 的 `FINGERPRINT_META_KEYS` 显式排除
+`env.timestamp` / `env.commit` / `env.dirty`）⇒ ⇒ 模型版本**不得**加进
+`ENV_FINGERPRINT_KEYS`（那是环境指纹）⇒ ⇒ 应加进 **`FINGERPRINT_META_KEYS`**（比对域）
+⇒ ⇒ 模型版本一变 ⇒ **比对域指纹变** ⇒ ⇒ 门禁能**看见**「模型变了」。
+
+---
+
+## 6. 覆盖清单
+
+### 6.1 覆盖（本模型 v1.0.0 有公式）
+
+| # | 算子 | 入口 | 公式节 |
+|---|---|---|---|
+| 1 | SpMV（一般存储） | `XfCsr_SpMVRaw` | §2.A1 |
+| 2 | SpMV（对称补全） | `XfCsr_SpMVRawSym` → `SpMVExpanded` | §2.A2 |
+| 3 | SpMV 转置（一般） | `XfCsr_SpMVTransposeRaw` | §2.A3 |
+| 4 | SpMV 转置（对称补全） | `SpMVTransposeExpanded` | §2.A4 |
+| 5 | SpMV 块乘（`b` 个右端） | `XfMat_SpMVBlock` / `XfMat_MulVecBlock` | §2.A5 |
+| 6 | 向量 axpy | `XfVec_AxpyRaw` | §2.B |
+| 7 | 向量 scal | `XfVec_ScalRaw` | §2.B |
+| 8 | 向量点积 | `XfVec_DotRaw` | §2.B |
+| 9 | 2-范数 | `Norm2` | §2.B |
+| 10 | PCG | `XfIter_Solve`（`XF_ITER_PCG`） | §2.C1 |
+| 11 | GMRES(m) | `SolveGmres` | §2.C2 |
+| 12 | BiCGSTAB | `SolveBicgstab` | §2.C3 |
+| 13 | Jacobi 预条件 | `XfPrec_ApplyRaw`（`XF_PRECOND_JACOBI`） | §2.D1 |
+| 14 | IC 预条件（构造 + 施加） | `FactorIc` / `ApplyIc` | §2.D5 / §2.D2 |
+| 15 | ILU(0/k/t) 预条件（构造 + 施加） | `FactorIlu` / `ApplyIlu` | §2.D6 / §2.D3 |
+| 16 | SA-AMG 预条件（**V/W 循环路径**：聚合 / 插值 / Galerkin / SGS / 粗层直解） | `AmgApply` → `AmgCycle` | §2.D4 |
+| 17 | 直解 LU（符号 + 数值 + 三角求解） | `Decompose` / `Eliminate` / `TriSolve` | §2.E1–E4 |
+| 18 | 直解 LDLT（符号 + 数值 + 三角求解） | 同上 | §2.E1–E4 |
+| 19 | 符号分析（**0 flops**；只报结构量） | `XfCsr_SymbolicAnalyze` | §2.E1 |
+| 20 | 排序族（**0 flops**；只报排序族名 + 因子非零元数） | `XfOrder_*` | §2.F |
+| 21 | 建模 / 两遍装配（**0 flops**；只报时间与字节） | `XfMat_CreatePattern` / `XfMat_Assemble` | §2.G |
+
+### 6.2 未覆盖（**明确标注 + 原因**）
+
+| 项 | 状态 | 原因 | 证据 |
+|---|---|---|---|
+| `XfDense_*` 全族（Axpy/Scal/Dot/Nrm2/Symv/Gemv/Gemm/Syrk/Trsv/Trsm/LuFactor/LdltFactor/QrFactor 及各 Solve/Apply） | **未覆盖** | **真实内核存在**，但 `17 篇 §4.6` 的标题与正文把本模型限定为「**稀疏** FLOPs 计数模型」⇒ 稠密族不在本模型范围 ⇒ ⇒ 报稠密族结果时**不得引用本模型** | `src/Linalg/Dense/DenseBlas.cpp:71-183`、`src/Linalg/Dense/DenseFactor.cpp:184-435`、`src/Linalg/Dense/DenseQr.cpp:260-627`、`src/Linalg/Dense/DenseTrans.cpp:107-410` |
+| `XfEigen_*` / `XfEigenAsym_*` / `XfEigenGeneral_*` | **未覆盖** | 真实内核存在，但属**特征值 / 模态**路径，不在 §4.6 范围 | `src/Linalg/Eigen/Eigen.cpp:2119-2369`、`src/Linalg/Eigen/EigenAsym.cpp:1980`、`src/Linalg/Eigen/EigenGeneral.cpp:565-915` |
+| `XF_ORDER_METIS` | **未覆盖（未实现）** | 本层**不内置** METIS ⇒ 恒返 `XF_NOT_IMPLEMENTED` ⇒ **不是算子** ⇒ 不得写进模型 | `src/Linalg/Ordering/Ordering.cpp:1909`、`:2273` |
+| `XF_PRECOND_ILUB`（块 ILU） | **未覆盖（未实现）** | **构造期即拒绝**（`XfPrecond_Create`）⇒ 恒返 `XF_NOT_IMPLEMENTED` ⇒ 不是算子 | `src/Linalg/Precond/Precond.cpp:3672` |
+| `XF_PRECOND_HM_AMG`（混合改进 AMG） | **未覆盖（未实现）** | 同上 ⇒ 恒返 `XF_NOT_IMPLEMENTED` | `src/Linalg/Precond/Precond.cpp:3672` |
+| `XF_ITER_CG_HYPER`（Krylov–Schur 谱区间） | **未覆盖（未实现）** | 恒返 `XF_NOT_IMPLEMENTED`（**绝不静默退回别的算法**）⇒ 不是算子 | `src/Linalg/Iter/Iter.cpp:346`、`src/Linalg/Iter/IterKrylov.cpp:846` |
+| `XF_PRECOND_USER`（用户族）**v1 布局** | **未覆盖（未实现）** | v1 表无裸通道 ⇒ 恒返 `XF_NOT_IMPLEMENTED` | `src/Linalg/Precond/Precond.cpp:4333`、`src/Linalg/Precond/PrecondRaw.cpp:180` |
+| `XF_PRECOND_USER`（用户族）**v2 布局** | **未覆盖（无法建模）** | 施加由**用户实现**提供 ⇒ 其 FLOPs **内核不可知** ⇒ ⇒ 用到用户族的套件**必须**标「FLOPs 未覆盖」，**不得**用本模型外推 | `src/Linalg/Precond/Precond.cpp:4319-4340` |
+| AMG 的 **FGMRES** 路径（`amgGMRESDepth > 0`） | **未覆盖（真实内核，模型未给公式）** | 真实内核存在（`AmgFgmres`）⇒ ⇒ **但 v1.0.0 未给公式** ⇒ ⇒ 用到该选项的套件**不得**报本模型的 FLOPs | `src/Linalg/Precond/Precond.cpp:2935-3052`、`:3433-3435` |
+| `src/Linalg/Backend/Stub.cpp` 全部入口 | **未覆盖（纯桩）** | 恒返 `XF_NOT_IMPLEMENTED` 且不写出参 ⇒ **不是算子** ⇒ 不得写进模型 | `src/Linalg/Backend/Stub.cpp:43-91` |
+| `XfMat_ProbeSymmetry` / `XfMat_CheckSymmetry` | **未覆盖（非算子）** | 抽样探针 ⇒ 只做比较 ⇒ 0 flops | `src/Linalg/Oper/Oper.cpp:274`、`:302` |
+| `XfCsr_BandwidthOf` / `XfOrder_EstimateFill` | **未覆盖（非算子）** | 只给结构量（带宽 / 估计填充）⇒ 0 flops | `src/Linalg/Sparse/Csr.cpp:1335`、`src/Linalg/Ordering/Ordering.cpp:2261` |
+| 粗层 Cholesky 的**缺元查找**扫描 | **未覆盖（0 flops）** | `DenseCholesky` 内按列线性扫描找元素 ⇒ 纯比较 ⇒ 0 flops ⇒ 计入 `cmp_count` | `src/Linalg/Precond/Precond.cpp:2747-2752` |
+
+### 6.3 覆盖清单的纪律
+
+★ **未实现的族一律不写进模型**（只写进 §6.2 的未覆盖表 + 原因）。
+★ **真实存在但本模型未给公式的**，必须在 §6.2 里显式标「未覆盖」+ 原因，
+**不得**默认读者会以为它被覆盖了。
+
+⚠ **补充说明**：`XF_PRECOND_ILUB` / `XF_PRECOND_HM_AMG` 有**两道闸** ——
+① **构造期即拒**（`src/Linalg/Precond/Precond.cpp:3672`）；
+② 即使绕过构造，**施加接缝**的 `default:` 分支也拒
+（`src/Linalg/Precond/Precond.cpp:4404-4406`，`return XF_NOT_IMPLEMENTED;`）
+⇒ ⇒ 绝不静默退回别的族。
+⚠ **注意**：`src/Linalg/Precond/Precond.cpp:4374` 是 `case XF_PRECOND_ILU0:`，
+**不是** default 分支 ⇒ ⇒ 引用 default 分支必须指 `:4404-4406`。
+
+---
+
+## 7. 接入 G6 的建议（**只出建议，不改 `tools/benchgate.py`**）
+
+> ⚠ **本项的写面不含 `tools/benchgate.py` 与 `tools/bench/BenchMain.cpp`** ⇒ ⇒
+> 以下**全部**是建议 ⇒ ⇒ 落地须由**负责人**在集成批统一做 ⇒ ⇒ **本项不改任何工具**。
+
+### 7.1 基线文件新增字段（建议）
+
+**`meta.*`（3 个）**：
+
+| 字段 | 取值 | 理由 |
+|---|---|---|
+| `meta.flops_model_version` | `docs/BENCH/flops-model.txt` 的 `model.version` | 可比性三元组之一（§5） |
+| `meta.flops_model_sha256` | 该文件的 sha256 | 防「改了模型但忘了改版本号」⇒ **纯增列、零成本** |
+| `meta.flops_model_file` | `docs/BENCH/flops-model.txt` | 读的人不必猜模型在哪 |
+
+⇒ **加进 `FINGERPRINT_META_KEYS`（比对域），不加进 `ENV_FINGERPRINT_KEYS`（环境指纹）**
+⇒ ⇒ 模型版本一变 ⇒ **比对域指纹变** ⇒ ⇒ 门禁能看见「模型变了」
+（`tools/benchgate.py:178-190`）⇒ ⇒ **不判红**（§5）。
+
+**套件行新增 6 个字段**：
+
+| 字段 | 取值 | 说明 |
+|---|---|---|
+| `flops_model` | `model.version` | 冗余但让单行自洽 ⇒ 便于 diff |
+| `flops_est` | 整数（本模型估得的浮点运算次数） | **参数化公式的代入结果** |
+| `flops_basis` | 口径标识 | 如 `sym_expanded_v1` / `general_v1` / `pcg_v1` / `ilu_sym_v1` / `ic_construct_v2` / `amg_cycle_v1` / `ldlt_numeric_v1` / `none_0flops` / `not_covered` |
+| `flops_fill_nums` | 整数 | **直解族** = `factor_nums`；**迭代族** = 预条件因子规模（IC 的 `nnzL_s`；ILU 的 `nnzL_s + nnzU`）；**AMG 族** = `-1`（其填充量是**逐层**的 ⇒ 用字符串字段）；不适用 = `-1` |
+| `flops_fill_sig` | 字符串 | **仅 AMG 族**用：层级签名（如 `L4;nnz_L=…;P_L=…`）⇒ ⇒ 其余族留空 |
+| `flops_surviving_triplets` | 整数（**幸存三元组数 `T`**） | **仅 IC 构造族**用 = §0.1 记号表的 `T`（§2.D5）⇒ ⇒ `FactorIc` 内层循环中通过模式过滤的 `(i,j,k)` 三元组个数 ⇒ ⇒ **不可由 `n` / `nnzL_s` 推出** ⇒ ⇒ **必须随 IC 构造的读数一并采集**；不适用 = `-1` |
+
+⇒ ⚠ **首版只报不判** ⇒ ⇒ **判红面不变** ⇒ ⇒ 不违反「判据只许变严」的纪律
+（**只增列，不增判据**）⇒ ⇒ 建议作为**独立的一批**落地，**先观察一轮**再考虑加判据。
+
+### 7.2 谁在什么时刻采
+
+- **采集点**：`tools/bench/BenchMain.cpp` 的 `RunOne()` 里**每段计时区结束后**，
+  即 `t_build_ms` / `t_precond_ms` / `t_solve_ms` 三段的边界 ⇒ ⇒
+  **FLOPs 与时间分段一一对应** ⇒ ⇒ 「哪一段变慢了」可直接对账。
+- **估算必须在驱动内做**：因为要知道**当次**的 `nnz` / `nnz_exp` / `factor_nums` /
+  `iters` / AMG 层级规模 ⇒ ⇒ 建议在 `tools/bench/BenchMain.cpp` 加一个**只读**的估算函数
+  ⇒ ⇒ **不引入任何新的公共 API**（公共面冻结期间不得加导出）。
+- **基线生成时机**：`tools/benchgate.py --accept`（唯一生成者，`17 篇 §5.3`）⇒ ⇒
+  FLOPs 字段与其它字段**同一次采集、同一行写出** ⇒ ⇒ 不存在「时间是新基线、FLOPs 是旧
+  基线」的错配。
+
+### 7.3 与 `factorNums` 的并列（**建议的第一条判据**）
+
+- **直解族**：`flops_fill_nums` 与 `factor_nums` **同源**（都取
+  `XfSolveReport.factorNums`）⇒ ⇒ 二者**必然一致** ⇒ ⇒ 「两者不等 ⇒ 判红」是一条
+  **零新增成本**的强判据（它属**确定性类**，与既有的 `factor_nums` / `factor_bytes`
+  逐位比对同类）⇒ ⇒ **建议列为第一条新增判据**（比 §7.1 的「只报不判」更严，且不违反
+  纪律：**只增判据、不改判据**）。
+- ⚠ **该检查只适用于直解族**：迭代族与 AMG 族的 `flops_fill_nums` 取的是**预条件/
+  层级**规模，与 `factor_nums`（迭代族为 `-1`）**不同源** ⇒ ⇒ **不得**对它们做同样
+  的等值检查。
+- ⚠ ⚠ **前置**：`factor_nums` 是 **int32**（`include/XF/Linalg/Sparse.h:391-395`）
+  ⇒ ⇒ 大模型下溢出 ⇒ ⇒ **该一致性检查必须先判溢出**：若 `factor_nums` 已溢出
+  ⇒ ⇒ **跳过该检查**并显式标注 `FLOPS_FILL_OVERFLOW` ⇒ ⇒ **不得**拿溢出值判红
+  （那会把「int32 溢出」误报成「代码回退」）。
+- ⚠ ⚠ **落地这条判据时必须配阳性/阴性对照**（本仓纪律：「每条门禁规则必须有一条能
+  触发它的反例测试（`tests/Gate/`），否则该规则标为『未验证』，**不得**标为『通过』」）
+  ⇒ ⇒ **至少**两条：① 人为把 `flops_fill_nums` 与 `factor_nums` 改得不一致 ⇒
+  必须**判红**；② 同一提交跑两次 ⇒ 必须**不判红** ⇒ ⇒ 未配对照前，这条判据只能标
+  「**未验证**」。
+
+### 7.4 处置规则（**不判红**）
+
+| 情形 | 处置 | 理由 |
+|---|---|---|
+| `meta.flops_model_version` 与基线不同 | 标 `MODEL_CHANGED` ⇒ **不判定**（既不判红也不默默判绿） | 换了尺子 ≠ 代码回退 ⇒ 判红是假红 |
+| `meta.flops_model_sha256` 与基线不同但版本号相同 | 标 `MODEL_CHANGED`（并**警告**版本号未递增） | 版本号漏改 ⇒ 必须暴露 |
+| `flops_basis = not_covered` | 该套件**不报** FLOPs 派生量 | §6.2 的未覆盖项 |
+| `flops_fill_nums` 溢出 | 标 `FLOPS_FILL_OVERFLOW` ⇒ 跳过一致性检查 | §7.3 |
+| 迭代族 / AMG 族（`flops_fill_nums` 与 `factor_nums` 不同源） | **不做**等值检查 | §7.3 |
+
+### 7.5 基线作废重采的触发条件（建议写进 `docs/BENCH/README.md` 的口径表）
+
+| 触发 | 后果 |
+|---|---|
+| `model.version` 递增 | **全部** FLOPs 读数作废 ⇒ **重采**（`tools/benchgate.py --accept`） |
+| 内核的**相关循环**改动（`src/Linalg/{Sparse,Oper,Iter,Precond,Solve}`） | 公式可能变 ⇒ ⇒ **必须复审**模型；复审结论记入 `docs/DEFECTS/evidence/flops_model_note.md` 的变更记录；若公式变 ⇒ `model.version` 递增 ⇒ 重采 |
+| 算例集变更（`tools/bench/BenchMain.cpp` 的 `kSuites`） | 套件集合变 ⇒ 新套件标 `NEW`（判黄），已有套件的 FLOPs 仍可比（若模型未变） |
+
+⚠ ★ **重采必须与「模型版本变更」在同一次落盘**：先改模型（升版本）⇒ 再重采基线
+⇒ ⇒ **收口提交必须是最后一个**（同本仓「钉住 SHA 的结论收口后不得再提交」纪律）。
+
+### 7.6 报告格式（三列并列）
+
+每个套件行**同时**给出：
+
+| 时间 | 运算量 | 填充量 |
+|---|---|---|
+| `best_ms` | `flops_est` | `flops_fill_nums`（+ 既有 `factor_nums` / `iters`） |
+
+⇒ ⇒ 读的人能直接分辨「时间涨了，是**运算量涨了**（填充/迭代变多）还是**每单位运算变
+慢了**（真实回退）」。
+
+⚠ **派生量的命名**：`flops_rate = flops_est / best_ms`（单位 flops/ms）⇒ ⇒
+**不得**命名为 GFLOPS（§4.3）⇒ ⇒ **只允许**在同模型同内核内做比值。
+
+---
+
+## 8. 变更记录
+
+| 版本 | 日期 | 变更 | 后果 |
+|---|---|---|---|
+| **1.0.0** | 2026-10-23 | **首版**：口径（§1）+ 21 项算子公式（§2）+ 填充并列报法（§3）+ 使用边界（§4）+ 可比性三元组（§5）+ 覆盖清单（§6）+ G6 接入建议（§7） | 落地本版**不**使既有基线失效（既有基线 `meta.regression_baseline = false` ⇒ 首份基线 ≠ 回归对比）；但**本版起**，若内核相关循环改动 ⇒ 须复审并递增版本 ⇒ **重采基线** |
+| **1.0.0**（draft 返修轮） | 2026-10-24 | ★ **公式订正 2 处**（同一未发布版本内的返修）：① **IC 构造**（§2.D5）由「每下三角项固定 7 flop」改为 **`4·nnzL_s + 3·T + n`**（`T` = 幸存三元组数，定义见 §0.1）—— 旧式假设「每项恰 1 个 `k` 且必幸存」不成立 ⇒ 稀疏矩阵上**高估** / 稠密下三角上**低估** ⇒ **既非上界也非下界**；② **PCG 每轮成本**（§3.1）回灌为 `2·nnz_exp + 13n + 3`（与 §2.C1 一致）。另：`flops_basis` 示例值新增 `ic_construct_v2`（IC 构造的口径标识）；**建议字段集（§7.1）新增 `T`**（IC 构造的幸存三元组数 · 不可由 `n` / `nnzL_s` 推出 ⇒ 必须随读数一并采集） | ⚠ **`model.version` 未递增**：本模型仍 `model.status = draft`（**未定版**）⇒ ⇒ 尚未由本模型产出过任何 FLOPs 读数 ⇒ ⇒ **无可作废的读数** ⇒ ⇒ **不触发重采**；待复验通过 ⇒ 定版并递增 `model.version` ⇒ ⇒ **再**重采基线 |
+
+⚠ **本模型的推导过程、逐条内核循环证据、复算命令与存疑项** ⇒ 见
+`docs/DEFECTS/evidence/flops_model_note.md`。
+⚠ **本版的公式全部由源码循环推导，尚未在任何套件上实测校验**
+（`model.verification = derived-from-source`）⇒ ⇒ 首次实测校验的结果必须回填到
+证据件，**并**记为新版本记录。
