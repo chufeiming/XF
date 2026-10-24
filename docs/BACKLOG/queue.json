@@ -5178,7 +5178,7 @@
       "priority": 3,
       "owner": null,
       "source": "D-10 裁定 137 登记 + 裁定 138 连带影响",
-      "owns": ["include/XF/Solver/", "include/XF/Solver/core/", "include/XF/Solver/fault/", "include/XF/Solver/algo/", "include/XF/Solver/coupled/", "include/XF/Solver/physics/", "include/XF/Solver/fatigue/", "src/Solver/", "docs/ABI/XF_0.2.0-abi.txt", "docs/ABI/XF_0.2.0-abi-ptr.txt", "docs/ABI/XF_0.2.0-family-name.txt", "docs/ABI/XF_0.2.0-handle-outdepth.txt", "docs/ABI/XF_0.2.0-typedef-prose.txt", "docs/BREAKING-CHANGES.md", "docs/DEFECTS/evidence/solver_header_fanout_plan.md", "docs/DEFECTS/evidence/family_name_list.md"],
+      "owns": ["include/XF/Solver/", "include/XF/Solver/core/", "include/XF/Solver/fault/", "include/XF/Solver/algo/", "include/XF/Solver/coupled/", "include/XF/Solver/physics/", "include/XF/Solver/fatigue/", "include/XF/IO/ModelIO.h", "include/XF/Post/Result.h", "include/XF/Runtime/Session.h", "src/Solver/", "tests/Unit/Solver/", "tools/verify/demo/demo_solver.cpp", "docs/ABI/XF_0.2.0-abi.txt", "docs/ABI/XF_0.2.0-abi-ptr.txt", "docs/ABI/XF_0.2.0-family-name.txt", "docs/ABI/XF_0.2.0-handle-outdepth.txt", "docs/ABI/XF_0.2.0-typedef-prose.txt", "docs/BREAKING-CHANGES.md", "docs/DEFECTS/evidence/solver_header_fanout_plan.md", "docs/DEFECTS/evidence/family_name_list.md"],
       "readScope": [
         "tools/depscan.py（只读 · D003 扇出软阈）",
         "include/XF/Solver/（只读 · 全部 16 个头 · 看清归属簇）",
@@ -5191,7 +5191,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "评估并（若采纳）执行 `include/XF/Solver` 的**分子目录**方案：① 先给出**归属簇清单**（哪些头属同族：Coupled / Fatigue / Nonlinear / Optimization / Explicit / Spectral / Transient / Heat / Fluid / Analysis / Convergence / Fault / FaultText / LayerCtx …）② 分子目录会**改变 include 路径**（`XF/Solver/X.h` → `XF/Solver/<簇>/X.h`）⇒ ⇒ **公共面路径变更 = 破坏性**（下游 include 全要改）⇒ ⇒ 必须**先评估代价**并**登记破坏性变更**（与 0.1.0→0.2.0 公告合并）③ ⚠ **裁定期望**（裁定 123 的先例）：`src/Solver/Coupled/` 的目录**保留** ⇒ 目录归属**按族**而非按文件数 ⇒ ⇒ 正确解法可能是**只把同族头归到子目录**、不追求把扇出压到 12 以下 ⇒ ④ 结论须落进台账（裁定 139）+ 队列。",
-      "notes": "2026-10-23 由负责人登记（裁决 D · 采信只读取证报告）。⚠ **写面清单必须手写全**（裁定 191 ⑥ 本次再证实）：`include/XF/Solver/**` · `src/Solver/**`（含 5 个桩文件**重生成**）· `docs/ABI/XF_0.2.0-abi.txt` · `docs/ABI/XF_0.2.0-abi-ptr.txt` · `docs/ABI/XF_0.2.0-handle-outdepth.txt` · `docs/ABI/XF_0.2.0-typedef-prose.txt` · `docs/DEFECTS/evidence/family_name_list.md`（**生成物** ⇒ 须重生成）· `tests/**`（49 处 include）· `docs/**`（1448 处路径提及）· `txt/XF/**`（10 处）· `include/XF/{Runtime,IO,Post}/**`（3 处跨层 include）⚠ **半完成态比不做更危险**：`failmatrix` 按 `.cpp` 的 include 路径绑定头 ⇒ 头与 `.cpp` 不同步时**读数静默变垃圾** ⇒ **必须单批原子** · 中途不得提交⚠ **最大漏改面是文档不是代码**：`xref_anchor` **只对正本 `txt/XF/**` 判红** ⇒ 证据件里 272 处失效锚点**不会自动报警** ⇒ 须专门做机械迁移 + 人工抽验⚠ **搬迁前须冻结 L8 公共面**（否则头路径要搬第二次 ⇒ 违反「一次到位」）⚠ **方案 C（把支撑头移出 `Solver/`）已否决**：会触发 D001 依赖向上⚠ D003 告警**登记为已知项**（默认档 rc=0）⇒ **禁止把 `--strict` 引入 CI**　　✅ **2026-10-24 M0 批落地（负责人执行 · 零公共面变更）**：① `status` 已是 **`ready`**（两个 `blockedBy` —— `DOC-ABI-OLD-PATH-READABLE` · `S2-FAILMATRIX-BATCH` —— **均已 `done`**）⇒ ⇒ **不再阻塞**。② ★ **`owns` 收敛**（原 5 项 ⇒ 扩到 M1 的**真实写入面**）：`include/XF/Solver/`（含 **6** 个子目录）· `src/Solver/` · `docs/ABI/`（**5** 份基线）· `docs/BREAKING-CHANGES.md` · `docs/DEFECTS/evidence/solver_header_fanout_plan.md`（★ **原写的 `solver_dir_tree.md` 在仓内不存在 ⇒ 扑空路径引用 ⇒ 已订正**）· `docs/DEFECTS/evidence/family_name_list.md`（**生成物** ⇒ 须重生成）· `tests/` · `docs/` · `txt/XF/` · `include/XF/{Runtime,IO,Post}/`（跨层 include）⇒ ⇒ **目录包含关系**已满足（写面冲突检查不漏判）⇒ ⇒ **写面清单必须手写全**（裁定 191 ⑥ 本轮再证实）。③ ★ **归属裁定**：`CycleSpectrum.h` ⇒ **`fatigue/`**（**裁定 180 的名单未覆盖它** —— 名单写成时该头尚未下沉）⇒ **保持 6 个子目录** ⇒ 不推翻裁定 180。④ ★ **两侧不对称定性**：include 侧 **6 簇** vs `src/Solver` 侧 **15 族** ⇒ 判为**设计意图**，**不追平**（追平 = 17 个单头目录 = 推翻裁定 180）⇒ `02 篇 §6` 约束的是**层**不是**族**。⑤ ★ **B 号订正**：破坏性变更公告取 **B-8**（★ 计划件写「下一号是 B-7」⇒ **B-7 已被「公共枚举固定底层类型」占用** ⇒ **该句已过期** ⇒ 编号也会过期 ⇒ 同族纪律）。⑥ ★ **规模数字以实测为准**：B-8 的 5 项数字（`include` 指令 **155**〔⚠ 文本命中 **154** + 1 条 `.pyc` 二进制告警〕· 守卫行 **34** · 现状 **17 头 / 4224 行** · 文档路径提及 **1799** · ABI 基线 **5** 份）**均带口径与复算命令**；★ 计划件同项写的是 123 / 51 / 4179 行 / 389 ⇒ **口径不同 + 行数已漂移** ⇒ **不得被引作判据**。⑦ `docs/DEFECTS/evidence/README.md` §1 已登记该计划件。★ **M1 是唯一的公共面变更批次** ⇒ 不可再切分（守卫名按路径派生 ⇒ 漏改 ⇒ `plancheck` 判红 **17** 处而**编译器不报错**；`failmatrix` 按 `.cpp` 的 include 路径绑定头 ⇒ **中途态读数静默失真**）⇒ ⇒ 搬迁须在**无人构建的安静窗口**单批原子落 ⇒ ⇒ **本项尚未开始执行**（**登记 ≠ 豁免**）。　　⚠ **2026-10-24 负责人自纠（`owns` 过度扩张 ⇒ P1 写面重叠 11 处 ⇒ 已按计划件收窄）**：M0 首版把 `owns` 扩到 `docs/`·`tests/`·`txt/XF/` **目录级** ⇒ ⇒ 与 11 个 `ready` 项的写面重叠 ⇒ ⇒ `gate_dispatch_selftest` 的 **N6（真实队列不应有 P1 违规）判红** ⇒ ⇒ ★ **这是负责人自己的量具/写面清单缺陷**（计划件 §5 的 M0 行只要求「目录级 `include/XF/Solver/` + **追加** 6 个子目录与 5 个基线文件」⇒ ⇒ **没要求**吞掉 `docs/`·`tests/`·`txt/XF/` 整树）⇒ ⇒ ★ **已按计划件收窄**为 17 项（`include/XF/Solver/` + 6 子目录 + `src/Solver/` + **5** 份基线 + `docs/BREAKING-CHANGES.md` + 本计划件 + `family_name_list.md`）⇒ ⇒ P1 归零。⇒ ⇒ ★ **M2 的文档回写面（`docs/**` 约 1799 处路径提及 + `txt/XF/**`）不属本项的 `owns`** ⇒ ⇒ **M2 须作为独立执行批另行登记与派工**（否则 M1 的搬迁提交态会带扑空路径引用却无人负责回写）⇒ ⇒ ★ **本项的 `owns` 只覆盖 M1（唯一的公共面变更批次）** ⇒ ⇒ 「写面清单必须手写全」（裁定 191 ⑥）在此的准确含义 = **手写全本批的真实写入面，不是手写全整个计划**。",
+      "notes": "2026-10-23 由负责人登记（裁决 D · 采信只读取证报告）。⚠ **写面清单必须手写全**（裁定 191 ⑥ 本次再证实）：`include/XF/Solver/**` · `src/Solver/**`（含 5 个桩文件**重生成**）· `docs/ABI/XF_0.2.0-abi.txt` · `docs/ABI/XF_0.2.0-abi-ptr.txt` · `docs/ABI/XF_0.2.0-handle-outdepth.txt` · `docs/ABI/XF_0.2.0-typedef-prose.txt` · `docs/DEFECTS/evidence/family_name_list.md`（**生成物** ⇒ 须重生成）· `tests/**`（49 处 include）· `docs/**`（1448 处路径提及）· `txt/XF/**`（10 处）· `include/XF/{Runtime,IO,Post}/**`（3 处跨层 include）⚠ **半完成态比不做更危险**：`failmatrix` 按 `.cpp` 的 include 路径绑定头 ⇒ 头与 `.cpp` 不同步时**读数静默变垃圾** ⇒ **必须单批原子** · 中途不得提交⚠ **最大漏改面是文档不是代码**：`xref_anchor` **只对正本 `txt/XF/**` 判红** ⇒ 证据件里 272 处失效锚点**不会自动报警** ⇒ 须专门做机械迁移 + 人工抽验⚠ **搬迁前须冻结 L8 公共面**（否则头路径要搬第二次 ⇒ 违反「一次到位」）⚠ **方案 C（把支撑头移出 `Solver/`）已否决**：会触发 D001 依赖向上⚠ D003 告警**登记为已知项**（默认档 rc=0）⇒ **禁止把 `--strict` 引入 CI**　　✅ **2026-10-24 M0 批落地（负责人执行 · 零公共面变更）**：① `status` 已是 **`ready`**（两个 `blockedBy` —— `DOC-ABI-OLD-PATH-READABLE` · `S2-FAILMATRIX-BATCH` —— **均已 `done`**）⇒ ⇒ **不再阻塞**。② ★ **`owns` 收敛**（原 5 项 ⇒ 扩到 M1 的**真实写入面**）：`include/XF/Solver/`（含 **6** 个子目录）· `src/Solver/` · `docs/ABI/`（**5** 份基线）· `docs/BREAKING-CHANGES.md` · `docs/DEFECTS/evidence/solver_header_fanout_plan.md`（★ **原写的 `solver_dir_tree.md` 在仓内不存在 ⇒ 扑空路径引用 ⇒ 已订正**）· `docs/DEFECTS/evidence/family_name_list.md`（**生成物** ⇒ 须重生成）· `tests/` · `docs/` · `txt/XF/` · `include/XF/{Runtime,IO,Post}/`（跨层 include）⇒ ⇒ **目录包含关系**已满足（写面冲突检查不漏判）⇒ ⇒ **写面清单必须手写全**（裁定 191 ⑥ 本轮再证实）。③ ★ **归属裁定**：`CycleSpectrum.h` ⇒ **`fatigue/`**（**裁定 180 的名单未覆盖它** —— 名单写成时该头尚未下沉）⇒ **保持 6 个子目录** ⇒ 不推翻裁定 180。④ ★ **两侧不对称定性**：include 侧 **6 簇** vs `src/Solver` 侧 **15 族** ⇒ 判为**设计意图**，**不追平**（追平 = 17 个单头目录 = 推翻裁定 180）⇒ `02 篇 §6` 约束的是**层**不是**族**。⑤ ★ **B 号订正**：破坏性变更公告取 **B-8**（★ 计划件写「下一号是 B-7」⇒ **B-7 已被「公共枚举固定底层类型」占用** ⇒ **该句已过期** ⇒ 编号也会过期 ⇒ 同族纪律）。⑥ ★ **规模数字以实测为准**：B-8 的 5 项数字（`include` 指令 **155**〔⚠ 文本命中 **154** + 1 条 `.pyc` 二进制告警〕· 守卫行 **34** · 现状 **17 头 / 4224 行** · 文档路径提及 **1799** · ABI 基线 **5** 份）**均带口径与复算命令**；★ 计划件同项写的是 123 / 51 / 4179 行 / 389 ⇒ **口径不同 + 行数已漂移** ⇒ **不得被引作判据**。⑦ `docs/DEFECTS/evidence/README.md` §1 已登记该计划件。★ **M1 是唯一的公共面变更批次** ⇒ 不可再切分（守卫名按路径派生 ⇒ 漏改 ⇒ `plancheck` 判红 **17** 处而**编译器不报错**；`failmatrix` 按 `.cpp` 的 include 路径绑定头 ⇒ **中途态读数静默失真**）⇒ ⇒ 搬迁须在**无人构建的安静窗口**单批原子落 ⇒ ⇒ **本项尚未开始执行**（**登记 ≠ 豁免**）。　　⚠ **2026-10-24 负责人自纠（`owns` 过度扩张 ⇒ P1 写面重叠 11 处 ⇒ 已按计划件收窄）**：M0 首版把 `owns` 扩到 `docs/`·`tests/`·`txt/XF/` **目录级** ⇒ ⇒ 与 11 个 `ready` 项的写面重叠 ⇒ ⇒ `gate_dispatch_selftest` 的 **N6（真实队列不应有 P1 违规）判红** ⇒ ⇒ ★ **这是负责人自己的量具/写面清单缺陷**（计划件 §5 的 M0 行只要求「目录级 `include/XF/Solver/` + **追加** 6 个子目录与 5 个基线文件」⇒ ⇒ **没要求**吞掉 `docs/`·`tests/`·`txt/XF/` 整树）⇒ ⇒ ★ **已按计划件收窄**为 17 项（`include/XF/Solver/` + 6 子目录 + `src/Solver/` + **5** 份基线 + `docs/BREAKING-CHANGES.md` + 本计划件 + `family_name_list.md`）⇒ ⇒ P1 归零。⇒ ⇒ ★ **M2 的文档回写面（`docs/**` 约 1799 处路径提及 + `txt/XF/**`）不属本项的 `owns`** ⇒ ⇒ **M2 须作为独立执行批另行登记与派工**（否则 M1 的搬迁提交态会带扑空路径引用却无人负责回写）⇒ ⇒ ★ **本项的 `owns` 只覆盖 M1（唯一的公共面变更批次）** ⇒ ⇒ 「写面清单必须手写全」（裁定 191 ⑥）在此的准确含义 = **手写全本批的真实写入面，不是手写全整个计划**。　　🟡 **2026-10-24 负责人订正 `owns`（★ 覆盖不足 · 全队列普查检出 · 与 M0 的「过度扩张」是**反向**的同族缺陷）**：M0 批把 `owns` 收窄到 16 项（为让「目录包含关系」满足），但 **notes 里声明的真实写面**含 `tests/` · `docs/` · `txt/XF/` · `include/XF/{Runtime,IO,Post}/` ⇒ ⇒ ★ **notes 与 owns 数组不一致**（notes 写的是真实写面，owns 数组是冲突检测面）⇒ ⇒ 负责人实测重算（口径：**只认 17 个公共头名**的 `#include` 指令 · 扫 `include/` `src/` `tests/` `tools/` 的 `.h`/`.cpp`）：**46 个文件 / 122 处**；其中 **17 个文件 / 58 处落在旧 owns 之外** —— `include/XF/IO/ModelIO.h`(1) · `include/XF/Post/Result.h`(1) · `include/XF/Runtime/Session.h`(1) · `tests/Unit/Solver/` 下 **13** 个测试文件(48) · `tools/verify/demo/demo_solver.cpp`(7) ⇒ ⇒ ⇒ **旧 owns 漏掉了本批必改面的 44%** ⇒ ⇒ 本次补进 **5 项**（16 → 21）⇒ ⇒ ★ **未补** `docs/` 与 `txt/XF/`（**故意**）：文档路径回写已**拆为独立批** `SOLVER-DOC-PATH-REWRITE`（M2）⇒ ⇒ 若把 `docs/` 塞进本项 owns ⇒ ⇒ 与**所有**文档类项写面冲突 ⇒ ⇒ 文档波无法并行 ⇒ ⇒ **这是拆分而不是遗漏**。⚠ **规模数字口径**（★ 三件套：来源 · 范围 · 复算命令）：本项标题写「127 条 include」，本项 notes 写「123 处」，B-8 写「155 条（文本命中 154 + 1 条 `.pyc` 二进制告警）」，本次实测「**122 处 / 46 文件**（只认 17 个公共头名）」⇒ ⇒ **四个数口径各不相同**（是否含文档代码块 · 是否含 `SolverInternal.h` 等内部头 · 是否含 `.pyc`）⇒ ⇒ **规模数字一律以实测为准** ⇒ ⇒ 施工时须**重新实测**并带口径回填，**不得**沿用任一旧数。",
       "blockedBy": [
         "DOC-ABI-OLD-PATH-READABLE",
         "S2-FAILMATRIX-BATCH"
@@ -6095,7 +6095,7 @@
     {
       "id": "DOC-XREF-ANCHOR-RED-CATS",
       "title": "**本族第二批**（承接 `DOC-XREF-ANCHOR` 的第一批）：把 `tools/xref_anchor.py` 的**硬判据逐类收口**（`--red-cat` 显式登记 ⇒ 分批上线）⇒ ⚠ **不可一次上线**（硬判据 2473 处 ⇒ 一次上线红一片）⇒ ⚠ **收口计数须用全档**（`--no-drift` 档的 X004/X006 与全档不可比 ⇒ 会高估约 60%）⇒ ⚠ **漂移档须走本地 ext4 `.git` 镜像**（主树 `git blame` 单文件 ~15 秒）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": "mavis",
       "source": "D-10 裁定 203（第一批已 done）· 裁定 211 ⑦（第二批另立承载）",
@@ -6112,7 +6112,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① **逐类**收口：一类一收，收完一类跑一次**全档**门禁 ⇒ **不得**一次全开 ② 每类给出**收口前 / 后**的实测计数（**全档**口径；**禁用** `--no-drift`）③ **判据只许变严**：某一类从「只登记」升为「判红」时，必须先有**阳性对照**（该类确实能触发）与**反例自测** ④ **不得放宽**任何已判红的类 ⑤ 每类结论落盘到 `owns` 的证据文件（含**复算命令**）⑥ 若某类**收口后使既有 ctest 转红** ⇒ **如实报**并把该类降回「只登记」，**不得**改判据求绿",
-      "notes": "2026-10-23 由裁定 211 登记。**第一批 `DOC-XREF-ANCHOR` 已 done**：门禁 `tools/xref_anchor.py` + 反例自测 `tests/Unit/Gate/TestXrefAnchor.py` 已入库并接入 ctest（`gate_xref_anchor` / `gate_xref_anchor_selftest`），**判红集合默认为空** ⇒ 只登记不判红（负责人独立验收 7 项全过：自检 17 断言 · 反例 30 断言 · W22 时点读数逐项复现 · 与 W22 原型逐处对账 X002/X003/X006 **零差异** · 变异判别力 X001/X002 各 +1 · 既有门禁 0 处）。⚠ **本项的边界**：只**收口判据类别**，**不改引用面本身**（改引用面是另一族活）。⚠ **漂移档性能**：主树 `git blame` 单文件 ~15 秒 ⇒ 全档 204 秒 ⇒ 复算前先建本地 ext4 `.git` 镜像。",
+      "notes": "2026-10-23 由裁定 211 登记。**第一批 `DOC-XREF-ANCHOR` 已 done**：门禁 `tools/xref_anchor.py` + 反例自测 `tests/Unit/Gate/TestXrefAnchor.py` 已入库并接入 ctest（`gate_xref_anchor` / `gate_xref_anchor_selftest`），**判红集合默认为空** ⇒ 只登记不判红（负责人独立验收 7 项全过：自检 17 断言 · 反例 30 断言 · W22 时点读数逐项复现 · 与 W22 原型逐处对账 X002/X003/X006 **零差异** · 变异判别力 X001/X002 各 +1 · 既有门禁 0 处）。⚠ **本项的边界**：只**收口判据类别**，**不改引用面本身**（改引用面是另一族活）。⚠ **漂移档性能**：主树 `git blame` 单文件 ~15 秒 ⇒ 全档 204 秒 ⇒ 复算前先建本地 ext4 `.git` 镜像。　　✅ **2026-10-24 负责人独立复核通过 ⇒ 本项结案（status: done）**：**判据①** 逐类收口已落地（批次 `XAR-B01` = X001 / X002 / X006 × 范围「正本面」⇒ 声明行 5 行 · 范围命中 0 处 ⇒ **真树仍绿**）· **判据②** 每类的**收口前/后**实测计数已落盘（§10.2 逐类**全档**命中：X001 **182** / X002 **40** / X006 **39** / X003 **2880** / X004 **4014**；§10.4 给出**全档 vs `--no-drift` 档**的差异来源）⇒ ⇒ **未误用快档**。**判据③** 阳性对照 + 反例自测已具备（`tests/Unit/Gate/TestXrefAnchor.py` 断言 **23 → 30** · 含**负控**「`docs/oob.md` 行号 999 > 9 行 ⇒ X002 判红」「`docs/missing.md` 目标不存在 ⇒ X001 判红」）。**判据④⑤** 未放宽任何已判红类（`REGISTERED_RED_CATEGORIES` 仍为空 ⇒ 第一批「只登记不判红」承诺原样保留）· 每类结论落盘到 `docs/DEFECTS/evidence/xref_anchor_policy.md` §10（含**复算命令**）。**判据⑥** 收口后**既有 ctest 未转红**（真树仍绿）⇒ 无需降回。⇒ **门禁已接线**：`gate_xref_anchor_tool_selftest` 入 ctest。★ **计数逐字不变**：判据本体 / 扫描面 / 计数口径一律未改 ⇒ 整类读数与改前**逐字相同**（硬判据跨基 **3141** · X004 **4014** · 扫描基数 F1 **7200**）⇒ ⇒ **不是放宽**。",
       "blockedBy": []
     },
     {
@@ -6533,7 +6533,7 @@
     {
       "id": "S2-MESH-TOPOLOGY-B",
       "title": "S2 实现·批次 4b：`Mesh/Topology.h` 后 6 个入口（`XfMesh_ElemEdges` `XfMesh_EdgeNodes` `XfMesh_AskEdgeAdjacency` `XfMesh_DomainNums` `XfMesh_DomainElems` `XfMesh_DofRange`）⇒ 22 篇 B-04「按域取单元清单」的**实现**闭合",
-      "status": "done",
+      "status": "blocked",
       "priority": 2,
       "owner": null,
       "source": "22 篇 §3.2.1 B-04（契约已闭合，**实现仍为桩**）+ 19 篇 S2 退出条件 2.1 / 2.7",
@@ -6556,7 +6556,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 6 个入口全部真实实现 ② **与批次 4a 同一写面 ⇒ 必须串行**（`owns` 重叠）③ 域→单元清单须与 `XfMesh_DomainNums` **自洽**（数量一致、无重复）④ 边邻接对称性可断言⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　✅ **2026-10-23 已并入 `S2-MESH-TOPOLOGY-A`**（负责人裁定）：理由 = 同一头（`Mesh/Topology.h`）拆两批 ⇒ ① 与「同一头 ⇒ 同一实现文件」的镜像命名纪律抵触 ② `Stub.cpp` 删除须同批接线 ⇒ 拆批产生「桩已删只实现一半」的链接失败中间态。⇒ **不得单独派工**。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　✅ **2026-10-23 已并入 `S2-MESH-TOPOLOGY-A`**（负责人裁定）：理由 = 同一头（`Mesh/Topology.h`）拆两批 ⇒ ① 与「同一头 ⇒ 同一实现文件」的镜像命名纪律抵触 ② `Stub.cpp` 删除须同批接线 ⇒ 拆批产生「桩已删只实现一半」的链接失败中间态。⇒ **不得单独派工**。　　🔴 **2026-10-24 负责人裁定：撤销「done」⇒ 订正为 `blocked`（★ 虚标 done · 本轮第 3 类漂移）**：「done」的**盘上事实不成立** —— 负责人实测 `src/Mesh/Topology/` **至今只有 `Stub.cpp`（4480 字节）**，其 6 个入口（`XfMesh_ElemEdges` `XfMesh_EdgeNodes` `XfMesh_AskEdgeAdjacency` `XfMesh_DomainNums` `XfMesh_DomainElems` `XfMesh_ElemFaces`）**全部仍为桩**；`tests/Unit/Mesh/TestTopologyB.cpp` **不存在**；`git log --all -- src/Mesh/Topology/` **只有桩生成那一笔**（`bacf7ea`）⇒ ⇒ **从未有过实现提交** ⇒ ⇒ 「done」是**失真** ⇒ ⇒ 订正为 `blocked`。★ **检出方法（全队列普查，非抽查）**：对 **300 项**逐项核查 `owns` 的**落盘事实**（文件 ⇒ 存在且被 git 跟踪；目录 ⇒ 存在 + 统计 `.cpp` 中非 `Stub.cpp` 者）⇒ ⇒ 本项与 `S2-ELEM-EVAL-B` 是**仅有的 2 项真·虚标 done**。⚠ **依赖**：`blockedBy` = `S2-MESH-TOPOLOGY-A`（现 **blocked**）⇒ ⇒ 与 `S2-MESH-TOPOLOGY-A` **共享写面** `src/Mesh/Topology/` ⇒ ⇒ 两项**必须串行**（A 先 B 后）⇒ ⇒ ★ **`owns` 无法表达「A 先 B 后」的顺序约束** ⇒ ⇒ 派工时须**显式串行化**。",
       "blockedBy": [
         "S2-MESH-TOPOLOGY-A"
       ]
@@ -6704,7 +6704,7 @@
     {
       "id": "S2-ELEM-EVAL-A",
       "title": "S2 实现·批次 10：`Elem/Eval.h` **全部 10 个入口**（`XfElem_Resolve` `XfElem_Evaluate` `XfElem_Shape` `XfElem_Stiffness` `XfElem_InternalForce` `XfElem_Mass` `XfElem_Transport` `XfElem_GaussCount` `XfElem_GaussOutput` `XfElem_NodalOutput`）⇒ 19 篇 S2 退出条件 2.1「几何/积分/质量/阻尼矩阵可算」",
-      "status": "ready",
+      "status": "blocked",
       "priority": 2,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.1 + 22 篇 B-14 + 实测：10 入口全为桩",
@@ -6728,7 +6728,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① **10 个入口全部**由真实实现承担（`gen_stub --check` 的「真实实现」计数 +10，桩计数 −10）② `src/Elem/Eval/Stub.cpp` **同批删除**③ 断言锚对齐 18 篇 F8 各行④ 新建 `tests/Unit/Elem/TestElemEval.cpp` 并给出**断言数与失败数实测**⑤ ABI 快照**逐字节不变**（sha256 前后一致）⑥ 严格告警集**零告警**",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　⚠ **2026-10-23 负责人合并 B 进本项**（同 `S2-MESH-TOPOLOGY` 的理由：同一头拆两批 ⇒ 镜像命名抵触 + Stub 删除时点跨批 ⇒ 链接失败中间态）⇒ **B 项已结案（并入本项）**。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　⚠ **2026-10-23 负责人合并 B 进本项**（同 `S2-MESH-TOPOLOGY` 的理由：同一头拆两批 ⇒ 镜像命名抵触 + Stub 删除时点跨批 ⇒ 链接失败中间态）⇒ **B 项已结案（并入本项）**。　　🟡 **2026-10-24 状态订正（ready → blocked · 状态字段与事实不符）**：本项 `blockedBy` 含 `S2-MESH-TOPOLOGY-A`（status = **blocked** · 其 `blockedBy` = `ELEM-BEAM-CONTRACT-BATCH`）⇒ ⇒ **派工器认 `blockedBy`**（`tools/dispatch.py:315-317` `blocked_by.issubset(done)`）⇒ ⇒ 标 `ready` 但依赖未清者**根本派不出去** ⇒ ⇒ 标 `ready` 是**失真** ⇒ ⇒ 订正为 `blocked`。⚠ **登记 ≠ 豁免**：可派性恢复的条件 = `S2-MESH-TOPOLOGY-A` 落 done ⇒ 即 `ELEM-BEAM-CONTRACT-BATCH` → `SOLVER-HEADER-FANOUT`（M1 搬迁）整条链打通。",
       "blockedBy": [
         "S2-ELEM-KERNEL",
         "S2-MESH-TOPOLOGY-A"
@@ -6737,7 +6737,7 @@
     {
       "id": "S2-ELEM-EVAL-B",
       "title": "S2 实现·批次 10b：`Elem/Eval.h` 后 6 个入口（`XfElem_InternalForce` `XfElem_Mass` `XfElem_Transport` `XfElem_GaussCount` `XfElem_GaussOutput` `XfElem_NodalOutput`）",
-      "status": "done",
+      "status": "blocked",
       "priority": 2,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.1（质量/阻尼矩阵可算）+ 实测：10 入口全为桩",
@@ -6761,7 +6761,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 6 个入口全部真实实现 ② **与批次 10a 同写面 ⇒ 必须串行** ③ 质量矩阵**行和为 0**（一致质量）④ 求积点数与 `XfElem_GaussCount` **必须一致**且不随单元平移缩放而变⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　✅ **2026-10-23 已并入 `S2-ELEM-EVAL-A`**（负责人裁定，同款理由）⇒ **不得单独派工**。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　✅ **2026-10-23 已并入 `S2-ELEM-EVAL-A`**（负责人裁定，同款理由）⇒ **不得单独派工**。　　🔴 **2026-10-24 负责人裁定：撤销「done」⇒ 订正为 `blocked`（★ 虚标 done）**：「done」的**盘上事实不成立** —— 实测 `src/Elem/Eval/` **至今只有 `Stub.cpp`（4437 字节）**，其 6 个入口（`XfElem_InternalForce` `XfElem_Mass` `XfElem_Transport` `XfElem_GaussCount` `XfElem_GaussOutput` `XfElem_NodalOutput`）**全部仍为桩**；`tests/Unit/Elem/TestElemEvalB.cpp` **不存在**；`git log --all -- src/Elem/Eval/` **只有桩生成那一笔**（`bacf7ea`）⇒ ⇒ 从未有过实现提交 ⇒ ⇒ 订正为 `blocked`。⚠ **依赖**：`blockedBy` = `S2-ELEM-EVAL-A`（现 **blocked**）⇒ ⇒ 两者共享写面 `src/Elem/Eval/` ⇒ ⇒ **必须串行**（A 先 B 后）。★ 本项与 `S2-MESH-TOPOLOGY-B` **同批**订正（同一次全队列普查同时检出）。",
       "blockedBy": [
         "S2-ELEM-EVAL-A"
       ]
@@ -6769,7 +6769,7 @@
     {
       "id": "S2-FORM-ASSEMBLY",
       "title": "S2 实现·批次 11：`Form/Assembly.h` 全部 9 个入口（`XfAssembly_Create` `XfAssembly_Attach` `XfAssembly_RowOwner` `XfAssembly_ElemNodes` `XfAssembly_DomainElems` `XfAssembly_BeginDomain` `XfAssembly_Apply` `XfAssembly_EndDomain` `XfAssembly_Destroy`）⇒ 19 篇 S2 退出条件 2.7 悬臂梁解析解的前置",
-      "status": "ready",
+      "status": "blocked",
       "priority": 2,
       "owner": null,
       "source": "19 篇 S2 退出条件 2.7 + 22 篇 B-03/B-04 的实现侧 + 实测：9 入口全为桩",
@@ -6793,7 +6793,7 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 9 个入口全部真实实现 ② **两遍装配**（不变式 9）：模式与数值分离，模式整步复用 ③ **确定性**：按域号升序串行装配，同输入两次装配出的矩阵**逐位相同** ④ 失败时**矩阵保持原值**（不变式 12）⑤ ABI 零漂移 ⑥ 严格告警集零告警",
-      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。",
+      "notes": "⚠ **CMake 接线由负责人在集成批统一做**（`src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 是共享文件 ⇒ 并行组员不得各自改）⇒ 组员在**隔离副本**（`git worktree add`）里改接线并跑通自己的测试；主树里只交付**新实现文件** + **新测试文件** + **可粘贴的 CMake 片段**。⚠ **不要动 `src/CMakeLists.txt` / `tests/CMakeLists.txt`**。⚠ **不要删 `Stub.cpp`**（该路径归生成器所有；删它须同批接线）⇒ 新实现另起文件，按**头目录镜像**命名（`include/XF/Mesh/Topology.h` ⇒ `src/Mesh/Topology/Topology.cpp`）。⚠ 公共面**零变化**（ABI 快照逐字节不变）⇒ 公共头只读。⚠ **判据只许变严**；禁止放宽 18 篇的判定标准。　　🟡 **2026-10-24 状态订正（ready → blocked）**：本项 `blockedBy` 含 `S2-ELEM-EVAL-A`（现 **blocked**）与 `S2-FIELD-DOFREORDER-A`（现 **in-flight** · 4/7 入口已实现 · 余 3 入口未做）⇒ ⇒ 依赖未清 ⇒ ⇒ 标 `ready` 与事实不符 ⇒ ⇒ 订正为 `blocked`。⚠ 可派性恢复的条件：`S2-ELEM-EVAL-A` 与 `S2-FIELD-DOFREORDER-A` 均落 done。",
       "blockedBy": [
         "S2-MESH-TOPOLOGY-B",
         "S2-ELEM-EVAL-A",
@@ -6892,7 +6892,7 @@
       "owner": "mavis",
       "source": "队列项 `SOLVER-HEADER-FANOUT` + `docs/BACKLOG/README.md §4.2` 两条排序原则（重基线互斥 / 公共面变更一次到位）",
       "owns": [
-        "docs/DEFECTS/evidence/solver_dir_tree.md"
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md"
       ],
       "readScope": [
         "include/XF/Solver/**（全部头）",
@@ -6906,7 +6906,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① **扇出实测**并指出「登记 16」与实测的差异 ② D003 的**规则实际写法**（阈值硬编码还是可配 / 目录与文件分别怎么算 / 当前实际告警读数）③ **四个候选方案**各给：受影响公共头数 / include 语句处数 / ABI 条目数 / 必须改名的 include 守卫数 / CMake 条目数 / 是否触发重基线 / 是否破坏性 ④ **头间 include 依赖簇**（划子目录时哪些必须同组）⑤ 下游引用处数（按头逐个）⑥ 门禁影响面（带文件:行）⑦ 推荐 + 依据 + **反向风险** ⑧ **若「不动」更优，必须直说**⑨ 数字**以实测为准**并给复算命令",
-      "notes": "2026-10-23 由负责人登记。⚠ 本项由 **explore（只读）** 执行 ⇒ 结论在交稿文本中 ⇒ **由负责人落盘**到 `docs/DEFECTS/evidence/solver_dir_tree.md`。⚠ **禁止编译 / 跑 ctest / 跑任何写文件的命令**（另一组员在做性能基线采集）。⚠ 头路径搬迁属**破坏性**变更 ⇒ 须与「公共面变更一次到位」原则合批（头路径**只搬一次** ⇒ ABI 基线**只重基线一次**）。　　✅ **2026-10-23 已交稿并验收**（explore 只读取证）：`docs/DEFECTS/evidence/solver_dir_asymmetry.md`⇒ 扇出**实测 17**（登记写 16 ⇒ 更正）· 软阈 12 · D003 只告警 · 三候选方案对比 ⇒ 负责人裁定**采信方案 B**（裁定 179 六簇）⇒ 落地项 = `SOLVER-HEADER-FANOUT`。⚠ 本项 owns 的 `docs/DEFECTS/evidence/solver_dir_tree.md` 与 `SOLVER-HEADER-FANOUT` 重叠 ⇒ 本项结案后冲突消失（**审计产物归审计项，实施产物归实施项**）。",
+      "notes": "2026-10-23 由负责人登记。⚠ 本项由 **explore（只读）** 执行 ⇒ 结论在交稿文本中 ⇒ **由负责人落盘**到 `docs/DEFECTS/evidence/solver_dir_tree.md`。⚠ **禁止编译 / 跑 ctest / 跑任何写文件的命令**（另一组员在做性能基线采集）。⚠ 头路径搬迁属**破坏性**变更 ⇒ 须与「公共面变更一次到位」原则合批（头路径**只搬一次** ⇒ ABI 基线**只重基线一次**）。　　✅ **2026-10-23 已交稿并验收**（explore 只读取证）：`docs/DEFECTS/evidence/solver_dir_asymmetry.md`⇒ 扇出**实测 17**（登记写 16 ⇒ 更正）· 软阈 12 · D003 只告警 · 三候选方案对比 ⇒ 负责人裁定**采信方案 B**（裁定 179 六簇）⇒ 落地项 = `SOLVER-HEADER-FANOUT`。⚠ 本项 owns 的 `docs/DEFECTS/evidence/solver_dir_tree.md` 与 `SOLVER-HEADER-FANOUT` 重叠 ⇒ 本项结案后冲突消失（**审计产物归审计项，实施产物归实施项**）。　　🟡 **2026-10-24 负责人订正 `owns` 路径（★ 陈旧路径 · 全队列普查检出）**：本项 `owns` 写的 `docs/DEFECTS/evidence/solver_dir_tree.md` **在盘上不存在**；其结论已由**负责人**在 M0 批落盘并**改名为** `docs/DEFECTS/evidence/solver_header_fanout_plan.md`（实测存在）⇒ ⇒ 交付**未丢失**，只是 `owns` 指向**改名前的路径** ⇒ ⇒ **登记 ≠ 豁免**：为避免下次派工时按旧路径扑空（造出「路径消失」的假象），本项 `owns` 订正为新路径。⚠ 与 `SOLVER-HEADER-FANOUT`（M1 搬迁）的关系：M1 的施工计划件即此新路径文件 ⇒ ⇒ **同一文件的两面**（结论件 vs 施工计划）⇒ ⇒ 派工时该文件须**只读**，不得由两组员同时写。",
       "blockedBy": []
     },
     {
@@ -7097,9 +7097,7 @@
       "priority": 3,
       "owner": null,
       "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-9",
-      "owns": [
-        "tools/verify/"
-      ],
+      "owns": ["tools/verify/", "docs/BACKLOG/README.md", "docs/DEFECTS/evidence/README.md"],
       "readScope": [
         "tools/verify/（**只读**全部脚本）",
         "txt/XF/01_工程与代码规范.md（**只 grep** 头自包含 / 语法检查的要求）",
@@ -7109,7 +7107,7 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① `hdrcheck.sh` / `syntaxcheck.sh` 的**退出码按 FAIL 计数**（不再恒 0）② 两脚本**注册进 ctest** 或**删除**并在其余文档里注明「头自包含由 CI 编译步保证」⇒ **二选一，不许留恒绿装饰**③ `run_l2.sh` 指向已不存在路径 ⇒ **修正或删除**④ 删除/改写后**全仓无残留引用**（grep 复算）⑤ 不得**静默删除**仍被引用的脚本（先查引用）",
-      "notes": "2026-10-23 由负责人登记（审计 G-9）。⚠ 与 `GATE-REGISTER-MISSING` **同属 ctest 注册面**⇒ 两者**串行**（后者先做，或由本项只改脚本、注册由前者统一做）。⚠ 反向风险：改成按 FAIL 退出后可能**环境性假红**（编译器矩阵差异）⇒ 须按平台**标 SKIP**（`24 篇 §8` 口径），**不得**标绿。\n\n**2026-10-24 裁定 252（★ 部分完成 —— 判据 ①② ✓ / ③④ ⏳ ⇒ 本项**不置 done**）**：**判据 ① 已完成**：`hdrcheck.sh` / `syntaxcheck.sh` 的退出码改按 FAIL 计数（不再恒 0）⇒ **修前恒绿已由独立复核方用 `git show HEAD:` 副本实证**（违规样本 ⇒ rc 仍 0 而输出 `FAIL=1`）⇒ **修后判别力实测**：违规 ⇒ rc=1 · 撤销 ⇒ rc=0 ⇒ **两档语义**：常规档对已登记项 rc=0 / `--strict` rc=1 ⇒ **不可用态**：扫到 0 个 ⇒ rc=2 · 非法参数 ⇒ rc=64 · 编译器缺失 ⇒ rc=2 ⇒ **自测真实性**：14/14 通过 + marker 落点文件证实为真实 CLI 子进程 + 4 类变异全被抓住。**判据 ② 已完成**：两脚本**已注册进 ctest**（`gate_verify_hdrcheck` TIMEOUT 900 · `gate_verify_syntaxcheck` 300 · `gate_verify_selftest` 300 · 整块 `if(UNIX)` 守卫 · 脚本 100644 无执行位 ⇒ 必须 `bash <脚本>` 调用）⇒ ⇒ **故不选「删除」分支**。★ **判据 ③ ④ 未完成**：`tools/verify/run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用**（`queue.json` 的 `acceptance` 命令行 · `docs/BACKLOG/README.md:188` · `D-02-linalg-sparse-three-defects.md` 三处 · `evidence/{l2_directsolve_spec,nd_isolated_degen,order_scale_grid,gate_tool_path_dependency}.md`）⇒ ⇒ ⇒ **判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ 只能修正、不能删** ⇒ ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ ⇒ **会改动 `asserts=1103 failed=0` 这条已登载的复算口径** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ ⇒ **状态 = in-flight（部分完成）**，待该批完成后结案。★ 三条低 severity 发现已登记（裁定 252 ⑤）：L1 扩展名盲区（`.H`/`.CPP` 既不扫描也不报缺口 · 仓内 0 个 ⇒ 补缺口表属**变严** · 允许 · 顺延）· L2 `syntaxcheck` 常规档覆盖面仅 2 TU · L3 诊断档旗串缺 `-ffp-contract=off`。",
+      "notes": "2026-10-23 由负责人登记（审计 G-9）。⚠ 与 `GATE-REGISTER-MISSING` **同属 ctest 注册面**⇒ 两者**串行**（后者先做，或由本项只改脚本、注册由前者统一做）。⚠ 反向风险：改成按 FAIL 退出后可能**环境性假红**（编译器矩阵差异）⇒ 须按平台**标 SKIP**（`24 篇 §8` 口径），**不得**标绿。\n\n**2026-10-24 裁定 252（★ 部分完成 —— 判据 ①② ✓ / ③④ ⏳ ⇒ 本项**不置 done**）**：**判据 ① 已完成**：`hdrcheck.sh` / `syntaxcheck.sh` 的退出码改按 FAIL 计数（不再恒 0）⇒ **修前恒绿已由独立复核方用 `git show HEAD:` 副本实证**（违规样本 ⇒ rc 仍 0 而输出 `FAIL=1`）⇒ **修后判别力实测**：违规 ⇒ rc=1 · 撤销 ⇒ rc=0 ⇒ **两档语义**：常规档对已登记项 rc=0 / `--strict` rc=1 ⇒ **不可用态**：扫到 0 个 ⇒ rc=2 · 非法参数 ⇒ rc=64 · 编译器缺失 ⇒ rc=2 ⇒ **自测真实性**：14/14 通过 + marker 落点文件证实为真实 CLI 子进程 + 4 类变异全被抓住。**判据 ② 已完成**：两脚本**已注册进 ctest**（`gate_verify_hdrcheck` TIMEOUT 900 · `gate_verify_syntaxcheck` 300 · `gate_verify_selftest` 300 · 整块 `if(UNIX)` 守卫 · 脚本 100644 无执行位 ⇒ 必须 `bash <脚本>` 调用）⇒ ⇒ **故不选「删除」分支**。★ **判据 ③ ④ 未完成**：`tools/verify/run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用**（`queue.json` 的 `acceptance` 命令行 · `docs/BACKLOG/README.md:188` · `D-02-linalg-sparse-three-defects.md` 三处 · `evidence/{l2_directsolve_spec,nd_isolated_degen,order_scale_grid,gate_tool_path_dependency}.md`）⇒ ⇒ ⇒ **判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ 只能修正、不能删** ⇒ ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ ⇒ **会改动 `asserts=1103 failed=0` 这条已登载的复算口径** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ ⇒ **状态 = in-flight（部分完成）**，待该批完成后结案。★ 三条低 severity 发现已登记（裁定 252 ⑤）：L1 扩展名盲区（`.H`/`.CPP` 既不扫描也不报缺口 · 仓内 0 个 ⇒ 补缺口表属**变严** · 允许 · 顺延）· L2 `syntaxcheck` 常规档覆盖面仅 2 TU · L3 诊断档旗串缺 `-ffp-contract=off`。　　🟡 **2026-10-24 负责人复算 + 口径澄清（本项仍**不结案**）**：**判据 ③ 现已满足** —— 实测 `tools/verify/run_l2.sh` 的编译行已改指**受管源码**（`src/Linalg/Sparse/Csr.cpp` · `src/Linalg/Oper/Oper.cpp` · `src/Linalg/Ordering/Ordering.cpp` · `tests/Unit/Linalg/TestSparse.cpp`）⇒ ⇒ 脚本内 `build/wip-linalg` 的命中**仅 1 处且在注释里**（`:5`）⇒ ⇒ 编译行 **0 处** ⇒ ⇒ **判据 ③ ✓**（实跑：md5 `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0` · rc=0）。★ **判据 ④ 的口径澄清（★ 不是放宽判据，是补「什么算残留引用」的定义）**：负责人实测全仓 `build/wip-linalg` 引用 **87 处**，但它们分**两类** ⇒ ⇒ ① **历史记录**（`D-10-dense-rulings.md` 裁定 252 的**原文** · `docs/DEFECTS/evidence/run_l2_fix_report.md` · `run_l2_repoint_probe.md` 等证据件里的**逐条留痕**）⇒ ⇒ ★ **不得改写**（历史变更记录行不改写）⇒ ⇒ ② **活表述**（断言「实现当前位于 `build/wip-linalg/`」的**现在时**句子）⇒ ⇒ **必须订正** ⇒ ⇒ 实测 ② 类共 **4 处**：`docs/BACKLOG/README.md` **3** 处（`:62` `:128` `:187`）+ `docs/DEFECTS/evidence/README.md` **1** 处（`:8`）⇒ ⇒ ⇒ **本项 `owns` 因此补进这 2 个文件**（否则活表述无人负责 ⇒ **登记 ≠ 豁免**）⇒ ⇒ ⚠ **`docs/BACKLOG/queue.json` 自身有 217 处路径型引用**（队列的**历史标题与 notes**）⇒ ⇒ **同样按「历史记录不改」处理**（改写队列历史 = 破坏持久记忆）⇒ ⇒ **不属本项写面**。⇒ ⇒ **本项结案条件**：① 判据 ④ 的 ② 类 4 处活表述订正完毕 ⇒ ② 复算脚本落地（给出 `文件:行` 逐条 + 分类表）⇒ ③ `dispatch --check` rc=0 ⇒ ⇒ **在此之前不置 done**。",
       "blockedBy": [
         "GATE-REGISTER-MISSING"
       ]
@@ -7291,7 +7289,7 @@
     {
       "id": "DOC-18-BENCHMARK-COLUMN",
       "title": "补齐 `18 篇` 表 A-12.1「许可证与配额」行**缺 1 列**（表头 13 列 · 本行 12 列）—— ⚠ **缺哪一列无法从仓内恢复** ⇒ **不得猜值** ⇒ 须**重新调研**对标源",
-      "status": "ready",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "负责人 2026-10-23 实测核对（13 张对标表逐表列数核对）+ 18 篇表 A-12.1 旁注登记（已落地）· **HEAD 既存缺陷**（核对 `658466c` 同样存在 ⇒ 非本轮刷新引入）",
@@ -7309,7 +7307,7 @@
         "python3 tools/prose_matrix_check.py --root ."
       ],
       "acceptCriteria": "① 给出**12 个对标产品各自的评级依据出处**（可核的来源：官方文档 URL / 版本号 / 公开特性表）⇒ **逐条可核** ② 据此**补齐该行缺的 1 列**（或证明该行应为 12 列并**同步订正表头**——**两条路必须择一并写明依据**）③ **全篇 13 张对标表逐表列数核对** ⇒ **0 处不一致**（给出复算命令与逐表列数读数）④ **既有评级一个未改**（除该行那 1 列外，其余 12 行的 12 个符号**逐字不变**）⑤ **该行旁注相应更新**（补齐后删除「缺 1 列」登记段，或改写为「已补齐 + 依据出处」）⑥ **若依据不可得** ⇒ 明确写「**未实测 / 不可得**」并**保留**缺列状态 ⇒ **绝不填猜测值**（未得结论也是结论）",
-      "notes": "⚠ **不得猜值**：对标评级的研究源**不在仓内** ⇒ **不能按位置反推**（那会把未经确认的产品归属写成事实）⇒ ⇒ 若本轮无法取得可核来源 ⇒ **如实留缺**并登记。⚠ **HEAD 既存**：不是本轮引入 ⇒ **不在「本轮引入的缺陷」账上**。⚠ **写面互斥**：本项独占 `txt/XF/18_功能覆盖矩阵.md` ⇒ 与其它 18 篇相关项**串行**。⚠ 18 篇是**唯一进度事实源** ⇒ 改动须**行数不变**或按既有惯例留**旁注**（不得让表结构漂移）。⚠ 复算命令示例（列数核对）：逐张「表 A-xx.y」表取表头 `split('|')` 长度，与表体每行逐行比对 ⇒ **不得**只查首行。"
+      "notes": "⚠ **不得猜值**：对标评级的研究源**不在仓内** ⇒ **不能按位置反推**（那会把未经确认的产品归属写成事实）⇒ ⇒ 若本轮无法取得可核来源 ⇒ **如实留缺**并登记。⚠ **HEAD 既存**：不是本轮引入 ⇒ **不在「本轮引入的缺陷」账上**。⚠ **写面互斥**：本项独占 `txt/XF/18_功能覆盖矩阵.md` ⇒ 与其它 18 篇相关项**串行**。⚠ 18 篇是**唯一进度事实源** ⇒ 改动须**行数不变**或按既有惯例留**旁注**（不得让表结构漂移）。⚠ 复算命令示例（列数核对）：逐张「表 A-xx.y」表取表头 `split('|')` 长度，与表体每行逐行比对 ⇒ **不得**只查首行。　　✅ **2026-10-24 负责人独立复核通过 ⇒ 本项结案（status: done）**：**判据③ 实测复算**（★ 修正后的量具：识别全角 `｜` 标题 + **转义竖线感知**切分；★ **首版量具因不认全角竖线而漏检 14 张表 ⇒ 假绿 ⇒ 已修**）⇒ **13 张对标表**（表 A-1.1 … A-13.1）**逐表表头 13 列 · 表体逐行 13 列** ⇒ **0 处列数不一致**（表体行合计 **183** · 守恒自检通过）⇒ ⇒ **判据③ 满足**。**判据①②④⑤⑥ 复核**：该行已补至 **13 格**（`● ● ● ● ● ● ● ● ● ◻ ● ◐`）· **缺格位置的判定不靠猜**（由「缺格若落在 CCX/AST/ELM 则第 9 格 `◻` 落到 COM ⇒ 与公开来源直接矛盾」反证 ⇒ 缺格必在 MECH…COM 九列内 ⇒ 九列取值全为 `●` ⇒ **整行文本唯一、无歧义**）· **逐列出处** 12 条公开 URL 已随行落盘 · **既有 12 行评级一字未改**（diff 仅 1 行变更 + 旁注段改写）· 旁注段已由「⚠ 登记（缺 1 列）」改写为「✅ 已补齐 + 依据出处」⇒ ⇒ **判据⑤ 满足**。★ **判据⑥ 的诚实处理**：`AST=●` / `ELM=◐` 两格**未取得直接支持其档位的公开来源** ⇒ ⇒ **未改既有评级**、如实登记为「**未复核项**」⇒ ⇒ **不填猜测值** ⇒ ⇒ **判据⑥ 满足**。⚠ **本项是 HEAD 既存缺陷**（`658466c` 同样存在）⇒ 非本轮刷新引入 ⇒ 不在本轮引入的缺陷账上。"
     },
     {
       "id": "MEM-SIZED-FREE-IMPL",
@@ -7664,7 +7662,7 @@
     {
       "id": "BENCH-FLOPS-MODEL",
       "title": "基准层：定义并**版本化**稀疏 FLOPs 计数模型（`docs/BENCH/flops-model.txt`）⇒ ★ 17 篇 §4.6 三条硬要求：模型须**公开并版本化**（**改模型即基线作废重采**）· 只用于**同内核跨版本**相对比较（**不与硬件计数器或稠密 GFLOPS 混谈**）· 直解 FLOPs 与**填充量强相关** ⇒ 必须与 `factorNums` **同时报** ⇒ ⇒ 结清 17 篇 **A-202**",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "txt/XF/17_性能基准与验收.md §4.6 + A-202（**已知未修项** · 归属：基准层 · 清偿条件：「`flops-model.txt` 入库并版本化」）",
@@ -7684,7 +7682,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 模型**逐算子**给出 FLOPs 公式（每个算子：**输入规模 → 公式 → 计数口径**）⇒ ⇒ 公式必须**从真实实现推导**（给出 `文件:行` 的内核循环证据）⇒ ⇒ **不得**引用教科书公式而不核实现 ② **计数口径公开**：一次乘加记几次？比较/除法怎么记？变长循环怎么记？（给出**明示的口径约定**）③ ★ **填充量必须与 FLOPs 同时报**（直解：因子数 `factorNums` + 非零元数 ⇒ 否则「FLOPs 变高」可能只是「填充变多」）④ **版本化**：文件头写**模型版本号 + 生效基线提交 + 变更即基线作废**的规则 ⑤ ★ **使用边界**：只用于**同内核跨版本**相对比较；**明确禁止**与硬件计数器或稠密 GFLOPS 混谈（写进文件）⑥ 只覆盖**仓内真实存在**的算子（桩不算）⇒ 逐个列出覆盖与**未覆盖**清单 ⑦ 给出**接入 G6 的建议**（如何与 `tools/benchgate.py` 的读数并列）—— ★ **只出建议，不改工具** ⑧ 证据件 `docs/DEFECTS/evidence/flops_model_note.md` 落盘（含推导过程与复算命令）",
-      "notes": "⚠ **纯文档**（不改公共面、不改工具）⇒ **不需要安静窗口** ⇒ 可与任何波并行。⚠ **不要改 `tools/benchgate.py`**（接入只出建议）。⚠ **不要改 `docs/BENCH/current-bench.txt`**（基线是受管资产）。⚠ **数字必须从实现推导**，不得用「教科书公式」代替 ⇒ ⇒ 与已登记的「会过期的数字写死 = 自造缺陷」同族：公式的**参数化表达**优先于**具体数字**。⚠ **不要提交**（提交由负责人统一做）。　　📌 **2026-10-23 排序**：本项**必须先于 `G6-LOAD-CLASS-BASELINE` 落地**（17 篇 §4.6：「**改模型即基线作废重采**」）⇒ ⇒ 模型定版后才采基线，避免「刚采完就作废」。　　🟡 **2026-10-24 独立核验 PARTIAL ⇒ 定版前修正批在飞**：模型正本与证据件已落盘（未跟踪 ⇒ 由负责人统一提交），但**独立核验发现 5 条缺陷**（核验者独立重推 55 条锚点 · 复算 §4 算例 13/13 数字 · 跑交付物自带校验器 229/229）⇒ ⇒ **D1（高）**：§2.D5 的 IC 构造公式 `7·nnzL_s + n` **推导错误** ⇒ 真实式为 **`4·nnzL_s + 3·T + n`**（T = **幸存三元组数**）⇒ 负责人**独立复核源码**确认：`src/Linalg/Precond/Precond.cpp:976-988` 的内层循环对每个严格下三角项扫描 row j 的**整个 L 段**，`continue` 过滤器只让**幸存三元组**执行 3 flops 的 `s -=` ⇒ ⇒ 旧式假设「每项恰 1 个 k 且必幸存」**不成立** ⇒ 稀疏上**高估**、稠密下三角上**低估** ⇒ **既非上界也非下界** ⇒ ⇒ **定版前必须改正**。**D2（中）**：`13n + 1` 与 `13n + 3` 自相矛盾（F1 修复未回灌）⇒ **D3（中）**：证据件 §6.3 的读数不再可复现（§9 后加 ⇒ 路径/章节引用计数漂移）⇒ **D5（低）**：`%TEMP%` 孤儿脚本仍报 175/175 ⇒ **D4（低）**：`tools/verify/run_l2.sh` 的前提订正（旧脚本真缺陷 = 编译**陈旧副本** + **退出码恒 0**，非「路径消失」）。★ **本项 status: in-flight**（修正批在飞）⇒ **模型未定版 ⇒ 基线未采**（与「改模型即基线作废重采」一致）。",
+      "notes": "⚠ **纯文档**（不改公共面、不改工具）⇒ **不需要安静窗口** ⇒ 可与任何波并行。⚠ **不要改 `tools/benchgate.py`**（接入只出建议）。⚠ **不要改 `docs/BENCH/current-bench.txt`**（基线是受管资产）。⚠ **数字必须从实现推导**，不得用「教科书公式」代替 ⇒ ⇒ 与已登记的「会过期的数字写死 = 自造缺陷」同族：公式的**参数化表达**优先于**具体数字**。⚠ **不要提交**（提交由负责人统一做）。　　📌 **2026-10-23 排序**：本项**必须先于 `G6-LOAD-CLASS-BASELINE` 落地**（17 篇 §4.6：「**改模型即基线作废重采**」）⇒ ⇒ 模型定版后才采基线，避免「刚采完就作废」。　　🟡 **2026-10-24 独立核验 PARTIAL ⇒ 定版前修正批在飞**：模型正本与证据件已落盘（未跟踪 ⇒ 由负责人统一提交），但**独立核验发现 5 条缺陷**（核验者独立重推 55 条锚点 · 复算 §4 算例 13/13 数字 · 跑交付物自带校验器 229/229）⇒ ⇒ **D1（高）**：§2.D5 的 IC 构造公式 `7·nnzL_s + n` **推导错误** ⇒ 真实式为 **`4·nnzL_s + 3·T + n`**（T = **幸存三元组数**）⇒ 负责人**独立复核源码**确认：`src/Linalg/Precond/Precond.cpp:976-988` 的内层循环对每个严格下三角项扫描 row j 的**整个 L 段**，`continue` 过滤器只让**幸存三元组**执行 3 flops 的 `s -=` ⇒ ⇒ 旧式假设「每项恰 1 个 k 且必幸存」**不成立** ⇒ 稀疏上**高估**、稠密下三角上**低估** ⇒ **既非上界也非下界** ⇒ ⇒ **定版前必须改正**。**D2（中）**：`13n + 1` 与 `13n + 3` 自相矛盾（F1 修复未回灌）⇒ **D3（中）**：证据件 §6.3 的读数不再可复现（§9 后加 ⇒ 路径/章节引用计数漂移）⇒ **D5（低）**：`%TEMP%` 孤儿脚本仍报 175/175 ⇒ **D4（低）**：`tools/verify/run_l2.sh` 的前提订正（旧脚本真缺陷 = 编译**陈旧副本** + **退出码恒 0**，非「路径消失」）。★ **本项 status: in-flight**（修正批在飞）⇒ **模型未定版 ⇒ 基线未采**（与「改模型即基线作废重采」一致）。　　✅ **2026-10-24 负责人裁定：修正批已完成 ⇒ 本项结案（status: done）**：**D1（高）**已改正（模型 §2.D5 现为 `4·nnzL_s + 3·T + n` · `T` = 幸存三元组数 · 逐字见 `docs/BENCH/flops-model.txt:437`）· **D2（中）**已回灌（PCG 每轮 = `2·nnz_exp + 13n + 3` · 与 §2.C1 一致）· **D3（中）**已按改后状态实跑回填（§6.3 不动点复验逐字节相同）· **D4（低）**前提已订正（`tools/verify/run_l2.sh` 实跑 md5 `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0` · rc=0）· **D5（低）**孤儿脚本已删。★ **证据件 §9.1 对照表补 F10 行**（IC 构造）⇒ 旧式字面量 `flops = 7·nnzL_s + n` 在**证据面**可逐字 grep（**模型正本 0 命中** ⇒ 判据面不污染）。★ **判据 ①–⑧ 逐条复核通过**（模型正本 828 行 · `model.version=1.0.0` / `model.status=draft` / `model.kernel_commit` / `model.invalidation` 齐备 · §7 给出 G6 接入**建议**且**未改** `tools/benchgate.py`）。⚠ **`model.status` 仍为 `draft`**（诚实标签：公式**已由源码推导**但**尚未实测校验**）⇒ ⇒ 「**定版 + 递增 version + 重采基线**」由**新登记项 `BENCH-FLOPS-MODEL-FINALIZE`** 承载（`blockedBy` = `G6-LOAD-CLASS-BASELINE`）⇒ ⇒ **登记 ≠ 豁免** ⇒ ⇒ 本项 done **只代表「模型已定义并版本化」**，**不代表**「基线已采」。",
       "blockedBy": []
     },
     {
@@ -7938,19 +7936,11 @@
 {
       "id": "PROSE-IMPL-CODE-GAP",
       "title": "**散文承诺 ↔ 实现实返**的**逐入口不一致**（由 `S2-FAILMATRIX-BATCH` 的新矩阵块**暴露**）：`Mesh/Mesh.h` `Mesh/Quality.h` `Mesh/Renumber.h` `Mesh/Repair.h` `Mesh/Symmetry.h` `Field/Field.h` 六头共 **9 条**（如 `XfMesh_Create` 散文漏 `XF_OOM`/`XF_OVERFLOW` 而实现漏 `XF_MESH_DEGENERATE`/`XF_MESH_NON_MANIFOLD` ⇒ **双向不一致**；`XF_MESH_SYMMETRY_BROKEN` **无入口承诺**；重合节点码归属与登记表 `XF_MESH_DUPLICATE` 不一致）⇒ ⇒ **每条都要独立裁定**（改散文 / 改实现 / 需新码 / 待裁）⇒ ⇒ **登记 ≠ 豁免**",
-      "status": "ready",
+      "status": "blocked",
       "priority": 2,
       "owner": null,
       "source": "组员交付（`S2-FAILMATRIX-BATCH` 轮 · notes §4 的 9 行表）+ 负责人裁定 258 ③",
-      "owns": [
-        "docs/DEFECTS/evidence/prose_impl_code_gap.md",
-        "include/XF/Mesh/Mesh.h",
-        "include/XF/Mesh/Quality.h",
-        "include/XF/Mesh/Renumber.h",
-        "include/XF/Mesh/Repair.h",
-        "include/XF/Mesh/Symmetry.h",
-        "include/XF/Field/Field.h"
-      ],
+      "owns": ["docs/DEFECTS/evidence/prose_impl_code_gap.md", "include/XF/Mesh/Mesh.h", "include/XF/Mesh/Quality.h", "include/XF/Mesh/Renumber.h", "include/XF/Mesh/Repair.h", "include/XF/Mesh/Symmetry.h", "include/XF/Field/Field.h", "docs/ABI/XF_0.2.0-abi.txt", "docs/ABI/XF_0.2.0-abi-ptr.txt", "docs/ABI/XF_0.2.0-family-name.txt", "docs/ABI/XF_0.2.0-handle-outdepth.txt", "docs/ABI/XF_0.2.0-typedef-prose.txt"],
       "readScope": [
         "include/XF/Mesh/**（**只读** · 各入口 `@return` 散文）",
         "include/XF/Field/Field.h（**只读**）",
@@ -7964,7 +7954,70 @@
         "python3 tools/abi.py --check --root ."
       ],
       "acceptCriteria": "① 逐条给出**建议处置**并**经负责人裁定**（**不得**由组员自行改散文或改实现）② 处置若改公共头散文 ⇒ **安静窗口单批** + **ABI 五份 sha256 前后自证**（纯散文 ⇒ 期望零漂移）③ ★ **不得**为了让门禁好看而删散文里的码（`prose_matrix_check` 的 PM002 **只报不判红**）④ 处置若改实现 ⇒ **必须**同步更新对应头的 `@return` ⑤ ★ **不得新增状态码**（`Core/Status.h` 的序号只由负责人发）⑥ 逐条登记裁定与依据",
-      "notes": "⚠ 本项由**新矩阵块的暴露**而来 ⇒ ⇒ 不是「门禁造出来的缺陷」⇒ ⇒ `prose_matrix_check` 的 PM002 **只报不判红**（裁定 162 ⑤）⇒ ⇒ 本项是**台账项**，不是门禁项。⚠ **散文与实现不一致有三种解法**（改散文 / 改实现 / 两者都改）⇒ ⇒ **必须逐条裁**，不得批量套模板。⚠ 第 9 条「26 个桩入口」属**合法进度态**（桩恒返 `XF_NOT_IMPLEMENTED`）⇒ ⇒ **不作为缺陷**，仅登记以免重复讨论。"
+      "notes": "⚠ 本项由**新矩阵块的暴露**而来 ⇒ ⇒ 不是「门禁造出来的缺陷」⇒ ⇒ `prose_matrix_check` 的 PM002 **只报不判红**（裁定 162 ⑤）⇒ ⇒ 本项是**台账项**，不是门禁项。⚠ **散文与实现不一致有三种解法**（改散文 / 改实现 / 两者都改）⇒ ⇒ **必须逐条裁**，不得批量套模板。⚠ 第 9 条「26 个桩入口」属**合法进度态**（桩恒返 `XF_NOT_IMPLEMENTED`）⇒ ⇒ **不作为缺陷**，仅登记以免重复讨论。　　🟡 **2026-10-24 负责人补 `owns`（ABI 五份基线）**：本项改**公共头散文** ⇒ ⇒ ★ **散文并非完全不进 ABI 快照** ⇒ ⇒ `XF_0.2.0-typedef-prose.txt`（散文基线）与 `XF_0.2.0-abi.txt` 的 **EN 条目含枚举成员尾随注释**（裁定 138 · 「注释也是契约」）⇒ ⇒ 散文改动**可能**改变快照 ⇒ ⇒ ⇒ **五份基线在本项写面内** ⇒ ⇒ 补进 `owns`（7 项 → 12 项）⇒ ⇒ ⚠ 由此产生的**互斥**：本项与 `SOLVER-HEADER-FANOUT`（M1 · 同样 owns 五份基线）**必须串行**（公共面变更一次到位 · 基线只重基线一次）⇒ ⇒ ⇒ **本项排在 M1 之后**（波次 2）。⚠ 判据② 的口径不变：**纯散文 ⇒ 期望零漂移** ⇒ ⇒ 若实测**非零漂移** ⇒ ⇒ 说明散文**确实进了快照** ⇒ ⇒ **如实报**，由负责人裁定是否重基线（**不得**静默重基线）。　　🔴 **2026-10-24 负责人裁定：串行到 M1 之后（`status: ready` ⇒ `blocked` · `blockedBy` = `SOLVER-HEADER-FANOUT`）**：本项与 M1 在 **5 份 ABI 基线**（`docs/ABI/XF_0.2.0-*.txt`）上**写面重叠** ⇒ ⇒ ★ **派工器自检当场判红**（`dispatch --check` 报 `[P1] ready 项在 [...] 上文件所有权重叠：SOLVER-HEADER-FANOUT × PROSE-IMPL-CODE-GAP`）⇒ ⇒ **判据只许变严**这条不适用（此处是**互斥**不是判据）⇒ ⇒ 依派工器给出的正解「**把其中一项标 blocked 并加 blockedBy**」处理 ⇒ ⇒ ⇒ **公共面变更一次到位 · 基线只重基线一次**（裁定 137/180 的时序依据）⇒ ⇒ 本项排在 **M1 落定之后** ⇒ ⇒ ⚠ **可派性恢复条件** = `SOLVER-HEADER-FANOUT` 落 done ⇒ ⇒ ⇒ **波次 2**。",
+      "blockedBy": [
+        "SOLVER-HEADER-FANOUT"
+      ]
+    },
+    {
+      "id": "BENCH-FLOPS-MODEL-FINALIZE",
+      "title": "FLOPs 模型**定版** + 基线重采：`docs/BENCH/flops-model.txt` 由 `model.status=draft` 转**定版** ⇒ `model.version` 递增（1.0.0 → 1.1.0）⇒ ⇒ 按 17 篇 §4.6「**改模型即基线作废重采**」**重采** `docs/BENCH/current-bench.txt` ⇒ ⇒ 结清「定版」这一步（模型**已入库并版本化**，但**仍 draft** ⇒ 尚未由本模型产出过任何 FLOPs 读数 ⇒ ⇒ 本步若不做 ⇒ 模型永远停在 draft ⇒ ⇒ 基线字段无从校验）",
+      "status": "blocked",
+      "priority": 2,
+      "owner": null,
+      "source": "`BENCH-FLOPS-MODEL` 落地后的**下游**（定版 + 重采）· 17 篇 §4.6「**改模型即基线作废重采**」· **登记前已按主题搜既有项**：`BENCH-FLOPS-MODEL`（模型**定义与版本化** · 已 done）与 `G6-LOAD-CLASS-BASELINE`（**格式 + 判黄机制** · 其判据⑨ **明文禁止**在本项里重采基线）⇒ ⇒ **两者都不覆盖**「定版 + 重采」⇒ ⇒ 本项为**必要**新登记（**非重复项**）",
+      "owns": [
+        "docs/BENCH/flops-model.txt",
+        "docs/BENCH/current-bench.txt",
+        "docs/DEFECTS/evidence/flops_model_finalize.md"
+      ],
+      "readScope": [
+        "docs/BENCH/flops-model.txt（**只读** §0 版本头 + §5 可比性三元组 + §7 G6 接入建议；**定版前可改**）",
+        "docs/BENCH/current-bench.txt（**只读** 基线格式；★ **重采前先备份** ⇒ 它是**受管资产**）",
+        "tools/bench/BenchMain.cpp（**只读** 真实套件：FLOPs 读数从这里产出）",
+        "tools/benchgate.py（**只读** 档位与可比性判定；★ **只出建议不改工具** ⇒ 若必须改 ⇒ **另立批**）",
+        "txt/XF/17_性能基准与验收.md（**只读** §4.6 + A-202 + §4.7 环境指纹）",
+        "docs/DEFECTS/D-10-dense-rulings.md（**只 grep**「裁定 215」「裁定 219」「裁定 252」，**不得通读**）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check",
+        "python3 tools/lint.py --root .",
+        "python3 tools/benchgate.py --selftest --root . --build-dir <build> --tier ci"
+      ],
+      "acceptCriteria": "① 定版前**逐条复算**：模型每条公式与**当前 HEAD** 的内核循环一致（给出 `文件:行` 证据）⇒ ⇒ **不得**沿用旧证据行号（★ 行号会漂 ⇒ 须现取）② `model.status` 由 `draft` 转**定版** ⇒ `model.version` **递增**（1.0.0 → 1.1.0）⇒ ⇒ `model.kernel_commit` 更新为**采基线时的实测提交** ⇒ ⇒ **同批**更新（三者**同批** ⇒ 不得分批 ⇒ 否则读数与模型版本对不上）③ **基线重采**：按 17 篇 §4.6「**改模型即基线作废重采**」⇒ ⇒ **旧基线（`docs/BENCH/current-bench.txt`）作废** ⇒ ⇒ **重采命令**写进证据件 ⇒ ⇒ **同负载档**下采（⚠ 共享机上**红灯不可归因** ⇒ 负载档不重叠 ⇒ 判**黄**不判红 ⇒ 见 `G6-LOAD-CLASS-BASELINE`）④ **FLOPs 与填充量同时报**（`factorNums` + 非零元数 + FLOPs）⇒ ⇒ **不得**只报其一（17 篇 §4.6 三条硬要求之一）⑤ 定版后的**第一个基线**必须记录**环境指纹**（核数 / 负载档 / 提交号 / 模型版本）⇒ ⇒ 四元组齐全⑥ 证据件 `docs/DEFECTS/evidence/flops_model_finalize.md` 落盘（含**复算命令**与**实测读数**）⑦ ⚠ **不得**把「定版」写成「模型不变」⇒ ⇒ 定版本身**就是一次版本递增**（这是纪律不是形式）",
+      "notes": "⚠ **前置**：① `G6-LOAD-CLASS-BASELINE` 落地（基线格式增**负载档字段** ⇒ 否则采出来的基线仍**不可比** ⇒ 判黄无出口）② 波次二落地（`MEM-ARENA-STAT-FIX` / `GATE-UNIMPLSCAN-U000` / `G6-BENCH-BASELINE-GENERATOR` / `GATE-GENSTUB-REAL-COUNT` **均已 done** ⇒ **已满足**）⇒ ⇒ ★ **`blockedBy` 只挂 G6**（其余前置已满足 ⇒ **不挂假依赖**）。⚠ **基线是受管资产**（`.gitignore` **刻意不忽略** `docs/BENCH/*.txt`）⇒ ⇒ 重采属**受管资产变更** ⇒ ⇒ **必须由负责人统一提交**。⚠ **改模型即基线作废重采** ⇒ ⇒ 今后**任何**对 `docs/BENCH/flops-model.txt` 的改动 ⇒ ⇒ 本项的基线**再次作废** ⇒ ⇒ 这是**制度**不是一次性动作。⚠ **纯文档 + 受管资产** ⇒ ⇒ **不需要公共面安静窗口** ⇒ ⇒ 可与文档类波并行。⚠ **不要改** `tools/benchgate.py`（接入只出建议 ⇒ 见判据⑨ 与 `G6-LOAD-CLASS-BASELINE` 的边界）。",
+      "blockedBy": [
+        "G6-LOAD-CLASS-BASELINE"
+      ]
+    },
+    {
+      "id": "SOLVER-DOC-PATH-REWRITE",
+      "title": "M2（承接 M1 的**下游**）：`include/XF/Solver` **分子目录后**的**文档面路径回写** ⇒ ⇒ `XF/Solver/<Name>.h` ⇒ `XF/Solver/<簇>/<Name>.h` ⇒ ⇒ **实测文档面 81 个文件 / 1777 处路径型引用** （口径：扫 `docs/**` + `txt/XF/**` 全部文件 · 只认 17 个公共头名的路径型串）⇒ ⇒ ★ **正本面（`txt/XF/**`）必须改**（`xref_anchor` **只对正本判红** ⇒ 不改即门禁红）⇒ ⇒ ★ **历史台账原文不改**（改写历史 = 破坏溯源）⇒ ⇒ ⇒ 与 M1 **必须串行**（M1 落定真实路径后才可回写）",
+      "status": "blocked",
+      "priority": 2,
+      "owner": null,
+      "source": "`SOLVER-HEADER-FANOUT`（M1）的**下游文档批** · **登记前已按主题搜既有项**：全队列**无**覆盖「文档路径回写」的既有项（搜 `路径回写` / `1799` / `1458` / M2 ⇒ 只命中 M1 自身的标题与 notes）⇒ ⇒ **非重复项** · 负责人 M0 批已裁定「M2 独立成批」但**尚未登记** ⇒ 本项补登记",
+      "owns": [
+        "txt/XF/",
+        "docs/DEFECTS/evidence/",
+        "docs/BACKLOG/README.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/solver_header_fanout_plan.md（**只读** 归属表 §2.2 ⇒ 取每头的**目标簇**）",
+        "docs/BREAKING-CHANGES.md（**只读** B-8 的**新旧路径对照表** ⇒ 以**它**为准，不另造一套）",
+        "docs/DEFECTS/D-10-dense-rulings.md（**只 grep**「裁定 180」「裁定 259」，**不得通读**）",
+        "tools/xref_anchor.py（**只读** 正本面判红范围 ⇒ 确认哪些文件是**受判红管辖**的）"
+      ],
+      "acceptance": [
+        "python3 tools/xref_anchor.py --root .",
+        "python3 tools/dispatch.py --check",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① **归属唯一**：每个头的新路径**只从** `docs/BREAKING-CHANGES.md` 的 **B-8 对照表**取 ⇒ ⇒ **不得**自行推断簇⇒ ⇒ 表与实际不一致 ⇒ **报给我**，不得各写各的② **正本面优先**：`txt/XF/**` 的**全部**路径型引用必须回写 ⇒ ⇒ `xref_anchor` **判红数 0** ⇒ ⇒ 给出**改前/改后读数**③ ★ **历史台账不改**：`docs/DEFECTS/D-10-dense-rulings.md` 的裁定原文 · `docs/BACKLOG/queue.json` 的历史标题与 notes ⇒ ⇒ **逐字保留** ⇒ ⇒ 只允许**另起新句**补「HEAD 现状说明」（★ 纯插入）④ **证据件活表述改**：描述**现状**的路径句子**必须改**；描述**当时**的**不改** ⇒ ⇒ 逐处给出**判定理由**⑤ **行数零漂移**（纯插入档）或**逐处登记**（改写档）⇒ ⇒ 给出**编辑序列**证据⑥ **复算命令齐全**（口径：哪个目录 · 哪种引用形态 · 哪个提交）⑦ **不改正本内容语义**：只改**路径字符串** ⇒ ⇒ **不得**顺手改结论、不得改评级、不得改行号⑧ ⚠ **不得**改 `docs/ABI/*.txt`（**由 M1 重生成**）· 不得改 `docs/BREAKING-CHANGES.md`（**由 M1 同步订正**）⇒ ⇒ 这两类**不在本项写面**",
+      "notes": "⚠ **前置**：`SOLVER-HEADER-FANOUT`（M1）**落定**（真实路径已确定且已落树）⇒ ⇒ 本项 `blockedBy` = M1。★ **写面为何是这 3 项**（裁定 191 ⑥ · 手写全本批真实写入面）：`txt/XF/`（**正本面** · 必改 · 受 `xref_anchor` 判红管辖）· `docs/DEFECTS/evidence/`（**活表述**所在 · 约 70 个文件含路径引用 ⇒ 逐处判「活/史」）· `docs/BACKLOG/README.md`（**活表述** 3 处 · 已由 `CLEANUP-DEAD-VERIFY-SCRIPTS` 单独认领 ⇒ ⇒ ★ **与该项写面重叠** ⇒ ⇒ **两者必须串行** ⇒ ⇒ 本项排在它之后）。⚠ **明确不写的面（★ 登记 ≠ 豁免）**：`docs/DEFECTS/D-10-dense-rulings.md`（**历史台账原文** · 只允许**新增句**）· `docs/BACKLOG/queue.json`（**持久记忆**的历史标题与 notes ⇒ 改写 = 破坏溯源）· `docs/ABI/*.txt`（**M1 重生成**）· `docs/BREAKING-CHANGES.md`（**M1 同步订正**）⇒ ⇒ 这四类**由 M1 或负责人处理**，本项**不碰** ⇒ ⇒ 若实测发现它们必须改 ⇒ ⇒ **停下来报给我**。⚠ **规模数字**：**81 文件 / 1777 处**（口径：扫 `docs/**` + `txt/XF/**` 全部文件 · 只认 17 个公共头名的**路径型**串 `(?:include/)?XF/Solver/<Name>.h`）⇒ ⇒ ★ **裸名**（`Analysis.h` 不带路径）另计 **4369 处** ⇒ ⇒ **裸名是否需要改**取决于上下文（散文里的「见 `Analysis.h`」可能指**族**而非**文件**）⇒ ⇒ **不得**无差别替换 ⇒ ⇒ ⇒ 须逐处判 ⇒ ⇒ **复算命令须写明口径**（哪一档、哪些文件）。⚠ **规模型数字三件套**（来源 · 范围口径 · 复算命令）缺一 ⇒ 该数字**不许进正本**。",
+      "blockedBy": [
+        "SOLVER-HEADER-FANOUT"
+      ]
     }
   ]
 }
