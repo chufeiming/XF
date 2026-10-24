@@ -433,3 +433,64 @@
 
 **关联**：D-10 裁定 **198**（施工裁定）· 裁定 **199**（引用面保护协议）· 裁定 **201**（正本伪码名清单外的新发现）· `docs/DEFECTS/evidence/enum_fixed_underlying_type.md`（**750 行** · 隔离树原型与 96 条清单）。
 
+
+## B-8｜`include/XF/Solver` **目录搬迁**（**计划中 · 尚未执行**）：17 个头按 **6 个子目录**重组
+
+**性质**：**公共面路径变更 = 破坏性**（下游 `#include "XF/Solver/X.h"` 全部要改）⇒ ⇒ 但 **0.2.0 尚未发布 ⇒ 对宿主零破坏**（沿用 B-6 的口径）。
+**状态**：**计划已定，尚未执行** ⇒ 本条是**登记公告**，不是变更记录；搬迁落地后本条须**追加**「已执行」的状态变更记录（**历史行不改写**）。
+
+### 新旧路径对照表（**17 行** · 搬迁的**唯一**读者可反查兜底）
+
+| # | 旧路径 | 新路径 | 子目录头数 |
+|---|---|---|---|
+| 1 | `include/XF/Solver/Analysis.h` | `include/XF/Solver/core/Analysis.h` | core = 3 |
+| 2 | `include/XF/Solver/Convergence.h` | `include/XF/Solver/core/Convergence.h` | core = 3 |
+| 3 | `include/XF/Solver/LayerCtx.h` | `include/XF/Solver/core/LayerCtx.h` | core = 3 |
+| 4 | `include/XF/Solver/Fault.h` | `include/XF/Solver/fault/Fault.h` | fault = 2 |
+| 5 | `include/XF/Solver/FaultText.h` | `include/XF/Solver/fault/FaultText.h` | fault = 2 |
+| 6 | `include/XF/Solver/Explicit.h` | `include/XF/Solver/algo/Explicit.h` | algo = 4 |
+| 7 | `include/XF/Solver/Nonlinear.h` | `include/XF/Solver/algo/Nonlinear.h` | algo = 4 |
+| 8 | `include/XF/Solver/Optimization.h` | `include/XF/Solver/algo/Optimization.h` | algo = 4 |
+| 9 | `include/XF/Solver/Transient.h` | `include/XF/Solver/algo/Transient.h` | algo = 4 |
+| 10 | `include/XF/Solver/Coupled.h` | `include/XF/Solver/coupled/Coupled.h` | coupled = 2 |
+| 11 | `include/XF/Solver/CoupledFault.h` | `include/XF/Solver/coupled/CoupledFault.h` | coupled = 2 |
+| 12 | `include/XF/Solver/Fluid.h` | `include/XF/Solver/physics/Fluid.h` | physics = 3 |
+| 13 | `include/XF/Solver/Heat.h` | `include/XF/Solver/physics/Heat.h` | physics = 3 |
+| 14 | `include/XF/Solver/Spectral.h` | `include/XF/Solver/physics/Spectral.h` | physics = 3 |
+| 15 | `include/XF/Solver/Fatigue.h` | `include/XF/Solver/fatigue/Fatigue.h` | fatigue = 3 |
+| 16 | `include/XF/Solver/FatigueCurve.h` | `include/XF/Solver/fatigue/FatigueCurve.h` | fatigue = 3 |
+| 17 | `include/XF/Solver/CycleSpectrum.h` | `include/XF/Solver/fatigue/CycleSpectrum.h` | fatigue = 3 |
+
+⇒ **每个子目录 ≤4 头**（最大 `algo/` 恰 **4** ⇒ **余量 0** ⇒ 再加一个头就必须再切）。
+⚠ **第 17 行是本轮新裁**：`CycleSpectrum.h` 是在裁定 138/181「载体下沉」后才落到 `include/XF/Solver/` 的 ⇒ **裁定 180 的定案名单未覆盖它** ⇒ 归属裁为 **`fatigue/`**（依据：裁定 138/181 的语境即疲劳族载体下沉 · `Fatigue.h` 直接 include 它 · `Post/Result.h` 也 include 它 ⇒ 它是**疲劳族的输入载体**；且**保持裁定 180 的「6 个子目录」不变** ⇒ 不新增第 7 个目录）⇒ 详见 `D-10` 裁定 **259**。
+
+### 影响面（**实测** · 口径 + 复算命令 · **以实测为准**）
+
+| 项 | 实测值 | 口径与复算命令 |
+|---|---|---|
+| 平铺形态 `#include` 指令 | **155** | `grep -rn 'XF/Solver/[A-Za-z0-9_]*\.h' include src tests tools/verify \| wc -l`（⚠ 输出含 **1** 条 `tests/Unit/Gate/__pycache__/*.pyc` 的「binary file matches」告警 ⇒ 文本命中 **154**） |
+| 17 个头的 include 守卫行 | **34** | `grep -rn -e '^#ifndef XF_SOLVER' -e '^#define XF_SOLVER' include/XF/Solver \| wc -l`（= 17 头 × 2 行：`#ifndef` + `#define`） |
+| `include/XF/Solver` 现状 | **17 头 / 4224 行** | `ls include/XF/Solver/*.h \| wc -l` · `cat include/XF/Solver/*.h \| wc -l` |
+| 文档里的 `XF/Solver/` 路径提及 | **1799** | `grep -rn 'XF/Solver/' docs txt \| wc -l`（`docs/DEFECTS` **1496** · `docs/BACKLOG` **229** · `docs/BREAKING-CHANGES.md` **16** · `txt/XF` **12**） |
+| ABI 基线 | **5** 份 | `ls -1 docs/ABI/*.txt \| wc -l`（`-abi` / `-abi-ptr` / `-family-name` / `-handle-outdepth` / `-typedef-prose`） |
+
+⚠ **计划件 `docs/DEFECTS/evidence/solver_header_fanout_plan.md` 里的同项数字与上表不一致**（该件写 123 / 51 / 17 头 4179 行 / 389）⇒ ⇒ **两者口径不同 + 行数已随头变更漂移** ⇒ ⇒ **以本表的实测值为准**（口径已写明 + 复算命令可重跑）⇒ ⇒ 该计划件的对应数字**不得**被当作判据引用（会过期的数字写进判据 = 自造缺陷）。
+
+### 为什么必须**单批原子**（**中途态比不做更危险**）
+
+- `tools/failmatrix.py` 按 `.cpp` 的 **include 路径**绑定头 ⇒ 头与 `.cpp` 不同步时**读数静默变成垃圾**（不报错、不判红、只是失真）。
+- 17 个头的 **include 守卫名按路径派生** ⇒ 头一动 ⇒ **守卫必须同批改名** ⇒ 漏做 ⇒ `tools/plancheck.py` 判 **P003 红灯 17 处** ⇒ 而**编译器不会报错**（旧守卫名仍合法）⇒ ⇒ 只能靠门禁兜住。
+- ⇒ ⇒ **搬迁不可再切分**：可分批的只有**不触碰公共头**的前后置工作（M0 登记 / M2 文档回写 / M3 收口）⇒ ⇒ **M1 是唯一的公共面变更批次**。
+
+### 怎么改（给下游宿主）
+
+- **0.2.0 未发布** ⇒ 宿主**零改动**即可（无已发布宿主依赖旧路径）⇒ ⇒ 本条是**前置登记**，不是迁移指南。
+- 若宿主有**自行引用 `XF/Solver/*.h`** 的代码 ⇒ 搬迁落地后按上表改路径 ⇒ ⇒ 届时本条须追加「已执行 + 生效版本」。
+
+### 怎么验证
+
+1. XF 侧：`cmake --preset dev && cmake --build build/dev && ctest --test-dir build/dev`（**全量**）。
+2. 门禁全量：`abi.py --check` · `abi_ptr.py --check` · `handle_outdepth.py --check` · `typedef_prose.py --check` · `family_name.py --check` · `gen_stub.py --check` · `depscan.py`（D003 应**归零**）· `failmatrix.py` · `plancheck.py`（**P003 须零命中**）· `lint.py` · `dispatch.py --check`。
+3. 旧平铺形态**零命中**：`grep -rn 'XF/Solver/[A-Za-z0-9_]*\.h' include src tests tools/verify`（新路径含 `/` 不被此式匹配）。
+
+**关联**：`D-10` 裁定 **180**（6 子目录定案 · 名单写成时为 16 头）· 裁定 **259**（`CycleSpectrum.h` 归属 + 行数订正 + 不对称裁定）· 裁定 **137 / 138 / 138 / 181**（载体下沉）· 裁定 **206**（include 侧 6 簇 vs `src/Solver` 15 族的**不对称** ⇒ 判为**设计意图**，不追平）· `docs/DEFECTS/evidence/solver_header_fanout_plan.md`（**M0–M3** 分批方案 · §2.2 归属表 · §2.3 待裁点 · §5 施工建议）· `docs/DEFECTS/evidence/solver_dir_asymmetry.md` · `docs/BACKLOG/queue.json`（队列项 `SOLVER-HEADER-FANOUT`）。
