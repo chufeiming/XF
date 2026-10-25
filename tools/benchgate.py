@@ -124,6 +124,47 @@
 #                       （`src/` + `include/` 前缀）**一字未改**。
 #                    ④ **自检新增对照 ⑪⑫⑬**（阳性 + 两条阴性）⇒ 断言总数
 #                       25 ⇒ **32**。
+#      2026-10-25  rev6  **脏树采集的 fail-open 修复 + 重命名形态拆解**
+#                    （队列项 `GATE-BENCHGATE-STATUS-FAILOPEN`；**判定规则一条未改**）：
+#                    ① **缺陷 A（fail-open）**：`collect_git` 里 `git_raw` 失败
+#                       （OSError / SubprocessError / TimeoutExpired / 非零退出码）
+#                       ⇒ `status = ""` ⇒ `files = []` ⇒ `env.dirty` 与
+#                       `env.dirty_measured` 报 **`clean`** ⇒ ⇒ **采集失败被
+#                       当成「树是干净的」** ⇒ ⇒ 现改为报**显式的采集失败**
+#                       `unknown(status-failed)` ⇒ ⇒ **绝不可**落到 `clean`
+#                       分支（**判据只许变严**：原口径 `clean` = 真的干净 ⇒
+#                       采集失败 ≠ 干净）⇒ ⇒ 并**显式打印**（不许静默）。
+#                    ② **缺陷 B（重命名形态）**：`git status --porcelain` 的
+#                       `R  old -> new` ⇒ `ln[3:]` 得 `old -> new` ⇒ ⇒ **不是
+#                       真实路径** ⇒ ⇒ 现**拆成两个真实路径**⇒ ⇒ 归因文本里
+#                       **不再**出现 `old -> new` 这种**非路径**字符串⇒ ⇒ 前缀
+#                       判定（`src/` / `include/`）**逐路径**做 ⇒ ⇒ 旧路径与
+#                       新路径**都**参与 `measured_dirty` 判定。
+#                    ③ **采集侧加固**：`git_raw` 的输出**显式**按 UTF-8 解码
+#                       （不用 `text=True` 的 locale 默认编码）⇒ 非 ASCII 路径
+#                       在 `POSIX`/`C` locale 下也**原样**保留（判据 ⑤）⇒ ⇒
+#                       `-c core.quotepath=false` **保留不动**。
+#                    ④ **缺陷 C（残余 fail-open · 实测发现）**：git 把**含空格**
+#                       的路径**整体加引号**（实测 ` M "src/with space.cpp"`）
+#                       ⇒ ⇒ 不解引号 ⇒ `"src/…"` **不匹配** `src/` 前缀 ⇒ ⇒
+#                       `env.dirty_measured` **误报 `clean`** ⇒ ⇒ **又是
+#                       fail-open**（与 ① 同类）⇒ ⇒ 现**脱 C 风格引号 + 解转义**
+#                       （`\"` `\\` `\NNN` …）⇒ ⇒ 归因文本与前缀判定都用
+#                       **真实路径** ⇒ ⇒ ⚠ **`core.quotepath=false` 管不到
+#                       这里**（它只关**非 ASCII 八进制转义**，管不了含空格
+#                       路径的引号）⇒ ⇒ 两者**都要**处理。
+#                    ⑤ **自检新增对照 ⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓**（采集失败阳性 +
+#                       重命名阳性 ×2 + 中文路径阳性 + **含空格路径**阳性 +
+#                       **真实 CLI 路径**的同形态对照 ×5 + 各探针的**前置条件
+#                       自证**）⇒ 断言总数 32 ⇒ **73**；⑪⑫⑬ **一条未改**
+#                       （断言数**只增不减**）。
+#                    ⑥ **真实 CLI 路径**（判据 ⑤）：⑭~⑱ 是**内部函数直调**
+#                       ⇒ ⇒ 新增 ⑲⑳㉑㉒㉓ 用 `--accept` 走**完整命令行入口**
+#                       （argparse → main() → collect_env → collect_git →
+#                       write_baseline）⇒ ⇒ 再从**落盘的基线文件**读回
+#                       `env.dirty` / `env.dirty_measured` ⇒ ⇒ 阳性/阴性对照
+#                       都经由**命令行入口**执行 ⇒ ⇒ 断言钉住的是**生产链路的
+#                       产物**，不是某个函数的返回值。
 #      2026-10-23  rev3  ③ 的**判别力加固**（**判定规则仍未改**）：新增断言
 #                    「挂钟类红项里至少有一条引用的『基线 <num> ms』= 被篡改后
 #                    的 best_ms（相对误差 ≤ 1e-3）」⇒ ⇒ 排除「永远判红的门禁
@@ -606,6 +647,134 @@ def load_bands_of(samples):
     return parse_load_class_set(raw)
 
 
+#: **脏树采集失败**时写入 `env.dirty` / `env.dirty_measured` 的取值
+#: （rev6 · `GATE-BENCHGATE-STATUS-FAILOPEN`）。
+#: ⚠ **采集失败 ≠ 树干净** ⇒ ⇒ 绝不可落到 `clean` 分支（fail-open 修法）。
+DIRTY_STATUS_FAILED = "unknown(status-failed)"
+
+#: `git status --porcelain`（v1 格式）里，**重命名/复制**行的源路径与目标路径
+#: 之间的分隔符（git 自己的 `parse_porcelain` 也按这个串切分 ⇒ **同口径**）。
+PORCELAIN_RENAME_SEP = " -> "
+
+#: git 的 **C 风格引号**里 `\` 之后的转义序列 ⇒ 对应**字节**（rev6 ·
+#: `GATE-BENCHGATE-STATUS-FAILOPEN` 的**补充**：实测发现的一处**残余 fail-open**）。
+_C_ESCAPE_BYTES = {
+    ord("a"): 0x07, ord("b"): 0x08, ord("t"): 0x09, ord("n"): 0x0A,
+    ord("v"): 0x0B, ord("f"): 0x0C, ord("r"): 0x0D,
+    ord("\\"): 0x5C, ord('"'): 0x22,
+}
+
+
+def unquote_porcelain_path(path):
+    r"""git 的 **C 风格引号** ⇒ **真实路径**（脱引号 + 解除转义）。
+
+    ⚠ **为什么必须脱引号**（**实测**证据，不是推演）：`git status --porcelain`
+      会把**含空格**的路径**整体加引号** ⇒ ⇒ 实测输出
+      ` M "src/with space.cpp"` ⇒ ⇒ 若原样保留引号 ⇒ ⇒ 得到的字符串以 `"`
+      **开头** ⇒ ⇒ `startswith("src/")` 为 **False** ⇒ ⇒ **`src/` 下的带空格
+      文件被判成「不在被测范围」** ⇒ ⇒ `env.dirty_measured` **误报 `clean`**
+      ⇒ ⇒ **又是 fail-open**（与本项修的失效模式**同类**）⇒ ⇒ 故必须脱引号。
+      ⇒ 实测同批还发现：含 `"` 的路径被转义成 `\"`（实测
+      ` M "src/with\\"quote.cpp"`）⇒ ⇒ 必须一并**解除转义**。
+    ⚠ **`core.quotepath=false` 管不到这里**：它只关掉**非 ASCII 的八进制转义**
+      （实测 `src/\344\270\255...` ⇒ `src/中文.cpp`），**管不了**含空格路径的
+      C 风格引号 ⇒ ⇒ 两者**都要**处理。
+    ⚠ 非引号包裹的路径（普通 ASCII 名）⇒ **原样返回**（零风险）。
+    ⚠ **按字节处理**再统一按 UTF-8 解码 ⇒ ⇒ 八进制转义 `\NNN` 还原的是
+      **原始字节**（一个非 ASCII 字符 = 多个字节 ⇒ 必须整体解码 ⇒ 否则会
+      解成多个拉丁-1 码点 ⇒ ⇒ 路径又变样了）。
+    """
+    if len(path) < 2 or path[0] != '"' or path[-1] != '"':
+        return path
+    body = path[1:-1].encode("utf-8", errors="surrogateescape")
+    out = bytearray()
+    i = 0
+    n = len(body)
+    while i < n:
+        ch = body[i]
+        if ch != 0x5C or i + 1 >= n:          # 0x5C = b'\\'
+            out.append(ch)
+            i += 1
+            continue
+        nxt = body[i + 1]
+        if nxt in _C_ESCAPE_BYTES:
+            out.append(_C_ESCAPE_BYTES[nxt])
+            i += 2
+        elif 0x30 <= nxt <= 0x37:             # b'0'..b'7'
+            j = i + 1
+            digits = ""
+            while j < n and len(digits) < 3 and 0x30 <= body[j] <= 0x37:
+                digits += chr(body[j])
+                j += 1
+            out.append(int(digits, 8) & 0xFF)
+            i = j
+        else:
+            out.append(nxt)
+            i += 2
+    return out.decode("utf-8", errors="replace")
+
+
+def split_rename_field(field):
+    """`git status --porcelain` 的**路径字段** ⇒ (源路径, 目标路径) 或 None。
+
+    ⚠ **不是**重命名/复制形态 ⇒ None。
+    ⚠ 切分点 = 路径字段里**第一个不在引号内**的 `" -> "` ⇒ ⇒ 名字里含
+      `" -> "` 的**整体加引号**的路径（git 对含空格的路径加 C 风格引号）
+      **不会**被误切。
+    ⚠ 与 git 自己的 `parse_porcelain` **同口径**（取**首个** `" -> "`）。
+    """
+    in_quote = False
+    escaped = False
+    i = 0
+    n = len(field)
+    while i < n:
+        ch = field[i]
+        if in_quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_quote = False
+        elif ch == '"':
+            in_quote = True
+        elif field.startswith(PORCELAIN_RENAME_SEP, i):
+            return field[:i], field[i + len(PORCELAIN_RENAME_SEP):]
+        i += 1
+    return None
+
+
+def parse_porcelain_paths(line):
+    """`git status --porcelain` 的**一行** ⇒ **真实路径列表**（长度 0 / 1 / 2）。
+
+    ⚠ porcelain v1 的行形有两种：
+      · `XY PATH`                —— 普通改动 ⇒ **一个**路径；
+      · `XY ORIG_PATH -> PATH`  —— **暂存区里的重命名/复制** ⇒ 路径字段**不是
+        路径**，而是「源 -> 目标」⇒ ⇒ **必须拆成两个真实路径**⇒ ⇒
+        ① 归因文本里**不再**出现 `old -> new` 这种**非路径**字符串；
+        ② 前缀判定（`src/` / `include/`）**逐路径**做 ⇒ ⇒ 源路径与目标路径
+           **都**参与 `measured_dirty` 判定。
+    ⚠ 行首的**状态码空格必须原样保留**（rev5 的教训）：`XY ` 三格 ⇒ 路径从
+      第 4 格开始 ⇒ 本函数用 `line[3:]` 切（**不**先 `strip()`）。
+    ⚠ **脱引号**（rev6 补充）：git 把**含空格**的路径**整体加引号** ⇒ ⇒ 必须
+      `unquote_porcelain_path` 还原 ⇒ ⇒ 否则 `"src/x y.cpp"` 以 `"` 开头 ⇒ ⇒
+      `startswith("src/")` 为 False ⇒ ⇒ `env.dirty_measured` **误报 clean**
+      ⇒ ⇒ **残余 fail-open** ⇒ ⇒ 归因文本里也必须是**真实路径**（无引号）。
+    """
+    if len(line) <= 3:
+        return []
+    field = line[3:]
+    parts = split_rename_field(field)
+    if parts is None:
+        return [unquote_porcelain_path(field)]
+    out = []
+    for part in parts:
+        part = unquote_porcelain_path(part.strip())
+        if part:
+            out.append(part)
+    return out
+
+
 def collect_git(root, need_status=True):
     """⇒ (commit, dirty 描述, 被测源(src/include)是否被改)
 
@@ -620,6 +789,11 @@ def collect_git(root, need_status=True):
     def git_raw(*args):
         """⇒ stdout **原文**（失败 ⇒ None）。
 
+        ⚠ **失败 = None 的三种来源**（rev6 · 全部按 **fail-closed** 处理）：
+          ① `OSError`（git 不可用 / 仓路径不存在）；
+          ② `subprocess.SubprocessError`（**含 `TimeoutExpired`** —— 它是
+             `SubprocessError` 的子类 ⇒ 超时被同一个 `except` 捕获）；
+          ③ **非零退出码**（git 真的失败：索引损坏 / 锁文件 / 非 git 目录 …）。
         ⚠ **不得**在这里裁剪前导空白：`git status --porcelain` 的行首两格是
           **状态码**（`XY PATH`）⇒ 「工作树已改、暂存区未改」= ` M <path>`
           （**X 位是空格**）⇒ 这是**最常见**的脏树形态 ⇒ 裁掉行首空格 ⇒
@@ -629,13 +803,19 @@ def collect_git(root, need_status=True):
           （仓内实测证据：`docs/BENCH/current-bench.txt` 里
           `env.dirty = dirty: ocs/BENCH/flops-model.txt` ⇒ 真值是
           `docs/BENCH/flops-model.txt` ⇒ 首字母 `d` 被吃掉。）
+        ⚠ **显式 `encoding="utf-8"`**（rev6）：不用 `text=True` 的 locale 默认
+          编码 —— `core.quotepath=false` ⇒ 非 ASCII 路径按**原文**输出 ⇒ 若宿主
+          locale 是 `POSIX`/`C`（`locale.getpreferredencoding()` =
+          `ANSI_X3.4-1968`）⇒ `text=True` 解码会抛 `UnicodeDecodeError`
+          （**未被捕获** ⇒ 直接崩）⇒ ⇒ 显式 UTF-8 ⇒ 非 ASCII 路径**原样**
+          保留（判据 ⑤）⇒ ⇒ `-c core.quotepath=false` **保留不动**。
         """
         try:
             # ⚠ `core.quotepath=false`：否则 git 把非 ASCII 路径转义成八进制
             #   （实测 `"txt/XF/18_\345\212\237..."`）⇒ 元数据不可读。
             out = subprocess.run(
                 ["git", "-C", str(root), "-c", "core.quotepath=false"] + list(args),
-                capture_output=True, text=True, timeout=60)
+                capture_output=True, encoding="utf-8", errors="replace", timeout=60)
         except (OSError, subprocess.SubprocessError):
             return None
         return out.stdout if out.returncode == 0 else None
@@ -649,17 +829,36 @@ def collect_git(root, need_status=True):
     if not need_status:
         return commit or "unknown", "(未采集：--check 不比对脏树)", "(未采集：--check 不比对脏树)"
     status = git_raw("status", "--porcelain")
+    # ⚠ rev6 **fail-closed**（`GATE-BENCHGATE-STATUS-FAILOPEN`）：
+    #   **采集失败 ≠ 树干净** ⇒ ⇒ 原实现 `status = ""` ⇒ `files = []` ⇒
+    #   `dirty = "clean"` ⇒ ⇒ **采集失败被当成「树是干净的」**（fail-open）
+    #   ⇒ ⇒ 现在必须报**显式的采集失败**（`unknown(status-failed)`）⇒ ⇒
+    #   **绝不可**落到 `clean` 分支（**判据只许变严**：原口径 `clean` =
+    #   真的干净 ⇒ 采集失败不是干净）⇒ ⇒ 且**显式打印**（不许静默）。
     if status is None:
-        status = ""
+        print("benchgate: ⚠ GIT_STATUS_FAILED：`git status --porcelain` 采集失败"
+              "（git 不可用 / 非零退出码 / 超时）⇒ env.dirty 与 "
+              f"env.dirty_measured 记为 {DIRTY_STATUS_FAILED}"
+              "（**不记 clean**：采集失败 ≠ 树干净）")
+        return commit or "unknown", DIRTY_STATUS_FAILED, DIRTY_STATUS_FAILED
     if not commit:
         return "unknown", "unknown", "unknown"
     # ⚠ **只去行尾**（`rstrip`）⇒ **行首的状态码空格必须原样保留**
     #   ⇒ `ln[3:]` 切掉的正是 `XY ` 三格 ⇒ ⇒ 路径**完整**（首字母不丢）。
     lines = [raw.rstrip() for raw in status.splitlines()]
-    files = [ln[3:] for ln in lines if len(ln) > 3]
+    files = []
+    for ln in lines:
+        if len(ln) <= 3:
+            continue
+        # ⚠ rev6：**重命名/复制形态**（`R  old -> new`）⇒ 拆成**两个真实
+        #   路径**⇒ ⇒ 归因文本里不再出现 `old -> new` 这种**非路径**字符串
+        #   ⇒ ⇒ 前缀判定**逐路径**做（旧路径与新路径**都**参与）。
+        files.extend(parse_porcelain_paths(ln))
+    # 去重（排序后）⇒ 同一路径被多行列出时只算一次（归因文本更准）。
+    files = sorted(set(files))
     measured_dirty = [f for f in files
                       if f.startswith("src/") or f.startswith("include/")]
-    listed = ", ".join(sorted(files)[:8])
+    listed = ", ".join(files[:8])
     if len(files) > 8:
         listed += f", …（共 {len(files)} 个文件）"
     dirty = "clean" if not files else f"dirty: {listed}"
@@ -1187,19 +1386,35 @@ def write_baseline(path, meta, results):
 
 
 # ── 自检（阳性对照 + 阴性对照）──────────────────────────────────────────────
-def _cli(args, mode, baseline_path, extra=None):
-    """跑一次本工具的 CLI ⇒ (rc, stdout+stderr)。"""
+def _cli(args, mode, baseline_path, extra=None, root_override=None,
+         suites_override=None):
+    """跑一次本工具的 CLI ⇒ (rc, stdout+stderr)。
+
+    ⚠ `root_override` ⇒ CLI 的 `--root` 指向**探针仓** ⇒ ⇒ `collect_git`
+      采集的是**探针仓**的工作树 ⇒ ⇒ 走的是**真实 CLI 路径**
+      （argparse → `main()` → `collect_env` → `collect_git` → `write_baseline`）
+      ⇒ ⇒ **不是**「内部函数直调」⇒ ⇒ 阳性/阴性对照都经由**命令行入口**执行。
+    ⚠ `suites_override` ⇒ 探针调用只采**一个**套件 ⇒ ⇒ 快（不拖慢自检）
+      ⇒ ⇒ 但**判据一条未改**（采集范围缩小 ≠ 判据放松）。
+    ⚠ **显式 UTF-8 解码**（rev6）：子进程 stdout 含中文告警 ⇒ 不用 locale 默认
+      编码（`POSIX`/`C` 下 `text=True` 会抛 `UnicodeDecodeError` ⇒ 自检崩）。
+    """
     cmd = [sys.executable, str(pathlib.Path(__file__).resolve()), mode,
-           "--root", str(args.root), "--build-dir", str(args.build_dir),
+           "--root", str(root_override if root_override is not None
+                         else args.root),
+           "--build-dir", str(args.build_dir),
            "--binary", str(args.binary), "--baseline", str(baseline_path),
            "--tier", args.tier, "--preset", args.preset]
-    if getattr(args, "suites", ""):
-        cmd.append("--suites=" + args.suites)
+    suites = (suites_override if suites_override is not None
+              else getattr(args, "suites", ""))
+    if suites:
+        cmd.append("--suites=" + suites)
     if getattr(args, "repeats", 0):
         cmd.append("--repeats=%d" % args.repeats)
     if extra:
         cmd.extend(extra)
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, encoding="utf-8",
+                          errors="replace")
     return proc.returncode, proc.stdout + proc.stderr
 
 
@@ -1271,10 +1486,23 @@ def _wall_refs_tampered_best_ms(wall_lines, tampered_best_ms, tol=1e-3):
     return hits
 
 
-#: 脏树解析对照（⑪⑫⑬）用的**探针文件**（相对探针仓根）
+#: 脏树解析对照（⑪⑫⑬⑭⑮⑯⑰）用的**探针文件**（相对探针仓根）
 DIRTY_PROBE_SRC = "src/bench_probe.cpp"
 DIRTY_PROBE_INC = "include/probe.h"
 DIRTY_PROBE_DOC = "docs/note.md"
+#: ⑮ 重命名对照用的**新路径**（仍在 `src/` 下 ⇒ 源与目标**都**属被测源）
+DIRTY_PROBE_SRC_RENAMED = "src/bench_probe_renamed.cpp"
+#: ⑯ 跨目录重命名对照用的**新路径**（移到 `docs/` 下 ⇒ 只有源属被测源）
+DIRTY_PROBE_DOC_MOVED = "docs/bench_probe_moved.cpp"
+#: ⑰ 中文文件名对照用的探针路径（**非 ASCII** ⇒ 验 `core.quotepath=false`
+#:   不得被去掉：路径必须**原样**出现，不得被转义成八进制）
+DIRTY_PROBE_CN = "src/中文探针.cpp"
+#: ⑱ 含**空格**的探针路径（⇒ git 的 C 风格引号 ⇒ 必须**脱引号** ⇒ ⇒ 否则
+#:   `"src/…"` 不匹配 `src/` 前缀 ⇒ ⇒ `env.dirty_measured` **误报 clean**）
+DIRTY_PROBE_SRC_SPACED = "src/bench probe spaced.cpp"
+#: ⑱ 名字里**含 ` -> `** 的探针路径（⇒ git **整体加引号** ⇒ ⇒ 切分器**不得**
+#:   把它误拆成两条 ⇒ ⇒ 「不误拆」的阴性对照）
+DIRTY_PROBE_SRC_ARROW = "src/a -> b.cpp"
 
 
 def make_dirty_probe_repo(base):
@@ -1294,6 +1522,13 @@ def make_dirty_probe_repo(base):
         "int xf_bench_probe(){return 0;}\n", encoding="utf-8")
     (repo / DIRTY_PROBE_INC).write_text("#pragma once\n", encoding="utf-8")
     (repo / DIRTY_PROBE_DOC).write_text("probe note\n", encoding="utf-8")
+    # ⚠ ⑱ 的两个探针（**含空格** / **名字里含 ` -> `**）⇒ ⇒ **必须先提交**
+    #   （否则它们会以 `??` 未跟踪形态出现 ⇒ ⇒ 测不到「已跟踪文件被改」这条
+    #   真实形态 ⇒ ⇒ 对照会退化成另一种形态 ⇒ 判别力下降）。
+    (repo / DIRTY_PROBE_SRC_SPACED).write_text(
+        "int xf_bench_probe_spaced(){return 0;}\n", encoding="utf-8")
+    (repo / DIRTY_PROBE_SRC_ARROW).write_text(
+        "int xf_bench_probe_arrow(){return 0;}\n", encoding="utf-8")
 
     def g(*args):
         subprocess.run(["git", "-C", str(repo)] + list(args), check=True,
@@ -1304,6 +1539,57 @@ def make_dirty_probe_repo(base):
       "-c", "user.email=benchgate-selftest@example.invalid",
       "-c", "commit.gpgsign=false", "commit", "-qm", "init")
     return repo
+
+
+def _git_rc_out(repo, *args):
+    """在 `repo` 里跑一条 git 命令 ⇒ (rc, stdout)；**不抛**。
+
+    ⚠ **不抛**是刻意的：探针的**前置条件自证**必须能拿到「失败」的 rc ⇒
+      若异常直接抛出 ⇒ 拿不到 rc ⇒ 无法断言「失败形态确实被造成」⇒ ⇒ 对照
+      会退化成恒真断言（**没有判别力**）。
+    ⚠ 与 `collect_git::git_raw` **同口径**（同样的 `-c core.quotepath=false`
+      与同样的 UTF-8 解码）⇒ ⇒ 前置条件断言与被测对象**吃同一份输入**。
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "-c", "core.quotepath=false"] + list(args),
+            capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return -1, str(exc)
+    return proc.returncode, proc.stdout
+
+
+def _baseline_meta_field(path, key):
+    """从**基线文件**（真实 `--accept` 的落盘产物）里取一个元数据字段的值。
+
+    ⚠ **读文件**（不是读内存对象）⇒ ⇒ 与真实链路的读法一致 ⇒ ⇒ 断言钉住的是
+      「落盘产物里的那一行」⇒ ⇒ 不是「某个函数的返回值」。
+    ⚠ 取不到 ⇒ `None`（调用方据此判失败，**不许**当成空串蒙混过关）。
+    """
+    try:
+        text = pathlib.Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    prefix = key + " = "
+    for raw in text.splitlines():
+        if raw.startswith(prefix):
+            return raw[len(prefix):].strip()
+    return None
+
+
+def _probe_suite_id(manifest, tier):
+    """挑一个**本档**套件 id（探针 CLI 调用只采一个套件 ⇒ 快）。
+
+    ⚠ 挑不到本档 ⇒ 退而取清单里的第一个（**不**取空 ⇒ 空会让探针调用采全档
+      ⇒ 自检时间失控）。
+    """
+    if not manifest:
+        return ""
+    if tier != "all":
+        for spec in manifest:
+            if spec.get("tier") == tier:
+                return spec["suite"]
+    return manifest[0]["suite"]
 
 
 def selftest(args, binary, manifest, root, build_dir, baseline,
@@ -1349,6 +1635,42 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
       ⑬ **脏文件在 `docs/` 下（阴性对照）**：`env.dirty` 必须列出该文件，
          但 `env.dirty_measured` 仍必须是 `clean` ⇒ ⇒ 钉住「measured 的口径
          = 只看 `src/` + `include/`」**未被放松**（判据只许变严）。
+      ⑭ **采集失败（阳性对照 · fail-open 的钉子）**：在探针仓里**破坏索引**
+         （`.git/index` 写成垃圾字节）⇒ ⇒ `git status --porcelain` **失败**
+         （非零退出码）而 `git rev-parse HEAD` **仍成功** ⇒ ⇒ `env.dirty` 与
+         `env.dirty_measured` 必须**都**报 `unknown(status-failed)`
+         ⇒ ⇒ **绝不可**报 `clean` ⇒ ⇒ 钉住「**采集失败 ≠ 树干净**」
+         （fail-closed）⇒ ⇒ ⚠ **前置条件自证**：先断言「`git status` 确实
+         失败、且 `git rev-parse` 确实成功」⇒ ⇒ 否则该对照可能退化成
+         「仓坏了」的另一条分支 ⇒ 断言恒真 ⇒ **没有判别力**。
+      ⑮ **重命名形态（阳性对照）**：`git mv` 一个 `src/` 下的文件 ⇒ ⇒
+         porcelain 报 `R  old -> new` ⇒ ⇒ `env.dirty` 必须报出**两个真实
+         路径**、`env.dirty_measured` 必须**两个都**列出 ⇒ ⇒ 归因文本里
+         **不得**出现 `old -> new` 这种**非路径**字符串 ⇒ ⇒ 钉住「重命名
+         必须拆成两条路径」。
+      ⑯ **跨目录重命名（阳性对照 · 判别力）**：`git mv` 把 `src/` 下的文件
+         移到 `docs/` 下 ⇒ ⇒ `env.dirty_measured` 必须**只**含 `src/` 侧的
+         路径（**逐路径**判定前缀，而不是对拼接串判定）⇒ ⇒ 钉住「旧路径与
+         新路径**各自**参与 `measured_dirty` 判定」。
+      ⑰ **中文文件名（阳性对照）**：探针仓里造一个**中文名**文件并只改工作树
+         ⇒ ⇒ porcelain 必须**原样**输出中文路径 ⇒ ⇒ `env.dirty` 与
+         `env.dirty_measured` 必须**原样**含该路径（**不得**被转义成八进制
+         `\345\212\…`）⇒ ⇒ 钉住「`-c core.quotepath=false` 不得被去掉」。
+      ⑱ **含空格的路径（阳性对照 · 残余 fail-open）**：git 把**含空格**的路径
+         **整体加引号**（实测 ` M "src/with space.cpp"`）⇒ ⇒ 若不解引号 ⇒ ⇒
+         `"src/…"` **不匹配** `src/` 前缀 ⇒ ⇒ `env.dirty_measured` **误报
+         `clean`** ⇒ ⇒ **又是 fail-open**（与本项修的失效模式**同类**）⇒ ⇒
+         本腿钉住「**脱引号** ⇒ ⇒ 前缀判定生效」；并附「名字里含 ` -> ` 的
+         路径**不被误拆**」这条阴性对照。
+      ⑲⑳㉑㉒㉓ **真实 CLI 路径的同形态对照**（判据 ⑤）：⑪~⑱ 是**内部函数直调**
+         ⇒ ⇒ 这里用 `--accept` 走**完整命令行入口**
+         （argparse → `main()` → `collect_env` → `collect_git` → `write_baseline`）
+         ⇒ ⇒ 再从**落盘的基线文件**里读回 `env.dirty` / `env.dirty_measured`
+         ⇒ ⇒ 五条腿分别是：⑲ **采集失败**（⇒ `unknown(status-failed)`，**不
+         clean**）· ⑳ **干净树**（**阴性** ⇒ 仍 `clean`）· ㉑ **重命名**（⇒ 两个
+         真实路径、无 `old -> new`）· ㉒ **跨目录重命名**（⇒ `dirty_measured`
+         **只**含 `src/` 侧路径）· ㉓ **含空格的路径**（⇒ **不误报 clean**）
+         ⇒ ⇒ 断言钉住的是**生产链路的产物**，不是某个函数的返回值。
 
     ⚠ **为什么对照组用「当场重生成的基线」而不是仓库里那份**：本宿主是共享的
       WSL2 虚拟机，机器负载逐时变化 ⇒ 仓库里那份基线与「此刻」的读数之间可能
@@ -1581,6 +1903,35 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
             check("⑪脏树探针仓可建立（临时目录里的独立 git 仓）", True, False,
                   f"建仓失败：{exc}")
         if probe is not None:
+            # ⚠ **安全栏**：本块要跑 `git checkout` / `git mv` / `git commit` /
+            #   `git reset --hard`（**最后一个是破坏性命令**）⇒ ⇒ 先断言探针仓
+            #   **确实**在临时目录里（绝不在主树上执行）⇒ ⇒ 护栏**写成断言**
+            #   （不靠记性）⇒ ⇒ 护栏失效 ⇒ 自检变红 ⇒ 而不是悄悄改主树。
+            probe_in_tmp = str(probe.resolve()).startswith(str(tmpdir.resolve()))
+            check("⑪前置：探针仓在临时目录内（破坏性 git 命令只在探针仓里跑）",
+                  True, probe_in_tmp,
+                  f"probe={probe.resolve()} / tmpdir={tmpdir.resolve()}")
+            # ⚠ **真实 CLI 路径的探针**（判据 ⑤）：阳性/阴性对照**不得**只靠
+            #   内部函数直调 ⇒ ⇒ 这里用 `--accept` 走**完整命令行入口**
+            #   （argparse → main() → collect_env → collect_git → write_baseline）
+            #   ⇒ ⇒ 再从**落盘的基线文件**里读回 `env.dirty` / `env.dirty_measured`
+            #   ⇒ ⇒ 断言钉住的是**生产链路的产物**，不是某个函数的返回值。
+            probe_suite = _probe_suite_id(manifest, args.tier)
+
+            def cli_probe(label):
+                """⇒ (rc, out, env.dirty, env.dirty_measured)（走真实 CLI 路径）。
+
+                ⚠ `--accept` ⇒ 基线文件里**真的**落下 `env.dirty` /
+                  `env.dirty_measured`（这正是生产链路的写法）⇒ ⇒ 读回即验证。
+                ⚠ 取不到字段 ⇒ `None` ⇒ 断言据此判失败（**不许**蒙混过关）。
+                """
+                bl = tmpdir / ("probe-env-%s.txt" % label)
+                if bl.exists():
+                    bl.unlink()
+                rc, out = _cli(args, "--accept", bl, root_override=probe,
+                               suites_override=probe_suite)
+                return (rc, out, _baseline_meta_field(bl, "env.dirty"),
+                        _baseline_meta_field(bl, "env.dirty_measured"))
             # ⑪ 阳性：只改工作树、**不** `git add` ⇒ 首行 = ` M <path>`
             (probe / DIRTY_PROBE_SRC).write_text(
                 "int xf_bench_probe(){return 1;}\n", encoding="utf-8")
@@ -1612,6 +1963,231 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
             check("⑬脏文件在 docs/ 下 ⇒ env.dirty_measured 仍为 clean"
                   "（measured 口径 = src/+include/，**未放松**）", "clean",
                   measured_c, f"env.dirty={dirty_c!r}")
+
+            # ── ⑭ 采集失败（fail-open 的**阳性对照**）──────────────────────
+            # ⚠ **量具自证**：先断言「探针**真的**让 `git status` 失败、而
+            #   `git rev-parse HEAD` 仍成功」⇒ ⇒ 下面的断言钉住的是
+            #   「**status 采集失败**」这个**确切**形态 ⇒ ⇒ 若仓整个坏了
+            #   （commit 也取不到）⇒ 会走另一条分支 ⇒ 断言可能恒真 ⇒ ⇒
+            #   **没有判别力**。
+            print("[selftest] ⑭ git status 采集失败（破坏索引）⇒ 期望：报**显式的"
+                  "采集失败**，**不报 clean**……", flush=True)
+            idx = probe / ".git" / "index"
+            idx_bak = probe / ".git" / "index.benchgate-selftest"
+            shutil.copyfile(idx, idx_bak)
+            try:
+                idx.write_bytes(b"\x00\x11\x22\x33" * 48)
+                st_rc, st_out = _git_rc_out(probe, "status", "--porcelain")
+                rp_rc, _rp_out = _git_rc_out(probe, "rev-parse", "HEAD")
+                check("⑭探针前提：git status --porcelain **失败**"
+                      "（采集失败形态已造成）", True, st_rc != 0,
+                      f"rc={st_rc} / out={st_out[:120]!r}")
+                check("⑭探针前提：git rev-parse HEAD **仍成功**"
+                      "（⇒ 只有 status 失败，不是仓整个坏了）", True, rp_rc == 0,
+                      f"rc={rp_rc}")
+                _c4, dirty_d, measured_d = collect_git(probe)
+                check("⑭采集失败 ⇒ env.dirty = unknown(status-failed)"
+                      "（**不记 clean**）", DIRTY_STATUS_FAILED, dirty_d,
+                      f"env.dirty_measured={measured_d!r}")
+                check("⑭采集失败 ⇒ env.dirty_measured = unknown(status-failed)"
+                      "（**不记 clean**）", DIRTY_STATUS_FAILED, measured_d,
+                      f"env.dirty={dirty_d!r}")
+                check("⑭采集失败 ⇒ 两个字段**都**不是 clean（fail-closed）",
+                      True, dirty_d != "clean" and measured_d != "clean",
+                      f"env.dirty={dirty_d!r} / env.dirty_measured={measured_d!r}")
+
+                # ── ⑲ **真实 CLI 路径**（判据 ⑤）：采集失败 ─────────────────
+                # ⚠ **索引仍是坏的**（本块 `finally` 才恢复）⇒ ⇒ 这条 CLI 调用
+                #   走的是**真命令行入口** ⇒ ⇒ 采集失败必须照样落到基线里。
+                print("[selftest] ⑲ CLI 路径（探针仓 ⇒ --accept）⇒ 期望："
+                      "env.dirty 报**显式的采集失败**……", flush=True)
+                rc18, out18, dirty18, measured18 = cli_probe("fail")
+                check("⑲CLI 前提：探针 CLI 调用成功（rc=0）", 0, rc18,
+                      out18.strip().splitlines()[-1] if out18.strip() else "")
+                check("⑲CLI：采集失败 ⇒ env.dirty = unknown(status-failed)"
+                      "（**不记 clean**）", DIRTY_STATUS_FAILED, dirty18,
+                      f"env.dirty_measured={measured18!r}")
+                check("⑲CLI：采集失败 ⇒ env.dirty_measured = unknown(status-failed)"
+                      "（**不记 clean**）", DIRTY_STATUS_FAILED, measured18,
+                      f"env.dirty={dirty18!r}")
+                check("⑲CLI：采集失败 ⇒ CLI **显式打印**了告警（不许静默吞掉）",
+                      True, "GIT_STATUS_FAILED" in out18,
+                      f"out={out18.strip()[-200:]!r}")
+            finally:
+                shutil.copyfile(idx_bak, idx)
+                idx_bak.unlink(missing_ok=True)
+
+            # ── ⑮ 重命名形态（**阳性对照**）───────────────────────────────
+            print("[selftest] ⑮ 重命名形态（git mv ⇒ `R  old -> new`）⇒ 期望："
+                  "报出**两个真实路径**……", flush=True)
+            # 先恢复 ⑬ 留下的 docs/ 脏文件 ⇒ 干净树（**阴性腿**：干净树**仍**
+            # 必须是 clean ⇒ 证明新逻辑不是「一律报 dirty」）。
+            subprocess.run(["git", "-C", str(probe), "checkout", "--",
+                            DIRTY_PROBE_DOC], check=True, capture_output=True)
+            _c5, dirty_clean, measured_clean = collect_git(probe)
+            check("⑮阴性对照：干净树 ⇒ env.dirty = clean（不得「一律报 dirty」）",
+                  "clean", dirty_clean,
+                  f"env.dirty_measured={measured_clean!r}")
+            check("⑮阴性对照：干净树 ⇒ env.dirty_measured = clean", "clean",
+                  measured_clean, f"env.dirty={dirty_clean!r}")
+
+            # ── ⑳ **真实 CLI 路径**（判据 ⑤）：干净树（**阴性对照**）────────
+            # ⚠ **树此刻是干净的**（⑬ 的 docs/ 脏文件已 checkout 回来）⇒ ⇒
+            #   ⇒ 走真实 CLI 路径也必须**报 clean** ⇒ ⇒ 钉住「新逻辑不是
+            #   『一律报 dirty / 一律报失败』」⇒ ⇒ 这是判据 ③ 的**阴性腿**。
+            print("[selftest] ⑳ CLI 路径（干净探针仓 ⇒ --accept）⇒ 期望："
+                  "env.dirty = clean……", flush=True)
+            rc20, out20, dirty20, measured20 = cli_probe("clean")
+            check("⑳CLI 前提：探针 CLI 调用成功（rc=0）", 0, rc20,
+                  out20.strip().splitlines()[-1] if out20.strip() else "")
+            check("⑳CLI：干净树 ⇒ env.dirty = clean（不得「一律报 dirty」）",
+                  "clean", dirty20, f"env.dirty_measured={measured20!r}")
+            check("⑳CLI：干净树 ⇒ env.dirty_measured = clean", "clean",
+                  measured20, f"env.dirty={dirty20!r}")
+
+            subprocess.run(["git", "-C", str(probe), "mv", DIRTY_PROBE_SRC,
+                            DIRTY_PROBE_SRC_RENAMED], check=True,
+                           capture_output=True)
+            st_rc, st_out = _git_rc_out(probe, "status", "--porcelain")
+            check("⑮探针前提：porcelain 报出 `R  old -> new` 形态", True,
+                  PORCELAIN_RENAME_SEP in st_out, f"porcelain={st_out!r}")
+            _c6, dirty_e, measured_e = collect_git(probe)
+            check("⑮重命名 ⇒ env.dirty 报出**两个真实路径**",
+                  "dirty: src/bench_probe.cpp, src/bench_probe_renamed.cpp",
+                  dirty_e, f"env.dirty_measured={measured_e!r}")
+            check("⑮重命名 ⇒ env.dirty **不含**非路径串 '->'（旧实现会含）",
+                  True, "->" not in dirty_e, f"env.dirty={dirty_e!r}")
+            check("⑮重命名 ⇒ env.dirty_measured 报出**两个真实路径**"
+                  "（旧路径与新路径**都**参与前缀判定）",
+                  "dirty: src/bench_probe.cpp、src/bench_probe_renamed.cpp",
+                  measured_e, f"env.dirty={dirty_e!r}")
+
+            # ── ㉑ **真实 CLI 路径**（判据 ⑤）：重命名（**阳性对照**）─────────
+            # ⚠ **重命名此刻仍在**（⑮ 的 `git mv` 是暂存态 ⇒ porcelain 报
+            #   `R  old -> new`）⇒ ⇒ 走真实 CLI 路径也必须报**两个真实路径**。
+            print("[selftest] ㉑ CLI 路径（重命名探针仓 ⇒ --accept）⇒ 期望："
+                  "报出**两个真实路径**……", flush=True)
+            rc19, out19, dirty19, measured19 = cli_probe("rename")
+            check("㉑CLI 前提：探针 CLI 调用成功（rc=0）", 0, rc19,
+                  out19.strip().splitlines()[-1] if out19.strip() else "")
+            check("㉑CLI：重命名 ⇒ env.dirty 报出**两个真实路径**",
+                  "dirty: src/bench_probe.cpp, src/bench_probe_renamed.cpp",
+                  dirty19, f"env.dirty_measured={measured19!r}")
+            check("㉑CLI：重命名 ⇒ env.dirty **不含**非路径串 '->'"
+                  "（旧实现会含）", True, "->" not in (dirty19 or ""),
+                  f"env.dirty={dirty19!r}")
+            check("㉑CLI：重命名 ⇒ env.dirty_measured **两个都**列出"
+                  "（旧路径与新路径**都**参与前缀判定）",
+                  "dirty: src/bench_probe.cpp、src/bench_probe_renamed.cpp",
+                  measured19, f"env.dirty={dirty19!r}")
+
+            # ── ⑯ 跨目录重命名（**阳性对照 · 判别力**：逐路径前缀判定）──────
+            print("[selftest] ⑯ 跨目录重命名（src/ → docs/）⇒ 期望："
+                  "env.dirty_measured **只**含 src/ 侧路径……", flush=True)
+            subprocess.run(["git", "-C", str(probe), "mv",
+                            DIRTY_PROBE_SRC_RENAMED, DIRTY_PROBE_DOC_MOVED],
+                           check=True, capture_output=True)
+            _c7, dirty_f, measured_f = collect_git(probe)
+            check("⑯跨目录重命名 ⇒ env.dirty_measured **只**含 src/ 侧路径"
+                  "（前缀判定**逐路径**做，不是对拼接串做）",
+                  "dirty: src/bench_probe.cpp", measured_f,
+                  f"env.dirty={dirty_f!r}")
+            check("⑯跨目录重命名 ⇒ env.dirty_measured **不含** docs/ 侧路径",
+                  True, "docs/" not in measured_f,
+                  f"env.dirty_measured={measured_f!r}")
+            check("⑯跨目录重命名 ⇒ env.dirty **不含**非路径串 '->'",
+                  True, "->" not in dirty_f, f"env.dirty={dirty_f!r}")
+
+            # ── ㉒ **真实 CLI 路径**（判据 ⑤）：跨目录重命名 ─────────────────
+            print("[selftest] ㉒ CLI 路径（跨目录重命名 ⇒ --accept）⇒ 期望："
+                  "env.dirty_measured **只**含 src/ 侧路径……", flush=True)
+            rc21, out21, dirty21, measured21 = cli_probe("xdir")
+            check("㉒CLI 前提：探针 CLI 调用成功（rc=0）", 0, rc21,
+                  out21.strip().splitlines()[-1] if out21.strip() else "")
+            check("㉒CLI：跨目录重命名 ⇒ env.dirty_measured **只**含 src/ 侧路径"
+                  "（前缀判定**逐路径**做）",
+                  "dirty: src/bench_probe.cpp", measured21,
+                  f"env.dirty={dirty21!r}")
+            check("㉒CLI：跨目录重命名 ⇒ env.dirty_measured **不含** docs/ 侧路径",
+                  True, "docs/" not in (measured21 or ""),
+                  f"env.dirty_measured={measured21!r}")
+            check("㉒CLI：跨目录重命名 ⇒ env.dirty **不含**非路径串 '->'",
+                  True, "->" not in (dirty21 or ""), f"env.dirty={dirty21!r}")
+
+            # ── ⑰ 中文文件名（**阳性对照**：不得被八进制转义）──────────────
+            print("[selftest] ⑰ 中文文件名 ⇒ 期望：路径**原样**出现……",
+                  flush=True)
+            # 先把仓复位到 HEAD（⑯ 的重命名是暂存态 ⇒ reset 后树干净）
+            # ⚠ `git reset --hard` 是**破坏性**命令 ⇒ ⇒ 只在**护栏通过**时执行。
+            if probe_in_tmp:
+                subprocess.run(["git", "-C", str(probe), "reset", "--hard",
+                                "HEAD"], check=True, capture_output=True)
+            (probe / DIRTY_PROBE_CN).write_text(
+                "int xf_cn_probe(){return 0;}\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(probe), "add", DIRTY_PROBE_CN],
+                           check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(probe), "-c",
+                            "user.name=benchgate-selftest", "-c",
+                            "user.email=benchgate-selftest@example.invalid",
+                            "-c", "commit.gpgsign=false", "commit", "-qm", "cn"],
+                           check=True, capture_output=True)
+            (probe / DIRTY_PROBE_CN).write_text(
+                "int xf_cn_probe(){return 1;}\n", encoding="utf-8")
+            st_rc, st_out = _git_rc_out(probe, "status", "--porcelain")
+            check("⑰探针前提：porcelain **原样**输出中文路径"
+                  "（`core.quotepath=false` 生效）", True,
+                  DIRTY_PROBE_CN in st_out, f"porcelain={st_out!r}")
+            check("⑰探针前提：porcelain **未**把中文路径转义成八进制", True,
+                  "\\345" not in st_out, f"porcelain={st_out!r}")
+            _c8, dirty_g, measured_g = collect_git(probe)
+            check("⑰中文路径**原样**出现在 env.dirty", True,
+                  DIRTY_PROBE_CN in dirty_g, f"env.dirty={dirty_g!r}")
+            check("⑰中文路径**原样**出现在 env.dirty_measured", True,
+                  DIRTY_PROBE_CN in measured_g,
+                  f"env.dirty_measured={measured_g!r}")
+
+            # ── ⑱ 含空格的路径（**阳性对照 · 残余 fail-open**）──────────────
+            # ⚠ **实测**依据：git 把**含空格**的路径**整体加引号**
+            #   （实测 ` M "src/bench probe spaced.cpp"`）⇒ ⇒ 若不解引号 ⇒ ⇒
+            #   `"src/…"` 不匹配 `src/` 前缀 ⇒ ⇒ `env.dirty_measured` **误报
+            #   `clean`** ⇒ ⇒ **又是 fail-open**（与本项修的失效模式同类）⇒ ⇒
+            #   本腿钉住「**脱引号** ⇒ ⇒ 前缀判定生效」。
+            print("[selftest] ⑱ 含空格的路径 ⇒ 期望：脱引号后**不误报 clean**……",
+                  flush=True)
+            (probe / DIRTY_PROBE_SRC_SPACED).write_text(
+                "int xf_bench_probe_spaced(){return 1;}\n", encoding="utf-8")
+            (probe / DIRTY_PROBE_SRC_ARROW).write_text(
+                "int xf_bench_probe_arrow(){return 1;}\n", encoding="utf-8")
+            st_rc, st_out = _git_rc_out(probe, "status", "--porcelain")
+            check("⑱探针前提：porcelain 把含空格的路径**整体加引号**"
+                  "（⇒ 脱引号是必需的）", True,
+                  ('"%s"' % DIRTY_PROBE_SRC_SPACED) in st_out,
+                  f"porcelain={st_out!r}")
+            _c9, dirty_h, measured_h = collect_git(probe)
+            check("⑱含空格的 src/ 路径 ⇒ env.dirty_measured **不报 clean**"
+                  "（脱引号 ⇒ 前缀判定生效）", True,
+                  DIRTY_PROBE_SRC_SPACED in measured_h,
+                  f"env.dirty_measured={measured_h!r}")
+            check("⑱含空格的 src/ 路径 ⇒ env.dirty 报出**脱引号的真实路径**",
+                  True, DIRTY_PROBE_SRC_SPACED in dirty_h and '"' not in dirty_h,
+                  f"env.dirty={dirty_h!r}")
+            check("⑱名字里含 ' -> ' 的路径 ⇒ **不被误拆**成两条"
+                  "（git 整体加引号 ⇒ 切分器须跳过引号内）", True,
+                  DIRTY_PROBE_SRC_ARROW in dirty_h, f"env.dirty={dirty_h!r}")
+
+            # ── ㉓ **真实 CLI 路径**（判据 ⑤）：含空格的路径 ────────────────
+            print("[selftest] ㉓ CLI 路径（含空格的路径 ⇒ --accept）⇒ 期望："
+                  "env.dirty_measured **不报 clean**……", flush=True)
+            rc23, out23, dirty23, measured23 = cli_probe("spaced")
+            check("㉓CLI 前提：探针 CLI 调用成功（rc=0）", 0, rc23,
+                  out23.strip().splitlines()[-1] if out23.strip() else "")
+            check("㉓CLI：含空格的 src/ 路径 ⇒ env.dirty_measured **不报 clean**",
+                  True, DIRTY_PROBE_SRC_SPACED in (measured23 or ""),
+                  f"env.dirty_measured={measured23!r}")
+            check("㉓CLI：含空格的 src/ 路径 ⇒ env.dirty 报出**脱引号的真实路径**",
+                  True, (DIRTY_PROBE_SRC_SPACED in (dirty23 or "")
+                         and '"' not in (dirty23 or "")),
+                  f"env.dirty={dirty23!r}")
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 

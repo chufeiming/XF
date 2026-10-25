@@ -1563,3 +1563,50 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_repair_defaults CACHE INTERNAL "" FOR
 
 add_test(NAME unit_mesh_repair_defaults COMMAND xf_tests_mesh_repair_defaults)
 set_tests_properties(unit_mesh_repair_defaults PROPERTIES TIMEOUT 900)
+
+
+    # ── gate_covstat：正本「进度事实源」数值自洽（18 篇 §16.1 逐族逐格 vs 表 B 符号列实测） ────────────────────────────────
+    add_test(NAME gate_covstat
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/covstat.py --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_covstat PROPERTIES TIMEOUT 300)
+
+    # ── gate_covstat_selftest：covstat 量具自检（11 项对照断言） ────────────────────────────────
+    add_test(NAME gate_covstat_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/covstat.py --selftest --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_covstat_selftest PROPERTIES TIMEOUT 300)
+
+    # ── gate_orphan_census：tests/ 侧孤儿 .cpp 门禁（add_executable 源码位口径 · 无文本命中兜底） ────────────────────────────────
+    add_test(NAME gate_orphan_census
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/test_orphan_census.py --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_orphan_census PROPERTIES TIMEOUT 300)
+
+    # ── gate_orphan_census_selftest：孤儿普查量具自检（9 项对照 · 含变异体对照） ────────────────────────────────
+    add_test(NAME gate_orphan_census_selftest
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/test_orphan_census.py --selftest --root ${CMAKE_SOURCE_DIR})
+    set_tests_properties(gate_orphan_census_selftest PROPERTIES TIMEOUT 300)
+
+# ── L3 topology 族单测（Wave 1 集成批接线 · 负责人）────────────────────────
+# ⚠ 接线与摘桩**同批原子**：`tools/gen_stub.py` 只认**构建内**的真实实现
+#   ⇒ 新实现进 SOURCES 的同时必须摘掉同名桩，否则链接期重复符号。
+add_executable(xf_tests_mesh_topology Unit/Mesh/TestTopology.cpp)
+target_link_libraries(xf_tests_mesh_topology PRIVATE xf_mesh xf_core)
+target_include_directories(xf_tests_mesh_topology PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_topology CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh_topology COMMAND xf_tests_mesh_topology)
+set_tests_properties(unit_mesh_topology PROPERTIES TIMEOUT 900)
+
+# ── L3 renumber 族单测（Wave 1 集成批接线 · 负责人）────────────────────────
+# ⚠ 接线与摘桩**同批原子**：`tools/gen_stub.py` 只认**构建内**的真实实现
+#   ⇒ 新实现进 SOURCES 的同时必须摘掉同名桩，否则链接期重复符号。
+add_executable(xf_tests_mesh_renumber Unit/Mesh/TestRenumber.cpp Unit/Mesh/TestRenumberL2.cpp)
+target_link_libraries(xf_tests_mesh_renumber PRIVATE xf_mesh xf_linalg xf_core)
+target_include_directories(xf_tests_mesh_renumber PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_mesh_renumber CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_mesh_renumber COMMAND xf_tests_mesh_renumber)
+set_tests_properties(unit_mesh_renumber PROPERTIES TIMEOUT 900)

@@ -26,6 +26,16 @@
 #          U+2028 / U+2029 也当行分隔符 ⇒ 行号与 `grep -n` 相差 ≥1 ⇒ 引用**静默错位**。
 #  ⚠ 文档若要**举例**说明 U+FFFD，必须**用码位/字节描述**（如「U+FFFD」或「EF BF BD」），
 #     **不得嵌入原始替换字符** —— 否则本门禁会命中该文档而自指失效。
+#  扫描面: **闭合白名单**（`TEXT_EXTS` 扩展名 + `TEXT_NAMES` 无扩展名/点文件名）
+#          ⇒ 未列入者**一律排除**（二进制 / 非文本）⇒ ⇒ **不靠内容嗅探** ⇒ 排除面
+#          明确、可审计（★ 量具自检：白名单不得混入二进制类型）。
+#          ★ 排除面另含 `SCAN_EXCLUDE_PREFIXES`：`tests/Gate/cases/` 是**他门禁的
+#            正/负控夹具**目录 ⇒ 那些夹具**故意**违规 ⇒ 纳入 ⇒ 与那些门禁**耦合**
+#            （本门禁假红）⇒ ⇒ 整目录排除。
+#            ★ 排除按**路径段边界**匹配 ⇒ `--root` 指到仓库根**之上**时**仍**排除
+#              ⇒ ⇒ 排除保证**不被调用方式绕过**。
+#  空面:   扫描面为空（0 个文本文件）⇒ **rc=2**（拒绝输出「无问题」）⇒ 「不可判定」
+#          的状态**不得**伪装成「全绿」（★ 「全绿」本身没有信息量）。
 #  依赖:   仅 Python 标准库（零第三方依赖）· 单进程、串行
 # =============================================================================
 """XF 编码门禁。"""
@@ -39,8 +49,32 @@ import os
 import sys
 import tempfile
 
-TEXT_EXTS = {".h", ".hpp", ".c", ".cpp", ".cc", ".cxx", ".md", ".py", ".txt",
-             ".json", ".cmake", ".yml", ".yaml", ".sh"}
+# ★ **扫描面 = 闭合白名单**：未列入者**一律排除**（二进制 / 非文本不会被误扫）
+#   ⇒ ⇒ **不靠内容嗅探** ⇒ 排除面明确、可审计。
+#   纳入准则：**纯文本格式**（不含任何二进制容器类型）。
+TEXT_EXTS = {
+    # —— 源码（C/C++/内联头/汇编；★ `.S` 经 `.lower()` 与 `.s` 同项）——
+    ".h", ".hpp", ".hh", ".hxx", ".inc", ".inl", ".ipp",
+    ".c", ".cpp", ".cc", ".cxx", ".c++", ".s", ".asm",
+    # —— 脚本 ——
+    ".py", ".pyi", ".sh", ".bash", ".ps1", ".bat", ".cmd", ".tcl",
+    # —— 数据 / 配置（纯文本）——
+    ".json", ".jsonl", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".cmake",
+    ".tsv", ".csv",
+    # —— 文档 ——
+    ".md", ".markdown", ".txt", ".rst", ".adoc",
+}
+# ★ 无扩展名 / 点文件的纯文本文件（**闭合集合**；键 = 文件名，精确匹配）。
+#   ⚠ 闭合 ⇒ 新增此类文件须**显式登记**（否则落在扫描面外 ⇒ 漏检）。
+TEXT_NAMES = {
+    ".clang-format", ".editorconfig", ".gitignore", ".gitattributes",
+    "LICENSE", "LICENCE", "NOTICE", "COPYING", "Makefile",
+    "README", "CHANGELOG", "AUTHORS", "CONTRIBUTING", "CODEOWNERS",
+}
+# ★ 排除面（路径前缀）：`tests/Gate/cases/` 是**他门禁的正/负控夹具**目录 ⇒ 那些
+#   夹具**故意**违规（负控）⇒ 纳入本门禁 ⇒ 与那些门禁**耦合**（本门禁假红）
+#   ⇒ ⇒ 整目录排除（该目录当前只有 `.in` 模板 ⇒ 与「`.in` 不在白名单」互为独立冗余）。
+SCAN_EXCLUDE_PREFIXES = ("tests/Gate/cases/",)
 SKIP_DIRS = {".git", "build", "__pycache__", ".cache", "node_modules"}
 U_FFFD = chr(0xFFFD)          # 用码位构造，避免在本文件里嵌入原始替换字符（否则本门禁会命中自己）
 FFFD_BYTES = b"\xef\xbf\xbd"
@@ -72,6 +106,37 @@ C0_EXEMPTIONS: dict[str, str] = {
     #   **放宽判据**（违「判据只许变严」）。
     #   ⇒ ⇒ ⚠ **本注释自身亦不得写出该字面量**（否则本门禁会命中自己 ⇒ 假红）。
 }
+
+
+def _is_excluded(rel: str) -> bool:
+    """该相对路径是否落在**排除面**（`SCAN_EXCLUDE_PREFIXES`）内。
+
+    ★ 按**路径段边界**匹配（不是裸前缀）⇒ 与扫描根无关 ⇒ 即使 `--root` 指到
+      仓库根**之上**（相对路径带前缀目录），该夹具目录**仍**被排除
+      ⇒ ⇒ 排除保证**不被调用方式绕过**（否则那些夹具会重新耦合进本门禁）。
+    """
+    segs = rel.split("/")
+    for prefix in SCAN_EXCLUDE_PREFIXES:
+        want = prefix.rstrip("/").split("/")
+        n = len(want)
+        if any(segs[i:i + n] == want for i in range(len(segs) - n + 1)):
+            return True
+    return False
+
+
+def _is_text_file(rel: str) -> bool:
+    """该相对路径是否在**文本扫描面**内。
+
+    ★ **闭合判定**：扩展名命中 `TEXT_EXTS` **或** 文件名命中 `TEXT_NAMES` ⇒ 文本；
+      其余（含二进制）**一律排除** ⇒ ⇒ 排除面明确（**不靠内容嗅探**）。
+    ★ 排除前缀（`SCAN_EXCLUDE_PREFIXES`）优先 ⇒ 他门禁的夹具目录不参与扫描。
+    """
+    if _is_excluded(rel):
+        return False
+    base = rel.rsplit("/", 1)[-1]
+    if os.path.splitext(base)[1].lower() in TEXT_EXTS:
+        return True
+    return base in TEXT_NAMES
 
 
 def _is_c0(ch: str) -> bool:
@@ -134,7 +199,7 @@ def scan_tree(root: str, exemptions: dict[str, str]):
             path = os.path.join(dirpath, fn)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
             seen_all.add(rel)
-            if os.path.splitext(fn)[1].lower() not in TEXT_EXTS:
+            if not _is_text_file(rel):
                 continue
             files += 1
             seen_text.add(rel)
@@ -147,7 +212,7 @@ def scan_tree(root: str, exemptions: dict[str, str]):
     expired: list[tuple[str, str]] = []
     for rel, reason in sorted(exemptions.items()):
         if rel not in seen_text:
-            why = ("目标不在文本扫描面内（扩展名不在 TEXT_EXTS 白名单）⇒ 登记项无效"
+            why = ("目标不在文本扫描面内（扩展名/文件名不在白名单，或路径在排除面内）⇒ 登记项无效"
                    if rel in seen_all else "目标不存在于本次扫描根下（文件已删除，或扫描根不是仓库根）")
             expired.append((rel, why))
         elif suppressed.get(rel, 0) == 0:
@@ -163,7 +228,10 @@ def _scenario(files: dict[str, bytes], exemptions: dict[str, str]) -> tuple[int,
         root = os.path.join(tmp, "repo")
         os.makedirs(root)
         for name, body in files.items():
-            with open(os.path.join(root, name), "wb") as fh:
+            p = os.path.join(root, name)
+            if os.path.dirname(p):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as fh:
                 fh.write(body)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -228,13 +296,15 @@ def selftest() -> int:
 
     # ── B 豁免机制两向对照（表驱动）─────────────────────────────────────────
     #    (说明, 夹具, 登记项, 期望 rc, 输出必须含, 输出不得含)
+    #    ⚠ 「豁免目标缺失」一例带了一个干净填充文件 `clean.cpp` ⇒ 扫描面非空 ⇒
+    #      该例仍测「目标缺失 ⇒ 报红」；而「扫描面为空 ⇒ rc=2」由 C 组单独钉住。
     EX = "理由（自测用）"
     cases = [
         ("有效豁免 ⇒ 绿且打印", {"snap.cpp": b"k\x0bs\n"}, {"snap.cpp": EX}, 0, ["[豁免]"], ["snap.cpp:1: [C0]"]),
         ("同目录他文件仍报出（不得按目录/扩展名放行）", {"snap.cpp": b"k\x0bs\n", "other.cpp": b"k\x0bo\n"},
          {"snap.cpp": EX}, 1, ["other.cpp:1: [C0]"], ["snap.cpp:1: [C0]"]),
         ("豁免过期（目标已无 C0）⇒ 报红", {"clean.cpp": b"no c0\n"}, {"clean.cpp": EX}, 1, ["豁免失效", "过期"], []),
-        ("豁免目标缺失 ⇒ 报红", {}, {"gone.cpp": EX}, 1, ["豁免失效"], []),
+        ("豁免目标缺失 ⇒ 报红", {"clean.cpp": b"ok\n"}, {"gone.cpp": EX}, 1, ["豁免失效"], []),
         ("豁免只压 C0 ⇒ FFFD 仍报红", {"m.cpp": (U_FFFD + "\x0b").encode("utf-8")}, {"m.cpp": EX}, 1, ["m.cpp:1: [FFFD]"], []),
         ("通配符登记无效（不得粗粒度豁免）", {"w.cpp": b"k\x0bw\n"}, {"*.cpp": EX}, 1, ["w.cpp:1: [C0]"], []),
     ]
@@ -246,13 +316,81 @@ def selftest() -> int:
         for s in must_not:
             check(s not in out, f"{name} ⇒ 输出不应含「{s}」")
 
+    # ── C 覆盖面（新纳入类型）+ 四向对照（阳性 / 阴性 / 不可用 / 边界）────────
+    cases_c = [
+        # —— 阳性：新纳入的扩展名 / 文件名必须**真的**被扫到 ——
+        ("新扩展名 .tsv 的 C0 ⇒ 报出", {"t.tsv": b"a\nb\x0bc\n"}, 1, ["t.tsv:2: [C0]"], []),
+        ("新扩展名 .tsv 的替换字符 ⇒ 报出",
+         {"t.tsv": ("x" + U_FFFD + "\n").encode("utf-8")}, 1, ["t.tsv:1: [FFFD]"], []),
+        ("新扩展名 .tsv 的非 UTF-8 ⇒ 报出", {"t.tsv": b"caf\xe9\n"}, 1, ["t.tsv: [NON-UTF8]"], []),
+        ("新文件名白名单（LICENSE）的 C0 ⇒ 报出", {"LICENSE": b"a\x0bb\n"}, 1, ["LICENSE:1: [C0]"], []),
+        ("新文件名白名单（.gitignore）的 C0 ⇒ 报出", {".gitignore": b"a\x0bb\n"}, 1, [".gitignore:1: [C0]"], []),
+        # —— 阴性：新纳入类型里的**干净**文件不得误报 ——
+        ("新扩展名 .tsv 干净 ⇒ 不报", {"t.tsv": "表\t格\n".encode("utf-8")}, 0, [],
+         ["[C0]", "[FFFD]", "[NON-UTF8]"]),
+        ("新文件名白名单（LICENSE）干净 ⇒ 不报", {"LICENSE": b"ok\n"}, 0, [], ["[C0]"]),
+        # —— 边界：他门禁的正/负控夹具目录 ⇒ **不扫**（不得与那些门禁耦合）——
+        #    ⚠ 夹具用**白名单内的扩展名**（`.cpp`）⇒ 该断言才有判别力：若用 `.in`
+        #      （本就不在白名单）⇒ 撤掉排除前缀后本例仍绿 ⇒ 退化成恒真断言。
+        ("tests/Gate/cases/ 下的夹具 ⇒ 不扫",
+         {"tests/Gate/cases/x.cpp": b"a\x0bb\n", "keep.h": b"ok\n"}, 0, [], ["x.cpp"]),
+    ]
+    for name, fx, want_rc, must, must_not in cases_c:
+        rc, out = _scenario(fx, {})
+        check(rc == want_rc, f"{name} ⇒ 应 rc={want_rc}，实得 {rc}")
+        for s in must:
+            check(s in out, f"{name} ⇒ 输出须含「{s}」")
+        for s in must_not:
+            check(s not in out, f"{name} ⇒ 输出不应含「{s}」")
+
+    # —— 不可用：扫描面为空 ⇒ rc=2（拒绝输出「无问题」）——
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rc, out = _scenario({}, {})
+    check(rc == 2, f"扫描面为空 ⇒ 应 rc=2（不可判定），实得 {rc}")
+    check("发现 0 处" not in out, "扫描面为空时仍输出了「发现 0 处」（伪装成全绿）")
+    check("扫描面为空" in err.getvalue(), "扫描面为空时未给出显式诊断")
+    # —— 不可用：根目录不存在 ⇒ rc=2 ——
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rc = main(["--root", os.path.join(tempfile.gettempdir(), "xf-enccheck-no-such-root")])
+    check(rc == 2, f"根目录不存在 ⇒ 应 rc=2，实得 {rc}")
+    check("根目录不存在" in err.getvalue(), "根目录不存在时未给出显式诊断")
+
+    # —— 阴性对照：**真实仓内文件** ⇒ rc=0 ——
+    self_path = os.path.abspath(__file__)
+    check(os.path.isfile(self_path), f"找不到工具自身文件（真实仓内文件阴性对照无法执行）：{self_path}")
+    if os.path.isfile(self_path):
+        with open(self_path, "rb") as fh:
+            self_bytes = fh.read()
+        rc, out = _scenario({os.path.basename(self_path): self_bytes}, {})
+        check(rc == 0, f"真实仓内文件 {os.path.basename(self_path)} ⇒ 应 rc=0，实得 {rc}")
+        check("发现 0 处" in out, "真实仓内文件的扫描汇总行缺失")
+
+    # —— 量具自检：扫描面（白名单）本身 —— 不得混入二进制类型；须覆盖实测缺口 ——
+    for bad in (".png", ".zip", ".exe", ".dll", ".so", ".o", ".pdf", ".docx", ".npy", ".xlsx"):
+        check(bad not in TEXT_EXTS, f"白名单混入二进制类型 {bad}（排除面被破坏）")
+    for probe in (".clang-format", ".gitignore", "LICENSE", "docs/DEFECTS/evidence/x.tsv",
+                  "a/b/c.cpp", "a/b/c.md"):
+        check(_is_text_file(probe), f"{probe} 未纳入文本扫描面（覆盖面缺口未闭合）")
+    check(not _is_text_file("tests/Gate/cases/x.cpp"),
+          "tests/Gate/cases/ 未被排除（与他门禁耦合）")
+    check(not _is_text_file("XF/tests/Gate/cases/x.cpp"),
+          "排除面被调用方式绕过（--root 指到仓库根之上时仍须排除该夹具目录）")
+    check(not _is_text_file("docs/x/tests/Gate/cases/y.cpp"),
+          "排除面被嵌套路径绕过（路径段边界匹配失效）")
+
     if fails:
         for f in fails:
             print(f"enccheck --selftest: ✘ {f}")
         return 1
     print("enccheck --selftest: 通过（含替换字符 ⇒ 报出 · 非 UTF-8 ⇒ 报出 · 干净 ⇒ 不报 · build/.git ⇒ 跳过 · "
           "行号正确 · C0(0x0B/0x00) ⇒ 报出 · 行号与 grep -n 同口径 · "
-          "逐路径豁免 ⇒ 抑制且打印 · 豁免过期/缺失 ⇒ 报红 · 通配符 ⇒ 无效）")
+          "逐路径豁免 ⇒ 抑制且打印 · 豁免过期/缺失 ⇒ 报红 · 通配符 ⇒ 无效 · "
+          "新纳入类型（.tsv/LICENSE/.gitignore）⇒ 报出且干净不误报 · "
+          "tests/Gate/cases/ ⇒ 不扫 · 排除面不被调用方式绕过 · "
+          "扫描面为空 ⇒ rc=2 · 根目录不存在 ⇒ rc=2 · "
+          "真实仓内文件 ⇒ rc=0 · 白名单不含二进制类型）")
     return 0
 
 
@@ -291,6 +429,12 @@ def main(argv: list[str] | None = None, exemptions: dict[str, str] | None = None
         print(f"  [豁免] {rel} —— 已抑制 {n} 处 C0 控制字符（登记项有效）· 理由：{reason}")
     for rel, why in expired:
         print(f"  [豁免失效] {rel} —— {why} ⇒ 必须**显式删除**该登记项（豁免只能由显式删除消长）")
+    # ★ **空面防护**：扫描面为空 ⇒ **不可判定** ⇒ rc=2 ⇒ **拒绝输出「无问题」**
+    #   （★ 「全绿」本身没有信息量：扫描了 0 个文件与「全仓干净」不可区分）。
+    if files == 0:
+        print("enccheck: 扫描面为空（0 个文本文件）⇒ 不可判定 ⇒ rc=2（拒绝输出「无问题」）",
+              file=sys.stderr)
+        return 2
     n_fffd = sum(1 for k, _, _, _, _ in hits if k == "FFFD")
     n_bad = sum(1 for k, _, _, _, _ in hits if k == "NON-UTF8")
     n_c0 = sum(1 for k, _, _, _, _ in hits if k == "C0")

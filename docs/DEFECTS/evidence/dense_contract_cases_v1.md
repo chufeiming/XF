@@ -68,7 +68,7 @@
 | **35** | 「已知解」构造**会引入条件数放大** ⇒ **先算 κ 再定容差**（cond∞ 上界 oracle + 病态防线） | DC-31/DC-39/DC-44 的容差表达式（κ 进式子）；§2.4 防线 G-1/G-2 | DS-3a（单位下三角 n=12）：**κ₂ = 1.000000e+00 恒等**（三角形特征值全 1）但 **κ∞ = 2.457600e+04**（放大 24576×）⇒ 病态防线**拦下**（`cond < 1e3` 不成立） |
 | **36** | 秩判据须带前提「**须证明 `σ_min > rankTol`**」；测试数据须带**间隔证明** | DC-45 的前提 + §6 DS-5b/DS-5c 的间隔证明 | DS-5b：σ_min = **1.907348e-07** > rankTol = **1.776357e-15**（比值 **1.073741e+08**）；DS-5c：σ_min = **3.972055e-16** < rankTol ⇒ 阈值秩 1 ≠ 精确秩 2 ⇒ 「精确相等」**不可判定** |
 | **37** | 命名分界（`XfMat_SpMV` vs `XfDense_*`；`XfDense_*` **不接 `XfField`**）；**稠密对称矩阵必须整填且对称**（与稀疏相反）；**长度责任在调用方** | §1.5（形态纪律三条）；DC-58/DC-59（文档项） | `LinalgInternal.h:142-148` 证实裸缓冲核 `XfVec_AxpyRaw/ScalRaw/DotRaw` 已存在 ⇒ 命名须与 `XfVec_*` 划清 |
-| **38** | 引用**一律以现行树为准**，行号与计数重新核对 | §1.6 核对表 | `include/XF/Linalg/` 现为 **7 个头**（报告 §1.1 的"6 个"**错**）；`XfVec_Dot` 实为 `Oper.h:319`（报告 315）；`CheckSymmetry` 实为 `Oper.h:215`（报告 211）；`alpha == 0` 实为 `Oper.h:294`（报告 290-291） |
+| **38** | 引用**一律以现行树为准**，行号与计数重新核对 | §1.6 核对表 | `include/XF/Linalg/` 现为 **7 个头**（报告 §1.1 的"6 个"**错**）；`XfVec_Dot` 实为 `Oper.h` 的 `XfVec_Dot` 声明（报告 315）；`CheckSymmetry` 实为 `Oper.h` 的 `XfMat_CheckSymmetry` 声明（报告 211）；`alpha == 0` 实为 `Oper.h` 的 `XfVec_Scal`「`alpha == 0` 是**合法输入**」`@note`（报告 290-291） |
 
 ### 0.4 规模总表
 
@@ -106,11 +106,11 @@
 | 码 | 何时期望 | 依据 |
 |---|---|---|
 | `XF_OK` | 正路径 | — |
-| `XF_BAD_PARAM` | NULL 指针 / 负维数 / 非法枚举（含 `uplo` 越界）/ `tol` 非法 | `Status.h:100` |
-| `XF_LINALG_SHAPE` | **前提不符 / 形状不符**：含「矩阵不对称」（对称性判据不成立）、欠定求解 `m < n` | `Status.h:149`；**裁定 27** |
-| `XF_LINALG_SINGULAR` | 稠密 LU **真奇异**（部分选主元后仍遇零主元）、LDLᵀ 非正定、三角矩阵对角元为 0、**QR 秩亏** | `Status.h:123`；**裁定 29/30** |
-| `XF_OVERFLOW` | 输入含 NaN/Inf（**唯一**允许写出部分结果的码） | `Status.h:105` |
-| `XF_OOM` | Arena 配额不足 | `Status.h:101` |
+| `XF_BAD_PARAM` | NULL 指针 / 负维数 / 非法枚举（含 `uplo` 越界）/ `tol` 非法 | `Status.h` 的 `XF_BAD_PARAM` 定义行 |
+| `XF_LINALG_SHAPE` | **前提不符 / 形状不符**：含「矩阵不对称」（对称性判据不成立）、欠定求解 `m < n` | `Status.h` 的 `XF_LINALG_SHAPE` 定义行；**裁定 27** |
+| `XF_LINALG_SINGULAR` | 稠密 LU **真奇异**（部分选主元后仍遇零主元）、LDLᵀ 非正定、三角矩阵对角元为 0、**QR 秩亏** | `Status.h` 的 `XF_LINALG_SINGULAR` 定义行；**裁定 29/30** |
+| `XF_OVERFLOW` | 输入含 NaN/Inf（**唯一**允许写出部分结果的码） | `Status.h` 的 `XF_OVERFLOW` 定义行 |
+| `XF_OOM` | Arena 配额不足 | `Status.h` 的 `XF_OOM` 定义行 |
 
 ⛔ **本族期望码集合中不含 `XF_LINALG_ILL_COND`**（裁定 27）。理由已由负责人亲自核验：
 `src/Core/Service/Status.cpp:170` 把 `XF_LINALG_ILL_COND` 登记为 **FATAL**（"内核状态不可信，必须丢弃 Analysis 重建"），
@@ -130,7 +130,7 @@
 
 ### 1.3 失败时的出参纪律
 
-- 除 `XF_OVERFLOW` 外，**一切失败不写出参**（`Sparse.h` 的 `XfMat_Solve` 失败矩阵（"求解失败绝不清零解向量"现于 `Sparse.h:440`）` / `Oper.h` 的失败矩阵表（`XfMat_CheckSymmetry` 行现于 `Oper.h:332`）` 同款）。
+- 除 `XF_OVERFLOW` 外，**一切失败不写出参**（`Sparse.h` 的 `XfMat_Solve` 失败矩阵（"求解失败绝不清零解向量"现于 `Sparse.h:440`）` / `Oper.h` 的失败矩阵表（`XfMat_CheckSymmetry` 行现于 `Oper.h` 的入口失败矩阵）` 同款）。
 - 因子类入口的入参是 `const XfScalar*` ⇒ **失败时调用方的输入缓冲逐位不变**（DC-33/DC-43）。
 - 求解类入口失败 ⇒ **解向量保持调用方原值**（不清零，DC-34）。
 
@@ -153,7 +153,7 @@
 3. **稠密对称矩阵必须整填且逐元素对称** —— **与稀疏的"只存下三角"相反**。
    ⇒ 调用方按稀疏习惯只填下三角 ⇒ 上三角是垃圾 ⇒ 对称性判据**必然报 `SHAPE`**（DC-56）。
 4. **裸指针入口根本查不出长度** ⇒ `SHAPE` 在稠密层近乎无用 ⇒ **长度责任在调用方**（DC-59）。
-5. `XfDense_*` 命名须与既有 `XfVec_*`（**场**版本，`Oper.h:287/300/319`）划清：
+5. `XfDense_*` 命名须与既有 `XfVec_*`（**场**版本，`Oper.h` 的 `XfVec_Axpy` / `XfVec_Scal` / `XfVec_Dot` 声明）划清：
    裸缓冲核 `XfVec_AxpyRaw/ScalRaw/DotRaw` 已存在于 `src/Linalg/LinalgInternal.h:142-148`
    ⇒ Dense.h 的向量级入口是"把既有内部核公开化"。
 
@@ -169,9 +169,9 @@
 | 调研报告的引用 | **现行树实测** | 结论 |
 |---|---|---|
 | "`include/XF/Linalg/` 现有 **6** 个头" | **7** 个：`Backend.h` / `Eigen.h` / `Iter.h` / `Oper.h` / `Ordering.h` / `Precond.h` / `Sparse.h` | 报告 §1.1 **错**（少算 `Iter.h`，2026-10-20 新建） |
-| `Oper.h:315` = `XfVec_Dot` | **`Oper.h:319`** | 报告行号**早 4 行**（与 D-09 复核一致） |
-| `Oper.h:211` = `XfMat_CheckSymmetry` | **`Oper.h:215`** | 报告行号**早 4 行** |
-| `Oper.h:290-291` = "`alpha == 0` 是合法输入" | **`Oper.h:294`** | 报告行号**早 4 行** |
+| `Oper.h:315` = `XfVec_Dot` | **`Oper.h` 的 `XfVec_Dot` 声明** | 报告行号**早 4 行**（与 D-09 复核一致） |
+| `Oper.h:211` = `XfMat_CheckSymmetry` | **`Oper.h` 的 `XfMat_CheckSymmetry` 声明** | 报告行号**早 4 行** |
+| `Oper.h:290-291` = "`alpha == 0` 是合法输入" | **`Oper.h` 的 `XfVec_Scal`「`alpha == 0` 是**合法输入**」`@note`** | 报告行号**早 4 行** |
 | `Value.h:51-54` = `XF_MATH_NOISE_FLOOR` | 路径是 **`include/XF/Math/Value.h`**（**不在 `Core/`**），常量在 **`:54`** = `1.4901161193847656e-8` = `2^-26` = `sqrt(eps)` | 路径需修正（本文档按新路径引用） |
 | "`Status.h` 已冻结（不可改）" | `Status.h:11-14` 的纪律是「**既有码值不可改**，段内序号**可以追加**」 | 报告**误读**（D-09 已指出）⇒ **本族不需要新码**（裁定 29） |
 | `Sparse.h:24-32` "本层不推断、不抽查" | **`Sparse.h:24`** 起同款表述 | ✅ 一致 |
@@ -307,7 +307,7 @@ def ldlt(A, n):
 | **DC-03** | `Dot`：`out == Σ x[i]·y[i]`（**升序串行**折叠） | `XF_OK` | `γ_{2n−1}`；DS-10 实测相对误差 `5.666763e-16`（= 0.319×`γ_{2n}`） | 精确值 `-1.22448979591836871e-01` |
 | **DC-04** | `Nrm2`：`out == ‖x‖₂` | `XF_OK` | `γ_{2n−1} + u/2` | — |
 | **DC-05** | **维数 0**：`Axpy`/`Scal` 的 `x`/`y` **逐位不变**；`Dot`/`Nrm2` 的出参写 **0.0** | `XF_OK` | 离散（无浮点容差） | — |
-| **DC-06** | **`α = 0` 是合法输入**：`Axpy` ⇒ `y` 逐位不变；`Scal` ⇒ `x` 全为 `+0.0` | `XF_OK` | 离散 | `Oper.h:294` 同款纪律（`alpha == 0` 合法） |
+| **DC-06** | **`α = 0` 是合法输入**：`Axpy` ⇒ `y` 逐位不变；`Scal` ⇒ `x` 全为 `+0.0` | `XF_OK` | 离散 | `Oper.h` 的 `XfVec_Scal`「`alpha == 0` 是**合法输入**」`@note` 同款纪律（`alpha == 0` 合法） |
 | **DC-07** | 负维数 ⇒ `XF_BAD_PARAM` | `XF_BAD_PARAM` | 离散 | — |
 | **DC-08** | NULL 指针 ⇒ `XF_BAD_PARAM` | `XF_BAD_PARAM` | 离散 | — |
 | **DC-09** | 输入含 NaN/Inf ⇒ `XF_OVERFLOW` | `XF_OVERFLOW` | 离散 | — |
@@ -401,7 +401,7 @@ def ldlt(A, n):
 | **DC-59** | **长度责任在调用方**（裁定 37 ④）：裸指针入口**查不出长度** ⇒ 头注必须写明"调用方保证缓冲至少含 n 个元素"；越界读的后果必须在 `@warning` 说破 | — | **文档项** | 裸指针入口无长度参数 ⇒ **运行时不可判定** ⇒ 只能契约化 |
 | **DC-60** | **失败不写出参**（除 `XF_OVERFLOW`）：一切失败 ⇒ 出参逐位保持哨兵 | 全部失败码 | 逐位 | — |
 | **DC-61** | **期望码集合封闭** = §1.1 的 6 个码；**全文判据表中不出现** `XF_LINALG_ILL_COND` | — | 自检脚本扫描 §3/§4 判据表 | — |
-| **DC-62** | **确定性纪律**：单线程；归约按下标升序串行折叠（**不得**用并行归约树）；线程数不参与任何数值分支 | `XF_OK` | 逐位 + 代码走查 | `Oper.h:311` 同款 |
+| **DC-62** | **确定性纪律**：单线程；归约按下标升序串行折叠（**不得**用并行归约树）；线程数不参与任何数值分支 | `XF_OK` | 逐位 + 代码走查 | `Oper.h` 的 `XfVec_Dot`「单线程、按域号升序、域内按行号升序串行折叠」`@note` 同款 |
 
 ---
 
@@ -548,7 +548,7 @@ XfStatus XfDense_Internal_QrFactors(const void* qr, int64_t* m, int64_t* n,
 |---|---|---|---|
 | **①** | **裁定 33 的条数口径**：正文写"**7 条**"，但列举的因子类判据实为 **8 条**（LU 残差 / LU 行列式 / LDLᵀ 残差 / LDLᵀ 行列式 / QR 残差 / QR 正交性 / R 三角性 / R 对角符号）；第 9 条"Gemm k 不符"已由裁定 32 ④ 单删 | **已裁定：8 条**（正文 "7 条" 系**笔误**，**以列举为准**） | 负责人裁定：**以列举的 8 条为准**（DCW-01~DCW-08 编号不变）。⇒ 本 v1 §0.3 / §4.3 / §4.3 表尾 / §0.4（62 + 8 = **70** 不变）已按 8 条同步 |
 | **②** | **裁定 28 ③ 的"与既有 `XfMat_CheckSymmetry` 对齐"存在内部张力**：既有实现（`src/Linalg/Oper/Oper.cpp:281-283`）在 `tol <= 0` 时**返回 `XF_BAD_PARAM`**，而 D-09 的加粗口径是"**`tol <= 0` 取默认**"；同条又说"以既有实现为准" | **已裁定** | 负责人裁定：**稠密侧** `tol > 0` 有效、`tol <= 0` 取默认 `XF_MATH_NOISE_FLOOR`（`include/XF/Math/Value.h:54` = `2⁻²⁶` = `1.4901161193847656e-08`）；与稀疏侧**显式分叉**（**稀疏侧不改**，稠密侧是**新入口**，**不破坏既有 ABI**）。⇒ DC-54 的判据文字与默认值**已定**，无残留分歧 |
-| **③** | **族间码义分叉**：稀疏 `XfMat_CheckSymmetry` 不符即 `XF_LINALG_ILL_COND`（FATAL，`Oper.h:204`）；稠密 `XfDense_CheckSymmetry` 不符即 `XF_LINALG_SHAPE`（SERIOUS）⇒ **同名判据、两个码** | **已裁定** | 负责人裁定：**分叉登记在案**（稀疏 `XfMat_CheckSymmetry` 不符 ⇒ `XF_LINALG_ILL_COND`；稠密 `XfDense_CheckSymmetry` 不符 ⇒ `XF_LINALG_SHAPE`），**稠密侧不改既有 `Oper.h`**（避免 ABI 破坏）。⇒ §1.1 的封闭码集与 DC-52 的期望码**已定**，无残留分歧 |
+| **③** | **族间码义分叉**：稀疏 `XfMat_CheckSymmetry` 不符即 `XF_LINALG_ILL_COND`（FATAL，`Oper.h` 的 `XfMat_CheckSymmetry` `@return` 段）；稠密 `XfDense_CheckSymmetry` 不符即 `XF_LINALG_SHAPE`（SERIOUS）⇒ **同名判据、两个码** | **已裁定** | 负责人裁定：**分叉登记在案**（稀疏 `XfMat_CheckSymmetry` 不符 ⇒ `XF_LINALG_ILL_COND`；稠密 `XfDense_CheckSymmetry` 不符 ⇒ `XF_LINALG_SHAPE`），**稠密侧不改既有 `Oper.h`**（避免 ABI 破坏）。⇒ §1.1 的封闭码集与 DC-52 的期望码**已定**，无残留分歧 |
 | **④** | **`Symv` / `LdltFactor` 读全矩阵还是读单三角**：裁定 37 ③ 要求"稠密对称矩阵必须整填且逐元素对称"（与稀疏相反）。但 LDLᵀ（无 pivot）数学上只需下三角；`Symv` 读全 vs 读下在 `A = Aᵀ` 前提下**数值等价**，**喂非对称输入时结果不同** | **已裁定** | 负责人裁定：**`Symv` 读全矩阵**（要求整填且逐元素对称）；**`LdltFactor` 只读下三角**（数学上足够）；**两者都不做对称性自动检查**（对称性由入口选择承担 ⇒ DC-41 不变）。⇒ 本 v1 的判据仍写成**布局无关**（两种实现都能过） |
 | **⑤** | **白盒取因子的接缝符号尚不存在**：`src/Linalg/LinalgInternal.h` 当前只有 `XfVec_AxpyRaw/ScalRaw/DotRaw`（`:144-150`），**无任何稠密 LU/LDLᵀ/QR 的取因子出口** ⇒ DCW-01~08 落地的前提是实现方**新增 3 个层内符号** | **已裁定**（命名） | 负责人裁定：**命名由负责人随 `Dense.h` 冻结头一并定，组员不自行命名**。⇒ §4.2 的建议签名已标注为「**待负责人确认，勿视为已定名**」；**布局约定**（LU 合并阵 + `piv`；LDLᵀ 合并阵；QR 瘦形 Q + 上三角 R）才是白盒判据的落地前提。取因子通道沿用 `TestSolve.cpp:58-62` 的先例（测试 `extern "C"` 直声明层内符号，不经公共面） |
 | **⑥** | **裁定 35 的复核数字未复现**（D-09 §附：复核组员 6 项数值"未逐项复现……不引用其具体数字"） | **已按方向落实** | 我独立复现了**结论方向**（"已知解"构造引入条件数放大），但**机制与复核不同**：我的构造是**单位下三角** ⇒ `κ₂ ≡ 1`（**恒等**，三角形特征值全 1）⇒ 放大 **只在 ∞-范数可见**（`κ∞ = 24576`，`‖A⁻¹‖∞ = 2^{n−1}` 闭式）⇒ 这恰好证明 **D-09 强制用 cond∞ 上界 oracle（而非 κ₂）是必要的** |

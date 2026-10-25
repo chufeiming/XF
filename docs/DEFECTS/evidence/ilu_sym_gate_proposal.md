@@ -17,9 +17,9 @@
 
 | # | 结论 | 依据 |
 |---|---|---|
-| **①** | **γ 的触发信号在 XF 里**已经存在** —— 候选 a 零新增公共面**：矩阵句柄自带建模式时的对称性声明，`Precond.cpp` **已经**把它读出来了（`Precond.cpp:2164/2166`），**IC 门就在用它**（`Precond.cpp:2184-2186`） | `Sparse.h:173`（`XfMatDesc.symmetry`）→ `Csr.cpp:1436`（存进 `MatImpl::symmetry`）→ `Csr.cpp:532-534`（`XfCsr_PatternView` 回传）→ `Precond.cpp:2166`（`Create` 取数） |
-| **②** | **候选 b（`XfPrecondOpts` 加字段）与候选 c（`Create` 加参数）代价最高、收益为零**：① 都改公共面 ⇒ 走 ABI 评审（`abi.py` 快照）；② 更致命的是 `opts->structSize == sizeof(XfPrecondOpts)` 的**严格相等门**（`Precond.cpp:2123`）⇒ 结构体一增长，**所有旧调用方的 opts 立即被拒**；③ 与候选 a **信息重复** ⇒ 制造"两份真相" | `Precond.h:135`、`:2123`；`ilu_symmetry.md:279`（`FIELD_RE` 只捕获字段名，**追加字段会进快照**） |
-| **③** | **期望码推荐 `XF_LINALG_PRECOND_APPLIC`**（**由负责人裁定**）：该码的**定义文字本身就含"对称性不符"**（`Status.h:152`）、**IC 门已在用**（`Precond.cpp:2185`）、**已在 `Create` 的失败矩阵里**（`Precond.h:380-381`）⇒ 选它 ⇒ **公共失败矩阵零改动**、**同码同路径** | `Status.h:149`（SHAPE）vs `:152`（PRECOND_APPLIC）语义差别见 §2 |
+| **①** | **γ 的触发信号在 XF 里**已经存在** —— 候选 a 零新增公共面**：矩阵句柄自带建模式时的对称性声明，`Precond.cpp` **已经**把它读出来了（`Precond.cpp:2164/2166`），**IC 门就在用它**（`Precond.cpp:2184-2186`） | `Sparse.h` 的 `XfMatDesc.symmetry` 字段 → `Csr.cpp:1436`（存进 `MatImpl::symmetry`）→ `Csr.cpp:532-534`（`XfCsr_PatternView` 回传）→ `Precond.cpp:2166`（`Create` 取数） |
+| **②** | **候选 b（`XfPrecondOpts` 加字段）与候选 c（`Create` 加参数）代价最高、收益为零**：① 都改公共面 ⇒ 走 ABI 评审（`abi.py` 快照）；② 更致命的是 `opts->structSize == sizeof(XfPrecondOpts)` 的**严格相等门**（`Precond.cpp:2123`）⇒ 结构体一增长，**所有旧调用方的 opts 立即被拒**；③ 与候选 a **信息重复** ⇒ 制造"两份真相" | `Precond.h` 的 `XfPrecondOpts::structSize` 首字段、`:2123`；`ilu_symmetry.md:279`（`FIELD_RE` 只捕获字段名，**追加字段会进快照**） |
+| **③** | **期望码推荐 `XF_LINALG_PRECOND_APPLIC`**（**由负责人裁定**）：该码的**定义文字本身就含"对称性不符"**（`Status.h` 的 `XF_LINALG_PRECOND_APPLIC` 定义行）、**IC 门已在用**（`Precond.cpp:2185`）、**已在 `Create` 的失败矩阵里**（`Precond.h` 入口失败矩阵的 `XfPrecond_Create` 行）⇒ 选它 ⇒ **公共失败矩阵零改动**、**同码同路径** | `Status.h` 的 `XF_LINALG_SHAPE` 定义行（SHAPE）vs `XF_LINALG_PRECOND_APPLIC` 定义行语义差别见 §2 |
 | **④** | **γ 可完全复用 IC 的门**：IC 在 `Create` 里的拒绝点是 **`Precond.cpp:2184-2186`**（一行 `if`）；`Create` 在 `:2159-2166` 已经取到了 `symmetry` ⇒ γ **不需要任何新取数路径、不需要新接缝** | `Precond.cpp:2164/2166/2184-2186` |
 | **⑤** | ⚠ **γ 的落点有硬约束**：门**必须**放在 `Precond.cpp:2155-2157`（ILUB/HM_AMG 返 `NOT_IMPLEMENTED`）**之后**，否则 `TestPrecondAmg.cpp:1034-1036`（对称矩阵上 ILUB/HM_AMG ⇒ NOT_IMPLEMENTED）会红 | `Precond.cpp:2155-2157` |
 | **⑥** | ⚠ **受影响面比任务书已知的大得多**：除 `TestPrecond.cpp:419-426` 外，**`TestIter.cpp` 有两处会红**（`:1045-1046`、`:1329`），且它们**承载着裁定 27 的证据**（对称性探针 `:1047-1056`、PCG 侧 ILU 快失败 `:1081-1089`）与**失败矩阵条目**（`:1335-1339`）⇒ 不是「翻一条断言」，是**四处冻结判据要重新注入**（清单见 §5.1 的 Z-5） | `TestIter.cpp:1005/1029-1032/1046`、`:1187/1326-1339` |
@@ -42,7 +42,7 @@
 | **IC 门已经在用它** | `src/Linalg/Precond/Precond.cpp:2183-2186` | `const bool needIc = (opts->kind == XF_PRECOND_IC);` / `if (needIc && symmetry != XF_MAT_SYMMETRIC) { return XF_LINALG_PRECOND_APPLIC; }` |
 | **AMG 族也在用它**（**两处**） | `src/Linalg/Precond/Precond.cpp:2052-2053`（`CreateAmg` 内，构造期）+ `:2649-2650`（`EstimateMemory` 内，选型期） | `if (symmetry == XF_MAT_SKEW) { return XF_LINALG_PRECOND_APPLIC; }`（反对称矩阵上 AMG 无意义） |
 | **公共面** | `include/XF/Linalg/Sparse.h:39-41`（导出清单） | **公共面没有**「读对称性」的入口（`XfMat_CreatePattern / _Data / _Assemble / _Zero / _Nnz / _Solve / _Factorize / _Destroy`）⇒ 读对称性**只能**走 L2 内部接缝（`Precond.cpp:15-18` 已把这条写成文件头纪律） |
-| **显式校验入口** | `include/XF/Linalg/Oper.h:244` | `XfMat_CheckSymmetry(XfMat mat, XfScalar tol)`（不符 ⇒ `XF_LINALG_ILL_COND`，FATAL，`Oper.h:234-236`）；配 `XfMat_ProbeSymmetry`（`Oper.h:225`） |
+| **显式校验入口** | `include/XF/Linalg/Oper.h` 的 `XfMat_CheckSymmetry` 声明 | `XfMat_CheckSymmetry(XfMat mat, XfScalar tol)`（不符 ⇒ `XF_LINALG_ILL_COND`，FATAL，`Oper.h` 的 `XfMat_CheckSymmetry` `@retval XF_LINALG_ILL_COND` 段）；配 `XfMat_ProbeSymmetry`（`Oper.h` 的 `XfMat_ProbeSymmetry` 声明） |
 
 ⇒ **结论（先行）**：γ 需要的触发信号**已经现成地躺在 `Create` 的栈上**（`Precond.cpp:2164`），
 且**已有两个族在用同一个信号做准入判断**（IC `:2184`、AMG `:2052`/`:2649`）。
@@ -62,7 +62,7 @@
 **代价**：
 | 维度 | 代价 | 依据 |
 |---|---|---|
-| 公共面 | **零变化**（不加分字段、不加参数、不加枚举成员） | `Precond.h:230-231` 签名不动；`Precond.h:134-149` 结构体不动 |
+| 公共面 | **零变化**（不加分字段、不加参数、不加枚举成员） | `Precond.h` 的 `XfPrecond_Create` 声明签名不动；`Precond.h` 的 `XfPrecondOpts` 结构体不动 |
 | ABI | **零变化**（快照条数不变） | `ilu_symmetry.md:276-279`（`FIELD_RE`/`SIG_RE`/`ENUM_RE` 各自捕获什么） |
 | 实现 | **一行**条件 + 一行注释 | `Precond.cpp:2184` 已有 `needIc` 模式可仿 |
 | 取数 | **零新增**（`symmetry` 已在 `:2164/2166` 取到） | `Precond.cpp:2164` |
@@ -77,17 +77,17 @@
 
    ⇒ 候选 a **完全站在这条纪律之内**：它读的是**声明**，不是**推断**；
    γ **不会**因为"矩阵其实不对称"而失败（它只因为"调用方**说了**对称"而失败）。
-2. **「声明与实际矛盾」的处置**是 `XfMat_CheckSymmetry` 的职责（`Oper.h:228-244`），
+2. **「声明与实际矛盾」的处置**是 `XfMat_CheckSymmetry` 的职责（`Oper.h` 的 `XfMat_CheckSymmetry` 文档块），
    **不是** `Create` 的职责 ⇒ γ 不越权、也不重复校验。
 3. **但有一处真实的语义不对称，负责人须知**：
    · IC 门是**必要条件门**（IC 在数学上**要求**对称矩阵 ⇒ 声明错了就是"选错算法"，拒绝是**帮忙**）；
    · γ 门是**否决门**（ILU 在**非对称**问题上是**合法**的 ⇒ 声明错了就**误杀合法用法**）。
    ⇒ **缓解**：XF 的 `XF_MAT_SYMMETRIC` 不只是"我声称对称"，它是**存储契约**
-     （`Sparse.h:155`「直解只存下三角」；`Csr.cpp:1436` 决定**只装配下三角**）⇒
+     （`Sparse.h` 的 `XF_MAT_SYMMETRIC` 行内注释「直解只存下三角」；`Csr.cpp:1436` 决定**只装配下三角**）⇒
      **声明为对称 ⇒ 矩阵本体就是一个下三角矩阵** ⇒ 在它上面跑 ILU **不是"算错"**，
      而是"分解了一个三角阵" ⇒ 这正是裁定 27 要禁的那件事 ⇒ 拒绝**不冤枉**这个矩阵。
    ⇒ **残余风险**：调用方**把非对称阵误声明为对称**（违约）⇒ γ 会把合法的非对称用法拒掉。
-     但**这同一个违约**在 XF 里已经有三处后果（SpMV 只乘半边、`Oper.h:112-113`；
+     但**这同一个违约**在 XF 里已经有三处后果（SpMV 只乘半边、`Oper.h` 的「对称矩阵按**存储的一半**参与计算」注；
      `ExpandSymmetric` 直接拒非下三角模式、`Precond.cpp:1013-1015`；
      IC 门直接拒、`Precond.cpp:2184`）⇒ γ **不新增**风险类别，只是再加一道。
 4. **与裁定 27/33 的口径一致性**：`ilu_negpivot.md:375-376` 已写明 γ 的第 2 条代价
@@ -99,7 +99,7 @@
 |---|---|---|
 | a-1 | `symmetry == XF_MAT_SYMMETRIC` ⇒ ILU 三族拒 | 最小、最贴裁定 27/33 的原文（「对称声明 + ILU」） |
 | a-2 | `symmetry ∈ {SYMMETRIC, SKEW}` ⇒ 拒 | 反对称阵上 ILU 同样**分解的是存储半边**（`Precond.cpp:25-28`）⇒ 数学上同类问题；但 `SKEW` 的正确算法是**反对称 LDLᵀ**，XF 无此族 ⇒ 拒了也无替代 |
-| a-3 | `symmetry ∈ {SYMMETRIC, SKEW, INDICATED}` ⇒ 拒 | `INDICATED`（`Sparse.h:157`，值恒 1）本质是**模式问题**、无对称性可言 ⇒ 拒它**过宽**，且 `INDICATED` 矩阵的 ILU 分解是**良定义的** |
+| a-3 | `symmetry ∈ {SYMMETRIC, SKEW, INDICATED}` ⇒ 拒 | `INDICATED`（`Sparse.h` 的 `XF_MAT_INDICATED` 行内注释，值恒 1）本质是**模式问题**、无对称性可言 ⇒ 拒它**过宽**，且 `INDICATED` 矩阵的 ILU 分解是**良定义的** |
 
 ⇒ **推荐 a-1**（与裁定 33 的字面表述「对称声明 + ILU」逐字对齐）；
 a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **由负责人裁定**。
@@ -108,7 +108,7 @@ a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **�
 
 ### 1.2 候选 b：**`XfPrecondOpts` 新增字段**（如"调用方声明本矩阵对称"）—— **不推荐**
 
-**形态**：`XfPrecondOpts`（`Precond.h:134-149`）加一个 `int32_t assumeSymmetric;` 之类。
+**形态**：`Precond.h` 的 `XfPrecondOpts` 结构体加一个 `int32_t assumeSymmetric;` 之类。
 
 **触发时机**：同候选 a（`Create` 内，取数之后、分配之前）。
 
@@ -116,9 +116,9 @@ a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **�
 | # | 代价 | 依据 |
 |---|---|---|
 | b-1 | **改公共结构体 ⇒ 改公共面 ⇒ 须走 ABI 评审**（提升 minor + 接口评审） | `ilu_symmetry.md:279`「`FIELD_RE` 只捕获字段名 ⇒ **追加字段会进快照**」；D-08 裁定 1（同款精神：**契约面的任何字都是 ABI 面**） |
-| b-2 | ⚠ **更致命：`structSize` 严格相等门 ⇒ 旧调用方的 opts 立即被拒**。`Precond.h:135` 明写「**首字段，必须 == sizeof(XfPrecondOpts)**（属 ABI）」，实现侧 `Precond.cpp:2123` 逐字校验 ⇒ 结构体一增长，**所有按旧尺寸填 `structSize` 的调用方当场收 `XF_BAD_PARAM`** ⇒ 不是"向前兼容"，是**当场硬断** | `Precond.h:135`、`:2123` |
-| b-3 | **信息与候选 a 重复 ⇒ 两份真相**。同一个事实（矩阵对不对称）已有**唯一权威来源**（`XfMatDesc.symmetry`）⇒ 再加一个 opts 字段就必须回答"**两边不一致时谁说了算**"⇒ 新增一个**永远错不了但会错**的接口 | `Sparse.h:173` 是唯一来源 |
-| b-4 | **把"矩阵的属性"放进了"算法的选项"** ⇒ 概念错位：`opts` 描述**预条件器怎么造**，`mat` 描述**被预条件的是什么** | `Precond.h:136-148`（字段全是算法参数） |
+| b-2 | ⚠ **更致命：`structSize` 严格相等门 ⇒ 旧调用方的 opts 立即被拒**。`Precond.h` 的 `XfPrecondOpts::structSize` 首字段明写「**首字段，必须 == sizeof(XfPrecondOpts)**（属 ABI）」，实现侧 `Precond.cpp:2123` 逐字校验 ⇒ 结构体一增长，**所有按旧尺寸填 `structSize` 的调用方当场收 `XF_BAD_PARAM`** ⇒ 不是"向前兼容"，是**当场硬断** | `Precond.h` 的 `XfPrecondOpts::structSize` 首字段、`:2123` |
+| b-3 | **信息与候选 a 重复 ⇒ 两份真相**。同一个事实（矩阵对不对称）已有**唯一权威来源**（`XfMatDesc.symmetry`）⇒ 再加一个 opts 字段就必须回答"**两边不一致时谁说了算**"⇒ 新增一个**永远错不了但会错**的接口 | `Sparse.h` 的 `XfMatDesc.symmetry` 字段是唯一来源 |
+| b-4 | **把"矩阵的属性"放进了"算法的选项"** ⇒ 概念错位：`opts` 描述**预条件器怎么造**，`mat` 描述**被预条件的是什么** | `Precond.h` 的 `XfPrecondOpts` 字段区（字段全是算法参数） |
 | b-5 | 与 `ilu_symmetry.md:265` 的既有判断一致：「**`XfIterOpts`（加字段做校验）：不做** ——
     加字段 = 破坏性变更…且**没有可校验的新语义**——ILU 是否可用是**族属性**不是**选项**」 | `ilu_symmetry.md:265` |
 
@@ -129,7 +129,7 @@ a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **�
 
 ### 1.3 候选 c：**`XfPrecond_Create` 新增参数** —— **不推荐**
 
-**形态**：`XfPrecond_Create(arena, mat, opts, pre)`（`Precond.h:230-231`）加一个对称性参数。
+**形态**：`XfPrecond_Create(arena, mat, opts, pre)`（`Precond.h` 的 `XfPrecond_Create` 声明）加一个对称性参数。
 
 **代价**：
 | # | 代价 | 依据 |
@@ -137,7 +137,7 @@ a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **�
 | c-1 | **改公共函数签名 ⇒ 签名进 ABI 快照** ⇒ 须走 ABI 评审 | `ilu_symmetry.md:278`「`SIG_RE` 只捕获**函数声明本体**（文档注释在声明之前 ⇒ 不捕获）⇒ 改 `@note` 是 ABI 中性的」——**反过来说：改签名就是破坏性变更** |
 | c-2 | **硬断**：所有旧调用方**编译不过**（不是运行期拒，是链接/编译期断）⇒ 比候选 b 更狠 | 同上 |
 | c-3 | 与候选 a **信息重复**（同 b-3） | — |
-| c-4 | **与 XF 的接口纪律正面冲突**：XF 的既有做法是**版本化结构体 + `structSize` 门**承载版本化演进，不是靠加参数 | `Precond.h:133`「**版本化结构体，向前兼容的唯一形式**」；`Precond.h:194-206`（vtable 的 `structSize` + `version` 双版本门） |
+| c-4 | **与 XF 的接口纪律正面冲突**：XF 的既有做法是**版本化结构体 + `structSize` 门**承载版本化演进，不是靠加参数 | `Precond.h` 的 `XfPrecondOpts` 版本化结构体注释「**版本化结构体，向前兼容的唯一形式**」；`Precond.h` 的 `XfPrecondVtable`（vtable 的 `structSize` + `version` 双版本门） |
 
 ---
 
@@ -145,7 +145,7 @@ a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **�
 
 | # | 候选 | 代价 / 结论 |
 |---|---|---|
-| **d-1** | **在 `Create` 内部调 `XfMat_CheckSymmetry`（把「显式校验」变成 `Create` 的隐式步骤）** | ❌ **与纪律正面冲突**：`Sparse.h:24-32` 明写「本层不自动做」、`Oper.h:18-22` 明写「对称性校验做成**可调用入口**，而非 `XfMat_Solve` 的隐式步骤」⇒ γ 若在 `Create` 里自动校验，等于把**声明**降格成**推断**；而且 `CheckSymmetry` 是 **O(nnz) 抽样**（`Oper.h:221-222`：「抽样是 O(nnz) 的等价代价…存在抽样通过但实际不对称的矩阵（对抗性构造）。**它是显式防御，不是证明**」）⇒ 把不证明的东西放进热路径 ⇒ **不可** |
+| **d-1** | **在 `Create` 内部调 `XfMat_CheckSymmetry`（把「显式校验」变成 `Create` 的隐式步骤）** | ❌ **与纪律正面冲突**：`Sparse.h:24-32` 明写「本层不自动做」、`Oper.h:18-22` 明写「对称性校验做成**可调用入口**，而非 `XfMat_Solve` 的隐式步骤」⇒ γ 若在 `Create` 里自动校验，等于把**声明**降格成**推断**；而且 `CheckSymmetry` 是 **O(nnz) 抽样**（`Oper.h` 的 `XfMat_ProbeSymmetry` `@warning`：「抽样是 O(nnz) 的等价代价…存在抽样通过但实际不对称的矩阵（对抗性构造）。**它是显式防御，不是证明**」）⇒ 把不证明的东西放进热路径 ⇒ **不可** |
 | **d-2** | **新立一个对称专用入口**（如 `XfPrecond_CreateSym`） | ❌ 过重：新增公共入口 ⇒ 走 ADR-0016「新增入口一律新建头」（`D-10-dense-rulings.md:185-186`）⇒ 新头 + 新 ABI 面 + 新测试面，而**问题并不需要一个新入口** |
 | **d-3** | **新增一个层内接缝**（暴露对称性） | ❌ **不需要**：`XfCsr_PatternView` 已经回传对称性（`LinalgInternal.h:79-81` / `Csr.cpp:512-537`）⇒ **零新增接缝** |
 | **d-4** | **从公共面读对称性**（新增 `XfMat_Symmetry` 公共入口） | ❌ 同 d-2：改公共面 ⇒ ABI 评审；而收益是零（内部接缝已够） |
@@ -183,44 +183,44 @@ a-2 / a-3 属**扩大范围**，代价是**多拒**（误杀面变大）⇒ **�
 
 | 码 | 定义原文（`Status.h`） | 严重级 | 语义内核 | 调用方的正确动作 |
 |---|---|---|---|---|
-| **`XF_LINALG_PRECOND_APPLIC`** | `Status.h:152`「预条件器不适用于该矩阵（**形状/对称性不符**）」 | **SERIOUS**（`Status.cpp:173-177` 的 default 分支） | **算法前提不满足** ⇒ 换一个**算法/族** | 换族重试（`Precond.h:218-220` 的 `@retval` 原话：「该算法对当前矩阵不适用——**调用方应换算法而不是调容差**」） |
-| **`XF_LINALG_SHAPE`** | `Status.h:149`「矩阵形状/行归属不满足调用方前提」 | **SERIOUS** | **形状/归属**不匹配（长度、值型、阶数、矩阵非 SPD） | 改尺寸/改字段/改矩阵前提 |
-| **`XF_LINALG_ILL_COND`** | `Status.h:125`「病态：条件数超阈值，**解已不可信**」 | **FATAL**（`Status.cpp:165-171`） | **结果不可信** | 丢弃整个 Analysis |
+| **`XF_LINALG_PRECOND_APPLIC`** | `Status.h` 的 `XF_LINALG_PRECOND_APPLIC` 定义行「预条件器不适用于该矩阵（**形状/对称性不符**）」 | **SERIOUS**（`Status.cpp:173-177` 的 default 分支） | **算法前提不满足** ⇒ 换一个**算法/族** | 换族重试（`Precond.h` 的 `XfPrecond_Create` `@retval XF_LINALG_PRECOND_APPLIC` 段原话：「该算法对当前矩阵不适用——**调用方应换算法而不是调容差**」） |
+| **`XF_LINALG_SHAPE`** | `Status.h` 的 `XF_LINALG_SHAPE` 定义行「矩阵形状/行归属不满足调用方前提」 | **SERIOUS** | **形状/归属**不匹配（长度、值型、阶数、矩阵非 SPD） | 改尺寸/改字段/改矩阵前提 |
+| **`XF_LINALG_ILL_COND`** | `Status.h` 的 `XF_LINALG_ILL_COND` 定义行「病态：条件数超阈值，**解已不可信**」 | **FATAL**（`Status.cpp:165-171`） | **结果不可信** | 丢弃整个 Analysis |
 | `XF_BAD_PARAM` | — | — | **参数本身非法** | 查入参 |
 | `XF_NOT_IMPLEMENTED` | — | **MILD**（`Status.cpp:160-163`） | **该族未实现** | 可忽略（重试无意义） |
 
 ### 2.2 逐个分析
 
 **① `XF_LINALG_PRECOND_APPLIC`**
-- ✅ **码的定义文字本身就含"对称性不符"**（`Status.h:152`）⇒ γ 是这个码的**字面用例**。
+- ✅ **码的定义文字本身就含"对称性不符"**（`Status.h` 的 `XF_LINALG_PRECOND_APPLIC` 定义行）⇒ γ 是这个码的**字面用例**。
 - ✅ **IC 门已在用同一码**（`Precond.cpp:2185`）⇒ γ ⇒ **同入口、同形状、同码**（这正是裁定 33 ③ 说的「**同 IC 门**」）。
-- ✅ **已在 `Create` 的失败矩阵里**（`Precond.h:380-381`：「`XfPrecond_Create` BAD_PARAM / **PRECOND_APPLIC** / OOM / NOT_IMPLEMENTED」）⇒ 选它 ⇒ **公共失败矩阵零改动**（选 SHAPE 反而**要**在 `Create` 行**新增**一个码 ⇒ 改冻结头的失败矩阵）。
+- ✅ **已在 `Create` 的失败矩阵里**（`Precond.h` 入口失败矩阵的 `XfPrecond_Create` 行：「`XfPrecond_Create` BAD_PARAM / **PRECOND_APPLIC** / OOM / NOT_IMPLEMENTED」）⇒ 选它 ⇒ **公共失败矩阵零改动**（选 SHAPE 反而**要**在 `Create` 行**新增**一个码 ⇒ 改冻结头的失败矩阵）。
 - ✅ **严重级匹配**：SERIOUS =「操作失败、内核状态完好、可重试」（`Status.cpp:173`）——γ 失败时**内核状态完好**（不写出参、不消耗配额、换个族即可）、**可重试**（换族重试）⇒ **恰好**。
 - ⚠ **但要如实登记一条口径分叉**（**不要在提案里藏**）：**同层同错同码**（D-06 裁定 4 / D-08 裁定 16）在 L2 内部**已经分叉**：
   · **Precond 侧**（`Create`）用 `PRECOND_APPLIC` 表达「算法前提不满足」—— IC 非对称（`Precond.cpp:2185`）、IC 非 SPD（`Precond.cpp:625-627`）、AMG 非下三角（`Precond.cpp:1013-1015`）、AMG 前提不足（`Precond.cpp:1166`）、ILU 零主元（`Precond.cpp:453/457/554`）；
-  · **Iter 侧**（PCG）用 `SHAPE` 表达「算法前提不满足（矩阵非 SPD）」—— `Iter.h:118-120`、`:176-177`（明写「矩阵非 SPD 用 `XF_LINALG_SHAPE`，否则调用方会丢弃整个 Analysis」）。
+  · **Iter 侧**（PCG）用 `SHAPE` 表达「算法前提不满足（矩阵非 SPD）」—— `Iter.h` 的 `XfIter_Solve` `@return`「矩阵非 SPD」句、文件头「矩阵非 SPD 用 `XF_LINALG_SHAPE`」句（明写「矩阵非 SPD 用 `XF_LINALG_SHAPE`，否则调用方会丢弃整个 Analysis」）。
   ⇒ **选 PRECOND_APPLIC = 站 Precond 侧的既有惯例**（γ 的落点就在 Precond 侧 ⇒ 这一侧是对的）；**选 SHAPE = 站 Iter 侧的惯例**。
   ⇒ ⚠ 这条分叉**已登记在案**（D-10 裁定 42「跨族码义分叉登记」：`D-10-dense-rulings.md:50-59`）⇒ **本提案不主张消解它**，只要求负责人知道 γ 会落在哪一侧。
 
 **② `XF_LINALG_SHAPE`**
-- ⚠ **码义偏窄**：`Status.h:149` 说的是「矩阵**形状**/行归属不满足调用方前提」。「对称性不符」被塞进 SHAPE 会让它**同时**承担三种事：长度错配（`Precond.h:241-244`）、值型错配、算法前提不满足（`Iter.h:176-177`）⇒ **诊断价值下降**。
-- ❌ **要改冻结头的失败矩阵**：`Precond.h:380-381` 的 `Create` 行**当前没有** SHAPE ⇒ 选它 ⇒ `Create` 行**新增**一个码 ⇒ 动既有冻结头 ⇒ 按 D-10 裁定 42 ② 的同款理由「改既有 `Oper.h` 的失败矩阵 = 动既有冻结头 = ABI 破坏性变更 ⇒ 须走 minor 提升 + 接口评审，**收益远小于代价**」。
+- ⚠ **码义偏窄**：`Status.h` 的 `XF_LINALG_SHAPE` 定义行说的是「矩阵**形状**/行归属不满足调用方前提」。「对称性不符」被塞进 SHAPE 会让它**同时**承担三种事：长度错配（`Precond.h` 的 `XfPrecond_Apply` `@retval XF_LINALG_SHAPE` 段）、值型错配、算法前提不满足（`Iter.h` 文件头「矩阵非 SPD 用 `XF_LINALG_SHAPE`」句）⇒ **诊断价值下降**。
+- ❌ **要改冻结头的失败矩阵**：`Precond.h` 入口失败矩阵的 `XfPrecond_Create` 行**当前没有** SHAPE ⇒ 选它 ⇒ `Create` 行**新增**一个码 ⇒ 动既有冻结头 ⇒ 按 D-10 裁定 42 ② 的同款理由「改既有 `Oper.h` 的失败矩阵 = 动既有冻结头 = ABI 破坏性变更 ⇒ 须走 minor 提升 + 接口评审，**收益远小于代价**」。
 - ⚠ **严重级虽然同为 SERIOUS**（`Status.cpp:173-177`），但**补救动作不同**：SHAPE 引导调用方去"改输入/改形状"，而 γ 的正确动作是"**换族**"（ILU → IC / SA_AMG）⇒ SHAPE 会**误导**。
 
 **③ `XF_LINALG_ILL_COND`（不建议）**
-- ❌ **FATAL 过重**：D-10 裁定 42 ① 已用同款理由驳过：「『矩阵不对称』是**调用方输入错**（改输入即可）⇒ 惩罚与错误级别不匹配」；`Oper.h:234-236` 的 `CheckSymmetry` 用 ILL_COND 是因为它判的是"**声明与实际不符 ⇒ 解已不可信**"；γ 判的是"**声明对称 ⇒ 这个族不适用**"，**解的可信度毫无问题**（根本没解）⇒ 语义不同层。
+- ❌ **FATAL 过重**：D-10 裁定 42 ① 已用同款理由驳过：「『矩阵不对称』是**调用方输入错**（改输入即可）⇒ 惩罚与错误级别不匹配」；`Oper.h` 的 `XfMat_CheckSymmetry` `@retval XF_LINALG_ILL_COND` 段用 ILL_COND 是因为它判的是"**声明与实际不符 ⇒ 解已不可信**"；γ 判的是"**声明对称 ⇒ 这个族不适用**"，**解的可信度毫无问题**（根本没解）⇒ 语义不同层。
 - ❌ 且 γ **不该**与 `CheckSymmetry` 同码 —— 后者是"**声明撒谎了**"，γ 是"**声明属实，但族选错了**"。
 
-**④ `XF_BAD_PARAM`（不建议）**：入参**完全合法**（矩阵句柄有效、opts 合法、族合法）⇒ 归到"参数本身非法"会**掩盖**真实原因（`Precond.h:250-252` 明写 BAD_PARAM 留给「参数**本身**非法（NULL 指针、越界枚举、`structSize` 不符等）」）。
+**④ `XF_BAD_PARAM`（不建议）**：入参**完全合法**（矩阵句柄有效、opts 合法、族合法）⇒ 归到"参数本身非法"会**掩盖**真实原因（`Precond.h` 的 `XfPrecond_Apply` `@retval XF_BAD_PARAM` 段明写 BAD_PARAM 留给「参数**本身**非法（NULL 指针、越界枚举、`structSize` 不符等）」）。
 
 **⑤ `XF_NOT_IMPLEMENTED`（不建议）**：MILD（可忽略）且语义是"**该族未实现**"；ILU 三族**已实现**（`Precond.cpp:276-277` 的 `PlanFor` ILU 分支 + `:2233-2243` 的模式统计分支）⇒ 报"未实现"是**撒谎**。
 
 ### 2.3 推荐（**待负责人裁定**）
 
 ⇒ **推荐 `XF_LINALG_PRECOND_APPLIC`**。理由按重要性：
-1. **码的定义文字直接覆盖**（「形状/**对称性不符**」，`Status.h:152`）；
+1. **码的定义文字直接覆盖**（「形状/**对称性不符**」，`Status.h` 的 `XF_LINALG_PRECOND_APPLIC` 定义行）；
 2. **同 IC 门、同码、同路径**（`Precond.cpp:2185`）⇒ 兑现裁定 33 ③ 的字面要求；
-3. **公共失败矩阵零改动**（`Precond.h:380-381` 已列）⇒ **不动冻结头**；
+3. **公共失败矩阵零改动**（`Precond.h` 入口失败矩阵的 `XfPrecond_Create` 行已列）⇒ **不动冻结头**；
 4. **严重级正确**（SERIOUS：内核完好、可换族重试）；
 5. **补救动作正确**（换族，不是改输入）。
 
@@ -270,7 +270,7 @@ Precond.cpp:2184  if (needIc && symmetry != XF_MAT_SYMMETRIC) return XF_LINALG_P
 | 落点 | 后果 | 判定 |
 |---|---|---|
 | 放在 `:2155` **之前** | `ILUB` / `HM_AMG` 在对称矩阵上会从 `NOT_IMPLEMENTED` 变成 `PRECOND_APPLIC` ⇒ **`TestPrecondAmg.cpp:1034-1036` 会红** | ❌ **禁止** |
-| 放在 `:2134`（USER 族）**之前** | USER 族（调用方自实现）会被 XF 的族级规则管 ⇒ 越权（`Precond.h:397-399` 明写 USER 族的码由用户实现自己表达） | ❌ **禁止** |
+| 放在 `:2134`（USER 族）**之前** | USER 族（调用方自实现）会被 XF 的族级规则管 ⇒ 越权（`Precond.h` 文件头「USER 族例外」段明写 USER 族的码由用户实现自己表达） | ❌ **禁止** |
 | 放在 `:2157` **之后 / `:2184` 附近** | ILUB/HM_AMG 仍返 `NOT_IMPLEMENTED`；USER 族不受影响；IC 门与 γ 门并列 | ✅ **唯一可接受** |
 
 ### 3.3 γ 是否也要覆盖 `XfPrecond_EstimateMemory`？（**待裁定**，但事实要点清）
@@ -278,12 +278,12 @@ Precond.cpp:2184  if (needIc && symmetry != XF_MAT_SYMMETRIC) return XF_LINALG_P
 | 事实 | 位置 |
 |---|---|
 | `EstimateMemory` **已有第二道 IC 门**（非对称 ⇒ `PRECOND_APPLIC`） | `Precond.cpp:2634-2636` |
-| `EstimateMemory` 的定位是**构造前的选型依据**（"可在选型循环里反复调用对比 ILU0/ILUT/AMG 三条路线的预算"） | `Precond.h:316-317` |
+| `EstimateMemory` 的定位是**构造前的选型依据**（"可在选型循环里反复调用对比 ILU0/ILUT/AMG 三条路线的预算"） | `Precond.h` 的 `XfPrecond_EstimateMemory`「本入口不分配任何内存」`@note` |
 | `EstimateMemory` 也读对称性（同一接缝） | `Precond.cpp:2630` |
 | AMG 族对 `XF_MAT_SKEW` 也拒 —— **且同样是两处** | 构造期 `Precond.cpp:2052-2053`（`CreateAmg` 内）+ 选型期 `:2649-2650`（`EstimateMemory` 内） |
 
 ⇒ **若 γ 只改 `Create` 不改 `EstimateMemory`**，会出现「**对称声明 + ILU ⇒ 预算算得出、构造却失败**」⇒
-选型循环（`Precond.h:316-317` 明写它就是给选型循环反复调的）**仍会把 ILU 选上** ⇒
+选型循环（`Precond.h` 的 `XfPrecond_EstimateMemory`「本入口不分配任何内存」`@note` 明写它就是给选型循环反复调的）**仍会把 ILU 选上** ⇒
 失败被**推迟到构造期** ⇒ **诊断被推迟** ⇒ 与 γ 的初衷（快失败、语义精确）相悖。
 ⇒ **建议：同 IC 惯例，两处都拒**（**待负责人裁定**）。
 
@@ -403,18 +403,18 @@ TestIter.cpp:1335  XF_ASSERT_ST(st, XF_LINALG_PRECOND_APPLIC);   // PCG 侧快�
 
 | # | 位置 | 改什么 | ABI |
 |---|---|---|---|
-| 1 | `Precond.h:116-128`（`typedef enum XfPrecondKind {` 及其**之前**的块注释位） | **裁定 29 第①处**：族能力块注释（写在枚举体**之前**）——「ILU 族（ILU0/ILUK/ILUT）**不产生对称分解** ⇒ 其 M⁻¹ 不对称 ⇒ 不得用于对称问题；对称问题上合法族为 NONE / JACOBI / IC / SA_AMG」+ **γ 的新语义**（「矩阵声明 `XF_MAT_SYMMETRIC` 时，ILU 三族在 `Create` 被拒」） | **中性**（枚举体**之前**的注释不进快照；`ilu_symmetry.md:277`） |
-| 2 | `Precond.h:214-220`（`XfPrecond_Create` 的 `@return` / `@retval`） | 补写：「矩阵声明 `XF_MAT_SYMMETRIC` 时，ILU0/ILUK/ILUT 返回 `XF_LINALG_PRECOND_APPLIC`」（**`@return` 已在 `:214-217` 提到 PRECOND_APPLIC** ⇒ **只是把适用面写具体**，不是新增码） | **中性**（文档注释不进快照；`ilu_symmetry.md:278`） |
-| 3 | `Precond.h:255-257`（`XfPrecond_Apply` 的 `@note`「ILU/ILUT 不保证 M⁻¹A 的特征落在单位圆内」旁） | **裁定 29 第③处**：补「**且 ILU 族不产生对称分解 ⇒ 其 M⁻¹ 不对称**（不得用于 PCG）」 | **中性** |
-| 4 | `Precond.h:380-381`（入口失败矩阵的 `XfPrecond_Create` 行） | **无改动**（`PRECOND_APPLIC` **已列**）⇒ 这是选它的直接收益 | **无** |
-| 5 | `Precond.h:120-122`（`XF_PRECOND_ILU0/ILUK/ILUT` 的**行内 `///<` 注释**） | ⚠ **明令禁止改动** —— 行内注释**进** ABI 快照（D-08 裁定 1；`ilu_symmetry.md:276`）⇒ 族能力说明只能写在**枚举体之前**的块注释里 | **破坏性**（若改） |
+| 1 | `Precond.h` 的 `typedef enum XfPrecondKind` 及其**之前**的族能力块注释位 | **裁定 29 第①处**：族能力块注释（写在枚举体**之前**）——「ILU 族（ILU0/ILUK/ILUT）**不产生对称分解** ⇒ 其 M⁻¹ 不对称 ⇒ 不得用于对称问题；对称问题上合法族为 NONE / JACOBI / IC / SA_AMG」+ **γ 的新语义**（「矩阵声明 `XF_MAT_SYMMETRIC` 时，ILU 三族在 `Create` 被拒」） | **中性**（枚举体**之前**的注释不进快照；`ilu_symmetry.md:277`） |
+| 2 | `Precond.h` 的 `XfPrecond_Create` `@return` / `@retval` 段 | 补写：「矩阵声明 `XF_MAT_SYMMETRIC` 时，ILU0/ILUK/ILUT 返回 `XF_LINALG_PRECOND_APPLIC`」（**`@return` 段已提到 PRECOND_APPLIC** ⇒ **只是把适用面写具体**，不是新增码） | **中性**（文档注释不进快照；`ilu_symmetry.md:278`） |
+| 3 | `Precond.h` 的 `XfPrecond_Apply` `@note`「ILU/ILUT 不保证 M⁻¹A 的特征落在单位圆内」旁 | **裁定 29 第③处**：补「**且 ILU 族不产生对称分解 ⇒ 其 M⁻¹ 不对称**（不得用于 PCG）」 | **中性** |
+| 4 | `Precond.h` 入口失败矩阵的 `XfPrecond_Create` 行 | **无改动**（`PRECOND_APPLIC` **已列**）⇒ 这是选它的直接收益 | **无** |
+| 5 | `Precond.h` 的 `XF_PRECOND_ILU0/ILUK/ILUT` **行内 `///<` 注释** | ⚠ **明令禁止改动** —— 行内注释**进** ABI 快照（D-08 裁定 1；`ilu_symmetry.md:276`）⇒ 族能力说明只能写在**枚举体之前**的块注释里 | **破坏性**（若改） |
 
 #### **B.2 `include/XF/Linalg/Iter.h`**
 
 | # | 位置 | 改什么 | ABI |
 |---|---|---|---|
-| 1 | `Iter.h:114-151`（`XfIter_Solve` 的 `@note` 段；裁定 29 第②处建议落在 `:133` 的「失败检查的顺序」之前） | 补写：「**ILU 族不适用于本族（PCG）**：M⁻¹ 不对称 ⇒ 共轭性前提不成立 ⇒ 本入口对这三族恒返 `XF_LINALG_PRECOND_APPLIC`（快失败、0 次迭代、解逐位不变）」+ **γ 的并存关系**（「`Create` 侧另有**对称声明门**（γ）：声明为 `XF_MAT_SYMMETRIC` 的矩阵上，ILU 三族**连构造都不成立** ⇒ 本条是**第二道防线**，覆盖"声明违约"的情形」） | **中性** |
-| 2 | `Iter.h:160-164`（入口失败矩阵） | **无改动**（`PRECOND_APPLIC` 已列） | **无** |
+| 1 | `Iter.h` 的 `XfIter_Solve` `@note` 段（裁定 29 第②处建议落在「失败检查的顺序」之前） | 补写：「**ILU 族不适用于本族（PCG）**：M⁻¹ 不对称 ⇒ 共轭性前提不成立 ⇒ 本入口对这三族恒返 `XF_LINALG_PRECOND_APPLIC`（快失败、0 次迭代、解逐位不变）」+ **γ 的并存关系**（「`Create` 侧另有**对称声明门**（γ）：声明为 `XF_MAT_SYMMETRIC` 的矩阵上，ILU 三族**连构造都不成立** ⇒ 本条是**第二道防线**，覆盖"声明违约"的情形」） | **中性** |
+| 2 | `Iter.h` 的入口失败矩阵（`XfIter_Solve` 行） | **无改动**（`PRECOND_APPLIC` 已列） | **无** |
 
 #### **B.3 其它公共头**
 

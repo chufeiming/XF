@@ -664,7 +664,7 @@ CPU/核数/缓存/内存/OS/编译器版本与旗串/预设名/模型校验和/�
 **明确不得判红**。
 
 ⚠ **`env.commit` 已被排除在指纹比对域外**
-（`tools/benchgate.py:178-190` 的 `FINGERPRINT_META_KEYS` 显式排除
+（`tools/benchgate.py` 的 `FINGERPRINT_META_KEYS` 符号显式排除
 `env.timestamp` / `env.commit` / `env.dirty`）⇒ ⇒ 模型版本**不得**加进
 `ENV_FINGERPRINT_KEYS`（那是环境指纹）⇒ ⇒ 应加进 **`FINGERPRINT_META_KEYS`**（比对域）
 ⇒ ⇒ 模型版本一变 ⇒ **比对域指纹变** ⇒ ⇒ 门禁能**看见**「模型变了」。

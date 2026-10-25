@@ -192,17 +192,22 @@ xf_add_library(xf_mesh SOURCES
     Mesh/Mesh/MeshValidate.cpp
     Mesh/Mesh/Stub.cpp
     Mesh/Quality/QualityDefaults.cpp
-    Mesh/Quality/Stub.cpp
+    Mesh/Quality/QualityCore.cpp
+
     Mesh/Renumber/RenumberDefaults.cpp
-    Mesh/Renumber/Stub.cpp
+    Mesh/Renumber/Renumber.cpp
+    Mesh/Renumber/RenumberGraph.cpp
+
     Mesh/Repair/RepairDefaults.cpp
     Mesh/Repair/Stub.cpp
     Mesh/Sew/Stub.cpp
     Mesh/Symmetry/SymmetryApi.cpp
     Mesh/Symmetry/SymmetryCore.cpp
-    Mesh/Topology/Stub.cpp
+    Mesh/Topology/Topology.cpp
+    Mesh/Topology/TopologyDerived.cpp
+
 )
-target_link_libraries(xf_mesh PUBLIC xf_math xf_core)
+target_link_libraries(xf_mesh PUBLIC xf_math xf_core xf_linalg)
 target_compile_definitions(xf_mesh PRIVATE XF_LAYER=3)
 # ⚠ **层内私有头的包含路径**（与 L2 `LinalgInternal.h` / L8 `SolverInternal.h` 同构范式）：
 #   `src/Mesh/Mesh/MeshInternal.h` 收容 L3 网格的族私有内部形态（`XfMeshImpl` 等）⇒
