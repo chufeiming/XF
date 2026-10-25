@@ -910,6 +910,33 @@ set(XF_TARGETS ${XF_TARGETS} xf_tests_math_pred CACHE INTERNAL "" FORCE)
 
 add_test(NAME unit_math_pred COMMAND xf_tests_math_pred)
 set_tests_properties(unit_math_pred PROPERTIES TIMEOUT 300)
+
+# ── L1 Math · 张量与主值分解单元测试（队列项 TEST-TARGET-UNREGISTERED · W3-C）──
+# ⚠ **本文件此前从未被任何 CMakeLists.txt 引用** ⇒ ⇒ 它的断言**一次都没跑过**
+#   ⇒ ⇒ 「全绿」在这条路径上**没有信息量**（本仓最贵的陷阱之一：**测试文件存在
+#   ≠ 断言跑过**；见 `24 篇 §8.1b`「门禁全绿 ≠ 能工作」在 L1 层的具体形态）。
+#   ⇒ 本次按 `xf_tests_math_pred` 的体例接线，**断言零改动**（不得顺手改测试内容）。
+# ★ **本套件锁的是 I2 的「全量」口径 canary**：静水 σ = diag(−p,−p,−p) ⇒
+#   I2 = ½(I1² − tr σ²) = 3p²（**不是 0**；静水时为 0 的是**偏差**二阶不变量 J2），
+#   且 p = 100 MPa 时三个量皆可精确表示 ⇒ **逐位精确**（口径见
+#   `include/XF/Math/Tensor.h` 与 `03 篇 §5.2`）。⇒ ⇒ 任何「把 I2 改成偏差口径」
+#   的改动会在此**立刻变红**，而不是悄悄改掉冻结契约。
+# ⚠ **库链核对**：`XfTensor_*` / `XfEigen_Symmetric3*` 全部实现于
+#   `src/Math/Tensor/Tensor.cpp`（属 `xf_math`），`xf_math` 已 PUBLIC 链 `xf_core`
+#   ⇒ ⇒ 故链 `xf_math xf_core`（与同族 `xf_tests_math` / `xf_tests_math_pred` 一致）。
+# ⚠ **规模数口径**（不得凭印象引用）：静态断言调用点 **69** 处（复算：
+#   `grep -o -E 'XF_ASSERT_[A-Z]+\(' tests/Unit/Math/TestTensor.cpp | wc -l`）；
+#   运行期断言执行数 **169** 次（复算：`ctest -R unit_math_tensor --output-on-failure`
+#   输出的 `asserts=` 行 ⇒ 实测 `asserts=169 failed=0`）。
+add_executable(xf_tests_math_tensor Unit/Math/TestTensor.cpp)
+target_link_libraries(xf_tests_math_tensor PRIVATE xf_math xf_core)
+target_include_directories(xf_tests_math_tensor PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Framework)
+set(XF_TARGETS ${XF_TARGETS} xf_tests_math_tensor CACHE INTERNAL "" FORCE)
+
+add_test(NAME unit_math_tensor COMMAND xf_tests_math_tensor)
+set_tests_properties(unit_math_tensor PROPERTIES TIMEOUT 300)
 # ── G12 门禁反例测试集：每条规则一条反例 + 一条正例 ─────────────────────────
 # ⚠ **沙箱必须落在 `${CMAKE_BINARY_DIR}` 而不是本目录**：lint.py 的 L005 对路径含
 #   `/tests/` 的文件整条豁免（测试层允许异常），沙箱若在 tests/ 下，L005 的反例
