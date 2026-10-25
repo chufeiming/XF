@@ -4593,7 +4593,7 @@
       "blockedBy": [
         "USER-INSTRUCTION"
       ],
-      "notes": "2026-10-20 23:5x 项目所有者指示「暂时不提交到远程仓库」⇒ 推送**暂缓**。⚠ 此前 GitHub 侧连续 19 次 Connection refused（rc=000，连接层不通，非 token 问题）⇒ 暂停推送与网络故障**恰好同时发生** ⇒ 但**恢复推送的条件是项目所有者指示**，不是网络恢复（网络恢复也不自动推）。⚠ token（`XF_GH_TOKEN`）仍只从**环境变量**读、**绝不落盘**；且该 token 已在对话中暴露 ⇒ 待项目所有者撤销。"
+      "notes": "2026-10-20 23:5x 项目所有者指示「暂时不提交到远程仓库」⇒ 推送**暂缓**。⚠ 此前 GitHub 侧连续 19 次 Connection refused（rc=000，连接层不通，非 token 问题）⇒ 暂停推送与网络故障**恰好同时发生** ⇒ 但**恢复推送的条件是项目所有者指示**，不是网络恢复（网络恢复也不自动推）。⚠ token（`XF_GH_TOKEN`）仍只从**环境变量**读、**绝不落盘**；且该 token 已在对话中暴露 ⇒ 待项目所有者撤销。\n\n【2026-10-25 口径注（负责人）】本项 `blockedBy` = `USER-INSTRUCTION` 是**伪 id**（语义 =「等负责人/用户指示」）⇒ ⇒ 它**永远不在 done 集合里** ⇒ ⇒ 本项因此**恒为 blocked**（这是**期望行为**，不是队列缺陷）⇒ ⇒ ⚠ **不得**把它「修成 ready」（本仓 2026-10-20 指示：**不推送远程**，解除条件是**所有者明确指示**，不是网络恢复）。"
     },
     {
       "id": "ND-ISOLATED-DEGEN",
@@ -6482,9 +6482,9 @@
     {
       "id": "S2-MESH-QUALITY",
       "title": "S2 实现·批次 3：`Mesh/Quality.h` 全部 6 个入口（`XfQuality_Defaults` `XfMesh_ElemQuality` `XfMesh_QualityStats` `XfMesh_QualityHistogram` `XfMesh_QualityMask` `XfMesh_AskNegativeJacobian`）⇒ 19 篇 S2 退出条件 2.2 网格质量检查",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
-      "owner": null,
+      "owner": "agent",
       "source": "19 篇 S2 退出条件 2.2 + 18 篇 F1-13 + 实测：6 入口全为桩",
       "owns": [
         "src/Mesh/Quality/",
@@ -6512,9 +6512,9 @@
     {
       "id": "S2-MESH-TOPOLOGY-A",
       "title": "S2 实现·批次 4：`Mesh/Topology.h` **全部 10 个入口**（`XfMesh_ElemNodes` `XfMesh_ElemType` `XfMesh_ElemFaces` `XfMesh_FaceNodes` `XfMesh_ElemEdges` `XfMesh_EdgeNodes` `XfMesh_AskEdgeAdjacency` `XfMesh_DomainNums` `XfMesh_DomainElems` `XfMesh_AskFaceAdjacency`）⇒ 22 篇 B-03「单元→节点映射」的**实现**闭合",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
-      "owner": null,
+      "owner": "agent",
       "source": "22 篇 §3.2.1 B-03（契约已闭合，**实现仍为桩**）+ 19 篇 S2 退出条件 2.1",
       "owns": [
         "src/Mesh/Topology/",
@@ -6574,9 +6574,9 @@
     {
       "id": "S2-MESH-RENUMBER",
       "title": "S2 实现·批次 5：`Mesh/Renumber.h` 全部 8 个入口（`XfRenumber_Defaults` `XfMesh_Renumber` `XfMesh_RenumberDof` `XfMesh_AskPermutation` `XfDofMap_AskPermutation` `XfMesh_AskProfile` `XfDofMap_AskDomainRange` `XfDofMap_AskProfile`）⇒ 19 篇 S2 退出条件 2.4（带宽下降 ≥2×）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
-      "owner": null,
+      "owner": "agent",
       "source": "19 篇 S2 退出条件 2.4 + 实测：8 入口全为桩",
       "owns": [
         "src/Mesh/Renumber/",
@@ -6604,9 +6604,9 @@
     {
       "id": "S2-MESH-SEW",
       "title": "S2 实现·批次 6：`Mesh/Sew.h` 全部 7 个入口（`XfSew_Defaults` `XfMesh_Sew` `XfMesh_AskSewReport` `XfMesh_AskBoundaryFaces` `XfMesh_AskFreeEdges` `XfMesh_AskFaceOrientation` `XfMesh_AskBrokenFaces`）⇒ 19 篇 S2 退出条件 2.2 网格缝合",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
-      "owner": null,
+      "owner": "agent",
       "source": "19 篇 S2 退出条件 2.2 + 实测：7 入口全为桩",
       "owns": [
         "src/Mesh/Sew/",
@@ -7134,10 +7134,8 @@
         "python3 tools/dispatch.py --check"
       ],
       "acceptCriteria": "① `hdrcheck.sh` / `syntaxcheck.sh` 的**退出码按 FAIL 计数**（不再恒 0）② 两脚本**注册进 ctest** 或**删除**并在其余文档里注明「头自包含由 CI 编译步保证」⇒ **二选一，不许留恒绿装饰**③ `run_l2.sh` 指向已不存在路径 ⇒ **修正或删除**④ 删除/改写后**全仓无残留引用**（grep 复算）⑤ 不得**静默删除**仍被引用的脚本（先查引用）",
-      "notes": "2026-10-23 由负责人登记（审计 G-9）。⚠ 与 `GATE-REGISTER-MISSING` **同属 ctest 注册面**⇒ 两者**串行**（后者先做，或由本项只改脚本、注册由前者统一做）。⚠ 反向风险：改成按 FAIL 退出后可能**环境性假红**（编译器矩阵差异）⇒ 须按平台**标 SKIP**（`24 篇 §8` 口径），**不得**标绿。\n\n**2026-10-24 裁定 252（★ 部分完成 —— 判据 ①② ✓ / ③④ ⏳ ⇒ 本项**不置 done**）**：**判据 ① 已完成**：`hdrcheck.sh` / `syntaxcheck.sh` 的退出码改按 FAIL 计数（不再恒 0）⇒ **修前恒绿已由独立复核方用 `git show HEAD:` 副本实证**（违规样本 ⇒ rc 仍 0 而输出 `FAIL=1`）⇒ **修后判别力实测**：违规 ⇒ rc=1 · 撤销 ⇒ rc=0 ⇒ **两档语义**：常规档对已登记项 rc=0 / `--strict` rc=1 ⇒ **不可用态**：扫到 0 个 ⇒ rc=2 · 非法参数 ⇒ rc=64 · 编译器缺失 ⇒ rc=2 ⇒ **自测真实性**：14/14 通过 + marker 落点文件证实为真实 CLI 子进程 + 4 类变异全被抓住。**判据 ② 已完成**：两脚本**已注册进 ctest**（`gate_verify_hdrcheck` TIMEOUT 900 · `gate_verify_syntaxcheck` 300 · `gate_verify_selftest` 300 · 整块 `if(UNIX)` 守卫 · 脚本 100644 无执行位 ⇒ 必须 `bash <脚本>` 调用）⇒ ⇒ **故不选「删除」分支**。★ **判据 ③ ④ 未完成**：`tools/verify/run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用**（`queue.json` 的 `acceptance` 命令行 · `docs/BACKLOG/README.md:188` · `D-02-linalg-sparse-three-defects.md` 三处 · `evidence/{l2_directsolve_spec,nd_isolated_degen,order_scale_grid,gate_tool_path_dependency}.md`）⇒ ⇒ ⇒ **判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ 只能修正、不能删** ⇒ ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ ⇒ **会改动 `asserts=1103 failed=0` 这条已登载的复算口径** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ ⇒ **状态 = in-flight（部分完成）**，待该批完成后结案。★ 三条低 severity 发现已登记（裁定 252 ⑤）：L1 扩展名盲区（`.H`/`.CPP` 既不扫描也不报缺口 · 仓内 0 个 ⇒ 补缺口表属**变严** · 允许 · 顺延）· L2 `syntaxcheck` 常规档覆盖面仅 2 TU · L3 诊断档旗串缺 `-ffp-contract=off`。　　🟡 **2026-10-24 负责人复算 + 口径澄清（本项仍**不结案**）**：**判据 ③ 现已满足** —— 实测 `tools/verify/run_l2.sh` 的编译行已改指**受管源码**（`src/Linalg/Sparse/Csr.cpp` · `src/Linalg/Oper/Oper.cpp` · `src/Linalg/Ordering/Ordering.cpp` · `tests/Unit/Linalg/TestSparse.cpp`）⇒ ⇒ 脚本内 `build/wip-linalg` 的命中**仅 1 处且在注释里**（`:5`）⇒ ⇒ 编译行 **0 处** ⇒ ⇒ **判据 ③ ✓**（实跑：md5 `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0` · rc=0）。★ **判据 ④ 的口径澄清（★ 不是放宽判据，是补「什么算残留引用」的定义）**：负责人实测全仓 `build/wip-linalg` 引用 **87 处**，但它们分**两类** ⇒ ⇒ ① **历史记录**（`D-10-dense-rulings.md` 裁定 252 的**原文** · `docs/DEFECTS/evidence/run_l2_fix_report.md` · `run_l2_repoint_probe.md` 等证据件里的**逐条留痕**）⇒ ⇒ ★ **不得改写**（历史变更记录行不改写）⇒ ⇒ ② **活表述**（断言「实现当前位于 `build/wip-linalg/`」的**现在时**句子）⇒ ⇒ **必须订正** ⇒ ⇒ 实测 ② 类共 **4 处**：`docs/BACKLOG/README.md` **3** 处（`:62` `:128` `:187`）+ `docs/DEFECTS/evidence/README.md` **1** 处（`:8`）⇒ ⇒ ⇒ **本项 `owns` 因此补进这 2 个文件**（否则活表述无人负责 ⇒ **登记 ≠ 豁免**）⇒ ⇒ ⚠ **`docs/BACKLOG/queue.json` 自身有 217 处路径型引用**（队列的**历史标题与 notes**）⇒ ⇒ **同样按「历史记录不改」处理**（改写队列历史 = 破坏持久记忆）⇒ ⇒ **不属本项写面**。⇒ ⇒ **本项结案条件**：① 判据 ④ 的 ② 类 4 处活表述订正完毕 ⇒ ② 复算脚本落地（给出 `文件:行` 逐条 + 分类表）⇒ ③ `dispatch --check` rc=0 ⇒ ⇒ **在此之前不置 done**。\n\n【2026-10-24 裁定 262 ⑬ · 状态订正：`in-flight` ⇒ `ready`】依据裁定 261 ① 的不变量：`in-flight` 意味着**有组员正在执行**；本项自上一波起**无在飞组员** ⇒ ⇒ 且其唯一阻塞源 `GATE-REGISTER-MISSING` **已 done** ⇒ ⇒ **依赖已全清 ⇒ 应为 `ready`（可派工）** ⇒ ⇒ 状态字段必须与盘上事实一致（**「标着在飞」不等于「真有人在飞」**）⇒ ⇒ 本项**重新进入可派池**。★ **本项仍是「部分完成」**：裁定 252 已裁判据 ①（`hdrcheck.sh`/`syntaxcheck.sh` 退出码按 FAIL 计数）与 ②（两脚本已注册进 ctest）**已完成**；★ **判据 ③ ④ 未完成** —— `tools/verify/run_l2.sh` 仍指向**已不存在**的 `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用** ⇒ ⇒ 判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ ⇒ **只能修正、不能删** ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ 会改动 `asserts=1103 failed=0` 这条**已登载的复算口径** ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ **本批的工作量就是这个收官批**。⚠ **写面**：本项 owns `tools/verify/` · `docs/BACKLOG/README.md` · `docs/DEFECTS/evidence/README.md` ⇒ ⇒ **后两份是共享面** ⇒ ⇒ 改它们时**必须在报告里声明**（负责人做写面冲突检查）⇒ ⇒ **登记 ≠ 豁免**：③ ④ 未完成 ⇒ ⇒ 本项**不得**因「①②已完成」就置 done。",
-      "blockedBy": [
-        "GATE-REGISTER-MISSING　**已关闭（2026-10-24，负责人复核 · 裁定 263 ①⑤⑧）**：交付 `tools/verify/residual_refs.sh`（**312 行** · 100644 · 新文件 · 判据④/⑤/⑦ 的复算器 + `--selftest` 四向对照）+ `tools/verify/run_l2.sh`（仓库根改由**脚本自身位置推导** · ★ **编译行与旗串逐字未动** ⇒ 输出 md5 `1155c1e67b721a7f9c3375b0d6689b6f`（1338 B · `asserts=1103 failed=0`）**不变**）+ `docs/BACKLOG/README.md`（**3 处**）与 `docs/DEFECTS/evidence/README.md`（**2 处**）活表述订正 ⇒ ⇒ **活表述 4 → 0**（复算：命中行 **79** / 处 **96** / 文件 **11** / 扫描面 **530** 个受管文件 ⇒ 与 `git grep` 的 `file:line` 集合**逐条一致**）。★ **组员的前提订正确认成立**（派工单称 `run_l2.sh` 仍指向已不存在的 `build/wip-linalg/*.cpp` ⇒ **实测不成立** ⇒ 判据③ 早已由裁定 255 ④ 完成）⇒ ⇒ 组员**先证伪前提再动手**是**正确行为**。★ **量具侧的两处负责人修正**：① 扫描段改**单次 `git grep`**（**只改算法、不改判据** ⇒ 证据 = 输出逐字相同 + rc 相同 + 自测 4/4）⇒ 耗时 **10.3–69.3 s ⇒ 2.3–5.7 s**；② `ROOT` 推导的**健壮性缺陷**（被拷到 git 仓外时解析成 `/` ⇒ **扫全盘卡死** 60 s）⇒ ⇒ 已修（拒绝执行 + 顶层根守卫 + 扫描面上界守卫 ⇒ 仓外拷贝实测 **rc=2 · 0.04 s**）。★ **门禁已由负责人注册**：`gate_verify_residual_refs` + `gate_verify_residual_refs_selftest`（`tests/CMakeLists.txt` · 只增注册行 · 不设 `SKIP_RETURN_CODE`）⇒ ⇒ **每条门禁规则有反例测试** ⇒ 可标「已验证」。⚠ **遗留（负责人已处置 · 不在本项写面）**：① `queue.json` 内 **6 个 `done` 项**的 `owns`/`readScope` 陈旧指针已由负责人订正（裁定 263 ⑥）② `docs/DEFECTS/D-01-linalg-sparse-crash.md` 的**状态行活表述**已由负责人订正（裁定 263 ②③）③ 未跟踪残留 `build/wip-linalg/` **保留不删**（不可逆 ⇒ 保留给用户裁定 · 裁定 263 ⑦）。"
-      ]
+      "notes": "2026-10-23 由负责人登记（审计 G-9）。⚠ 与 `GATE-REGISTER-MISSING` **同属 ctest 注册面**⇒ 两者**串行**（后者先做，或由本项只改脚本、注册由前者统一做）。⚠ 反向风险：改成按 FAIL 退出后可能**环境性假红**（编译器矩阵差异）⇒ 须按平台**标 SKIP**（`24 篇 §8` 口径），**不得**标绿。\n\n**2026-10-24 裁定 252（★ 部分完成 —— 判据 ①② ✓ / ③④ ⏳ ⇒ 本项**不置 done**）**：**判据 ① 已完成**：`hdrcheck.sh` / `syntaxcheck.sh` 的退出码改按 FAIL 计数（不再恒 0）⇒ **修前恒绿已由独立复核方用 `git show HEAD:` 副本实证**（违规样本 ⇒ rc 仍 0 而输出 `FAIL=1`）⇒ **修后判别力实测**：违规 ⇒ rc=1 · 撤销 ⇒ rc=0 ⇒ **两档语义**：常规档对已登记项 rc=0 / `--strict` rc=1 ⇒ **不可用态**：扫到 0 个 ⇒ rc=2 · 非法参数 ⇒ rc=64 · 编译器缺失 ⇒ rc=2 ⇒ **自测真实性**：14/14 通过 + marker 落点文件证实为真实 CLI 子进程 + 4 类变异全被抓住。**判据 ② 已完成**：两脚本**已注册进 ctest**（`gate_verify_hdrcheck` TIMEOUT 900 · `gate_verify_syntaxcheck` 300 · `gate_verify_selftest` 300 · 整块 `if(UNIX)` 守卫 · 脚本 100644 无执行位 ⇒ 必须 `bash <脚本>` 调用）⇒ ⇒ **故不选「删除」分支**。★ **判据 ③ ④ 未完成**：`tools/verify/run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用**（`queue.json` 的 `acceptance` 命令行 · `docs/BACKLOG/README.md:188` · `D-02-linalg-sparse-three-defects.md` 三处 · `evidence/{l2_directsolve_spec,nd_isolated_degen,order_scale_grid,gate_tool_path_dependency}.md`）⇒ ⇒ ⇒ **判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ 只能修正、不能删** ⇒ ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ ⇒ **会改动 `asserts=1103 failed=0` 这条已登载的复算口径** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ ⇒ **状态 = in-flight（部分完成）**，待该批完成后结案。★ 三条低 severity 发现已登记（裁定 252 ⑤）：L1 扩展名盲区（`.H`/`.CPP` 既不扫描也不报缺口 · 仓内 0 个 ⇒ 补缺口表属**变严** · 允许 · 顺延）· L2 `syntaxcheck` 常规档覆盖面仅 2 TU · L3 诊断档旗串缺 `-ffp-contract=off`。　　🟡 **2026-10-24 负责人复算 + 口径澄清（本项仍**不结案**）**：**判据 ③ 现已满足** —— 实测 `tools/verify/run_l2.sh` 的编译行已改指**受管源码**（`src/Linalg/Sparse/Csr.cpp` · `src/Linalg/Oper/Oper.cpp` · `src/Linalg/Ordering/Ordering.cpp` · `tests/Unit/Linalg/TestSparse.cpp`）⇒ ⇒ 脚本内 `build/wip-linalg` 的命中**仅 1 处且在注释里**（`:5`）⇒ ⇒ 编译行 **0 处** ⇒ ⇒ **判据 ③ ✓**（实跑：md5 `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0` · rc=0）。★ **判据 ④ 的口径澄清（★ 不是放宽判据，是补「什么算残留引用」的定义）**：负责人实测全仓 `build/wip-linalg` 引用 **87 处**，但它们分**两类** ⇒ ⇒ ① **历史记录**（`D-10-dense-rulings.md` 裁定 252 的**原文** · `docs/DEFECTS/evidence/run_l2_fix_report.md` · `run_l2_repoint_probe.md` 等证据件里的**逐条留痕**）⇒ ⇒ ★ **不得改写**（历史变更记录行不改写）⇒ ⇒ ② **活表述**（断言「实现当前位于 `build/wip-linalg/`」的**现在时**句子）⇒ ⇒ **必须订正** ⇒ ⇒ 实测 ② 类共 **4 处**：`docs/BACKLOG/README.md` **3** 处（`:62` `:128` `:187`）+ `docs/DEFECTS/evidence/README.md` **1** 处（`:8`）⇒ ⇒ ⇒ **本项 `owns` 因此补进这 2 个文件**（否则活表述无人负责 ⇒ **登记 ≠ 豁免**）⇒ ⇒ ⚠ **`docs/BACKLOG/queue.json` 自身有 217 处路径型引用**（队列的**历史标题与 notes**）⇒ ⇒ **同样按「历史记录不改」处理**（改写队列历史 = 破坏持久记忆）⇒ ⇒ **不属本项写面**。⇒ ⇒ **本项结案条件**：① 判据 ④ 的 ② 类 4 处活表述订正完毕 ⇒ ② 复算脚本落地（给出 `文件:行` 逐条 + 分类表）⇒ ③ `dispatch --check` rc=0 ⇒ ⇒ **在此之前不置 done**。\n\n【2026-10-24 裁定 262 ⑬ · 状态订正：`in-flight` ⇒ `ready`】依据裁定 261 ① 的不变量：`in-flight` 意味着**有组员正在执行**；本项自上一波起**无在飞组员** ⇒ ⇒ 且其唯一阻塞源 `GATE-REGISTER-MISSING` **已 done** ⇒ ⇒ **依赖已全清 ⇒ 应为 `ready`（可派工）** ⇒ ⇒ 状态字段必须与盘上事实一致（**「标着在飞」不等于「真有人在飞」**）⇒ ⇒ 本项**重新进入可派池**。★ **本项仍是「部分完成」**：裁定 252 已裁判据 ①（`hdrcheck.sh`/`syntaxcheck.sh` 退出码按 FAIL 计数）与 ②（两脚本已注册进 ctest）**已完成**；★ **判据 ③ ④ 未完成** —— `tools/verify/run_l2.sh` 仍指向**已不存在**的 `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用** ⇒ ⇒ 判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ ⇒ **只能修正、不能删** ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ 会改动 `asserts=1103 failed=0` 这条**已登载的复算口径** ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ **本批的工作量就是这个收官批**。⚠ **写面**：本项 owns `tools/verify/` · `docs/BACKLOG/README.md` · `docs/DEFECTS/evidence/README.md` ⇒ ⇒ **后两份是共享面** ⇒ ⇒ 改它们时**必须在报告里声明**（负责人做写面冲突检查）⇒ ⇒ **登记 ≠ 豁免**：③ ④ 未完成 ⇒ ⇒ 本项**不得**因「①②已完成」就置 done。\n\n【2026-10-25 队列数据缺陷订正（负责人）】本项 `blockedBy` 数组内**混入了整段 notes 文本**（2000+ 字符）⇒ ⇒ 那是**上一轮拼接器的残留**，不是 id ⇒ ⇒ 已剔除 ⇒ 保留的真实 blocker = `GATE-REGISTER-MISSING`（已 done）⇒ ⇒ 本项 `done` 状态不受影响。",
+      "blockedBy": []
     },
     {
       "id": "GATE-UNIMPLSCAN-U000",
@@ -8429,7 +8427,7 @@
     {
       "id": "DOC-LINE-REF-STALE",
       "title": "订正：全仓 **1364 处**头文件行号引用**陈旧**（**自始误引 936** + **活指针漂移 428**）⇒ ⇒ 分批（按文档 / 按目标头）⇒ ⚠ **936 的订正候选不唯一**（断言文本多处出现）⇒ ⇒ 只能给**实测候选集** ⇒ ⇒ **人工择一**",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": "agent",
       "source": "D-10 裁定 184（头文件行号引用普查）",
@@ -8467,7 +8465,7 @@
     {
       "id": "GATE-BENCHGATE-STATUS-FAILOPEN",
       "title": "benchgate 脏树采集的 fail-open（git status 失败 ⇒ 报「干净」）+ 重命名形态漏判",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 1,
       "owner": "待派工",
       "source": "docs/DEFECTS/evidence/nv_ledger_unify.md 同批核查 · 队列项 GATE-BENCHGATE-DIRTY-PATH-TRUNCATION 的 notes（负责人实测裁定）",
@@ -8489,7 +8487,7 @@
     {
       "id": "COV-STAT-CONSISTENCY",
       "title": "加门禁：正本「进度事实源」的数值自洽（18 篇 §16.1 统计 vs 全表逐行实测）＋ 16 篇 §4.1.1「测试实现」列完整性",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": "待派工",
       "source": "队列项 NV-UNIFY-APPLY-PLAN 的 notes（负责人本轮发现的事实源自洽缺口）",
@@ -8512,7 +8510,7 @@
     {
       "id": "TEST-ORPHAN-CENSUS",
       "title": "把「tests/ 侧孤儿 .cpp 普查」从临时脚本提到 tools/ 并注册进 ctest（防「写好但从未编译」再发生）",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 2,
       "owner": "待派工",
       "source": "队列项 TEST-TARGET-UNREGISTERED 的 notes（组员遗留 + 负责人认可）",
@@ -8536,7 +8534,7 @@
     {
       "id": "ENC-TEXT-EXT-WHITELIST",
       "title": "enccheck 的 TEXT_EXTS 白名单漏 45 个文本文件（含 429 KB 行号索引 .tsv）⇒ 编码判据覆盖面不足",
-      "status": "ready",
+      "status": "in-flight",
       "priority": 3,
       "owner": "待派工",
       "source": "队列项 ENC-C0-CONTROL-CHAR 的 notes（负责人复核时发现的覆盖面缺口）",
@@ -8637,7 +8635,7 @@
       "id": "BEAM2-VTABLE-IMPL",
       "title": "梁单元**可解面**：`XF_ELEM_BEAM2` 的 vtable 注册 + 提案 §6 的 BM-1…BM-6 判据落单测",
       "priority": 2,
-      "status": "ready",
+      "status": "in-flight",
       "owns": [
         "src/Elem/Beam/BeamCore.cpp",
         "src/Elem/Beam/BeamVTable.cpp",
@@ -8659,7 +8657,8 @@
         "python3 tools/abi.py --check --root .",
         "python3 tools/prose_matrix_check.py --root .",
         "ctest --test-dir build/dev --output-on-failure"
-      ]
+      ],
+      "owner": "agent"
     },
     {
       "id": "ELEM-DOF-WIDTH-VOCAB",
