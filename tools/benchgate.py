@@ -107,6 +107,23 @@
 #                    ④ 负载档**不进**环境指纹（否则整轮 ENV_CHANGED ⇒ 新档虚设）；
 #                    ⑤ 自检新增对照 ⑨（异档 ⇒ 判黄）与 ⑩（同档 ⇒ 判红）
 #                    + ① 的「负载档字段已写入」断言 ⇒ 断言总数 17 ⇒ **25**。
+#      2026-10-25  rev5  **脏树路径解析修复**（队列项
+#                    `GATE-BENCHGATE-DIRTY-PATH-TRUNCATION`；**判定规则一条未改**）：
+#                    ① **缺陷**：`collect_git` 用 `.strip()` 裁 `git status
+#                       --porcelain` 的输出 ⇒ 吃掉**首行的前导空格** ⇒ 随后的
+#                       `ln[3:]` **少切一个字符** ⇒ ⇒ **首个脏文件的路径丢掉
+#                       首字母** ⇒ ⇒ 若该文件在 `src/`/`include/` 下 ⇒
+#                       `env.dirty_measured` **误报 `clean`** ⇒ 脏树归因失真。
+#                       ⚠ **仓内既有证据**：`docs/BENCH/current-bench.txt` 的
+#                       `env.dirty = dirty: ocs/BENCH/flops-model.txt` ⇒ 真值
+#                       `docs/BENCH/flops-model.txt`（首字母 `d` 被吃掉）。
+#                    ② **修法**：`git_raw()` 取**原文**、`git()` 只服务
+#                       `rev-parse`；`status` 的行**只去行尾**（`rstrip`）⇒
+#                       行首的状态码空格原样保留 ⇒ 路径完整。
+#                    ③ **判定口径未放松**：`dirty_measured` 的判定条件
+#                       （`src/` + `include/` 前缀）**一字未改**。
+#                    ④ **自检新增对照 ⑪⑫⑬**（阳性 + 两条阴性）⇒ 断言总数
+#                       25 ⇒ **32**。
 #      2026-10-23  rev3  ③ 的**判别力加固**（**判定规则仍未改**）：新增断言
 #                    「挂钟类红项里至少有一条引用的『基线 <num> ms』= 被篡改后
 #                    的 best_ms（相对误差 ≤ 1e-3）」⇒ ⇒ 排除「永远判红的门禁
@@ -600,7 +617,19 @@ def collect_git(root, need_status=True):
       判定**零影响** ⇒ `--check` 跳过（**`--accept` 写基线时仍然完整记录**
       ⇒ 基线里的归因信息不丢）。⚠ **这是采集侧的成本优化，不是判据变更**。
     """
-    def git(*args):
+    def git_raw(*args):
+        """⇒ stdout **原文**（失败 ⇒ None）。
+
+        ⚠ **不得**在这里裁剪前导空白：`git status --porcelain` 的行首两格是
+          **状态码**（`XY PATH`）⇒ 「工作树已改、暂存区未改」= ` M <path>`
+          （**X 位是空格**）⇒ 这是**最常见**的脏树形态 ⇒ 裁掉行首空格 ⇒
+          随后的 `ln[3:]` **少切一个字符** ⇒ ⇒ **路径丢掉首字母** ⇒ ⇒ 若该
+          文件在 `src/` / `include/` 下 ⇒ `env.dirty_measured` **误报
+          `clean`** ⇒ ⇒ 脏树归因失真。
+          （仓内实测证据：`docs/BENCH/current-bench.txt` 里
+          `env.dirty = dirty: ocs/BENCH/flops-model.txt` ⇒ 真值是
+          `docs/BENCH/flops-model.txt` ⇒ 首字母 `d` 被吃掉。）
+        """
         try:
             # ⚠ `core.quotepath=false`：否则 git 把非 ASCII 路径转义成八进制
             #   （实测 `"txt/XF/18_\345\212\237..."`）⇒ 元数据不可读。
@@ -608,16 +637,26 @@ def collect_git(root, need_status=True):
                 ["git", "-C", str(root), "-c", "core.quotepath=false"] + list(args),
                 capture_output=True, text=True, timeout=60)
         except (OSError, subprocess.SubprocessError):
-            return ""
-        return out.stdout.strip() if out.returncode == 0 else ""
+            return None
+        return out.stdout if out.returncode == 0 else None
+
+    def git(*args):
+        """⇒ 裁掉首尾空白的输出（**只**用于 `rev-parse` 这类单值输出）。"""
+        raw = git_raw(*args)
+        return "" if raw is None else raw.strip()
 
     commit = git("rev-parse", "HEAD")
     if not need_status:
         return commit or "unknown", "(未采集：--check 不比对脏树)", "(未采集：--check 不比对脏树)"
-    status = git("status", "--porcelain")
+    status = git_raw("status", "--porcelain")
+    if status is None:
+        status = ""
     if not commit:
         return "unknown", "unknown", "unknown"
-    files = [ln[3:] for ln in status.splitlines() if len(ln) > 3]
+    # ⚠ **只去行尾**（`rstrip`）⇒ **行首的状态码空格必须原样保留**
+    #   ⇒ `ln[3:]` 切掉的正是 `XY ` 三格 ⇒ ⇒ 路径**完整**（首字母不丢）。
+    lines = [raw.rstrip() for raw in status.splitlines()]
+    files = [ln[3:] for ln in lines if len(ln) > 3]
     measured_dirty = [f for f in files
                       if f.startswith("src/") or f.startswith("include/")]
     listed = ", ".join(sorted(files)[:8])
@@ -1232,6 +1271,41 @@ def _wall_refs_tampered_best_ms(wall_lines, tampered_best_ms, tol=1e-3):
     return hits
 
 
+#: 脏树解析对照（⑪⑫⑬）用的**探针文件**（相对探针仓根）
+DIRTY_PROBE_SRC = "src/bench_probe.cpp"
+DIRTY_PROBE_INC = "include/probe.h"
+DIRTY_PROBE_DOC = "docs/note.md"
+
+
+def make_dirty_probe_repo(base):
+    """在 `base` 下造一个**独立 git 仓**并提交三个探针文件 ⇒ 返回仓路径。
+
+    ⚠ **不得在主树里制造真实脏文件**（主树在采集基线时必须保持可归因）⇒
+      ⇒ 对照一律在**临时目录**里造 ⇒ ⇒ 主树的 `git status` 读数不受影响。
+    ⚠ 探针文件**必须先提交**（`git add` + `commit`）⇒ ⇒ 随后的「只改工作树、
+      **不** `git add`」得到的状态码是 ` M <path>`（**X 位是空格**）⇒ ⇒
+      正是旧实现 `.strip()` 会吃掉行首空格的**最常见**形态 ⇒ ⇒ 阳性对照
+      才有判别力（不是恒真断言）。
+    """
+    repo = pathlib.Path(base) / "dirty-probe-repo"
+    for sub in ("src", "include", "docs"):
+        (repo / sub).mkdir(parents=True, exist_ok=True)
+    (repo / DIRTY_PROBE_SRC).write_text(
+        "int xf_bench_probe(){return 0;}\n", encoding="utf-8")
+    (repo / DIRTY_PROBE_INC).write_text("#pragma once\n", encoding="utf-8")
+    (repo / DIRTY_PROBE_DOC).write_text("probe note\n", encoding="utf-8")
+
+    def g(*args):
+        subprocess.run(["git", "-C", str(repo)] + list(args), check=True,
+                       capture_output=True)
+    g("init", "-q")
+    g("add", "-A")
+    g("-c", "user.name=benchgate-selftest",
+      "-c", "user.email=benchgate-selftest@example.invalid",
+      "-c", "commit.gpgsign=false", "commit", "-qm", "init")
+    return repo
+
+
 def selftest(args, binary, manifest, root, build_dir, baseline,
              peak_basis="unknown", build_identity=""):
     """跑一遍**阳性对照 + 阴性对照** ⇒ 返回 True/False。
@@ -1265,6 +1339,16 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
          ⇒ 必须**照常判红**：rc = 1、挂钟类红项非空、**无**「不可比」黄项
          ⇒ ⇒ ★ ⑨⑩ **两份基线只差负载档字段** ⇒ ⇒ 这对对照**只隔离了
            「负载档」这一个变量** ⇒ ⇒ 证明结果的分叉**确实**由负载档决定。
+      ⑪ **脏树路径解析（阳性对照）**：在**临时目录**造独立 git 仓 ⇒ 提交
+         探针文件 ⇒ 只改工作树（**不** `git add`）⇒ `git status --porcelain`
+         首行 = ` M src/bench_probe.cpp`（**X 位是空格**）⇒ `env.dirty` 与
+         `env.dirty_measured` 必须报出**含首字母**的完整路径 ⇒ ⇒ 钉住
+         「`git status` 的行首空格是**状态码**、不得被裁掉」。
+      ⑫ **干净树（阴性对照）**：同一探针仓恢复干净 ⇒ `env.dirty` 与
+         `env.dirty_measured` **都**必须是 `clean` ⇒ ⇒ 钉住「不是一律报 dirty」。
+      ⑬ **脏文件在 `docs/` 下（阴性对照）**：`env.dirty` 必须列出该文件，
+         但 `env.dirty_measured` 仍必须是 `clean` ⇒ ⇒ 钉住「measured 的口径
+         = 只看 `src/` + `include/`」**未被放松**（判据只许变严）。
 
     ⚠ **为什么对照组用「当场重生成的基线」而不是仓库里那份**：本宿主是共享的
       WSL2 虚拟机，机器负载逐时变化 ⇒ 仓库里那份基线与「此刻」的读数之间可能
@@ -1481,6 +1565,53 @@ def selftest(args, binary, manifest, root, build_dir, baseline,
               ("未命中：⑩ 的挂钟类红项里没有任何一条引用了被篡改后的 best_ms"
                f"（挂钟类红项 {len(wall10)} 条）"
                + ("：" + " | ".join(wall10)[:180] if wall10 else "")))
+
+        # ── ⑪⑫⑬ 脏树路径解析（阳性对照 + 两条阴性对照）──────────────────
+        # ⚠ **量具自证**：⑪ 的样本是**已知有缺陷的形态**（首行 ` M <path>`，
+        #   X 位是空格）⇒ 旧实现（`.strip()` 吞掉行首空格）必然把它判失败 ⇒
+        #   ⇒ 该对照有**判别力**（不是恒真断言）。
+        # ⚠ **探针仓在临时目录**（`make_dirty_probe_repo`）⇒ **不在主树里制造
+        #   真实脏文件**（主树此刻必须保持可归因）。
+        print("[selftest] ⑪ 脏树解析：首个脏文件在 src/ 下（工作树已改·未暂存）"
+              "⇒ 期望报出**含首字母**的完整路径……", flush=True)
+        probe = None
+        try:
+            probe = make_dirty_probe_repo(tmpdir)
+        except (OSError, subprocess.SubprocessError) as exc:
+            check("⑪脏树探针仓可建立（临时目录里的独立 git 仓）", True, False,
+                  f"建仓失败：{exc}")
+        if probe is not None:
+            # ⑪ 阳性：只改工作树、**不** `git add` ⇒ 首行 = ` M <path>`
+            (probe / DIRTY_PROBE_SRC).write_text(
+                "int xf_bench_probe(){return 1;}\n", encoding="utf-8")
+            _c1, dirty_a, measured_a = collect_git(probe)
+            check("⑪脏树在 src/ 下 ⇒ env.dirty_measured 报出**含首字母**的完整路径",
+                  "dirty: src/bench_probe.cpp", measured_a,
+                  f"env.dirty={dirty_a!r}")
+            check("⑪env.dirty 也报出完整路径（首字母未被吃掉）",
+                  "dirty: src/bench_probe.cpp", dirty_a,
+                  f"env.dirty_measured={measured_a!r}")
+            check("⑪env.dirty 不是截断形态（首字母被吃掉 ⇒ 判失败）", True,
+                  dirty_a != "dirty: rc/bench_probe.cpp", f"env.dirty={dirty_a!r}")
+            # ⑫ 阴性：干净树 ⇒ 两个字段都必须是 clean（⇒ 证明不是「一律报 dirty」）
+            subprocess.run(["git", "-C", str(probe), "checkout", "--",
+                            DIRTY_PROBE_SRC], check=True, capture_output=True)
+            _c2, dirty_b, measured_b = collect_git(probe)
+            check("⑫干净树 ⇒ env.dirty = clean", "clean", dirty_b)
+            check("⑫干净树 ⇒ env.dirty_measured = clean（不得「一律报 dirty」）",
+                  "clean", measured_b)
+            # ⑬ 阴性：脏文件在 docs/ 下 ⇒ env.dirty 必须列出它，
+            #     但 env.dirty_measured 仍必须是 clean
+            #     （⇒ 钉住 measured 的口径 = 只看 src/ + include/，**未被放松**）
+            (probe / DIRTY_PROBE_DOC).write_text("probe note changed\n",
+                                                 encoding="utf-8")
+            _c3, dirty_c, measured_c = collect_git(probe)
+            check("⑬脏文件在 docs/ 下 ⇒ env.dirty 列出完整路径",
+                  "dirty: docs/note.md", dirty_c,
+                  f"env.dirty_measured={measured_c!r}")
+            check("⑬脏文件在 docs/ 下 ⇒ env.dirty_measured 仍为 clean"
+                  "（measured 口径 = src/+include/，**未放松**）", "clean",
+                  measured_c, f"env.dirty={dirty_c!r}")
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
