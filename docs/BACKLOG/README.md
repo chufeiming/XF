@@ -236,3 +236,51 @@ python3 tools/dispatch.py --claim    # 取下一项并标记 in-flight（写回�
 （`docs/DEFECTS/README.md` 经验 4 的**互斥证明法**），再问「实现错在哪」。
 确需改判据时，由主窗口**裁定并落进 `docs/DEFECTS/`**（连同依据与反向风险），
 再同步到测试。
+
+## 10. 停机点记录（常驻开发停机 ⇒ 续派入口）
+
+### 10.1 2026-10-26 00:00 · 第一轮常驻开发停机
+
+**停机指令**：所有者指示「10 月 26 日 00:00 后停止常驻开发」⇒ ⇒ **自该时刻起**
+**不再派工、不再推进新批次**（`dispatch.py --next` 暂停取用）⇒ ⇒ **收口交付**仍照做完
+（提交 + 推送 + 队列/台账对齐）⇒ ⇒ **停机 ≠ 丢弃在飞产出**。
+
+**停机时的仓内状态（事实源）**：
+- `HEAD` = 收口提交（Wave 1 绿集批）；远程 = `https://github.com/chufeiming/XF.git`。
+- **队列**：326 项 = `done` 302 / `blocked` 14 / `ready` 10 / **`in-flight` 0**
+  ⇒ ⇒ **无在飞项**（`done` 是交付断言，不是登记 ⇒ 全部有负责人独立复现背书）。
+- **门禁**：11 道全 `rc=0`（`lint` / `plancheck` / `depscan` / `enccheck` / `covstat` /
+  `deadopts` / `ghostapi` / `orphan_src` / `test_orphan_census` / `abi` / `dispatch` / `gen_stub`）。
+- **单测**：`ctest -R '^unit_'` = **57/57 通过**；构建 **0 错 0 警**。
+
+### 10.2 ★ 续派前的**强制第一步**：取回被隔离的产出（否则永久丢失）
+
+**裁定 269「排除批」**把两个**未验收**的族**可恢复地隔离**到
+`build/lead/quarantine/wave1-unverified-20261025/`（**在 `.gitignore` 内 ⇒ 不入库**）：
+
+| 族 | 隔离件 | 停机时的实测状态 | 下一轮第一步 |
+|---|---|---|---|
+| **梁单元** | `src/Elem/Beam/{BeamCore.cpp,BeamVTable.cpp}` + `tests/Unit/Elem/TestBeam.cpp` | `asserts=173 failed=14`；`ghostapi` 9 处 + `deadopts` 2 处 ⇒ **全红** | 先修 `ghostapi`（7 个 `XfBeam_*` 槽位实现收进**族内私有头**或匿名命名空间 ⇒ 消「反向幽灵」+「散落接缝声明」）与 `deadopts`（`BuildFrame` 真读 `dim`/`thick`，或如实声明「本入口不消费」⇒ **不得**靠改判据消）⇒ 再查多单元装配的**负挠度**根因 |
+| **网格缝合** | `src/Mesh/Sew/Sew.cpp` + `tests/Unit/Mesh/TestSew.cpp` | lane **零交付报告**（`task_output` 全程 0 字节）⇒ 未达交付断言 | 取回 ⇒ 在**隔离副本**里自跑断言 ⇒ 再进集成批 |
+
+⚠ **`build/` 会被清理** ⇒ ⇒ **隔离件不是长期存储** ⇒ ⇒ **续派前必须先取回**
+（或立即把隔离件移出 `build/` 另存）⇒ ⇒ 否则**永久丢失**。
+
+### 10.3 下一轮的取用入口（照旧，不新增机制）
+
+```bash
+python3 tools/dispatch.py --status   # 看队列（ready 10 / blocked 14）
+python3 tools/dispatch.py --next     # 取下一项 + 生成带读范围限制的派工 brief
+```
+
+**建议的下一批顺序**（依据：依赖方向 + 断点完备度）：
+1. `ELEM-BEAM-CONTRACT-BATCH`（**公共面窗口** · 梁族与缝合族的**共同前置**）
+   ⇒ ⇒ **须安静窗口独占**（不与任何公共面变更同窗）。
+2. `BEAM-ELEM-MATRIX` + `BEAM-MULTIELEM-SOLVE`（§17 已拆批 · 写面不重叠 ⇒ 可并行）
+   ⇒ ⇒ **共用「块路径 ≡ 稠密路径」判别器**；若在对侧发现缺陷 ⇒ **必须停下报告**。
+3. `S2-MESH-SEW`（取回隔离件后重派）。
+4. `PUBLIC-FIELDSET-ENUM`（**另一条公共面窗口** · 与第 1 项**不得同窗**）。
+5. `COV-ANCHOR-APPLY`（`●` 档位的全局解锁条件 · 18 篇锚列仍是 183 个死引用）。
+
+⚠ **并发上限 = `child_task_limit`（实测 10）**；唯一事实源 = `queue.json` 的 `policy.maxParallel`
+（`docs/BACKLOG/README.md` **§9 R5** 处的旧记 4 已于 2026-10-25 订正为 10）。
