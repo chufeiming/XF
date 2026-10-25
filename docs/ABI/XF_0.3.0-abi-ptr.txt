@@ -1,0 +1,190 @@
+# XF 指针字段门禁基线（G-ABI-PTR）· 版本 0.3.0
+# 由 `python3 tools/abi_ptr.py --accept` 生成；**请勿手工编辑**。
+# 记录内容：公共结构体**指针字段**槽位的「存在性 · 序号 · 指针类别」。
+# ⚠ **不记绝对宽度**（sizeof / 指针宽度 / 成员字节偏移）：XF 的 `structSize`
+#   已由宿主按 `sizeof` 校验 ⇒ 记宽度会在 32 位构建上造成**假红**；本基线记
+#   **成员序号**（源码级量，与位宽无关）而不记字节偏移（平台级量）。
+# include/XF/Comp/Registry.h
+P XfRegEntry.name slot=5 kind=const char
+P XfRegEntry.provider slot=6 kind=const char
+P XfRegEntry.handle slot=7 kind=const void
+# include/XF/Core/Mem.h
+P XfMemHost.alloc slot=1 kind=fnptr:XfAllocFn
+P XfMemHost.free slot=2 kind=fnptr:XfFreeFn
+P XfMemHost.ctx slot=3 kind=void
+# include/XF/Elem/ElemKernel.h
+P XfElemGeom.gp slot=6 kind=const XfElemPoint
+P XfElemGeom.thick slot=7 kind=const double
+P XfElemGeom.dir slot=8 kind=const double
+P XfElemGeom.section slot=9 kind=const void
+P XfElemVtable.info slot=5 kind=const XfElemInfo
+P XfElemVtable.caps slot=6 kind=const XfElemCaps
+P XfElemVtable.ctx slot=7 kind=void
+P XfElemVtable.shapeEval slot=8 kind=fnptr:XfElemShapeEvalFn
+P XfElemVtable.shapeGrad slot=9 kind=fnptr:XfElemShapeGradFn
+P XfElemVtable.stiffness slot=10 kind=fnptr:XfElemStiffnessFn
+P XfElemVtable.internalForce slot=11 kind=fnptr:XfElemInternalForceFn
+P XfElemVtable.mass slot=12 kind=fnptr:XfElemMassFn
+P XfElemVtable.damping slot=13 kind=fnptr:XfElemDampingFn
+P XfElemVtable.transport slot=14 kind=fnptr:XfElemTransportFn
+P XfElemVtable.gaussOutput slot=15 kind=fnptr:XfElemGaussOutputFn
+P XfElemVtable.nodalOutput slot=16 kind=fnptr:XfElemNodalOutputFn
+P XfElemVtable.hourglass slot=17 kind=fnptr:XfElemHourglassFn
+P XfElemVtable.lockingElim slot=18 kind=fnptr:XfElemLockingElimFn
+P XfElemVtable.midSurface slot=19 kind=fnptr:XfElemMidSurfaceFn
+P XfElemVtable.layerDecomp slot=20 kind=fnptr:XfElemLayerDecompFn
+# include/XF/Elem/Eval.h
+P XfElemPlan.vt slot=8 kind=const XfElemVtable
+P XfElemPlan.shapeEval slot=9 kind=fnptr:XfElemShapeEvalFn
+P XfElemPlan.shapeGrad slot=10 kind=fnptr:XfElemShapeGradFn
+P XfElemPlan.stiffness slot=11 kind=fnptr:XfElemStiffnessFn
+P XfElemPlan.internalForce slot=12 kind=fnptr:XfElemInternalForceFn
+P XfElemPlan.mass slot=13 kind=fnptr:XfElemMassFn
+P XfElemPlan.damping slot=14 kind=fnptr:XfElemDampingFn
+P XfElemPlan.transport slot=15 kind=fnptr:XfElemTransportFn
+P XfElemPlan.gaussOutput slot=16 kind=fnptr:XfElemGaussOutputFn
+P XfElemPlan.nodalOutput slot=17 kind=fnptr:XfElemNodalOutputFn
+P XfElemPlan.hourglass slot=18 kind=fnptr:XfElemHourglassFn
+P XfElemPlan.lockingElim slot=19 kind=fnptr:XfElemLockingElimFn
+P XfElemPlan.midSurface slot=20 kind=fnptr:XfElemMidSurfaceFn
+P XfElemPlan.layerDecomp slot=21 kind=fnptr:XfElemLayerDecompFn
+P XfEvalOut.matCtx slot=8 kind=const void
+P XfEvalOut.state slot=9 kind=const void
+P XfEvalOut.field slot=10 kind=const void
+P XfEvalOut.shape slot=12 kind=double
+P XfEvalOut.grad slot=13 kind=double
+P XfEvalOut.mat slot=14 kind=double
+P XfEvalOut.thickOut slot=15 kind=double
+P XfEvalOut.gpOut slot=16 kind=void
+P XfEvalOut.nodal slot=17 kind=void
+# include/XF/Field/Boundary.h
+P XfBoundarySpec.ids slot=4 kind=const int64_t
+# include/XF/Field/DofReorder.h
+P XfDofPerm.perm slot=7 kind=const int64_t
+P XfDofPerm.permInv slot=8 kind=const int64_t
+P XfDofSubset.forward slot=7 kind=const int64_t
+P XfDofSubset.inverse slot=8 kind=const int64_t
+P XfDofWeights.rowPtr slot=4 kind=const int64_t
+P XfDofWeights.col slot=5 kind=const int64_t
+P XfDofWeights.val slot=6 kind=const double
+# include/XF/Form/Assembly.h
+P XfAssemblyDesc.mesh slot=6 kind=const XfMesh
+# include/XF/IO/Stream.h
+P XfStreamVtable.ctx slot=2 kind=void
+P XfStreamVtable.read slot=3 kind=fnptr:XfStreamReadFn
+P XfStreamVtable.write slot=4 kind=fnptr:XfStreamWriteFn
+P XfStreamVtable.seek slot=5 kind=fnptr:XfStreamSeekFn
+P XfStreamVtable.close slot=6 kind=fnptr:XfStreamCloseFn
+# include/XF/Linalg/Backend.h
+P XfBackendDesc.name slot=5 kind=const char
+P XfBackendDesc.provider slot=6 kind=const char
+P XfBackendDesc.caps slot=7 kind=const XfBackendCaps
+P XfBackendDesc.ctx slot=8 kind=void
+P XfBackendDesc.factorize slot=9 kind=fnptr:XfBackendFactorizeFn
+P XfBackendDesc.solve slot=10 kind=fnptr:XfBackendSolveFn
+P XfBackendDesc.estimateBytes slot=11 kind=fnptr:XfBackendMemFn
+P XfBackendDesc.release slot=12 kind=fnptr:XfBackendReleaseFn
+P XfBackendPlugin.provider slot=5 kind=const char
+P XfBackendPlugin.backends slot=6 kind=const XfBackendDesc
+# include/XF/Linalg/Ordering.h
+P XfOrderingOpts.externalDeg slot=3 kind=const int32_t
+# include/XF/Linalg/Precond.h
+P XfPrecondVtable.ctx slot=5 kind=void
+P XfPrecondVtable.build slot=6 kind=fnptr:XfPrecondBuildFn
+P XfPrecondVtable.apply slot=7 kind=fnptr:XfPrecondApplyFn
+P XfPrecondVtable.refactor slot=8 kind=fnptr:XfPrecondRefactorFn
+P XfPrecondVtable.memBytes slot=9 kind=fnptr:XfPrecondMemFn
+P XfPrecondVtable.release slot=10 kind=fnptr:XfPrecondReleaseFn
+# include/XF/Linalg/PrecondRaw.h
+P XfPrecondVtableV2.ctx slot=5 kind=void
+P XfPrecondVtableV2.build slot=6 kind=fnptr:XfPrecondBuildFn
+P XfPrecondVtableV2.apply slot=7 kind=fnptr:XfPrecondApplyFn
+P XfPrecondVtableV2.refactor slot=8 kind=fnptr:XfPrecondRefactorFn
+P XfPrecondVtableV2.memBytes slot=9 kind=fnptr:XfPrecondMemFn
+P XfPrecondVtableV2.release slot=10 kind=fnptr:XfPrecondReleaseFn
+P XfPrecondVtableV2.applyRaw slot=11 kind=fnptr:XfPrecondApplyRawFn
+# include/XF/Linalg/Sparse.h
+P XfMatDesc.rowPtr slot=7 kind=const int64_t
+P XfMatDesc.colIdx slot=8 kind=const int32_t
+P XfMatDesc.rowOwner slot=10 kind=const int32_t
+# include/XF/Material/MaterialModel.h
+P XfMatlCard.data slot=3 kind=const double
+P XfMatlCard.name slot=6 kind=const char
+P XfMatlCtx.arena slot=1 kind=XfArena
+P XfMatlCtx.state slot=2 kind=XfMatlStore
+P XfMatlCtx.param slot=3 kind=const double
+P XfMatlStateDesc.name slot=3 kind=const char
+P XfMatlStore.arena slot=1 kind=XfArena
+P XfMatlStore.desc slot=2 kind=const XfMatlStateDesc
+P XfMatlStore.plane slot=3 kind=double
+P XfMatlVtable.stateDesc slot=6 kind=const XfMatlStateDesc
+P XfMatlVtable.initState slot=7 kind=fnptr:XfMatlInitStateFn
+P XfMatlVtable.stress slot=8 kind=fnptr:XfMatlStressFn
+P XfMatlVtable.tangent slot=9 kind=fnptr:XfMatlTangentFn
+P XfMatlVtable.commitState slot=10 kind=fnptr:XfMatlCommitStateFn
+P XfMatlVtable.energyDensity slot=11 kind=fnptr:XfMatlEnergyFn
+P XfMatlVtable.rollbackState slot=12 kind=fnptr:XfMatlRollbackFn
+P XfMatlVtable.diagnose slot=13 kind=fnptr:XfMatlDiagnoseFn
+P XfMatlVtable.userData slot=14 kind=void
+# include/XF/Mesh/Mesh.h
+P XfElemInfo.name slot=9 kind=const char
+# include/XF/Mesh/Quality.h
+P XfQualityMask.bits slot=7 kind=const uint8_t
+# include/XF/Mesh/Renumber.h
+P XfRenumberOpts.arena slot=2 kind=XfArena
+# include/XF/Mesh/Repair.h
+P XfRepairOpts.arena slot=2 kind=XfArena
+# include/XF/Mesh/Symmetry.h
+P XfSymmVtable.ctx slot=2 kind=void
+P XfSymmVtable.checkLoad slot=3 kind=fnptr:XfSymmCheckFn
+P XfSymmVtable.checkConstraint slot=4 kind=fnptr:XfSymmCheckFn
+P XfSymmVtable.checkMaterial slot=5 kind=fnptr:XfSymmCheckFn
+P XfSymmVtable.checkContact slot=6 kind=fnptr:XfSymmCheckFn
+P XfSymmVtable.checkPost slot=7 kind=fnptr:XfSymmCheckFn
+# include/XF/Post/Derived.h
+P XfDerivedInfo.name slot=6 kind=const char
+P XfDerivedInfo.unit slot=7 kind=const char
+P XfDerivedInfo.formula slot=8 kind=const char
+# include/XF/Post/Result.h
+P XfResultMeta.xfVersion slot=13 kind=const char
+P XfResultMeta.buildId slot=14 kind=const char
+P XfResultMeta.inputDigest slot=15 kind=const char
+# include/XF/Runtime/Domain.h
+P XfHaloCommVtable.ctx slot=5 kind=void
+P XfHaloCommVtable.post slot=6 kind=fnptr:XfCommPostFn
+P XfHaloCommVtable.wait slot=7 kind=fnptr:XfCommWaitFn
+P XfHaloCommVtable.barrier slot=8 kind=fnptr:XfCommBarrierFn
+# include/XF/Runtime/Session.h
+P XfJobCfg.jobName slot=6 kind=const char
+P XfSessionCfg.sessionName slot=3 kind=const char
+# include/XF/Solver/algo/Explicit.h
+P XfExplicitConfig.linalgOpts slot=12 kind=const XfSolverOpts
+# include/XF/Solver/algo/Nonlinear.h
+P XfNewtonConfig.linalgOpts slot=11 kind=const XfSolverOpts
+# include/XF/Solver/algo/Optimization.h
+P XfOptConfig.linalgOpts slot=13 kind=const XfSolverOpts
+P XfOptConstraint.name slot=7 kind=const char
+# include/XF/Solver/algo/Transient.h
+P XfNewmarkConfig.linalgOpts slot=15 kind=const XfSolverOpts
+# include/XF/Solver/core/Analysis.h
+P XfStepSpec.rampTable slot=10 kind=const double
+# include/XF/Solver/core/LayerCtx.h
+P XfSolverCtx.familyState slot=3 kind=void
+# include/XF/Solver/coupled/Coupled.h
+P XfBlockDesc.mat slot=6 kind=const XfMat
+P XfCosiCfg.fmuPath slot=3 kind=const char
+P XfCosiCfg.instanceName slot=4 kind=const char
+P XfCosiCfg.guid slot=5 kind=const char
+P XfCoupledConfig.linalgOpts slot=12 kind=const XfSolverOpts
+# include/XF/Solver/fatigue/Fatigue.h
+P XfFatigueLoad.spectrum slot=4 kind=const XfCycleSpectrum
+# include/XF/Solver/fault/Fault.h
+P XfFaultVerdict.fault slot=5 kind=const XfConvergeFault
+# include/XF/Solver/physics/Fluid.h
+P XfFvConfig.linalgOpts slot=17 kind=const XfSolverOpts
+P XfTurbulenceVtable.ctx slot=6 kind=void
+# include/XF/Solver/physics/Heat.h
+P XfHeatConfig.linalgOpts slot=13 kind=const XfSolverOpts
+# include/XF/Solver/physics/Spectral.h
+P XfModalConfig.linalgOpts slot=13 kind=const XfSolverOpts
+P XfModalMode.shape slot=7 kind=const XfField

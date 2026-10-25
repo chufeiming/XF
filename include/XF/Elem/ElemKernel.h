@@ -8,9 +8,11 @@
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
- *      **vtable + slot 可空 + 末尾只追加**（ADR-06-1）：23 个单元族是 23 个可
- *      独立编译、独立测试、独立发布的组件。编译期 switch（对 23 族 × 7 种积分
- *      方案 = 161 分支）被否决的三个理由：编译器无法优化、新增族必须改上层
+ *      **vtable + slot 可空 + 末尾只追加**（ADR-06-1）：24 个单元族是 24 个可
+ *      独立编译、独立测试、独立发布的组件（★ `XF_ELEM_BEAM2` 已追加（0.3.0）⇒
+ *      **族数 24**；★ 但它**尚无 vtable** ⇒ **还不是插件** ⇒ **可解面未闭合**）。
+ *      编译期 switch（对 23 族 × 7 种积分方案 = 161 分支 —— ★ **决策当时**的估算，
+ *      族数现为 24）被否决的三个理由：编译器无法优化、新增族必须改上层
  *      代码（违反"组件化即架构"）、任一族缺失会走不可达分支而静默漂移。
  *
  *      **能力缺失用空槽表达，不用错误码**：壳族没有沙漏槽是**正常的**，不是错误。
@@ -34,8 +36,9 @@
  *          XfElemNodalOutputFn、XfElemHourglassFn、XfElemLockingElimFn、
  *          XfElemMidSurfaceFn、XfElemLayerDecompFn、XfElem_Register、
  *          XfElem_AskVtable、XfElem_CheckCaps
- *  不变量: vtable->structSize == sizeof(XfElemVtable)；旧插件短表按
- *          structSize 截断后只读到其自带长度；族私有上下文一经注册不可改
+ *  不变量: vtable->structSize ≤ sizeof(XfElemVtable)（**短表按自带长度截断**、
+ *          长表拒绝）；旧插件短表按 structSize 截断后只读到其自带长度；
+ *          族私有上下文一经注册不可改
  *  线程:   vtable immutable（注册后只读）；族私有上下文由派发层独占写
  *------------------------------------------------------------------------------
  *  变更:
@@ -50,6 +53,16 @@
  *                           **并**补本层当前恒返的 `XF_NOT_IMPLEMENTED`（生成桩
  *                           `src/Elem/ElemKernel/Stub.cpp`）⇒ 每行都列该码；
  *                        ③ **码名一律用全名**（带 `XF_` 前缀，裁定 156 ①）。
+ *                        ⚠ **纯注释、ABI 中性**：接口、字段、枚举成员均未动。
+ *      2026-10-25  rev3  **截面通道 + structSize 向前兼容**（队列项
+ *                        `ELEM-BEAM-CONTRACT-BATCH`）：
+ *                        ① `XfElemGeom` **末尾追加** `section`（截面属性指针）⇒
+ *                           **既有 8 个成员的偏移一个不变** ⇒ 旧族插件照常工作；
+ *                           类型取 `const void*`（L5 核心头**不引入同层新头
+ *                           依赖** ⇒ 同层互不依赖）⇒ 解释约定见 `Elem/Beam.h`；
+ *                        ② `XfElem_Register` 的 `structSize` 判据改为**向前
+ *                           兼容**：`< sizeof` ⇒ 按自带长度截断（不读越界）；
+ *                           `> sizeof` ⇒ `XF_BAD_PARAM`；**必填槽仍逐槽校验**。
  *                        ⚠ **纯注释、ABI 中性**：接口、字段、枚举成员均未动。
  *============================================================================*/
 #ifndef XF_ELEM_ELEMKERNEL_H
@@ -86,13 +99,14 @@ extern "C" {
  */
 typedef struct XfElemGeom {
     int32_t          nodeNums;     ///< 该单元节点数（族常量）
-    int32_t          dofPerNode;   ///< 每节点自由度（3 位移 / 6 壳 / 4 声固）
-    int32_t          dim;          ///< 嵌入维数（1/2/3）
+    int32_t          dofPerNode;   ///< 每节点自由度（3 位移 / 6 壳（厚度向）/ 6 位移+转角（梁）/ 4 声固 / 模态 n×3）
+    int32_t          dim;          ///< 族的几何维数（0/1/2/3：点/线/面/体；族静态常量）
     int32_t          layerNums;    ///< 层数（层状族 > 1；其余为 1）
     int32_t          _pad0;        ///< 显式填充至 8 字节对齐
     const XfElemPoint* gp;         ///< 积分点数组（长度 = gpNums × layerNums）
     const double*    thick;        ///< 层厚数组（SI 米；层状/壳族；否则 NULL）
     const double*    dir;          ///< 厚度方向单位向量（3 元素；壳族；否则 NULL）
+    const void*      section;      ///< 截面属性指针（梁族：指向 XfBeamSection；其余族为 NULL）
 } XfElemGeom;
 
 /// 单元族能力位集（**用于编排期快速过滤，避免逐槽判空**）
@@ -330,9 +344,10 @@ typedef struct XfElemVtable {
 
 /**
  * @brief 注册单元族能力表（进程级，一次性）。[STABLE]
- * @param[in] vt 单元族能力表（structSize 须等于 sizeof(XfElemVtable)）。
+ * @param[in] vt 单元族能力表（**structSize 须 ≤ sizeof(XfElemVtable)**：短表按自带长度截断，长表拒绝）。
  * @return XF_OK；vt 为 NULL 或必需槽（shapeEval/shapeGrad/stiffness/
- *         internalForce）缺失返回 XF_BAD_PARAM；同族重复注册返回 XF_BAD_PARAM；
+ *         internalForce）缺失返回 XF_BAD_PARAM；structSize > sizeof(XfElemVtable)
+ *         返回 XF_BAD_PARAM；同族重复注册返回 XF_BAD_PARAM；
  *         vtable 自称能力位与实有槽不符返回 XF_BAD_PARAM。
  * @note **同族重复注册被拒**而非覆盖：覆盖会让"两个单元库都注册了 HEX8"的
  *       情形变成静默取后者，而用户以为自己覆盖了前者。

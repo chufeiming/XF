@@ -56,6 +56,8 @@
 #include <cstdint>
 
 namespace {
+/// 单元块描述（TET4：4 节点 × 1 单元 ⇒ 连接表 4 项）
+const XfElemBlock kDofTestBlock = { XF_ELEM_TET4, XF_FAMILY_TET, 4, 1, 0 };
 
 /// 出参哨兵：证明「失败时出参不被写」。
 constexpr int64_t kSentinel = -777;
@@ -423,7 +425,7 @@ void CaseMeshMappingsDoNotCollide()
                                0.0, 0.0, 1.0};
     const int32_t elems[4] = {0, 1, 2, 3};
     XfMesh mesh = XF_HANDLE_NULL;
-    XF_ASSERT_OK(XfMesh_Create(arena, 4, coords, 1, elems, &mesh));
+    XF_ASSERT_OK(XfMesh_Create(arena, 4, coords, 1, &kDofTestBlock, 4, elems, &mesh));
 
     XfDofMap structural = XF_HANDLE_NULL;
     XfDofMap thermal = XF_HANDLE_NULL;
@@ -488,7 +490,7 @@ void BuildMeshAndMaps(XfArena* arena, XfMesh* mesh, XfDofMap* structural, XfDofM
                                       0.0, 1.0, 0.0,
                                       0.0, 0.0, 1.0};
     static const int32_t elems[4] = {0, 1, 2, 3};
-    XF_ASSERT_OK(XfMesh_Create(arena, kGridNodes, coords, 1, elems, mesh));
+    XF_ASSERT_OK(XfMesh_Create(arena, kGridNodes, coords, 1, &kDofTestBlock, 4, elems, mesh));
     XF_ASSERT_OK(XfMesh_DofMap(*mesh, kFieldSetStructural, structural));
     XF_ASSERT_OK(XfMesh_DofMap(*mesh, kFieldSetThermal, thermal));
 }

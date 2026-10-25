@@ -57,8 +57,14 @@ const double kAsymCoords[3 * 8] = {
     0.0, 1.0, 0.0,   1.0, 1.0, 0.0,
     0.0, 0.0, 1.0,   1.0, 0.0, 1.0,
     0.0, 1.0, 1.0,   1.05, 1.0, 1.0};
-/// 连接表（行宽 4；冻结签名无族参数 ⇒ 实现侧不读它 ⇒ 只需长度够）
-const int32_t kElems[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+/// 连接表（行宽 4 · **两个几何合法的四面体**）
+/// ★ **rev2**：公共面已带**族参数与显式长度** ⇒ 实现侧**真的读它**并判退化 ⇒
+///   ⇒ 连接表必须是**几何合法**的（TET4：四点**不共面**）⇒ 原先的
+///   `{0,1,2,3},{4,5,6,7}`（后者四点**共面** ⇒ 退化）**必须更正**。
+const int32_t kElems[8] = {0, 1, 2, 4, 3, 5, 6, 7};
+/// 单元块描述（TET4：每单元 4 节点 × 2 单元 ⇒ 连接表 8 项）
+const XfElemBlock kCubeBlock = { XF_ELEM_TET4, XF_FAMILY_TET, 4, 2, 0 };
+constexpr int64_t kCubeConnLen = 8;   ///< 2 单元 × 4 节点
 /// 候选 / 破坏清单视图出参哨兵（**静态存储期** ⇒ 取临时地址非法）
 const XfSymmCand kCandSentinel = {};
 const XfSymmBreak kBreakSentinel = {};
@@ -71,7 +77,8 @@ FakeTrace& Trace()
 /// 建网格（成功 ⇒ XF_OK；失败 ⇒ 出参**未写**）
 XfStatus BuildCube(XfArena* arena, const double* coords, XfMesh* mesh)
 {
-    return XfMesh_Create(arena, kCubeNodes, coords, kCubeElems, kElems, mesh);
+    return XfMesh_Create(arena, kCubeNodes, coords, 1, &kCubeBlock, kCubeConnLen,
+                        kElems, mesh);
 }
 }  // namespace
 

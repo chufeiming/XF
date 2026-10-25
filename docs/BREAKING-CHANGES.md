@@ -513,3 +513,76 @@
 
 - **门禁与测试**（**实测** · 独立构建目录 `/tmp/xf-m1/build` · 全量）：编译 **218/218 目标 · 零 warning 零 error**（旗串含 -Wall -Wextra -Werror -Wconversion -Wold-style-cast -Wcast-qual -Wdouble-promotion（缺：无））· ctest **100% tests passed, 0 tests failed out of 112（359.90 sec）** · 门禁全量（**全部常规档** · **未用** `--strict`）rc = abi=0 · abi_ptr=0 · depscan=0 · dispatch=0 · failmatrix=0 · family_name=0 · gen_stub=0 · handle_outdepth=0 · lint=0 · plancheck=0 · prose_matrix_check=0 · typedef_prose=0 · xref_anchor=0。
 - **下游（不在本批）**：文档路径回写（`txt/XF/**` 与历史证据件里的旧路径提及）**不在本批** ⇒ 归独立批 `SOLVER-DOC-PATH-REWRITE`（队列项 · `blockedBy: SOLVER-HEADER-FANOUT`）⇒ **本条落地后仓内仍存旧路径提及（文档面）**，读者按**上表**反查。
+
+---
+
+## B-9｜梁族公共面：网格**多族**模型 + 族参数 + 显式连接表长度（0.2.0 → 0.3.0）
+
+**性质**：**公共契约变更**（函数签名变 + 结构体变大 + 新公共头）⇒ 宿主**必须改代码并重编**。
+**依据**：队列项 `ELEM-BEAM-CONTRACT-BATCH` · D-10 裁定 **251**（族参数 + 显式长度必须同窗）
+与 **254**（签名形态 = 另立拓扑族枚举 + 显式连接表长度；退出条件 = A + B）。
+
+### 怎么坏
+
+- ★ **`XfMesh_Create` 的签名变了**（**6 参 → 8 参 · 净增 2**；**新增形参 3**：
+  块数 `blockNums` / 块数组 `blocks` / 显式连接表长度 `elemsLen`；
+  **移除**原 `elemNums` ⇒ 单元数改由 `blocks[i].elemNums` 给出）：
+  - 旧：`XfStatus XfMesh_Create(XfArena*, int64_t nodeNums, const double* coords, int64_t elemNums, const int32_t* elems, XfMesh*)`
+  - 新：`XfStatus XfMesh_Create(XfArena*, int64_t nodeNums, const double* coords, int64_t blockNums, const XfElemBlock* blocks, int64_t elemsLen, const int32_t* elems, XfMesh*)`
+  - ⇒ 旧调用点**编译失败** ⇒ 这是**好事**：失败落在**编译期**，不落在运行期。
+  - ⇒ 语义变化：网格**不再是单族模型**；每块的「求值族 + 拓扑族 + 每单元节点数 + 块内单元数 + 连接表偏移」由调用方**显式给出**；
+    **连接表长度**由 `elemsLen` **显式给出** ⇒ 「长度不符」从此**可判定**。
+- ★★ **`XfElemGeom` 变大**（末尾追加 `const void* section`）⇒ 旧宿主若仍按 **48 字节**分配该结构 ⇒
+  **栈 / 堆缓冲区溢出** ⇒ **本批最高危的一条** ⇒ 必须**全仓单次重编**（旧二进制 + 新库混用 ⇒ 静默越界）。
+- **新增公共头** `XF/Elem/Beam.h`（`XfBeamModel` / `XfBeamSection`）⇒ 宿主若要读梁截面参数须**显式 include**。
+- **新枚举族** `XfElemFamily`（**拓扑族**）+ **新结构** `XfElemBlock`（**单元块描述**）⇒ 公共面新增两类符号。
+- **`XF_ELEM_BEAM2 = 23`**（**只追加**）⇒ 取值域 0..22 的现值**一个不动**；`XF_ELEM_MAX_NODE` **不提升**（仍 24）。
+- **`XF_ELEM_LINE` 的尾随注释**去掉「梁」二字（梁已另立族）⇒ **仅注释**，不影响二进制，但**ABI 快照条目变更**。
+- ★ **静态描述表的一处取值订正 + 一处口径改判**：
+  - `XF_ELEM_TRI2` 的每单元节点数 **3 → 2**（契约面尾注「二节点三角形」）⇒
+    **取值变了** ⇒ 宿主若读 `XfElem_AskInfo` ⇒ 这一项看到的值**变了**；
+  - ★ **`dim` 字段的口径由「嵌入维数」改判为「族的几何维数（0/1/2/3）」**
+    （负责人裁定 **264**）⇒ 依据 = 雅可比单位恒为 `m^dim`（`XfElemPoint.jacobian`）
+    ⇒ 壳/面族必须是 **2**、杆/梁族必须是 **1** ⇒ 与「嵌入」读法**互斥**
+    ⇒ ⇒ **契约面尾注释随之改写**（ABI 尾注释即契约 ⇒ 本批重基线）；
+    - ⇒ ★ **各族的 `dim` 取值一个不变**（`POINT` 0 · `LINE` 1 · 面族 2 · 固体 3）
+      ⇒ **宿主读到的数不变**，但**解释规则变了**：若你的代码曾按「嵌入维数」读
+      `dim`（例如拿它判断「族是否在 3D 中」）⇒ **该解释已作废** ⇒ 请改读
+      「族的几何维数」。
+- **`XfElem_Register` 的 `structSize` 判据放宽为「向前兼容」**：
+  - `< sizeof(XfElemVtable)` ⇒ **按自带长度截断后接受**（旧插件不再被拒）；
+  - `> sizeof(XfElemVtable)` ⇒ **`XF_BAD_PARAM`**（本版本读不懂未来版本的表 ⇒ 拒绝优于误读）；
+  - ⇒ **必填槽仍逐槽校验**（短表缺必填槽照样被拒）⇒ 本条**不放宽**任何其它判据。
+
+### 怎么改
+
+1. 调用 `XfMesh_Create` 的宿主：改传**单元块数组**（`XfElemBlock`）与**显式连接表长度**（`elemsLen`）。
+   `XfElemBlock.family` 须等于该 `type` 的**规范拓扑族**（库内权威，不符即 `XF_BAD_PARAM`）。
+2. 填 `XfElemGeom` 的宿主：**结构体变大** ⇒ **必须重编**（**不得**与新库混用旧二进制）。
+3. 读 `XfElem_AskInfo` 的宿主：复核 `TRI2`（节点数 **2**）的取值；`dim` 的
+   **取值未变**但**口径已改判**为「族的几何维数（0/1/2/3）」（裁定 264）⇒
+   **不得**再按「嵌入维数」解释它。
+4. 自带 vtable 的族插件：短表**现在可注册**；但 `structSize` **不得**大于 `sizeof(XfElemVtable)`。
+5. ⚠ **缺口 C 不承诺**：**混合族网格**的**拓扑面成立、可解面不成立**（同一网格内不同族要求不同节点自由度宽度 ⇒ 自由度映射无定义）。
+
+### 怎么验证
+
+1. `cmake --preset dev && cmake --build build/dev && ctest --test-dir build/dev`（**全量**）。
+2. `python3 tools/abi.py --check --root .`（ABI 基线已随 **0.3.0** 重基线；基线路径**由 `XF_VERSION_*` 宏派生** ⇒ 提 minor 即换路径）。
+3. `python3 tools/lint.py --root .` · `plancheck.py --root .` · `depscan.py --root .`（**常规档**）。
+
+### 关联
+
+`docs/BACKLOG/queue.json`（队列项 `ELEM-BEAM-CONTRACT-BATCH`）·
+`docs/DEFECTS/evidence/elem_family_param_prep.md`（准备批逐族清单 · 公共面待改点 14 条）·
+`docs/DEFECTS/evidence/elem_beam_contract_proposal.md`（梁族契约提案）·
+D-10 裁定 **251** / **254** · `include/XF/Mesh/Mesh.h` rev6 · `include/XF/Elem/ElemKernel.h` rev3。
+
+### 状态变更记录 · **2026-10-25** · **准备批落地**（隔离副本 · 未提交）
+
+- **落地范围**：公共面（`Mesh.h` / `ElemKernel.h` / `XF.h` / 新头 `Elem/Beam.h`）+ 实现面
+  （`MeshCore.cpp` / `MeshFamily.cpp` / `MeshValidate.cpp` / `ElemInfo.cpp` / `ElemKernelCore.cpp`）
+  + 测试面 + ABI 基线重基线（**0.3.0** 路径）+ 版本三元组（`XF_VERSION_MINOR` 2 → 3）。
+- **窗口退出条件（A + B）兑现**：① 长度不符 → `XF_BAD_PARAM` · ② 退化 → `XF_MESH_DEGENERATE` ·
+  ③ 索引越界 → `XF_BAD_PARAM` · ④ 非流形 → `XF_MESH_NON_MANIFOLD`（**仅对边模板可判定的族**）。
+- **提交**：**由负责人统一执行**（本批**未** `git add` / **未** `git commit`）。

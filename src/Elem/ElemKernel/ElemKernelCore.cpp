@@ -37,16 +37,24 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-24  rev1  初版（S2-ELEM-KERNEL 批次 8：三个入口由桩转真实实现）
+ *      2026-10-25  rev2  **structSize 向前兼容 + 取值域 24 族**（队列项
+ *                      `ELEM-BEAM-CONTRACT-BATCH`）：① `XfElem_Register` 的
+ *                      `structSize` 判据改为**向前兼容**：`< sizeof` ⇒ 按自带
+ *                      长度截断（**不读越界槽**）；`> sizeof` ⇒ `XF_BAD_PARAM`；
+ *                      **必填槽仍逐槽校验**（短表缺必填槽照样被拒）；
+ *                      ② 族取值域 23 → **24** 族（`XF_ELEM_BEAM2 = 23`）。
  *============================================================================*/
 #include "XF/Elem/ElemKernel.h"
 #include "XF/Core/Diag.h"
 
+#include <cstring>
+
 namespace {
 
-/// 单元族取值域大小（`XfElemType`：0 = POINT .. 22 = HEX8L ⇒ 23 族）
-constexpr int32_t kElemTypeCount = 23;
+/// 单元族取值域大小（`XfElemType`：0 = POINT .. 23 = BEAM2 ⇒ 24 族）
+constexpr int32_t kElemTypeCount = 24;
 
-static_assert(static_cast<int32_t>(XF_ELEM_HEX8L) == kElemTypeCount - 1,
+static_assert(static_cast<int32_t>(XF_ELEM_BEAM2) == kElemTypeCount - 1,
               "kElemTypeCount 必须覆盖 XfElemType 的全部取值域");
 
 /// 可降级能力位（冻结头点名：沙漏 / 锁定消除 / 厚度方向）⇒ 缺失只置位 + NOTE
@@ -131,32 +139,47 @@ XfStatus XfElem_Register(const XfElemVtable* vt)
     if (vt == nullptr) {
         return XF_BAD_PARAM;
     }
-    if (vt->structSize != static_cast<int32_t>(sizeof(XfElemVtable))) {
-        return XF_BAD_PARAM;   // 冻结头不变量：structSize == sizeof(XfElemVtable)
+    // ★ structSize 向前兼容门（rev2）：`structSize` 是**调用方声明的自身长度**
+    //   ⇒ ① `> sizeof(XfElemVtable)` ⇒ 本版本读不懂未来版本的表 ⇒ **拒绝**
+    //      （拒绝优于误读：误读会把未知槽当已知槽用）；
+    //   ② `< sizeof` ⇒ **旧插件的短表** ⇒ 按**自带长度**截断 ⇒ 本版本**不读**
+    //      越界槽位（短表未覆盖的槽在副本里恒为 NULL ⇒ 必填槽校验照常生效）。
+    const int32_t selfSize = vt->structSize;
+    const int32_t fullSize = static_cast<int32_t>(sizeof(XfElemVtable));
+    if (selfSize > fullSize) {
+        return XF_BAD_PARAM;   // 长表：本版本读不懂 ⇒ 拒绝
     }
-    if (vt->version != XF_ELEM_VTABLE_VERSION) {
+    XfElemVtable local{};       // 零初始化 ⇒ 自带长度之外的槽恒为 NULL
+    // ⚠ 拷贝长度**按对齐边界向下取整**：`memcpy` 长度若拦腰截断一个
+    //   8 字节指针 ⇒ 副本里出现「半截指针」⇒ 用它即野指针 ⇒ 副本不可信。
+    //   ⇒ 按 `alignof(XfElemVtable)` 取整 ⇒ 指针成员**要么整份拷贝、要么整份不拷**。
+    size_t copyBytes = (selfSize < fullSize)
+        ? static_cast<size_t>(selfSize) : static_cast<size_t>(fullSize);
+    copyBytes = (copyBytes / alignof(XfElemVtable)) * alignof(XfElemVtable);
+    std::memcpy(&local, vt, copyBytes);   // ★ 只读自带长度 ⇒ 越界保护
+    if (local.version != XF_ELEM_VTABLE_VERSION) {
         return XF_BAD_PARAM;   // 双版本门：version 与 structSize 构成双门
     }
-    if (!TypeInRange(vt->type)) {
+    if (!TypeInRange(local.type)) {
         return XF_BAD_PARAM;   // 族号越界
     }
-    if (vt->info == nullptr || vt->caps == nullptr) {
+    if (local.info == nullptr || local.caps == nullptr) {
         return XF_BAD_PARAM;   // 头注：info / caps 恒非 NULL
     }
-    if (vt->shapeEval == nullptr || vt->shapeGrad == nullptr
-        || vt->stiffness == nullptr || vt->internalForce == nullptr) {
+    if (local.shapeEval == nullptr || local.shapeGrad == nullptr
+        || local.stiffness == nullptr || local.internalForce == nullptr) {
         return XF_BAD_PARAM;   // 四个必填槽缺失
     }
-    if (!CapsMatchSlots(*vt, vt->caps->bits)) {
+    if (!CapsMatchSlots(local, local.caps->bits)) {
         return XF_BAD_PARAM;   // 自称能力位与实有槽不符
     }
-    const int32_t idx = static_cast<int32_t>(vt->type);
+    const int32_t idx = static_cast<int32_t>(local.type);
     ElemRegSlot& slot = ElemReg().slot[idx];
     if (slot.live != 0u) {
         return XF_BAD_PARAM;   // 同族重复注册被拒（**不覆盖**：头注明写）
     }
-    slot.vt = *vt;             // 内核自有副本
-    slot.capsCopy = *vt->caps; // 内核自有能力位副本（不借用调用方指针）
+    slot.vt = local;           // 内核自有副本（短表已按自带长度截断）
+    slot.capsCopy = *local.caps; // 内核自有能力位副本（不借用调用方指针）
     slot.vt.caps = &slot.capsCopy;
     slot.live = 1u;
     return XF_OK;

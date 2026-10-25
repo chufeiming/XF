@@ -25,7 +25,9 @@
  *  依赖:   mesh/mesh（`XfMesh` / `XfDofMap` / `XfMeshStat` / `XfArena`）、core/handle
  *  导出:   XfMeshImpl、XfDofMapImpl、XfMeshSlotTable、XfDofSlotTable、
  *          XfMeshInt_Resolve、XfDofMapInt_Resolve、XfMeshInt_InvalidateDofMaps、
- *          XfDofMapInt_AskLayout、XfDofMapInt_CreateDerived
+ *          XfDofMapInt_AskLayout、XfDofMapInt_CreateDerived、
+ *          XfMeshInt_CanonicalFamily、XfMeshInt_FamilyAffineDim、
+ *          XfMeshInt_ElementEdges、XfMeshInt_AffineDim、XfMeshInt_ValidateBlocks
  *  不变量: 槽位 0 永不分配；槽位复用时世代号 +1（8 位 · 255 回绕到 0）；
  *          `fieldSet` 临时约定**全层只此一处**；表内只存内部形态；
  *          **派生映射**（`permInv != nullptr`）**不参与** `XfMesh_DofMap` 的
@@ -41,6 +43,13 @@
  *                      `S2-FIELD-DOFREORDER-A` 批次 2/2）：`XfDofMapInt_AskLayout`
  *                      （读编号布局：节点内宽度 / 节点数 / 总数）与
  *                      `XfDofMapInt_CreateDerived`（造**派生**映射句柄）⇒ ⇒
+ *      2026-10-25  rev3  **多族网格内部形态 + 拓扑校验接缝**（队列项
+ *                      `ELEM-BEAM-CONTRACT-BATCH`）：① `XfMeshImpl` 增 `blocks` /
+ *                      `blockNums` / `elemsLen`（网格**不再是单族模型**）；
+ *                      ② 场族临时约定增「结构位移+转角」（**6 DOF/节点**）；
+ *                      ③ 新增四个层内接缝（规范拓扑族 / 最小仿射维数 / 边模板 /
+ *                      仿射维数）+ 四项校验入口。**私有结构与私有接缝 ⇒ ABI 中性**
+ *                      （不进公共面 ⇒ 不进 ABI 快照）。
  *                      **L4 的 `XfDofPerm_Remap` / `XfDofSubset_Remap` 才可能
  *                      产出「真正的 `XfDofMap`」**（句柄槽位表在 L3 私有 ⇒
  *                      L4 无法自铸句柄）。**私有结构 ⇒ ABI 中性**（不进公共面）
@@ -61,10 +70,12 @@
 /// ⇒ 枚举冻结后**只改这一处常量块**（队列项 `PUBLIC-FIELDSET-ENUM`）。
 constexpr int32_t kFieldSetStructural = 1;  ///< 结构场：3 DOF/节点（ADR 21 篇:611）
 constexpr int32_t kFieldSetThermal   = 2;  ///< 温度场：1 DOF/节点
+constexpr int32_t kFieldSetStructuralRotation = 3;  ///< 结构位移+转角场：6 DOF/节点（梁族）
 
 /// 每节点自由度个数（与上表配对 ⇒ **同块**迁移，只改这一处）
 constexpr int32_t kDofPerNodeStructural = 3;
 constexpr int32_t kDofPerNodeThermal   = 1;
+constexpr int32_t kDofPerNodeStructuralRotation = 6;
 
 /// 句柄域号（兼作**实体类型标签**：两个句柄空间互不误解析）
 constexpr uint32_t kMeshDomain   = 1u;
@@ -84,7 +95,10 @@ typedef struct XfMeshImpl {
     const int32_t* elems;     ///< **借用**的连接表指针（本批不解引用 · 见 MeshCore.cpp 头注）
     int64_t        nodeNums;  ///< 节点数
     int64_t        elemNums;  ///< 单元数
-    int32_t        nodeNumsPerElem;  ///< 0 = **未知**（冻结签名未给族参数）
+    int32_t        nodeNumsPerElem;  ///< 单一块时的行宽；**多族**（blockNums > 1）⇒ 0
+    const XfElemBlock* blocks;      ///< 单元块描述的**私拷贝**（长度 = blockNums）
+    int64_t        blockNums;       ///< 单元块个数（≥1）
+    int64_t        elemsLen;        ///< 连接表长度（int32 元素个数）
     uint32_t       topoGen;   ///< 拓扑世代号（`XfMesh_AskGen` 回传 · 初建 1）
     uint32_t       slotGen;   ///< 句柄 ABA 世代号（槽位复用时 +1）
     uint8_t        live;      ///< 1 = 槽位占用
@@ -118,6 +132,44 @@ typedef struct XfDofSlotTable {
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/// 层内接缝（**同层内部** · 定义于 `MeshFamily.cpp`）：单元族的**规范拓扑族**。
+/// @param[in]  type 单元族。
+/// @param[out] out  出参规范拓扑族。
+/// @return true = 族号在取值域内且已给出规范族；false = 族号越界。
+bool XfMeshInt_CanonicalFamily(XfElemType type, XfElemFamily* out);
+
+/// 层内接缝（**同层内部**）：拓扑族**要求的最小仿射维数**（退化判据用）。
+/// @param[in] fam 拓扑族。
+/// @return 0..3 = 要求的仿射维数；-1 = 族值越界。
+int32_t XfMeshInt_FamilyAffineDim(XfElemFamily fam);
+
+/// 层内接缝（**同层内部**）：单元的**边模板**（**成对**写入 `out`）。
+/// @param[in]  fam      拓扑族。
+/// @param[in]  nodeNums 每单元节点数。
+/// @param[out] out      出参边表（长度 ≥ 12 个 int32）。
+/// @return 边数；**不可判定 ⇒ 0**（边模板未冻结）。
+int32_t XfMeshInt_ElementEdges(XfElemFamily fam, int32_t nodeNums, int32_t* out);
+
+/// 层内接缝（**同层内部**）：单元节点集张成的**仿射维数**（与节点序无关）。
+/// @param[in] coords   节点坐标（行主序 x,y,z）。
+/// @param[in] conn     该单元的节点下标（长度 = nodeNums）。
+/// @param[in] nodeNums 该单元的节点数。
+/// @return 仿射维数（0..3）。
+int32_t XfMeshInt_AffineDim(const double* coords, const int32_t* conn, int32_t nodeNums);
+
+/// 层内接缝（**同层内部** · 定义于 `MeshValidate.cpp`）：网格创建的**四项校验**。
+/// @param[in] nodeNums 节点数。
+/// @param[in] coords   节点坐标（3 * nodeNums 个 double）。
+/// @param[in] blockNums 单元块个数。
+/// @param[in] blocks   单元块描述数组。
+/// @param[in] elemsLen 连接表长度（int32 元素个数）。
+/// @param[in] elems    连接表。
+/// @return XF_OK = 四项校验全过；否则返回首个失败码（`XF_BAD_PARAM` /
+///         `XF_MESH_DEGENERATE` / `XF_MESH_NON_MANIFOLD` / `XF_OOM`）。
+XfStatus XfMeshInt_ValidateBlocks(int64_t nodeNums, const double* coords,
+                                  int64_t blockNums, const XfElemBlock* blocks,
+                                  int64_t elemsLen, const int32_t* elems);
 
 /// 句柄 → 网格内部对象；非法/悬空句柄返回 NULL（**唯一**解析点 · 定义于 MeshCore.cpp）
 XfMeshImpl* XfMeshInt_Resolve(XfMesh h);

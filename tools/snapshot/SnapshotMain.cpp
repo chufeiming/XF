@@ -37,7 +37,10 @@ int main(void)
 
     // ── 单元族表（形状性快照：族名/节点数/维数/积分点数）────────────────
     std::printf("[elem]\n");
-    for (int t = 0; t <= XF_ELEM_HEX8L; ++t) {
+    // ★ 上界取**枚举末成员**（枚举**只追加** ⇒ 末成员即最大值）⇒
+    //   新增族（0.3.0 的 XF_ELEM_BEAM2 = 23）自动纳入快照范围
+    //   （原上界写死 XF_ELEM_HEX8L ⇒ BEAM2 被漏掉 ⇒ 快照缺行）
+    for (int t = 0; t <= XF_ELEM_BEAM2; ++t) {
         XfElemInfo info;
         if (XfElem_AskInfo(static_cast<XfElemType>(t), &info) != XF_OK) {
             std::printf("  %d: <unregistered>\n", t);

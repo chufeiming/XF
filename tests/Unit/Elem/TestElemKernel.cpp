@@ -81,7 +81,8 @@ const XfElemVtable kVtSentinel = {};                  ///< `vt` 出参哨兵（�
 constexpr XfElemType kFamilyFull     = XF_ELEM_TRI2;    ///< 满能力族
 constexpr XfElemType kFamilyMinimal  = XF_ELEM_TRI3;    ///< 仅必填族
 constexpr XfElemType kFamilyWithMass = XF_ELEM_QUAD4;   ///< 带质量族
-constexpr XfElemType kFamilyNever    = XF_ELEM_SHELL3;  ///< 负路径专用（永不注册）
+constexpr XfElemType kFamilyNever    = XF_ELEM_SHELL3;
+constexpr XfElemType kFamilyShort    = XF_ELEM_BEAM2;   ///< 短表专用（只在本用例注册）
 constexpr XfElemType kFamilyUnreg    = XF_ELEM_LINE;    ///< 永不注册（未注册语义）
 /// 满能力位（11 位全开）
 constexpr uint32_t kCapsFull = XF_ELEM_CAP_STIFFNESS | XF_ELEM_CAP_MASS | XF_ELEM_CAP_DAMPING
@@ -129,13 +130,13 @@ enum Mutation {
     kMutNoGrad, kMutNoStiff, kMutNoInt, kMutCapsOver, kMutCapsUnder, kMutCount };
 /// 变异名（失败时可定位到具体拒绝路径）
 const char* kMutNames[kMutCount] = {
-    "structSize", "version+1", "version-1", "type=99", "type=-1", "info=NULL", "caps=NULL", "shapeEval=NULL",
+    "structSize=超长表", "version+1"
     "shapeGrad=NULL", "stiffness=NULL", "internalForce=NULL", "caps自称有质量而实无", "实有质量槽而自称无" };
 /// 把 vtable 变异成第 m 种「应当被拒」的形态
 void ApplyMutation(XfElemVtable& v, int m, const XfElemCaps& overCaps, const XfElemCaps& underCaps)
 {
     switch (m) {
-    case kMutSize:      v.structSize = static_cast<int32_t>(sizeof(XfElemVtable)) - 1; break;
+    case kMutSize:      v.structSize = static_cast<int32_t>(sizeof(XfElemVtable)) + 1; break;
     case kMutVerNew:    v.version = XF_ELEM_VTABLE_VERSION + 1; break;
     case kMutVerOld:    v.version = XF_ELEM_VTABLE_VERSION - 1; break;
     case kMutTypeHigh:  v.type = static_cast<XfElemType>(99); break;
@@ -173,6 +174,26 @@ void CaseRegisterRejectsInvalid()
     XF_ASSERT_ST(XfElem_AskVtable(kFamilyNever, &got), XF_BAD_PARAM);
     XF_ASSERT_TRUE(got == &kVtSentinel);   // ★ 被拒的注册未占位；出参未被写
 }
+/// ★ **rev2 · structSize 向前兼容**：**短表**（自带长度 < sizeof）⇒ **接受**
+///    ⇒ 旧插件（只带前 N 个槽）**仍可注册** ⇒ 且内核**不读**自带长度之外的槽。
+///    ⚠ **判据只许变严**：本用例**只**放宽「长度不等即拒」这一条，
+///      **必填槽校验、能力位双向核对**等判据**一条未松**。
+void CaseRegisterAcceptsShortTable()
+{
+    XfElemCaps caps = {};
+    caps.bits = kCapsMinimal;
+    XfElemVtable shortVt = MakeVtable(kFamilyShort, nullptr, kCapsMinimal, &caps);
+    shortVt.structSize = static_cast<int32_t>(sizeof(XfElemVtable)) - 1;
+    XF_ASSERT_OK(XfElem_Register(&shortVt));   // ★ 短表**被接受**
+
+    const XfElemVtable* got = nullptr;
+    XF_ASSERT_OK(XfElem_AskVtable(kFamilyShort, &got));
+    XF_ASSERT_TRUE(got != nullptr);
+    XF_ASSERT_EQ(got->structSize, shortVt.structSize);   // 按自带长度登记
+    XF_ASSERT_TRUE(got->layerDecomp == nullptr);          // ★ 越界槽**恒为 NULL**（未读）
+    XF_ASSERT_TRUE(got->shapeEval != nullptr);           // 必填槽仍在（未被截断）
+}
+
 /// ② 注册成功 ⇒ 按类型取回（内核持有**自有副本**而非借用调用方指针）
 ///    ③ 重复注册被拒（**不覆盖** ⇒ 仍取到第一次那张表）
 void CaseRegisterSucceedsAndDuplicateRejected()
@@ -290,6 +311,7 @@ int main()
     std::printf("=== XF Elem Kernel 单元测试 ===\n");
     XF_ASSERT_OK(XfDiag_SetSink(ElemDiagSink, &Trace()));
     CaseRegisterRejectsInvalid();
+    CaseRegisterAcceptsShortTable();
     CaseRegisterSucceedsAndDuplicateRejected();
     CaseAskVtableRejects();
     CaseCheckCapsBasics();

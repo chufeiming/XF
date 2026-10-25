@@ -1,0 +1,93 @@
+# XF 回调 typedef 散文承诺门禁基线（G6-PROSE）· 版本 0.3.0
+# 由 `python3 tools/typedef_prose.py --accept` 生成；**请勿手工编辑**。
+# 记录内容：每个**函数指针 typedef** 的「`@return`/`@retval` 散文承诺的
+#   状态码集合」（**逐条可核**：一行一个 typedef，码名按字典序）。
+# 判据：
+#   · TP001 合法性：承诺的每个码必须在 `include/XF/Core/Status.h` 的
+#     状态码登记表里（未登记 / 拼错 ⇒ 判红）。
+#   · TP002 契约冻结：承诺码集合的**增 / 删 / 改名**是公开契约变更。
+# 两级档位（范式对齐 `tools/abi_ptr.py`）：
+#   · **契约级**（有 `P` 行、无 `R` 行）：集合变化 ⇒ 判红，计入
+#     「公共面契约漂移」⇒ 须走「提升 minor + 接口评审」。
+#   · **默认档**（有 `R` 行）：集合变化 ⇒ **单列**、**不要求**提升 minor、
+#     默认**不判红**（`--strict` 判红）。**删掉 `R` 行即恢复判红**。
+#   · **未登记**（无 `P` 行）：承诺集合未冻结 ⇒ 同默认档。
+# ⚠ **登记 ≠ 豁免**：`R` 行不跳过任何扫描（零白名单 / 零豁免），只是把
+#   该 typedef 的承诺集合标为「尚未冻结」⇒ 每次运行照常打印、单列计数。
+# include/XF/Comp/Registry.h
+P XfEventFn
+# include/XF/Core/Diag.h
+P XfDiagSink
+# include/XF/Core/Mem.h
+P XfAllocFn
+P XfFreeFn
+# include/XF/Core/Thread.h
+P XfThreadFn XF_OK
+# include/XF/Elem/ElemKernel.h
+P XfElemDampingFn XF_BAD_PARAM XF_OK
+P XfElemGaussOutputFn XF_BAD_PARAM XF_OK
+P XfElemHourglassFn XF_BAD_PARAM XF_OK
+P XfElemInternalForceFn XF_BAD_PARAM XF_OK
+P XfElemLayerDecompFn XF_BAD_PARAM XF_OK
+P XfElemLockingElimFn XF_BAD_PARAM XF_OK
+P XfElemMassFn XF_BAD_PARAM XF_OK
+P XfElemMidSurfaceFn XF_BAD_PARAM XF_OK
+P XfElemNodalOutputFn XF_BAD_PARAM XF_OK
+P XfElemShapeEvalFn XF_BAD_PARAM XF_OK
+P XfElemShapeGradFn XF_BAD_PARAM XF_OK
+P XfElemStiffnessFn XF_BAD_PARAM XF_MATL_YIELD XF_OK
+P XfElemTransportFn XF_BAD_PARAM XF_OK
+# include/XF/IO/Stream.h
+P XfStreamCloseFn
+P XfStreamReadFn
+P XfStreamSeekFn
+P XfStreamWriteFn XF_IO_WRITE_FAILED
+# include/XF/Linalg/Backend.h
+P XfBackendFactorizeFn
+P XfBackendMemFn
+P XfBackendReleaseFn
+P XfBackendSolveFn
+# include/XF/Linalg/Precond.h
+P XfPrecondApplyFn
+P XfPrecondBuildFn
+P XfPrecondMemFn
+P XfPrecondRefactorFn
+P XfPrecondReleaseFn
+# include/XF/Linalg/PrecondRaw.h
+P XfPrecondApplyRawFn
+# include/XF/Material/Damage.h
+P XfDamageDriveFn XF_BAD_PARAM XF_OK
+P XfDamageEvolveFn XF_BAD_PARAM XF_MATL_STATE_INVALID XF_OK
+# include/XF/Material/Hyperelastic.h
+P XfHyperEnergyFn XF_BAD_PARAM XF_OK XF_OVERFLOW
+P XfHyperStressFn XF_BAD_PARAM XF_OK
+# include/XF/Material/MaterialModel.h
+P XfMatlCommitStateFn XF_BAD_PARAM XF_OK
+P XfMatlDiagnoseFn XF_BAD_PARAM XF_OK
+P XfMatlEnergyFn XF_BAD_PARAM XF_OK
+P XfMatlInitStateFn XF_BAD_PARAM XF_OK
+P XfMatlRollbackFn XF_BAD_PARAM XF_OK
+P XfMatlStressFn XF_BAD_PARAM XF_MATL_YIELD XF_OK
+P XfMatlTangentFn XF_BAD_PARAM XF_MATH_SINGULAR XF_OK
+# include/XF/Material/Plasticity.h
+P XfPlasticFlowFn XF_BAD_PARAM XF_OK
+P XfPlasticHardenFn XF_BAD_PARAM XF_MATL_STATE_INVALID XF_OK
+P XfPlasticYieldFn XF_BAD_PARAM XF_OK
+# include/XF/Material/Viscoelastic.h
+P XfViscoUpdateFn XF_BAD_PARAM XF_OK
+# include/XF/Math/Quadrature.h
+P XfQuadFillFn XF_BAD_PARAM XF_OK
+P XfQuadIntegrandFn XF_OVERFLOW
+# include/XF/Mesh/Symmetry.h
+P XfSymmCheckFn
+# include/XF/Post/Derived.h
+P XfDerivedEvalFn
+# include/XF/Runtime/Domain.h
+P XfCommBarrierFn XF_OK
+P XfCommPostFn XF_OK
+P XfCommWaitFn XF_OK
+P XfHaloPackFn
+# include/XF/Solver/coupled/Coupled.h
+P XfBlockSolveFn XF_MATH_NO_CONVERGE XF_OK
+# include/XF/Solver/coupled/CoupledFault.h
+P XfCoupledBlockFn XF_LINALG_NO_CONVERGE XF_MATH_NO_CONVERGE XF_OK

@@ -1,30 +1,32 @@
 /*==============================================================================
- *  XF — 工业级 CAE 求解内核与引擎套件
+ *  XF — 工业级自研 CAE 求解内核与引擎套件
  *------------------------------------------------------------------------------
  *  文件:   src/Mesh/Mesh/MeshCore.cpp
  *  模块:   mesh（L3） / mesh（网格核心 · 句柄表与网格本体）
  *  职责:   `Mesh/Mesh.h` 三个入口的真实实现：`XfMesh_Create` /
  *          `XfMesh_AskGen` / `XfMesh_Destroy`（查询族在 `MeshQuery.cpp`，
- *          自由度映射族在 `MeshDof.cpp`）
+ *          自由度映射族在 `MeshDof.cpp`，拓扑校验族在 `MeshValidate.cpp`）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
  *  说明:
  *      **★ `XfMesh_Stats` 六项口径（裁定 224 ③）落在 `MeshQuery.cpp`** —— 即
  *      实现该入口的文件；本文件只承担创建 / 世代号 / 销毁三个入口。
  *
- *      **★ 连接表的处理（冻结签名缺「族参数」的诚实后果）**：`XfMesh_Create`
- *      **既无单元族参数、也无数组长度参数** ⇒ **族不可推断**（TET4/QUAD4 同
- *      4 节点、PENTA6/WEDGE6 同 6 ⇒ 按节点数反推必然歧义）⇒ **连接表长度
- *      不可知** ⇒ 本批**既不读也不拷**它（读它 = 越界读 = UB）⇒ 只**借用**
- *      调用方指针（`XfMeshImpl::elems`）留待带族参数的后续批拷贝并校验。
- *      ⇒ 由此**不可判定**的四件事**如实登记为已知缺口**（不静默）：索引
- *      越界 · 长度不符 · 退化单元 · 非流形（四者都要族或面拓扑）。
+ *      **★ 连接表的处理（rev2 · 族参数与显式长度入签名后）**：rev1 的冻结签名
+ *      **既无单元族参数、也无数组长度参数** ⇒ 族不可推断 ⇒ **连接表长度不可知**
+ *      ⇒ 本批**既不读也不拷**它（读它 = 越界读 = UB）⇒ 索引越界 / 长度不符 /
+ *      退化单元 / 非流形四项**不可判定**（那四条**契约缺口**已登记）。
+ *      ⇒ rev2 起签名携带**单元块数组**（族 + 拓扑族 + 每单元节点数 + 块内单元数）
+ *      与**显式连接表长度** ⇒ ⇒ 四项**可判定**（判据与实现见 `MeshValidate.cpp`）
+ *      ⇒ ⇒ 连接表**长度已知** ⇒ 本批**私拷贝**它（与坐标同款纪律：调用方的数组
+ *      可能在返回后即失效 ⇒ **借用 = 悬空指针**）。
  *
- *      **校验清单（只做可判定者）**：① 空指针（arena/coords/elems/mesh）→
- *      `XF_BAD_PARAM`；② `nodeNums < 1` 或 `elemNums < 1` → `XF_BAD_PARAM`；
- *      ③ 坐标非有限（NaN/Inf）→ `XF_OVERFLOW`；④ **重合节点**（两节点
- *      坐标逐位相同）→ `XF_BAD_PARAM`（冻结头明写）；⑤ 节点数超索引上限 →
- *      `XF_OVERFLOW`。
+ *      **校验清单**：① 空指针（arena/coords/blocks/elems/mesh）→ `XF_BAD_PARAM`；
+ *      ② `nodeNums < 1` / `blockNums < 1` / `elemsLen < 1` → `XF_BAD_PARAM`；
+ *      ③ 坐标非有限（NaN/Inf）→ `XF_OVERFLOW`；④ **重合节点**（两节点坐标逐位
+ *      相同）→ `XF_BAD_PARAM`（冻结头明写）；⑤ 节点数超索引上限 → `XF_OVERFLOW`；
+ *      ⑥ **四项拓扑校验**（长度不符 / 索引越界 / 退化 / 非流形）→ 见
+ *      `MeshValidate.cpp`。
  *
  *      **失败即「无此结果」**：除 `XF_OVERFLOW` 外一切失败**不写**出参；
  *      `XfMesh_Create` 失败时 **`*mesh` 保持调用方原值**（不置空）。
@@ -32,19 +34,22 @@
  *      **确定性**：包围盒是**归约** ⇒ 按**节点号升序串行**扫描（禁并行归约
  *      树、禁哈希序）⇒ 同一输入多次调用**逐位相同**；重合节点检测用**字典
  *      序排序 + 相邻比较**（无哈希）⇒ 判定结果稳定。
- *
- *      **不发明族语义**：本文件不假设任何单元族、不给连接表编族 ⇒ 族相关
- *      能力（面模板 · 退化判定）留给带族参数的批次。
  *------------------------------------------------------------------------------
  *  依赖:   mesh/mesh（公共契约）、core/handle（句柄位操作）、core/mem（Arena 分配）
  *  导出:   XfMesh_Create、XfMesh_AskGen、XfMesh_Destroy
  *  不变量: 拓扑 immutable（坐标与计数创建后只读）；失败时**不写出参**；
- *          坐标数组在调用方 Arena 上
+ *          坐标 / 连接表 / 单元块描述**均为调用方 Arena 上的私拷贝**
  *  线程:   句柄表 ctx-confined（写路径仅 Create / Destroy）；读路径可并发只读
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-23  rev1  初版（S2-MESH-CORE-IMPL 拆批 · 裁定 224：网格核心五
  *                      个入口由桩转真实实现；`Stats` 六项口径按裁定 ③ 实现）
+ *      2026-10-25  rev2  **族参数 + 显式连接表长度入签名**（队列项
+ *                      `ELEM-BEAM-CONTRACT-BATCH` · 裁定 254 ③④⑤）：签名
+ *                      **6 参 → 8 参**（**新增形参 3**：块数 / 块数组 / 显式连接表
+ *                      长度；**移除**原 `elemNums`）⇒ 网格**不再是单族模型**；
+ *                      四项拓扑校验**兑现**（`MeshValidate.cpp`）；连接表与单元块
+ *                      描述改为 **Arena 私拷贝**（长度已知 ⇒ 不再借用）。
  *============================================================================*/
 #include "XF/Mesh/Mesh.h"
 #include "XF/Core/Handle.h"
@@ -157,13 +162,15 @@ XfMeshImpl* XfMeshInt_Resolve(XfMesh h)
 // ── 公共入口（Mesh.h）───────────────────────────────────────────────────────
 
 XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords,
-                       int64_t elemNums, const int32_t* elems, XfMesh* mesh)
+                       int64_t blockNums, const XfElemBlock* blocks,
+                       int64_t elemsLen, const int32_t* elems, XfMesh* mesh)
 {
-    if (arena == nullptr || coords == nullptr || elems == nullptr || mesh == nullptr) {
+    if (arena == nullptr || coords == nullptr || blocks == nullptr
+        || elems == nullptr || mesh == nullptr) {
         return XF_BAD_PARAM;
     }
-    if (nodeNums < 1 || elemNums < 1) {
-        return XF_BAD_PARAM;   // 冻结头：nodeNums ≥ 1 / elemNums ≥ 1
+    if (nodeNums < 1 || blockNums < 1 || elemsLen < 1) {
+        return XF_BAD_PARAM;   // 冻结头：nodeNums ≥ 1 / blockNums ≥ 1 / elemsLen ≥ 1
     }
     if (nodeNums > static_cast<int64_t>(UINT32_MAX)) {
         return XF_OVERFLOW;   // 临时索引用 uint32 ⇒ 节点数上限
@@ -176,6 +183,16 @@ XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords,
     if (dup != XF_OK) {
         return dup;           // XF_BAD_PARAM（重合节点）/ XF_OOM
     }
+    // ★ 四项拓扑校验（长度不符 / 索引越界 / 退化 / 非流形）——判据见 MeshValidate.cpp
+    const XfStatus valid = XfMeshInt_ValidateBlocks(nodeNums, coords, blockNums,
+                                                     blocks, elemsLen, elems);
+    if (valid != XF_OK) {
+        return valid;   // 失败即「无此结果」：*mesh 保持调用方原值
+    }
+    int64_t totalElems = 0;
+    for (int64_t b = 0; b < blockNums; ++b) {
+        totalElems += blocks[b].elemNums;
+    }
     // 坐标私拷贝到调用方 Arena（SoA 连续 · 行主序 x0,y0,z0,…）
     // ⚠ 私拷贝而非借用：调用方的数组可能在返回后即失效（照 `Csr.cpp` 的纪律）。
     void* raw = nullptr;
@@ -186,19 +203,39 @@ XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords,
     }
     double* dst = static_cast<double*>(raw);
     std::memcpy(dst, coords, static_cast<size_t>(coordNums) * sizeof(double));
+    // 连接表私拷贝（长度已知 ⇒ 不再借用 ⇒ 不留悬空指针）
+    void* rawElems = nullptr;
+    st = XfArena_Calloc(arena, static_cast<size_t>(elemsLen) * sizeof(int32_t), &rawElems);
+    if (st != XF_OK) {
+        return st;            // XF_OOM 等；*mesh 保持调用方原值
+    }
+    int32_t* dstElems = static_cast<int32_t*>(rawElems);
+    std::memcpy(dstElems, elems, static_cast<size_t>(elemsLen) * sizeof(int32_t));
+    // 单元块描述私拷贝（网格的多族拓扑事实）
+    void* rawBlocks = nullptr;
+    st = XfArena_Calloc(arena, static_cast<size_t>(blockNums) * sizeof(XfElemBlock),
+                        &rawBlocks);
+    if (st != XF_OK) {
+        return st;            // XF_OOM 等；*mesh 保持调用方原值
+    }
+    XfElemBlock* dstBlocks = static_cast<XfElemBlock*>(rawBlocks);
+    std::memcpy(dstBlocks, blocks, static_cast<size_t>(blockNums) * sizeof(XfElemBlock));
     const uint32_t slot = AcquireMeshSlot();
     if (slot == 0u) {
-        return XF_OOM;        // 槽位耗尽（坐标已入 Arena ⇒ 随 Arena 整体释放）
+        return XF_OOM;        // 槽位耗尽（已分配项随 Arena 整体释放）
     }
     XfMeshImpl& mi = MeshSlots().slot[slot - 1u];
     const uint32_t gen = (mi.live == 0u) ? 1u : ((mi.slotGen + 1u) & 0xFFu);
     mi.arena = arena;
     mi.coords = dst;
-    mi.elems = elems;        // **借用**（本批不解引用 · 见文件头注「连接表的处理」）
+    mi.elems = dstElems;      // **私拷贝**（长度已知 ⇒ 可拷 ⇒ 不悬空）
     mi.nodeNums = nodeNums;
-    mi.elemNums = elemNums;
-    mi.nodeNumsPerElem = 0;  // **未知**（冻结签名未给族参数 ⇒ 不推断）
-    mi.topoGen = 1u;         // 拓扑世代号：初建为 1（冻结头 `@param[out] gen`）
+    mi.elemNums = totalElems;
+    mi.nodeNumsPerElem = (blockNums == 1) ? blocks[0].nodeNums : 0;
+    mi.blocks = dstBlocks;    // **私拷贝**（多族拓扑事实）
+    mi.blockNums = blockNums;
+    mi.elemsLen = elemsLen;
+    mi.topoGen = 1u;          // 拓扑世代号：初建为 1（冻结头 `@param[out] gen`）
     mi.slotGen = gen;
     mi.live = 1u;
     *mesh = XF_MAKE_HANDLE(kMeshDomain, static_cast<uint64_t>(slot), gen);
@@ -229,9 +266,10 @@ void XfMesh_Destroy(XfMesh mesh)
     m->live = 0u;
     m->coords = nullptr;
     m->elems = nullptr;
+    m->blocks = nullptr;
     m->arena = nullptr;
-    // 坐标数组在调用方 Arena 上 ⇒ 随 Arena 整体释放，本层不逐块释放
-    // （Arena 只支持整体释放，见 `Core/Mem.h` 文件头）。
+    // 坐标 / 连接表 / 单元块描述都在调用方 Arena 上 ⇒ 随 Arena 整体释放，
+    // 本层不逐块释放（Arena 只支持整体释放，见 `Core/Mem.h` 文件头）。
 }
 
 }  // extern "C"

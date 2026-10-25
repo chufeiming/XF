@@ -27,14 +27,14 @@
  *        `0xDEADBEEFDEADBEEF` / 计数 `0x5A5A…` / 统计结构体逐字节 `0xFF` / 包围盒
  *        `-1.0e+300`）⇒ ⇒ 失败后**逐字节**比对 ⇒ 区分「没写」与「写了同值」。
  *
- *      ★ **⏳ 待后续批的 4 条契约缺口**（**条目与断言原文保留**，但本批**不参与**断言
- *        数/失败数；运行时打印 `PENDING` 行 ⇒ 缺口**可见**，不被「全绿」掩盖）：冻结
- *        签名**既无单元族参数、也无数组长度参数** ⇒ 族不可推断 ⇒ **连接表长度不可知**
- *        ⇒ 实现侧**既不读也不拷** `elems` ⇒ ⇒ **索引越界 / 连接表长度不符 / 退化单元
- *        / 非流形**四项**本批不可判定**（`MeshCore.cpp:20-31` 同此结论）⇒ ⇒ 而公共头
- *        `Mesh.h:195-196` **确实承诺**了这四项 ⇒ 这是**缺参导致的契约缺口**（**不是**
- *        实现偷懒）⇒ 随公共面带族/长度参数的合批兑现。⚠ **判据只许变严**：那之后把
- *        `kCreateConnectivityPending` 改回 `false` ⇒ 断言**立即生效**。
+ *      ★ **rev2 · 四条契约缺口已兑现**（队列项 `ELEM-BEAM-CONTRACT-BATCH`）：
+ *        公共面带上**族参数**（单元块数组）与**显式连接表长度** ⇒ 族可推断、
+ *        连接表长度可知 ⇒ ⇒ **索引越界 / 连接表长度不符 / 退化单元 / 非流形**
+ *        四项**由实现兑现**（`src/Mesh/Mesh/MeshValidate.cpp`）⇒ ⇒ 本文件
+ *        **四条断言全部解封并参与断言数/失败数**（不再打 `PENDING`）。
+ *        ⚠ **判据只许变严**：解封后这 4 条断言**必须真绿**（否则说明实现漏判）。
+ *        ⚠ **非流形的可判定范围**（诚实边界）：边模板只对 LINE / TRI / TET /
+ *        QUAD / SHELL 的线性阶形态成立 ⇒ 本文件用 **TET4** 族做阳性对照。
  *
  *      ★ **未覆盖面邻接**：`XfMesh_AskFaceAdjacency` 属缝合批（`S2-MESH-SEW`）
  *        ⇒ 本文件**不**为它写断言（`18 篇 F1-10` 的面邻接判据等 Sew 批）。
@@ -67,9 +67,16 @@ namespace {
 /// 场族选择（裁定 224 ④；`XfFieldSet` 枚举未冻结 ⇒ 不写进公共头）
 constexpr int32_t kFieldSetStructural = 1;   ///< 结构场：3 自由度/节点
 constexpr int32_t kFieldSetThermal    = 2;   ///< 温度场：1 自由度/节点
+constexpr int32_t kFieldSetStructuralRotation = 3;  ///< 结构位移+转角场：6 自由度/节点
 
 /// 连接数组行宽（每单元节点数）—— ★ **本批的第二个临时约定**（见文件头 ②）
 constexpr int32_t kElemNodeNums = 4;         ///< TET4：每单元 4 个节点
+constexpr int64_t kTetConnLen   = 4;         ///< TET4 × 1 单元 ⇒ 连接表 4 个 int32
+
+/// 单元块描述（**族参数**：求值族 + 拓扑族 + 每单元节点数 + 块内单元数 + 偏移）
+/// ★ **一处定义** ⇒ 判据改一处即全体生效（不许散落各用例各写一份）
+const XfElemBlock kTetBlock  = { XF_ELEM_TET4, XF_FAMILY_TET, 4, 1, 0 };
+const XfElemBlock kTet3Block = { XF_ELEM_TET4, XF_FAMILY_TET, 4, 3, 0 };
 
 // ── 规范网格的规模（**集中一处**）─────────────────────────────────────────
 
@@ -84,7 +91,10 @@ constexpr int64_t kThermalDofNums = 1 * kNodeNums;     ///< 温度场自由度�
 /// **本批是否处于「待后续批」状态**。
 /// ⚠ `true` = **待后续批**（断言**保留原文**但**不参与**断言数/失败数）；
 ///   公共面带上族/长度参数后 ⇒ **改回 `false`** ⇒ 断言立即生效。
-constexpr bool kCreateConnectivityPending = true;
+/// ★ **rev2 起为 `false`**：公共面已带**族参数**与**显式连接表长度** ⇒ 四项校验
+///   **可判定** ⇒ 断言**原文保留**并**参与**断言数/失败数 ⇒
+///   ⚠ **判据只许变严** ⇒ 这 4 条断言**必须真绿**（红 ⇒ 实现漏判 ⇒ 不得放宽）。
+constexpr bool kCreateConnectivityPending = false;
 
 /// 待兑现条目计数（**不计入** `XfTest::Count()` ⇒ 不影响失败数，但**可见**）
 /// ⚠ 函数内 static（Meyers 单例）⇒ 不触发 lint L013（禁的是**文件作用域**静态可变状态）
@@ -145,7 +155,7 @@ bool SameBits(double a, double b)
 /// 建规范网格（成功 ⇒ `XF_OK`；失败 ⇒ 出参**未写**）
 XfStatus BuildTet(XfArena* arena, XfMesh* mesh)
 {
-    return XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, kTetElems, mesh);
+    return XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, kTetElems, mesh);
 }
 
 // ══ XfMesh_Create ═════════════════════════════════════════════════════════
@@ -157,13 +167,13 @@ void CaseXfMesh_Create_RejectsNullArgs()
     XF_ASSERT_OK(XfArena_Create(4096, &arena));
 
     XfMesh mesh = kMeshSentinel;
-    XF_ASSERT_ST(XfMesh_Create(nullptr, kNodeNums, kTetCoords, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(nullptr, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, nullptr, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, nullptr, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, nullptr, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, nullptr, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, kTetElems, nullptr),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, kTetElems, nullptr),
                  XF_BAD_PARAM);
 
     XfArena_Destroy(arena);
@@ -179,13 +189,13 @@ void CaseXfMesh_Create_RejectsInvalidCounts()
     XF_ASSERT_OK(XfArena_Create(4096, &arena));
     XfMesh mesh = kMeshSentinel;
 
-    XF_ASSERT_ST(XfMesh_Create(arena, 0, kTetCoords, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, 0, kTetCoords, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 0, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 0, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, -1, kTetCoords, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, -1, kTetCoords, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, -1, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, -1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
 
     XfArena_Destroy(arena);
@@ -211,12 +221,32 @@ void CaseXfMesh_Create_RejectsNodeIndexOutOfRange()
     const int32_t far[24]  = { 99, 1, 2, 3 };    // >  nodeNums
     const int32_t neg[24]  = { -1, 1, 2, 3 };    // <  0
 
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, over, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, over, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, far, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, far, &mesh),
                  XF_BAD_PARAM);
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, neg, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, neg, &mesh),
                  XF_BAD_PARAM);
+
+    XfArena_Destroy(arena);
+}
+
+/// ★ **rev2 · 连接表长度不符** ⇒ `XF_BAD_PARAM`
+///    判据：各单元块声明的连接表长度之和 ≠ 调用方声明的 `elemsLen`
+///    ⇒ **长度不可信** ⇒ 拒绝（否则按声明长度遍历会读越界）。
+void CaseXfMesh_Create_RejectsConnectivityLengthMismatch()
+{
+    XfArena* arena = nullptr;
+    XF_ASSERT_OK(XfArena_Create(4096, &arena));
+    XfMesh mesh = kMeshSentinel;
+
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock,
+                                 3, kTetElems, &mesh),
+                 XF_BAD_PARAM);   // 声明长度 3 ≠ 块声明的 1×4 = 4
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock,
+                                 5, kTetElems, &mesh),
+                 XF_BAD_PARAM);   // 声明长度 5 ≠ 块声明的 4
+    XF_ASSERT_EQ(mesh, kMeshSentinel);   // ★ 失败**没有**写句柄出参
 
     XfArena_Destroy(arena);
 }
@@ -232,7 +262,7 @@ void CaseXfMesh_Create_RejectsCoincidentNodes()
                                 0.0, 0.0, 0.0,   // ← 与节点 0 完全重合
                                 0.0, 1.0, 0.0,
                                 0.0, 0.0, 1.0 };
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, dup, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, dup, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
 
     XfArena_Destroy(arena);
@@ -256,7 +286,7 @@ void CaseXfMesh_Create_RejectsDegenerateElement()
                                  1.0, 0.0, 0.0,
                                  2.0, 0.0, 0.0,
                                  3.0, 0.0, 0.0 };
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, line, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, line, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_MESH_DEGENERATE);
 
     XfArena_Destroy(arena);
@@ -283,9 +313,28 @@ void CaseXfMesh_Create_RejectsNonManifoldEdge()
     const int32_t elems[3 * 4] = { 0, 1, 2, 3,
                                    0, 1, 4, 5,
                                    0, 1, 6, 7 };
-    XF_ASSERT_ST(XfMesh_Create(arena, 8, coords, 3, elems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, 8, coords, 1, &kTet3Block, 12, elems, &mesh),
                  XF_MESH_NON_MANIFOLD);
 
+    XfArena_Destroy(arena);
+}
+
+/// ★ **rev2 · 「结构位移 + 转角」DOF 场族** ⇒ **6 自由度/节点**（梁族口径）
+///    判据：场族 3 的映射总数 = 6 × 节点数 ⇒ 与「结构 3/节点」**并存且互不相同**。
+void CaseXfMesh_DofMap_StructuralRotationIsSixPerNode()
+{
+    XfArena* arena = nullptr;
+    XF_ASSERT_OK(XfArena_Create(4096, &arena));
+    XfMesh mesh = kMeshSentinel;
+    XF_ASSERT_OK(BuildTet(arena, &mesh));
+
+    XfDofMap map = kDofMapSentinel;
+    XF_ASSERT_OK(XfMesh_DofMap(mesh, kFieldSetStructuralRotation, &map));
+    int64_t n = kCountSentinel;
+    XF_ASSERT_OK(XfDofMap_Count(map, &n));
+    XF_ASSERT_EQ(n, 6 * kNodeNums);   // ★ 6 DOF/节点（结构位移 + 转角）
+
+    XfMesh_Destroy(mesh);
     XfArena_Destroy(arena);
 }
 
@@ -296,14 +345,14 @@ void CaseXfMesh_Create_FailureLeavesOutParamUntouched()
     XF_ASSERT_OK(XfArena_Create(4096, &arena));
 
     XfMesh mesh = kMeshSentinel;
-    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, nullptr, kElemNums, kTetElems, &mesh),
+    XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, nullptr, 1, &kTetBlock, kTetConnLen, kTetElems, &mesh),
                  XF_BAD_PARAM);
     XF_ASSERT_EQ(mesh, kMeshSentinel);   // ★ 失败**没有**写句柄出参
 
     // · 越界索引那一支同属「⏳ 待后续批」的**索引越界**条目 ⇒ 同样不参与失败数
     if (!kCreateConnectivityPending) {
         const int32_t over[24] = { 99, 1, 2, 3 };
-        XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, kElemNums, over, &mesh),
+        XF_ASSERT_ST(XfMesh_Create(arena, kNodeNums, kTetCoords, 1, &kTetBlock, kTetConnLen, over, &mesh),
                      XF_BAD_PARAM);
         XF_ASSERT_EQ(mesh, kMeshSentinel);   // ★ 越界路径同样不写
     }
@@ -609,7 +658,7 @@ void CaseXfMesh_DofMap_UnsupportedFieldSetIsNotImplemented()
 
     XfDofMap dofMap = kDofMapSentinel;
     XF_ASSERT_ST(XfMesh_DofMap(mesh, 0, &dofMap), XF_NOT_IMPLEMENTED);
-    XF_ASSERT_ST(XfMesh_DofMap(mesh, 3, &dofMap), XF_NOT_IMPLEMENTED);
+    XF_ASSERT_ST(XfMesh_DofMap(mesh, 4, &dofMap), XF_NOT_IMPLEMENTED);   // 3 = 结构位移+转角（已支持）
     XF_ASSERT_ST(XfMesh_DofMap(mesh, -1, &dofMap), XF_NOT_IMPLEMENTED);
     XF_ASSERT_ST(XfMesh_DofMap(mesh, 999, &dofMap), XF_NOT_IMPLEMENTED);
     XF_ASSERT_EQ(dofMap, kDofMapSentinel);        // ★ 失败**没有**写出参
@@ -727,6 +776,7 @@ int main()
     CaseXfMesh_Create_RejectsNullArgs();
     CaseXfMesh_Create_RejectsInvalidCounts();
     CaseXfMesh_Create_RejectsNodeIndexOutOfRange();
+    CaseXfMesh_Create_RejectsConnectivityLengthMismatch();
     CaseXfMesh_Create_RejectsCoincidentNodes();
     CaseXfMesh_Create_RejectsDegenerateElement();
     CaseXfMesh_Create_RejectsNonManifoldEdge();
@@ -755,6 +805,7 @@ int main()
     // ── XfMesh_DofMap ──
     CaseXfMesh_DofMap_BuildsTwoIndependentMappings();
     CaseXfMesh_DofMap_RejectsNullArgs();
+    CaseXfMesh_DofMap_StructuralRotationIsSixPerNode();
     CaseXfMesh_DofMap_UnsupportedFieldSetIsNotImplemented();
 
     // ── XfDofMap_Count ──
@@ -776,7 +827,7 @@ int main()
 
     XfTest::Report("Unit/Mesh/Core");
     // ⏳ 待兑现条目数（**不计入**上行的断言数/失败数 ⇒ 但必须**可见**）
-    std::printf("[Unit/Mesh/Core] pending-items=%d（⏳ 待后续批 · 公共面带族/长度参数后兑现）\n",
+    std::printf("[Unit/Mesh/Core] pending-items=%d（rev2 起四项校验**已兑现** ⇒ 归零）\n",
                 PendingItems());
     std::fflush(stdout);
     return XfTest::FailCount() == 0 ? 0 : 1;

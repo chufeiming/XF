@@ -10,7 +10,8 @@
  *  说明:
  *      **★ `fieldSet` 的临时约定（裁定 224 ④ · 集中在一处）**：常量块在
  *      `MeshInternal.h`（`kFieldSetStructural` = 1 · 结构 3/节点 /
- *      `kFieldSetThermal` = 2 · 温度 1/节点）⇒ **全层只此一处** ⇒ 枚举
+kFieldSetThermal` = 2 · 温度 1/节点 · `kFieldSetStructuralRotation` = 3 ·
+ *        结构位移+转角 6/节点）⇒ **全层只此一处**
  *      （`XfFieldSet`，22 篇 A-104 未闭合）冻结后**只改那一处**。
  *      ⇒ **其它任何 fieldSet 一律 `XF_NOT_IMPLEMENTED`**（MILD · 可换场族
  *      重试 —— 公共头 `@return` 明写该行为）⇒ **不静默退回**结构场。
@@ -68,6 +69,9 @@ int32_t DofPerNode(int32_t fieldSet)
 {
     if (fieldSet == kFieldSetStructural) {
         return kDofPerNodeStructural;
+    }
+    if (fieldSet == kFieldSetStructuralRotation) {
+        return kDofPerNodeStructuralRotation;   // 结构位移+转角：6 DOF/节点
     }
     if (fieldSet == kFieldSetThermal) {
         return kDofPerNodeThermal;

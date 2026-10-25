@@ -188,6 +188,8 @@ xf_add_library(xf_mesh SOURCES
     Mesh/Mesh/MeshCore.cpp
     Mesh/Mesh/MeshDof.cpp
     Mesh/Mesh/MeshQuery.cpp
+    Mesh/Mesh/MeshFamily.cpp
+    Mesh/Mesh/MeshValidate.cpp
     Mesh/Mesh/Stub.cpp
     Mesh/Quality/QualityDefaults.cpp
     Mesh/Quality/Stub.cpp

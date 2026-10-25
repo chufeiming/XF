@@ -36,12 +36,12 @@
  *      后果是"单位搞错"类事故从运行期错误降为**建模型期错误**（可静态发现）。
  *------------------------------------------------------------------------------
  *  依赖:   core/status、core/handle、core/mem
- *  导出:   XfUnitSet、XfElemType、XfElemInfo、XfElemPoint、
- *          XfMeshStat、XF_ELEM_MAX_NODE、XfElem_AskInfo、XfMesh_Create、
- *          XfMesh_AskGen、XfMesh_Stats、XfMesh_Bounds、XfMesh_DofMap、XfDofMap_Count、
- *          XfMesh_AskFaceAdjacency、XfMesh_Destroy
+ *  导出:   XfUnitSet、XfElemType、XfElemFamily、XfElemInfo、XfElemBlock、XfElemPoint、XfMeshStat、
+ *          XF_ELEM_MAX_NODE、XfElem_AskInfo、XfMesh_Create、XfMesh_AskGen、XfMesh_Stats、
+ *          XfMesh_Bounds、XfMesh_DofMap、XfDofMap_Count、XfMesh_AskFaceAdjacency、XfMesh_Destroy
  *  不变量: 单元节点索引全部 < nodeNums；退化单元在建模期即被拒（XF_MESH_DEGENERATE）；
- *          XfMesh 一经 Create 拓扑结构只读（仅场量可变）
+ *          XfMesh 一经 Create 拓扑结构只读（仅场量可变）；连接表长度恒等于各块声明长度之和；
+ *          每块的 nodeNums / family 恒等于其 XfElemType 的静态描述与规范拓扑族
  *  线程:   XfMesh 拓扑 immutable；XfDofMap immutable；二者可被多线程并发读
  *------------------------------------------------------------------------------
  *  变更:
@@ -73,6 +73,22 @@
  *                        `S2-FAILMATRIX-BATCH`）：8 个入口逐行列码（散文承诺 +
  *                        本层当前恒返的 `XF_NOT_IMPLEMENTED`）⇒ 纯注释 ⇒
  *                        接口/字段/枚举成员/宏均未动 ⇒ ABI 中性
+ *      2026-10-25  rev6  **拓扑族语义 + 连接表长度入签名 + 多族模型**
+ *                        （队列项 `ELEM-BEAM-CONTRACT-BATCH`；裁定 254 ③④⑤⑦）
+ *                        ① `XF_ELEM_BEAM2 = 23`（**只追加**；`XF_ELEM_MAX_NODE`
+ *                           **不提升** ⇒ 24 仍覆盖全部 24 族）；
+ *                        ② `XF_ELEM_LINE` 尾注「梁」**同窗更正**（梁已另立族 ⇒
+ *                           原尾注与正本冲突 ⇒ 违「诚实优先于体面」）；
+ *                        ③ **另立拓扑族枚举** `XfElemFamily`（**不复用**
+ *                           `XfElemType` ⇒ 不改既有成员语义）+ **单元块描述**
+ *                           `XfElemBlock`（求值族 + 拓扑族 + 每单元节点数 +
+ *                           块内单元数 + 连接表偏移）；
+ *                        ④ `XfMesh_Create` 签名 **6 参 → 8 参**（**新增形参 3**：
+ *                           块数 `blockNums` / 块数组 `blocks` / 显式连接表长度
+ *                           `elemsLen`；**移除**原 `elemNums` ⇒ 单元数改由
+ *                           `blocks[i].elemNums` 给出）⇒ 网格**不再是单族模型**；
+ *                        ⑤ 失败矩阵补 `XF_OOM` / `XF_OVERFLOW`（此前散文承诺
+ *                           与实现**两处落差**在此闭合 ⇒ 只**补承诺**、不放宽）。
  *============================================================================*/
 #ifndef XF_MESH_MESH_H
 #define XF_MESH_MESH_H
@@ -102,7 +118,7 @@ typedef enum XfUnitSet : int {
 /// 单元几何族（**族**而非具体形状：同族共享求值/积分路径）[STABLE]
 typedef enum XfElemType : int {
     XF_ELEM_POINT     = 0,  ///< 点（质量点/热容节点）
-    XF_ELEM_LINE      = 1,  ///< 杆/梁/桁架（二节点，1D）
+    XF_ELEM_LINE      = 1,  ///< 杆/桁架（二节点，1D）
     XF_ELEM_TRI2      = 2,  ///< 二节点三角形（常用于接触面/流体面）
     XF_ELEM_TRI3      = 3,  ///< 三节点三角形
     XF_ELEM_QUAD4     = 4,  ///< 四节点四边形
@@ -123,8 +139,40 @@ typedef enum XfElemType : int {
     XF_ELEM_VOICE8    = 19, ///< 八节点六面体声单元（声固耦合）
     XF_ELEM_LAYER4    = 20, ///< 四节点叠层单元（复合壳/超单元）
     XF_ELEM_PENTA6L   = 21, ///< 六节点楔形，**层状**（层间可分裂）
-    XF_ELEM_HEX8L     = 22  ///< 八节点六面体，**层状**（层间可分裂）
+    XF_ELEM_HEX8L     = 22, ///< 八节点六面体，**层状**（层间可分裂）
+    XF_ELEM_BEAM2     = 23  ///< 二节点 3D 梁（6 DOF/节点：3 平移 + 3 转角）
 } XfElemType;
+
+/**
+ * @brief 单元的**拓扑族**（按连通性/节点拓扑分类）。[STABLE]
+ * @note ★ **与 `XfElemType` 正交，且二者不可互推**：`XfElemType` 描述**求值**
+ *       语义（形函数/积分路径/DOF 宽度），`XfElemFamily` 描述**拓扑**语义
+ *       （连通性模板与退化判据）。
+ *       ⇒ 24 个求值族中 **20 个**与别的族**节点数相同**（2:LINE+TRI2+BEAM2 ·
+ *       3:TRI3+SHELL3 · 4:QUAD4+TET4+SHELL4+LAYER4 · 6:PENTA6+WEDGE6+SHELL6+
+ *       PENTA6L · 8:QUAD8+HEX8+SHELL8+VOICE8+HEX8L · 15:PENTA15+WEDGE15）
+ *       ⇒ **单靠节点数不可反推拓扑族** ⇒ 必须**显式携带**两个量。
+ * @note **取值域随枚举扩张**：新增族**只追加**成员，现值一律不动
+ *       （编号永不复用 · `00 篇` 不变式 1）。
+ * @note **几何/语义分叉族**：`XF_FAMILY_VOICE` 几何 ≡ HEX 而语义为声单元；
+ *       `XF_FAMILY_PENTA` 与 `XF_FAMILY_WEDGE` 几何同形同节点数 ⇒ 二者
+ *       **须由调用方按实际建模意图择一**（本枚举表达**拓扑模板**，
+ *       `XfElemType` 表达**求值语义** ⇒ 二者并存即可消歧）。
+ */
+typedef enum XfElemFamily : int {
+    XF_FAMILY_POINT   = 0,  ///< 点拓扑（1 节点 · 0 边）
+    XF_FAMILY_LINE    = 1,  ///< 线拓扑（2 节点 · 1 边）
+    XF_FAMILY_TRI     = 2,  ///< 三角形面拓扑（3 节点 · 3 边）
+    XF_FAMILY_QUAD    = 3,  ///< 四边形面拓扑（4 节点 · 4 边）
+    XF_FAMILY_TET     = 4,  ///< 四面体拓扑（4 节点 · 6 边 · 4 面）
+    XF_FAMILY_HEX     = 5,  ///< 六面体拓扑（8 节点 · 12 边 · 6 面）
+    XF_FAMILY_PENTA   = 6,  ///< 五面体拓扑（几何同 WEDGE）
+    XF_FAMILY_PYRAMID = 7,  ///< 金字塔拓扑（5 节点 · 8 边 · 5 面）
+    XF_FAMILY_WEDGE   = 8,  ///< 楔形拓扑（6 节点 · 9 边 · 5 面）
+    XF_FAMILY_SHELL   = 9,  ///< 壳/膜面拓扑（面模板 · 厚度方向另给）
+    XF_FAMILY_VOICE   = 10, ///< 声单元拓扑（几何同 HEX8 · 求值族不同）
+    XF_FAMILY_LAYER   = 11  ///< 叠层拓扑（几何归属未定 · 4 节点）
+} XfElemFamily;
 
 /**
  * @brief 单元族的静态描述（与具体网格实例无关，可全局缓存）[STABLE]
@@ -134,7 +182,7 @@ typedef enum XfElemType : int {
 typedef struct XfElemInfo {
     int32_t     elemType;    ///< XfElemType 取值
     int32_t     nodeNums;    ///< 每单元节点数
-    int32_t     dim;         ///< 嵌入维数（1/2/3）
+    int32_t     dim;         ///< 族的几何维数（0/1/2/3：点/线/面/体；族静态常量）
     int32_t     isSolid;     ///< 1 = 体单元；0 = 面/线/点单元
     int32_t     isLayered;   ///< 1 = 层状（可分裂层）；0 = 非层状
     int32_t     isShell;     ///< 1 = 壳/膜（需厚度方向）；0 = 否
@@ -142,6 +190,25 @@ typedef struct XfElemInfo {
     int32_t     gpNums;      ///< 默认求积点数
     const char* name;        ///< 稳定名（如 "HEX20"），恒非 NULL，不释放
 } XfElemInfo;
+
+/**
+ * @brief 单元块描述（网格**多族**模型的一族）。[STABLE]
+ * @note 成员用 `///<` 尾随注释，故此处不逐字段写 `@param`——它是**入参结构**，
+ *       语义由 `XfMesh_Create` 的契约说明界定。
+ * @note ★ **为什么需要块（rev6）**：网格**不再是单族模型** ⇒ 一个网格可由
+ *       **若干族**的单元构成 ⇒ 每族须自带「求值族 / 拓扑族 / 每单元节点数 /
+ *       单元数」⇒ 校验与退化判据**按块**进行（不同拓扑模板的退化判据不同）。
+ * @note ★ **`nodeNums` 与 `family` 是**可交叉校验的**冗余量**：二者都由
+ *       `type` 唯一决定 ⇒ 实现侧**双向对账**（不符即 `XF_BAD_PARAM`）
+ *       ⇒ 冗余不是「可以填错」⇒ 填错当场被拒，不进网格。
+ */
+typedef struct XfElemBlock {
+    XfElemType   type;      ///< 求值族（决定形函数/积分路径/DOF 宽度）
+    XfElemFamily family;    ///< 拓扑族（决定连通性模板与退化判据）
+    int32_t      nodeNums;  ///< 每单元节点数（须 == 该 type 静态描述的 nodeNums）
+    int64_t      elemNums;  ///< 本块的单元数（≥1）
+    int64_t      offset;    ///< 本块在连接表中的起始单元下标（= 前面各块 elemNums 之和）
+} XfElemBlock;
 
 /**
  * @brief 查询单元族静态描述。[STABLE]
@@ -156,7 +223,7 @@ XfStatus XfElem_AskInfo(XfElemType type, XfElemInfo* info);
 
 /// 单元族单单元最大节点数（**属 ABI**：`XfElemPoint` 的定长数组维度绑定到它）
 /// ⚠ 这个宏不是"随便给的上限"：它直接决定 `XfElemPoint` 的栈/缓存占用。
-///   24 覆盖当前全部 23 个单元族（含二次二十节点体）。若将来引入
+///   24 覆盖当前全部 24 个单元族（含二次二十节点体；梁为 2 节点）。若将来引入
 ///   27 节点超二次体或 20 节点楔形二次体，**必须先提升本宏**，
 ///   否则形函数梯度数组溢出——且溢出发生在热路径上，不会在编译期报错。
 ///   提升本宏会改变 `XfElemPoint` 的尺寸（**破坏性变更**，见 `22 篇 §2.1`）。
@@ -192,15 +259,31 @@ typedef struct XfMeshStat {
  * @param[in]  nodeNums 节点数（≥1）。
  * @param[in]  coords   节点坐标数组（`3 * nodeNums` 个 double，SI 米，**行主序
  *                      x0,y0,z0, x1,y1,z1, …**）。
- * @param[in]  elemNums 单元数（≥1）。
- * @param[in]  elems    单元连接数组（`nodeNumsPerElem * elemNums` 个 int32，
- *                      按 `XfElem_AskInfo` 给出的 `nodeNums` 排列）。
+ * @param[in]  blockNums 单元块个数（≥1）。
+ * @param[in]  blocks   单元块描述数组（长度 ≥ `blockNums`；**每块一族**）。
+ * @param[in]  elemsLen 连接表长度（int32 元素个数；须恒等于各块声明长度之和）。
+ * @param[in]  elems    单元连接数组（`elemsLen` 个 int32；块内按该块的
+ *                      `nodeNums` 排列，块间按 `blocks` 顺序首尾相接）。
  * @param[out] mesh     出参网格句柄。
- * @return XF_OK；参数非法（含长度不符、索引越界、重合节点）返回 XF_BAD_PARAM；
- *         退化单元返回 XF_MESH_DEGENERATE；非流形返回 XF_MESH_NON_MANIFOLD。
+ * @return XF_OK；参数非法（含长度不符、索引越界、重合节点、族与节点数不自洽）
+ *         返回 XF_BAD_PARAM；退化单元返回 XF_MESH_DEGENERATE；非流形返回
+ *         XF_MESH_NON_MANIFOLD；内存不足返回 XF_OOM；数值溢出返回 XF_OVERFLOW。
  * @note **XF 不生成网格，只接收网格**。本入口是"网格从哪里来"的唯一答案：
  *       IO 读自有 XCM / 第三方网格文件，或测试/上层构造，都走这里。
  *       拓扑缝合、编号重排、分区在创建后由各自入口完成。
+ * @note ★ **多族模型（rev6）**：网格**不再**假定单一单元族 ⇒ `blocks` 逐块给出
+ *       「求值族 + 拓扑族 + 每单元节点数 + 块内单元数 + 连接表偏移」⇒ 四项校验
+ *       （长度不符 / 索引越界 / 退化 / 非流形）**按块**进行（各块拓扑模板不同 ⇒
+ *       退化判据不同）。
+ * @note ★ **非流形判据的可判定范围（rev6 · 诚实边界）**：非流形 = **同一条拓扑边
+ *       被多于两个单元共享** ⇒ 判据需要「边模板」⇒ **边模板只对拓扑模板可判定的
+ *       族成立**（LINE / TRI / TET / QUAD / SHELL 的线性阶形态）⇒ 其余族（如 HEX /
+ *       PENTA / WEDGE / PYRAMID 的高阶形态）的**边模板尚无冻结契约** ⇒ 本窗**不可
+ *       判定** ⇒ 兑现依赖缝合批（`S2-MESH-SEW`）的边/面拓扑 ⇒ **不承诺**。
+ * @warning ⚠ **本窗不承诺混合族网格的「可解」**（缺口 **C**，裁定 251 ②）：同一
+ *          网格内若同时存在要求**不同节点自由度宽度**的族（如 3/节点的实体族与
+ *          6/节点的梁族）⇒ **自由度映射无定义**（`XfMesh_DofMap` 的宽度是
+ *          **每网格一个**）⇒ ⇒ 混合族网格**拓扑面成立、可解面不成立**。
  * @warning **拓扑在单次分析步内 immutable**；重排/缝合/修复属**建模期**操作，
  *          产出**新的 `XfMesh` 句柄**，而非原地修改。
  *          ⚠ 2026-10-12 rev4 澄清（此前措辞与 `Renumber.h`/`Sew.h` 矛盾）：
@@ -212,7 +295,8 @@ typedef struct XfMeshStat {
  *            （见 `01 篇 §8`），故必须可检测。
  */
 XfStatus XfMesh_Create(XfArena* arena, int64_t nodeNums, const double* coords,
-                       int64_t elemNums, const int32_t* elems, XfMesh* mesh);
+                       int64_t blockNums, const XfElemBlock* blocks,
+                       int64_t elemsLen, const int32_t* elems, XfMesh* mesh);
 
 /**
  * @brief 查询网格的**拓扑世代号**（零拷贝视图的有效期判据）。[STABLE]
@@ -306,7 +390,7 @@ XfStatus XfMesh_AskFaceAdjacency(XfMesh mesh, const int64_t** rowPtr,
  *   ------------------------ ----------------------------------------------------------- ---------
  *   XfElem_AskInfo           XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
  *   XfMesh_Create            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE /    保持原值
- *                            XF_MESH_NON_MANIFOLD
+ *                            XF_MESH_NON_MANIFOLD / XF_OOM / XF_OVERFLOW
  *   XfMesh_AskGen            XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
  *   XfMesh_Stats             XF_BAD_PARAM / XF_NOT_IMPLEMENTED                           保持原值
  *   XfMesh_Bounds            XF_BAD_PARAM / XF_NOT_IMPLEMENTED / XF_MESH_DEGENERATE      保持原值
@@ -316,9 +400,11 @@ XfStatus XfMesh_AskFaceAdjacency(XfMesh mesh, const int64_t** rowPtr,
  *   ------------------------ ----------------------------------------------------------- ---------
  *
  *  共同纪律（对全表成立）：
- *  · 本表**无 `XF_OVERFLOW`** ⇒ **一切失败保持出参原值**（`00 篇 §1.3`）：
- *    本头各入口的失败路径**一律不写出参**（`XfMesh_Create` 失败时 `*mesh` 保持
- *    调用方原值；`XfMesh_Bounds` 失败时包围盒保持原值；`XfMesh_AskGen` 失败时
+ *  · ★ **rev6 起本表列 `XF_OVERFLOW`（仅 `XfMesh_Create` 一行）**：通用通则是
+ *    「**除 `XF_OVERFLOW` 外**，一切失败不写出参」（`00 篇 §1.3`）⇒ `XF_OVERFLOW`
+ *    是**允许**写出参的例外，**不是**「必须写出参」⇒ 本入口的 `XF_OVERFLOW`
+ *    **同样不写出参** ⇒ ⇒ **一切失败保持出参原值**（`XfMesh_Create` 失败时 `*mesh`
+ *    保持调用方原值；`XfMesh_Bounds` 失败时包围盒保持原值；`XfMesh_AskGen` 失败时
  *    `*gen` 保持原值）。
  *  · **码列口径** = 各入口 `@return` 散文**明文承诺**的失败码，**并**补 `XF_NOT_IMPLEMENTED`
  *    ⇒ 散文 / 矩阵 / 实现三层一致（逐行对齐口径，同 `Solver/Fatigue.h`）。
@@ -333,12 +419,12 @@ XfStatus XfMesh_AskFaceAdjacency(XfMesh mesh, const int64_t** rowPtr,
  *  · `XfMesh_Destroy` 是 **`void` 入口**：**没有失败码**（空句柄/重复销毁 = 无操作）⇒
  *    **不进本表**（`Linalg/Sparse.h` 的 `XfMat_Destroy` 同款处置：void 入口一律不入
  *    失败矩阵）。
- *  · ⚠ **实现与散文的两处已知落差**（本表**不列**那两个码 ⇒ 调用方照本表写 `switch`
- *    会落进 `default` ⇒ **提请负责人补写 `XfMesh_Create` 的 `@return`**；本批**不改
- *    散文**）：① `XfMesh_Create` 的**当前实现**还会返回 `XF_OOM`（Arena 配额不足/槽位
- *    耗尽）与 `XF_OVERFLOW`（节点数超 `UINT32_MAX`、坐标含非有限值），而其 `@return`
- *    **未承诺**这两个码；② 反向：该入口的 `@return` 承诺了 `XF_MESH_DEGENERATE` /
- *    `XF_MESH_NON_MANIFOLD`，而**当前实现从不返回**它们（退化/非流形校验尚未落地）。
+ *  · ✅ **rev6 已闭合 `XfMesh_Create` 的两处落差**（此前「散文承诺了但实现从不返回」
+ *    与「实现返回了但散文没承诺」各一处）：① `XF_OOM`（Arena 配额不足/槽位耗尽）与
+ *    `XF_OVERFLOW`（节点数超 `UINT32_MAX`、坐标含非有限值）**已写入该入口的
+ *    `@return`**；② `XF_MESH_DEGENERATE` / `XF_MESH_NON_MANIFOLD` **已由实现兑现**
+ *    （连接表长度不符 / 索引越界 / 退化单元三项随族参数与显式长度入签名而落地；
+ *    非流形的**可判定范围**见该入口 `@note`「非流形判据的可判定范围」）。
  *  · ⚠ **`XfMesh_Bounds` 的 `XF_MESH_DEGENERATE` 承诺写在 `@note`**（不在 `@return`）
  *    ⇒ 按「**只有 `@return` 散文算承诺**」的机器口径它会被记成 PM002（只告警）⇒
  *    **提请负责人把该承诺移进 `@return`**（本批**不改散文**）；本表**列**它，因为实现

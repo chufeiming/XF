@@ -48,7 +48,16 @@
 ///   ⇒ 契约缺口 **G-1 关闭**。
 ///   ⚠ **本 minor 起恢复「只增不改」**：0.2.0 之后的签名变更仍须走
 ///   「提升 minor + 接口评审」；**不得**就地改签名。
-#define XF_VERSION_MINOR 2
+/// ⚠ **0.3.0 是梁单元公共面批次**（队列项 `ELEM-BEAM-CONTRACT-BATCH`）：
+///   ① `XfElemGeom` **末尾追加** `section`（**结构体变大** ⇒ 旧调用方须重编）；
+///   ② `XfMesh_Create` **签名 6 参 → 8 参**（**新增形参 3**：块数 `blockNums` /
+///      块数组 `blocks` / 显式连接表长度 `elemsLen`；**移除**原 `elemNums`
+///      ⇒ 单元数改由 `blocks[i].elemNums` 给出 ⇒ **净增 2 参**）；
+///   ③ 新增公共头 `XF/Elem/Beam.h`；④ `XF_ELEM_BEAM2 = 23`（只追加）。
+///   ⇒ 「只增不改」的纪律在**结构体末尾追加**与**枚举末尾追加**两条上成立，
+///   但**旧二进制 + 新库混用会静默越界** ⇒ 故**必须**提 minor + 公告 +
+///   **全仓单次重编**（`docs/BREAKING-CHANGES.md`）。
+#define XF_VERSION_MINOR 3
 /// 修订号：仅缺陷修复与内部实现调整
 #define XF_VERSION_PATCH 0
 
