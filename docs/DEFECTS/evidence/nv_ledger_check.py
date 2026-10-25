@@ -119,7 +119,17 @@ def check(canon_text, ledger_text, scan_lines):
             if token in RENAMED and token != "NV-01":
                 if is_alias_line(line):
                     seen_old.add(token)
-            elif token in RETIRED_NO_CANON and not is_alias_line(line):
+            # ★★ C5 必须与 C4 **独立**（**不是** `elif`）—— 负责人 2026-10-25 修（裁定 263 ⑯ 同族）：
+            #   原写法的 `elif` 使本分支**永不可达** ⇒ 因为 `RETIRED_NO_CANON`
+            #   = {NV-02, NV-03, NV-05} ⊆ `RENAMED` ⇒ 上面那个 `if` **必然先命中**
+            #   ⇒ ⇒ 「退役号裸奔」这条判据**从来没有生效过** ⇒ ★ **门禁假绿**
+            #   （判据在册、工具在跑、却永远不会红 ⇒ 等于没有这条判据）。
+            #   ⇒ 两判据**同权**：一行若带旧号且**不是**别名行 ⇒ 它既**不**计入
+            #     C4 的「别名留存」（seen_old 不计它）**也**是「退役号裸奔」⇒ C5 报红。
+            #   ⇒ **只加严、零放松**：原 `elif` 判不到的情形，现在判得到。
+            #   ⇒ **阳性对照（已实测）**：在一次性副本里抹掉一行 NV-02 的「历史别名」标记
+            #     ⇒ 修后 rc=1 并精确报出该行；修前恒绿 ⇒ ⇒ 本判据**有牙齿**。
+            if token in RETIRED_NO_CANON and not is_alias_line(line):
                 viol.append(("C5", "%s:%d 退役编号 %s 未标为历史别名：%s"
                              % (path, lineno, token, line.strip()[:60])))
     for old in sorted(set(RENAMED) - {"NV-01"}):
@@ -176,7 +186,29 @@ def selftest():
     if not any(code == "C2" for code, _ in v_bad):
         print("SELFTEST FAIL：植入错位未被 C2 抓到")
         return 1
-    print("SELFTEST OK：阳性对照（统一后 0 违规）· 阴性对照（错位被 C2 抓到）")
+    # ★ C5 的**反例**（负责人 2026-10-25 补）：C5 此前**不可达** ⇒ ⇒ 从未有过能触发它的
+    #   反例 ⇒ ⇒ 依「每条门禁规则必须有能触发它的反例测试」，本条必须自带反例，否则
+    #   它连「未验证」都不算（是一条**从未被行使**的判据）。
+    #   ⇒ 样本：退役号 NV-02 出现在**非别名行**上（别名标记已在上方样本里给过 ⇒
+    #   ⇒ C4 的「别名留存」不受影响 ⇒ 只有 C5 该报红）⇒ ⇒ C5 必须报红。
+    #   ⚠ **样本本身不能含标记子串**：`is_alias_line` 是**子串**判据 ⇒ 一行里哪怕
+    #   出现「历史别名」四个字的**散文**（例如「未标历史别名」）也会被判成别名行
+    #   ⇒ ⇒ 写反例时**不得**在行里提这两个词（我第一版就踩了这个 ⇒ 判据不响 ⇒
+    #   ⇒ **先怀疑量具/样本**，不是判据失效）。
+    bare = list(lines) + [("t.cpp", 9, "// 退役编号 NV-02 出现在这里\n")]
+    v_c5, _ = check(canon, good_ledger, bare)
+    if not any(code == "C5" for code, _ in v_c5):
+        print("SELFTEST FAIL：退役号裸奔未被 C5 抓到 ⇒ C5 判据失效（不可达？）")
+        return 1
+    # ★ 反向自检：把同一行**加上**标记 ⇒ C5 **必须不再**报红 ⇒ ⇒ 证明 C5 的判据
+    #   确实是「有没有别名标记」，而不是「只要出现退役号就报」。
+    marked = list(lines) + [("t.cpp", 9, "// 退役编号 NV-02（历史别名）\n")]
+    v_c5b, _ = check(canon, good_ledger, marked)
+    if any(code == "C5" for code, _ in v_c5b):
+        print("SELFTEST FAIL：已标别名的退役号仍被 C5 报红 ⇒ C5 过宽")
+        return 1
+    print("SELFTEST OK：阳性对照（统一后 0 违规）· 阴性对照（错位被 C2 抓到）"
+          " · C5 反例（退役号裸奔被 C5 抓到）· C5 反向自检（标了别名则不报）")
     return 0
 
 
