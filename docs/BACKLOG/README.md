@@ -59,7 +59,7 @@ python3 tools/dispatch.py --claim    # 取下一项并标记 in-flight（写回�
 ```
 ## ⚠ 读范围限制（硬约束，不是建议）
 **你只允许读下列范围。其余一律不读。**
-- `build/wip-linalg/Csr.cpp:258-320`
+- `src/Linalg/Sparse/Csr.cpp:258-320`
 ...
 若确需扩大范围：**先在交付报告里写明「我需要第 X–Y 行」，不要自行扩大。**
 ```
@@ -125,7 +125,7 @@ python3 tools/dispatch.py --claim    # 取下一项并标记 in-flight（写回�
 | `docs/DEFECTS/` | 缺陷单（有复现步骤 + 通过判据） |
 | `txt/XF/18 篇` | 功能覆盖矩阵的未达成项（带对标对象） |
 | `txt/XF/19 篇` | 路线图阶段（S1/S2）的退出条件 |
-| `build/wip-linalg/` | 待验证的已有实现 |
+| `src/Linalg/` + `tests/Unit/Linalg/` | 已接入构建的受管实现（`unit_linalg_sparse`） |
 
 每个队列项**必须**链接其中一个来源（H6）。无来源 ⇒ 无从判断优先级与验收。
 
@@ -184,7 +184,7 @@ python3 tools/dispatch.py --claim    # 取下一项并标记 in-flight（写回�
 也让人无法判断红灯来自哪一批。
 
 **集成验证由主窗口做**，包含：CMake 接线、删除已多余的 `Stub.cpp`、
-盒式头补字段、`build/wip-linalg` → 受管位置同步、
+盒式头补字段、L2 实现同步到受管位置（**已于 2026-10-20 完成** · `src/Linalg/` + `tests/Unit/Linalg/`）、
 `docs/DEFECTS/evidence/` 快照同步、`ctest` + `run_l2.sh` + 全量门禁、
 提交并推送。
 

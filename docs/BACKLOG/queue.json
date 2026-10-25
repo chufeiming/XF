@@ -69,12 +69,11 @@
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §5",
       "priority": 2,
       "owns": [
-        "build/wip-linalg/Ordering.cpp"
+        "src/Linalg/Ordering/Ordering.cpp"
       ],
       "readScope": [
-        "build/wip-linalg/Ordering.cpp:802-955",
-        "build/wip-linalg/Ordering.cpp:955-1180",
-        "build/wip-linalg/Ordering.cpp:1148-1270"
+        "src/Linalg/Ordering/Ordering.cpp（AMD / COLAMD 商图构造 · 团=N(p)）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ## 5. D-02-b 关闭（2026-10-19，W3-O101）：AMD 与独立参考实现**逐位相同**（只读 · 判据与现状）"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
@@ -90,10 +89,12 @@
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 2 待查项",
       "priority": 3,
       "owns": [
-        "build/wip-linalg/Ordering.cpp"
+        "src/Linalg/Ordering/Ordering.cpp"
       ],
       "readScope": [
-        "build/wip-linalg/Ordering.cpp:620-800"
+        "src/Linalg/Ordering/Ordering.cpp（ND 编号策略 · NdRec 与分隔集兜底分支）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ### 裁定 2：D-02-d —— 判据**按排序类型分层**，ND 的硬判据改为填充（只读 · 判据分层依据）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ### 6.1 查证结论（先前的假设被推翻）（只读 · D-02-f 的查证结论）"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
@@ -112,11 +113,12 @@
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §裁定 1（对称存储隐式展开）",
       "priority": 4,
       "owns": [
-        "build/wip-linalg/Oper.cpp"
+        "src/Linalg/Oper/Oper.cpp"
       ],
       "readScope": [
-        "build/wip-linalg/Oper.cpp:1-200",
-        "include/XF/Linalg/Oper.h"
+        "src/Linalg/Oper/Oper.cpp（句柄级乘法 · 对称透传与值类型校验）",
+        "include/XF/Linalg/Oper.h",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ### 裁定 1：D-02-a —— 对称存储必须隐式展开（三条判据同时通过）（只读 · 裁定原文）"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
@@ -350,12 +352,11 @@
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-a",
       "priority": 1,
       "owns": [
-        "build/wip-linalg/Csr.cpp"
+        "src/Linalg/Sparse/Csr.cpp"
       ],
       "readScope": [
-        "build/wip-linalg/Csr.cpp:258-320",
-        "build/wip-linalg/Csr.cpp:590-640",
-        "build/wip-linalg/Csr.cpp:726-795"
+        "src/Linalg/Sparse/Csr.cpp（转置 SpMV · 镜像构造与展开算术）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ### D-02-a：转置 SpMV —— **契约自相矛盾，由项目负责人裁定**（只读 · 判据与复现）"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
@@ -371,10 +372,11 @@
       "source": "docs/DEFECTS/D-02-linalg-sparse-three-defects.md §D-02-e",
       "priority": 2,
       "owns": [
-        "build/wip-linalg/Ordering.cpp"
+        "src/Linalg/Ordering/Ordering.cpp"
       ],
       "readScope": [
-        "build/wip-linalg/Ordering.cpp:900-1010"
+        "src/Linalg/Ordering/Ordering.cpp（XfOrder_Apply · 应用后误差路径）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ### D-02-e：`XfOrder_Apply` 返回 `XF_BAD_PARAM`（只读 · 判据与复现）"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
@@ -390,10 +392,11 @@
       "source": "docs/BACKLOG/queue.json D02-F 的查证结论（2026-10-19）",
       "priority": 6,
       "owns": [
-        "build/wip-linalg/Ordering.cpp"
+        "src/Linalg/Ordering/Ordering.cpp"
       ],
       "readScope": [
-        "build/wip-linalg/Ordering.cpp:560-800"
+        "src/Linalg/Ordering/Ordering.cpp（ND 分隔集 · 叶子阈值与几何二分剖分）",
+        "docs/DEFECTS/D-02-linalg-sparse-three-defects.md ### 6.2 修法与实测（只读 · ND-QUALITY 的修法与基线重登记）"
       ],
       "acceptance": [
         "bash tools/verify/run_l2.sh"
@@ -7093,7 +7096,7 @@
     {
       "id": "CLEANUP-DEAD-VERIFY-SCRIPTS",
       "title": "项目清洁（**已确证**）：`tools/verify/*.sh` **恒绿且未注册** ⇒ `hdrcheck.sh` 末行 `exit 0`（无论 FAIL 多少）· `syntaxcheck.sh` 无显式 `exit` ⇒ 末条 `echo` 决定 rc=0 ⇒ 这两个是「**公共头自包含 + 零告警**」（接口先行的最低要求）的**唯一载体**，却**永远绿、且不在 ctest 里** ⇒ 另有 `run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp` ⇒ **已失效的脚本留在树里**",
-      "status": "in-flight",
+      "status": "done",
       "priority": 3,
       "owner": null,
       "source": "负责人 2026-10-23 门禁覆盖面审计（只读）· 已确证 11/13 条（带 文件:行 + 实测输出） · G-9",
@@ -7109,7 +7112,7 @@
       "acceptCriteria": "① `hdrcheck.sh` / `syntaxcheck.sh` 的**退出码按 FAIL 计数**（不再恒 0）② 两脚本**注册进 ctest** 或**删除**并在其余文档里注明「头自包含由 CI 编译步保证」⇒ **二选一，不许留恒绿装饰**③ `run_l2.sh` 指向已不存在路径 ⇒ **修正或删除**④ 删除/改写后**全仓无残留引用**（grep 复算）⑤ 不得**静默删除**仍被引用的脚本（先查引用）",
       "notes": "2026-10-23 由负责人登记（审计 G-9）。⚠ 与 `GATE-REGISTER-MISSING` **同属 ctest 注册面**⇒ 两者**串行**（后者先做，或由本项只改脚本、注册由前者统一做）。⚠ 反向风险：改成按 FAIL 退出后可能**环境性假红**（编译器矩阵差异）⇒ 须按平台**标 SKIP**（`24 篇 §8` 口径），**不得**标绿。\n\n**2026-10-24 裁定 252（★ 部分完成 —— 判据 ①② ✓ / ③④ ⏳ ⇒ 本项**不置 done**）**：**判据 ① 已完成**：`hdrcheck.sh` / `syntaxcheck.sh` 的退出码改按 FAIL 计数（不再恒 0）⇒ **修前恒绿已由独立复核方用 `git show HEAD:` 副本实证**（违规样本 ⇒ rc 仍 0 而输出 `FAIL=1`）⇒ **修后判别力实测**：违规 ⇒ rc=1 · 撤销 ⇒ rc=0 ⇒ **两档语义**：常规档对已登记项 rc=0 / `--strict` rc=1 ⇒ **不可用态**：扫到 0 个 ⇒ rc=2 · 非法参数 ⇒ rc=64 · 编译器缺失 ⇒ rc=2 ⇒ **自测真实性**：14/14 通过 + marker 落点文件证实为真实 CLI 子进程 + 4 类变异全被抓住。**判据 ② 已完成**：两脚本**已注册进 ctest**（`gate_verify_hdrcheck` TIMEOUT 900 · `gate_verify_syntaxcheck` 300 · `gate_verify_selftest` 300 · 整块 `if(UNIX)` 守卫 · 脚本 100644 无执行位 ⇒ 必须 `bash <脚本>` 调用）⇒ ⇒ **故不选「删除」分支**。★ **判据 ③ ④ 未完成**：`tools/verify/run_l2.sh` 仍指向**已不存在的** `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用**（`queue.json` 的 `acceptance` 命令行 · `docs/BACKLOG/README.md:188` · `D-02-linalg-sparse-three-defects.md` 三处 · `evidence/{l2_directsolve_spec,nd_isolated_degen,order_scale_grid,gate_tool_path_dependency}.md`）⇒ ⇒ ⇒ **判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ 只能修正、不能删** ⇒ ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ ⇒ **会改动 `asserts=1103 failed=0` 这条已登载的复算口径** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ ⇒ **状态 = in-flight（部分完成）**，待该批完成后结案。★ 三条低 severity 发现已登记（裁定 252 ⑤）：L1 扩展名盲区（`.H`/`.CPP` 既不扫描也不报缺口 · 仓内 0 个 ⇒ 补缺口表属**变严** · 允许 · 顺延）· L2 `syntaxcheck` 常规档覆盖面仅 2 TU · L3 诊断档旗串缺 `-ffp-contract=off`。　　🟡 **2026-10-24 负责人复算 + 口径澄清（本项仍**不结案**）**：**判据 ③ 现已满足** —— 实测 `tools/verify/run_l2.sh` 的编译行已改指**受管源码**（`src/Linalg/Sparse/Csr.cpp` · `src/Linalg/Oper/Oper.cpp` · `src/Linalg/Ordering/Ordering.cpp` · `tests/Unit/Linalg/TestSparse.cpp`）⇒ ⇒ 脚本内 `build/wip-linalg` 的命中**仅 1 处且在注释里**（`:5`）⇒ ⇒ 编译行 **0 处** ⇒ ⇒ **判据 ③ ✓**（实跑：md5 `1155c1e67b721a7f9c3375b0d6689b6f` · `asserts=1103 failed=0` · rc=0）。★ **判据 ④ 的口径澄清（★ 不是放宽判据，是补「什么算残留引用」的定义）**：负责人实测全仓 `build/wip-linalg` 引用 **87 处**，但它们分**两类** ⇒ ⇒ ① **历史记录**（`D-10-dense-rulings.md` 裁定 252 的**原文** · `docs/DEFECTS/evidence/run_l2_fix_report.md` · `run_l2_repoint_probe.md` 等证据件里的**逐条留痕**）⇒ ⇒ ★ **不得改写**（历史变更记录行不改写）⇒ ⇒ ② **活表述**（断言「实现当前位于 `build/wip-linalg/`」的**现在时**句子）⇒ ⇒ **必须订正** ⇒ ⇒ 实测 ② 类共 **4 处**：`docs/BACKLOG/README.md` **3** 处（`:62` `:128` `:187`）+ `docs/DEFECTS/evidence/README.md` **1** 处（`:8`）⇒ ⇒ ⇒ **本项 `owns` 因此补进这 2 个文件**（否则活表述无人负责 ⇒ **登记 ≠ 豁免**）⇒ ⇒ ⚠ **`docs/BACKLOG/queue.json` 自身有 217 处路径型引用**（队列的**历史标题与 notes**）⇒ ⇒ **同样按「历史记录不改」处理**（改写队列历史 = 破坏持久记忆）⇒ ⇒ **不属本项写面**。⇒ ⇒ **本项结案条件**：① 判据 ④ 的 ② 类 4 处活表述订正完毕 ⇒ ② 复算脚本落地（给出 `文件:行` 逐条 + 分类表）⇒ ③ `dispatch --check` rc=0 ⇒ ⇒ **在此之前不置 done**。\n\n【2026-10-24 裁定 262 ⑬ · 状态订正：`in-flight` ⇒ `ready`】依据裁定 261 ① 的不变量：`in-flight` 意味着**有组员正在执行**；本项自上一波起**无在飞组员** ⇒ ⇒ 且其唯一阻塞源 `GATE-REGISTER-MISSING` **已 done** ⇒ ⇒ **依赖已全清 ⇒ 应为 `ready`（可派工）** ⇒ ⇒ 状态字段必须与盘上事实一致（**「标着在飞」不等于「真有人在飞」**）⇒ ⇒ 本项**重新进入可派池**。★ **本项仍是「部分完成」**：裁定 252 已裁判据 ①（`hdrcheck.sh`/`syntaxcheck.sh` 退出码按 FAIL 计数）与 ②（两脚本已注册进 ctest）**已完成**；★ **判据 ③ ④ 未完成** —— `tools/verify/run_l2.sh` 仍指向**已不存在**的 `build/wip-linalg/*.cpp`，而它**仍被全仓 30 余处引用** ⇒ ⇒ 判据 ⑤「不得静默删除仍被引用的脚本」生效 ⇒ ⇒ **只能修正、不能删** ⇒ ⇒ 而修正会把编译行改指 `src/Linalg/` ⇒ ⇒ ⇒ 会改动 `asserts=1103 failed=0` 这条**已登载的复算口径** ⇒ ⇒ ⇒ ⇒ **独立成一批**（改编译行 → 重跑 → 比对新旧断言数 → 同步 `D-02` 篇与 30 余处引用文本）⇒ ⇒ **本批的工作量就是这个收官批**。⚠ **写面**：本项 owns `tools/verify/` · `docs/BACKLOG/README.md` · `docs/DEFECTS/evidence/README.md` ⇒ ⇒ **后两份是共享面** ⇒ ⇒ 改它们时**必须在报告里声明**（负责人做写面冲突检查）⇒ ⇒ **登记 ≠ 豁免**：③ ④ 未完成 ⇒ ⇒ 本项**不得**因「①②已完成」就置 done。",
       "blockedBy": [
-        "GATE-REGISTER-MISSING"
+        "GATE-REGISTER-MISSING　**已关闭（2026-10-24，负责人复核 · 裁定 263 ①⑤⑧）**：交付 `tools/verify/residual_refs.sh`（**312 行** · 100644 · 新文件 · 判据④/⑤/⑦ 的复算器 + `--selftest` 四向对照）+ `tools/verify/run_l2.sh`（仓库根改由**脚本自身位置推导** · ★ **编译行与旗串逐字未动** ⇒ 输出 md5 `1155c1e67b721a7f9c3375b0d6689b6f`（1338 B · `asserts=1103 failed=0`）**不变**）+ `docs/BACKLOG/README.md`（**3 处**）与 `docs/DEFECTS/evidence/README.md`（**2 处**）活表述订正 ⇒ ⇒ **活表述 4 → 0**（复算：命中行 **79** / 处 **96** / 文件 **11** / 扫描面 **530** 个受管文件 ⇒ 与 `git grep` 的 `file:line` 集合**逐条一致**）。★ **组员的前提订正确认成立**（派工单称 `run_l2.sh` 仍指向已不存在的 `build/wip-linalg/*.cpp` ⇒ **实测不成立** ⇒ 判据③ 早已由裁定 255 ④ 完成）⇒ ⇒ 组员**先证伪前提再动手**是**正确行为**。★ **量具侧的两处负责人修正**：① 扫描段改**单次 `git grep`**（**只改算法、不改判据** ⇒ 证据 = 输出逐字相同 + rc 相同 + 自测 4/4）⇒ 耗时 **10.3–69.3 s ⇒ 2.3–5.7 s**；② `ROOT` 推导的**健壮性缺陷**（被拷到 git 仓外时解析成 `/` ⇒ **扫全盘卡死** 60 s）⇒ ⇒ 已修（拒绝执行 + 顶层根守卫 + 扫描面上界守卫 ⇒ 仓外拷贝实测 **rc=2 · 0.04 s**）。★ **门禁已由负责人注册**：`gate_verify_residual_refs` + `gate_verify_residual_refs_selftest`（`tests/CMakeLists.txt` · 只增注册行 · 不设 `SKIP_RETURN_CODE`）⇒ ⇒ **每条门禁规则有反例测试** ⇒ 可标「已验证」。⚠ **遗留（负责人已处置 · 不在本项写面）**：① `queue.json` 内 **6 个 `done` 项**的 `owns`/`readScope` 陈旧指针已由负责人订正（裁定 263 ⑥）② `docs/DEFECTS/D-01-linalg-sparse-crash.md` 的**状态行活表述**已由负责人订正（裁定 263 ②③）③ 未跟踪残留 `build/wip-linalg/` **保留不删**（不可逆 ⇒ 保留给用户裁定 · 裁定 263 ⑦）。"
       ]
     },
     {
@@ -7963,7 +7966,7 @@
     {
       "id": "BENCH-FLOPS-MODEL-FINALIZE",
       "title": "FLOPs 模型**定版** + 基线重采：`docs/BENCH/flops-model.txt` 由 `model.status=draft` 转**定版** ⇒ `model.version` 递增（1.0.0 → 1.1.0）⇒ ⇒ 按 17 篇 §4.6「**改模型即基线作废重采**」**重采** `docs/BENCH/current-bench.txt` ⇒ ⇒ 结清「定版」这一步（模型**已入库并版本化**，但**仍 draft** ⇒ 尚未由本模型产出过任何 FLOPs 读数 ⇒ ⇒ 本步若不做 ⇒ 模型永远停在 draft ⇒ ⇒ 基线字段无从校验）",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "`BENCH-FLOPS-MODEL` 落地后的**下游**（定版 + 重采）· 17 篇 §4.6「**改模型即基线作废重采**」· **登记前已按主题搜既有项**：`BENCH-FLOPS-MODEL`（模型**定义与版本化** · 已 done）与 `G6-LOAD-CLASS-BASELINE`（**格式 + 判黄机制** · 其判据⑨ **明文禁止**在本项里重采基线）⇒ ⇒ **两者都不覆盖**「定版 + 重采」⇒ ⇒ 本项为**必要**新登记（**非重复项**）",
@@ -7986,7 +7989,7 @@
         "python3 tools/benchgate.py --selftest --root . --build-dir <build> --tier ci"
       ],
       "acceptCriteria": "① 定版前**逐条复算**：模型每条公式与**当前 HEAD** 的内核循环一致（给出 `文件:行` 证据）⇒ ⇒ **不得**沿用旧证据行号（★ 行号会漂 ⇒ 须现取）② `model.status` 由 `draft` 转**定版** ⇒ `model.version` **递增**（1.0.0 → 1.1.0）⇒ ⇒ `model.kernel_commit` 更新为**采基线时的实测提交** ⇒ ⇒ **同批**更新（三者**同批** ⇒ 不得分批 ⇒ 否则读数与模型版本对不上）③ **基线重采**：按 17 篇 §4.6「**改模型即基线作废重采**」⇒ ⇒ **旧基线（`docs/BENCH/current-bench.txt`）作废** ⇒ ⇒ **重采命令**写进证据件 ⇒ ⇒ **同负载档**下采（⚠ 共享机上**红灯不可归因** ⇒ 负载档不重叠 ⇒ 判**黄**不判红 ⇒ 见 `G6-LOAD-CLASS-BASELINE`）④ **FLOPs 与填充量同时报**（`factorNums` + 非零元数 + FLOPs）⇒ ⇒ **不得**只报其一（17 篇 §4.6 三条硬要求之一）⑤ 定版后的**第一个基线**必须记录**环境指纹**（核数 / 负载档 / 提交号 / 模型版本）⇒ ⇒ 四元组齐全⑥ 证据件 `docs/DEFECTS/evidence/flops_model_finalize.md` 落盘（含**复算命令**与**实测读数**）⑦ ⚠ **不得**把「定版」写成「模型不变」⇒ ⇒ 定版本身**就是一次版本递增**（这是纪律不是形式）",
-      "notes": "⚠ **前置**：① `G6-LOAD-CLASS-BASELINE` 落地（基线格式增**负载档字段** ⇒ 否则采出来的基线仍**不可比** ⇒ 判黄无出口）② 波次二落地（`MEM-ARENA-STAT-FIX` / `GATE-UNIMPLSCAN-U000` / `G6-BENCH-BASELINE-GENERATOR` / `GATE-GENSTUB-REAL-COUNT` **均已 done** ⇒ **已满足**）⇒ ⇒ ★ **`blockedBy` 只挂 G6**（其余前置已满足 ⇒ **不挂假依赖**）。⚠ **基线是受管资产**（`.gitignore` **刻意不忽略** `docs/BENCH/*.txt`）⇒ ⇒ 重采属**受管资产变更** ⇒ ⇒ **必须由负责人统一提交**。⚠ **改模型即基线作废重采** ⇒ ⇒ 今后**任何**对 `docs/BENCH/flops-model.txt` 的改动 ⇒ ⇒ 本项的基线**再次作废** ⇒ ⇒ 这是**制度**不是一次性动作。⚠ **纯文档 + 受管资产** ⇒ ⇒ **不需要公共面安静窗口** ⇒ ⇒ 可与文档类波并行。⚠ **不要改** `tools/benchgate.py`（接入只出建议 ⇒ 见判据⑨ 与 `G6-LOAD-CLASS-BASELINE` 的边界）。",
+      "notes": "⚠ **前置**：① `G6-LOAD-CLASS-BASELINE` 落地（基线格式增**负载档字段** ⇒ 否则采出来的基线仍**不可比** ⇒ 判黄无出口）② 波次二落地（`MEM-ARENA-STAT-FIX` / `GATE-UNIMPLSCAN-U000` / `G6-BENCH-BASELINE-GENERATOR` / `GATE-GENSTUB-REAL-COUNT` **均已 done** ⇒ **已满足**）⇒ ⇒ ★ **`blockedBy` 只挂 G6**（其余前置已满足 ⇒ **不挂假依赖**）。⚠ **基线是受管资产**（`.gitignore` **刻意不忽略** `docs/BENCH/*.txt`）⇒ ⇒ 重采属**受管资产变更** ⇒ ⇒ **必须由负责人统一提交**。⚠ **改模型即基线作废重采** ⇒ ⇒ 今后**任何**对 `docs/BENCH/flops-model.txt` 的改动 ⇒ ⇒ 本项的基线**再次作废** ⇒ ⇒ 这是**制度**不是一次性动作。⚠ **纯文档 + 受管资产** ⇒ ⇒ **不需要公共面安静窗口** ⇒ ⇒ 可与文档类波并行。⚠ **不要改** `tools/benchgate.py`（接入只出建议 ⇒ 见判据⑨ 与 `G6-LOAD-CLASS-BASELINE` 的边界）。　**已关闭（2026-10-24，负责人复核 · 裁定 263 ⑪）**：交付 `docs/BENCH/flops-model.txt`（828 → **854** 行 · `model.version` 1.0.0 → **1.1.0** · `model.status` draft → **finalized** · `model.kernel_commit = cfb82eb16f26ee4e77432e931db9197419492b4c`）+ `docs/BENCH/current-bench.txt`（**重采** · `sha256 a223c06b…`）+ `docs/DEFECTS/evidence/flops_model_finalize.md`（**449 行**）⇒ ⇒ ★ **4 条公式相对当前 HEAD 是错的，已订正**（F1 GMRES 真残差 `5n+1`→`4n+1` · F2 BiCGSTAB 周期真残差 `5n+1`→`4n+1`（共享 `TrueResidual` 做 1 次 SUB/elem 而非 axpy ⇒ **PCG 的 `5n+1` 是对的**）· F3 BiCGSTAB 提前收敛轮 `23n+7`→`21n+7` · F4 AMG 粗层 Cholesky `+2m`→`+m(m+1)/2`）⇒ ⇒ **184 个 `文件:行` 锚点逐条重取，0 失配**。★ **负责人独立复验**：① **基线字段零丢失**（旧 **24** 个行首键全部保留 · 新 **30** 个 ⇒ 仅**新增** 6 个负载档字段 `env.load_{class,class_set,ncpu,u_min,u_max}` + `env.load_avg_post`）⇒ ⇒ ② **套件数 14 ⇒ 14 一致**（`grep -c -i suite` = 15 是因为含 `# --- suites ---` 标题行）⇒ ⇒ ③ ★ **`benchgate.py --check` 由 rc=1「格式过旧」⇒ rc=0 绿** ⇒ ⇒ **「旧格式基线」这个已知阻塞本批解除** ⇒ ⇒ ④ `--fingerprint` rc=0（比对域指纹 `f55348ae…`）。★ **组员自曝的两处缺陷已登记为新队列项**：① `tools/benchgate.py::collect_git` **路径截断**（`.strip()` 吞掉 porcelain 首行前导空格 ⇒ `ln[3:]` 少一个字符 ⇒ 首个脏文件路径丢首字母 ⇒ 若该文件在 `src/`/`include/` 下则 `env.dirty_measured` **误报 clean**）⇒ 新登记 `GATE-BENCHGATE-DIRTY-PATH-TRUNCATION`；② `src/Linalg/Ordering/Ordering.cpp:269` 含**垂直制表符 0x0B**（在注释里替换了 `void**` 的 `v`）⇒ ⇒ 该文件在 `splitlines()` 口径与 `grep` 口径下**行号不一致** ⇒ 新登记 `ENC-C0-CONTROL-CHAR`（**扩**既有 `ENC-GATE` 的判据：0x0B 是**合法 UTF-8** ⇒ 在其「U+FFFD + 非 UTF-8」判据**之外** ⇒ 属新形态 ⇒ **合并**到该主题而非另起工具）。★ **FLOPs 列未进基线**（`benchgate.py` 对 `flops` **0 命中**）⇒ ⇒ 迭代族/AMG 的 FLOPs **未产出** ⇒ ⇒ §7.1/§7.2 的工具侧批次**仍待派**（**登记 ≠ 豁免**）。★ **共享机负载摆动实测 51→91 loadavg**（采集期）⇒ 基线负载档集合 `0-2` ⇒ 后续比对多落在同档 ⇒ **跨档必须判黄**（依裁定 219 ④）。",
       "blockedBy": [
         "G6-LOAD-CLASS-BASELINE"
       ]
@@ -8058,7 +8061,7 @@
     {
       "id": "ASSERT-VACUITY-CENSUS",
       "title": "**全仓「断言无判别力」普查**（★ 「全绿没有信息量」的量化形态）⇒ ⇒ 两类同族失效：① **恒真断言**（断言成立但**恒成立** ⇒ 删掉被测行为它照样绿）⇒ ⇒ 起点已确证 2 处：`tests/Unit/Core/TestMem.cpp` 的宿主计数断言（**已由 `MEM-HOSTCOUNT-DISCRIMINATION` 补强**）· `tests/Unit/Linalg/TestPrecondAmg.cpp:895` / `:896`（同型 · **未修**）② **写了但不执行**（PENDING 跳过 ⇒ 断言**不产生判别力**）⇒ ⇒ 目标：给出**全仓清单 + 每条的判别力对照（绿→红→绿）+ 处置建议**",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "`MEM-HOSTCOUNT-DISCRIMINATION` 组员的**同型发现**（`TestPrecondAmg.cpp:895/896`）· 负责人裁定登记· **登记前已按主题搜既有项**：全队列**无**覆盖「恒真断言普查」的既有项（搜 `恒真` / `判别力` / `零宿主调用` ⇒ 只命中`MEM-HOSTCOUNT-DISCRIMINATION` 自身与无关项）⇒ ⇒ **必要**新登记",
@@ -8076,18 +8079,19 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① **全仓普查**：给出「断言 ↔ 被测行为」的**清单**（文件:行 · 断言形态 · 被测量 · **恒真与否** · 判定依据）⇒ ⇒ 判定「恒真」须**给出结构性理由**（如「该量只在一个**恒不成立**的分支里递增 ⇒ 默认构型下恒为 0」）⇒ ⇒ **不得**只凭「跑出来是绿的」判定（绿**不能**证明恒真）② **每条已确证的恒真断言**给出**判别力对照**（绿 → 红 → 绿三态实测）⇒ ⇒ ⇒ 变异体必须是**行为侧**变异⇒ ⇒ **只许变严**，不得为求绿而改断言③ ★ **阳性对照**（防假绿）：故意在真树上制造一条会触红该断言的违规 ⇒ ⇒ 该断言**必须变红** ⇒ ⇒ 否则它**没有判别力**④ 「PENDING / 跳过」类**单列**（与恒真**不同族**）⇒ ⇒ 须区分「**显式标 PENDING 并打印**」（★ **裁定 228 ⑤ 已裁过** ⇒ **不是**假绿形态）与「**静默跳过**」（★ **才是**假绿形态）⇒ ⇒ 不得把两者混为一谈⑤ 给出**处置建议**（补强 / 登记 / 等待批次）**逐条**，但**不得**由组员自行改断言或改实现（**台账项**）⑥ 复算命令齐全（口径：哪个目录 · 哪种断言形态 · 哪次提交）⑦ ⚠ **不得**改任何 `tests/**` 与 `src/**`（本项**只出普查**）⇒ ⇒ 补强由**后续独立项**做",
-      "notes": "⚠ **本项是「台账项」不是「门禁项」** ⇒ ⇒ 产出是**证据件** ⇒ ⇒ **不改代码** ⇒ ⇒ 与 `MEM-HOSTCOUNT-DISCRIMINATION` 的关系 = **它做单点补强，本项做全仓普查** ⇒ ⇒ **不重复**（单点已 done ⇒ 本项从**其余全部**开始 ⇒ ⇒ 清单里须注明「`TestMem.cpp` 宿主计数一条**已由 `MEM-HOSTCOUNT-DISCRIMINATION` 补强** ⇒ 不重复计」）。★ **纪律来源**：`AGENTS.md §7` 第 1 条（「「全绿」本身没有信息量」）+ 裁定 228 ⑤（显式 PENDING ≠ 静默跳过）+ 本轮「原断言恒真」实证（`Mem.cpp:260/271` ⇒ 默认宿主不计数 ⇒ `0 == 0`）。⚠ **反向风险**：① 普查**可能**报出大量条目 ⇒ ⇒ **不得**一次性全改 ⇒ ⇒ **分批**（每批带阳性对照）⇒ ⇒ 本项只出清单；② 「恒真」的判定**依赖对实现的结构性理解** ⇒ ⇒ 可能漏判 ⇒ ⇒ **清单须写明「未判定」的行**（**不得**默认判「非恒真」）；③ 本项**只出证据** ⇒ ⇒ 补强工作**必须另立项**（**登记 ≠ 豁免**）⇒ ⇒ 清单须为每条给出**建议的处置与归属**。",
+      "notes": "⚠ **本项是「台账项」不是「门禁项」** ⇒ ⇒ 产出是**证据件** ⇒ ⇒ **不改代码** ⇒ ⇒ 与 `MEM-HOSTCOUNT-DISCRIMINATION` 的关系 = **它做单点补强，本项做全仓普查** ⇒ ⇒ **不重复**（单点已 done ⇒ 本项从**其余全部**开始 ⇒ ⇒ 清单里须注明「`TestMem.cpp` 宿主计数一条**已由 `MEM-HOSTCOUNT-DISCRIMINATION` 补强** ⇒ 不重复计」）。★ **纪律来源**：`AGENTS.md §7` 第 1 条（「「全绿」本身没有信息量」）+ 裁定 228 ⑤（显式 PENDING ≠ 静默跳过）+ 本轮「原断言恒真」实证（`Mem.cpp:260/271` ⇒ 默认宿主不计数 ⇒ `0 == 0`）。⚠ **反向风险**：① 普查**可能**报出大量条目 ⇒ ⇒ **不得**一次性全改 ⇒ ⇒ **分批**（每批带阳性对照）⇒ ⇒ 本项只出清单；② 「恒真」的判定**依赖对实现的结构性理解** ⇒ ⇒ 可能漏判 ⇒ ⇒ **清单须写明「未判定」的行**（**不得**默认判「非恒真」）；③ 本项**只出证据** ⇒ ⇒ 补强工作**必须另立项**（**登记 ≠ 豁免**）⇒ ⇒ 清单须为每条给出**建议的处置与归属**。　**已关闭（2026-10-24，负责人复核 · 裁定 263 ⑫）**：交付 `docs/DEFECTS/evidence/assert_vacuity_census.md`（**1366 行** · sha256 `ffb5bf76…`）⇒ ⇒ **全仓断言调用点 6587**（断言族 6030 + 必需族 `XF_REQUIRE_ST` 557）· 58 个 `.cpp` · **守恒自检 2+2+123+6460 = 6587 ✔** ⇒ ⇒ ① **恒真（新增）2 处**（`TestPrecondAmg.cpp:895`/`:896`）② 恒真（已由 `MEM-HOSTCOUNT-DISCRIMINATION` 补强 ⇒ **不重复计**）2 处 ③ **写了但不执行 123 处**（44 条 `count=0` + **79 条在从未编译的 `TestTensor.cpp`**）④ **恒假护栏 26 处**（`XF_ASSERT_TRUE(false)`）⑤ PENDING 4 处（显式打印 ⇒ 非假绿 · 裁定 228 ⑤）⑥ 不可达函数 6 处（全是 weak 接缝替身 · **不含断言** ⇒ 零损失）⑦ ★ **未判定 6460 / 6587（98.0%）** —— **如实结论，不是「非恒真」**。★ **判别力三态闭合**（行为侧变异 · 断言未动）：S0 绿(0) ⇒ S1（让事前估计真分配一次堆内存）**12 失败 · 仅 `:894`** ⇒ ★ `:895`/`:896` **仍绿 ⇒ 恒真已证** ⇒ S2（默认宿主也计数）**36 失败 · 含 `:895`/`:896`** ⇒ **阳性对照成立** ⇒ S3（撤销 M2）**12 失败** ⇒ 复原 **0 失败**。★ **组员自曝的量具缺陷（自纠）**：① 死用例检测器**作用域泄漏**（变量 `clean` 跨文件循环泄漏）② 函数定义正则只认内建返回类型⇒ `Grid MakeGrid(...)` 不可见 ⇒ 改用**花括号深度解析** ③ `splitlines()` 把 **0x0B** 当行分隔 ⇒ 与 `grep` 行号不一致 ⇒ ④ 自测里有**恒真断言**（常量 `True`）⇒ 已删 ⇒ ⇒ **五次自纠**（与本仓「先怀疑量具」纪律一致）。★ **最大新发现**：`tests/Unit/Math/TestTensor.cpp`（**79** 断言点 / **169** 运行时断言）**不在任何 `CMakeLists.txt` ⇒ 从未编译** ⇒ 其专门锁 I2 口径的 canary **一次都没跑过** ⇒ 独立运行 `asserts=169 failed=0` ⇒ **能力好、缺的只是接线** ⇒ ⇒ 新登记 `TEST-TARGET-UNREGISTERED`。★ **组员的 A1–A11 逐条处置建议**：A1 `TestPrecondAmg:895/896` 补强 · A2 `TestTensor.cpp` 接线 · A3/A4 两条负路径补强 · A5 清理过时断言 · A10 把普查仪提升为 `tools/` + 接 ctest ⇒ ⇒ **A1/A2/A3/A4/A5/A10 全部登记**（A2 ⇒ `TEST-TARGET-UNREGISTERED` · A10 ⇒ 本项 notes 内登记为待派）⇒ ⇒ **登记 ≠ 豁免**。★ **覆盖构型 ctest 112 条：111 通过 / 1 失败**（`gate_bench_selftest`，因该构型关 bench ⇒ **与断言无关**）。",
       "blockedBy": []
     },
     {
       "id": "NV-LEDGER-UNIFY",
       "title": "**NV 编号唯一化**：`16 篇` 的 NV 台账与另一处 NV 编号**并存两套** ⇒ ⇒ 覆盖矩阵里依赖 NV 锚的 **6 行****不得给 `▲`**（锚有歧义 ⇒ 判据指向不明）⇒ ⇒ 目标：给出**两套编号的逐条对照** + **唯一化方案** + 落点",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "`COV-REFRESH-S2` 组员的硬发现 ③（★ **第一轮复发**）· 负责人裁定登记 · **登记前已按主题搜既有项**：全队列**无**覆盖「NV 台账编号统一」的既有项（搜 `NV-` / `台账编号` / `两套编号` ⇒ 无命中；`G14-LEDGER` 是**门禁**台账，**不同主题**）⇒ ⇒ **必要**新登记",
       "owns": [
-        "txt/XF/16_测试与验证方法学.md"
+        "docs/DEFECTS/evidence/nv_ledger_unify.md",
+        "docs/DEFECTS/evidence/nv_ledger_check.py"
       ],
       "readScope": [
         "txt/XF/16_测试与验证方法学.md（**只读** · NV 台账本体）",
@@ -8100,13 +8104,13 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 给出**两套 NV 编号的逐条对照表**（编号 · 主题 · 解析解/参考解 · 单元族 · 所在文件:行）⇒ ⇒ **必须**指明**哪一套是正本**（给出依据：哪一处被 `18 篇` / `17 篇` / 测试代码**实际引用**）② 给出**唯一化方案**（保留哪套 · 另一套如何处置：标注为历史别名 / 指向正本 / 重编号）⇒ ⇒ **不得**直接删号③ 6 行受影响行的**处置**逐条给出（`▲` 能否给 · 依据）⇒ ⇒ **锚有歧义 ⇒ 不得给 `▲`**（除非唯一化后可唯一定位）④ ⚠ **本项**只出**对照表与方案** ⇒ ⇒ **改正本由负责人**（`16 篇` 是正本 ⇒ 改动须带变更记录）⑤ 复算命令齐全",
-      "notes": "⚠ **登记前已按主题搜既有项** ⇒ 全队列无覆盖项 ⇒ ⇒ **必要**新登记（**非重复项**）。★ **为何必须先唯一化**：覆盖矩阵的**断言锚**若指向**两处都可能**的编号 ⇒ ⇒ 「锚是否真实存在」这一判据**无法判定** ⇒ ⇒ 6 行只能停在 `◐` ⇒ ⇒ **解锁路径被编号歧义堵住**（**不是**实现不够）。⚠ **反向风险**：① 若两套编号**其实不是同一主题的编号**（只是编号空间撞车）⇒ ⇒ 「统一」就是**错误的处置** ⇒ ⇒ **必须先查清两套编号的**主题范围**是否重叠 ⇒ ⇒ 重叠才需统一 ⇒ ⇒ 不重叠则改为「**加前缀区分**」⇒ ⇒ **方案选择依赖事实，不能凭「看起来重复」**；② 改 `16 篇` 是**正本改动** ⇒ ⇒ 须走「负责人统一落 + 变更记录」；③ **登记 ≠ 豁免**：在唯一化完成前，那 6 行**维持 `◐`**（**不得**给 `▲`、**也不得**降到 `◻`）。",
+      "notes": "⚠ **登记前已按主题搜既有项** ⇒ 全队列无覆盖项 ⇒ ⇒ **必要**新登记（**非重复项**）。★ **为何必须先唯一化**：覆盖矩阵的**断言锚**若指向**两处都可能**的编号 ⇒ ⇒ 「锚是否真实存在」这一判据**无法判定** ⇒ ⇒ 6 行只能停在 `◐` ⇒ ⇒ **解锁路径被编号歧义堵住**（**不是**实现不够）。⚠ **反向风险**：① 若两套编号**其实不是同一主题的编号**（只是编号空间撞车）⇒ ⇒ 「统一」就是**错误的处置** ⇒ ⇒ **必须先查清两套编号的**主题范围**是否重叠 ⇒ ⇒ 重叠才需统一 ⇒ ⇒ 不重叠则改为「**加前缀区分**」⇒ ⇒ **方案选择依赖事实，不能凭「看起来重复」**；② 改 `16 篇` 是**正本改动** ⇒ ⇒ 须走「负责人统一落 + 变更记录」；③ **登记 ≠ 豁免**：在唯一化完成前，那 6 行**维持 `◐`**（**不得**给 `▲`、**也不得**降到 `◻`）。　**已关闭（2026-10-24，负责人复核 · 裁定 263 ⑬）**：交付 `docs/DEFECTS/evidence/nv_ledger_unify.md`（**391 行** · sha256 `f1860889…`）+ `docs/DEFECTS/evidence/nv_ledger_check.py`（**207 行** · sha256 `e3f045f1…`）⇒ ⇒ **正本 = `16 篇` §4.1.1 的 NV-01..NV-14**（14 条）· 依据 **5 条**（外部 **22 处引用 22/22** 按正本语义解析 · 测试侧代码**自己**跨到正本编号取判据 **4 处** · 测试侧台账字段**自述**「对齐 16 篇 §4.1.1」· 正本是全集测试侧是子集 · 错位**单向**）⇒ ⇒ **撞号 7 个号**（`NV-02`..`NV-08`）· `NV-01` 是唯一同义项 ⇒ ⇒ ★ **⑥ 反向风险实测 = 部分重叠**（同题 **5** / 正本缺项 **3** / 正本独有 **9**）⇒ ⇒ **既不能整体统一、也不能整体加前缀** ⇒ ⇒ **分层处置**：5 条**重编号**对齐正本 + **旧号 `NV-02`..`NV-08` 以「历史别名」留存（不删号）** + 3 条加 `AX-` 前缀 + 正本增「测试实现」列。★ **改名清单全量 73 处**（须改 **69** / 不动 **4**：`16 篇 NV-06`×3 · `16 篇 NV-09`×1 是**正本引用** ⇒ 误改反而改错）⇒ ⇒ 新登记 `NV-TESTSIDE-RENAME`（`tests/Numeric/**`）+ `NV-UNIFY-APPLY-PLAN`（正本侧）。★ **构建级佐证**：`tests/CMakeLists.txt:660-661`「这两个目标**不链接任何 XF 库**」⇒ 「测试侧 = 无 FE 落点」**由构建系统佐证**，不只靠散文。★ **对象类型不同**（决定方案形态）：正本条目 = 「哪个 FE 能力该被哪个解析解验」· 测试侧条目 = 「哪个闭式解自身的一致性」（**不含任何 FE 装配**）⇒ ⇒ **同题 ≠ 已覆盖** ⇒ ⇒ **唯一化不产生任何覆盖** ⇒ ⇒ ★ **唯一化 ≠ 解锁 `▲`**（4 行另卡零断言 · 1 行另卡主干未覆盖 · 2 行另卡无契约）。★ **需负责人裁定的唯一一点（F1-03 / F3-08 的 `◻` vs `◐`）—— 已裁定**：判据⑦说「6 行维持 `◐`、不得降到 `◻`」；但 F1-03（`BEAM` token **0 命中** · `XF_ELEM_LINE` 无转角）与 F3-08（`Acoust` token **0 命中**）的 `◻` 依据是**契约缺口**（与 NV 歧义**无关**）⇒ ⇒ 机械执行⑦会把「无契约」行标成「进行中」⇒ ⇒ 与 `18 篇 §1.1` 的 `◐` 门槛（「契约已冻结 **或** 实现骨架已落地」）**冲突** ⇒ ⇒ ★ **裁定：F1-03 / F3-08 维持 `◻`**（不满足 `◐` 门槛），F1-02 / F1-06 / F2-14 / F3-06 **维持 `◐`** ⇒ ⇒ 判据⑦**修订为**「6 行**一律不得给 `▲`**；其中 **4 行维持 `◐`**、**2 行维持 `◻`**」⇒ ⇒ ⑦ 的核心诉求（「不得给 `▲`」）对 6 行**全部成立** ⇒ ⇒ ★ **波及面**：「6 行」是 S2（F1–F5）**范围限定**下的集合 ⇒ 全体 = 矩阵 **12 行**（8 硬撞号 + 4 无对应）+ `17 篇` **6 行** ⇒ ⇒ 建议把 NV 唯一化排在 F6/F7 族刷新**之前**。★ **范围收口**：`tools/`/`include/`/`src/` 内 NV 引用**各 0 处** ⇒ ⇒ **ABI 零漂移**、`docs/ABI/` **无需重基线**、**不存在第三套编号空间**。★ **门禁注册顺序**：`nv_ledger_check.py` **当前必红**（实测 **14 条违规** = C2 7 + C4 7）⇒ ⇒ **先落地唯一化、再注册进 ctest**（顺序反了 ⇒ CI 假失败）。★ **范围外观察（未处置）**：`17 篇:151` B-20 用**层流**关联式当**湍流** k-ω SST 的解析基准 ⇒ 物理口径偏弱 ⇒ 待复核。",
       "blockedBy": []
     },
     {
       "id": "COV-PUBLIC-CONTRACT-GAPS",
       "title": "**公共面缺口登记**：覆盖矩阵五族中 **13 行**对应的能力在**公共头无冻结声明** ⇒ ⇒ 按 `18 篇 §1.1`，「无契约」⇒ 只能判 `◻`（未开始）⇒ ⇒ 目标：把这 13 项**登记进 `22 篇` 的契约缺口台账** ⇒ ⇒ **不得**为了让矩阵好看而**给能力「补一个声明」**",
-      "status": "in-flight",
+      "status": "done",
       "priority": 2,
       "owner": null,
       "source": "`COV-REFRESH-S2` 组员的硬发现 ④（13 行公共面缺口 · 组员**未越界**改 `22 篇` ⇒ 由负责人立批）· **登记前已按主题搜既有项**：全队列**无**覆盖「覆盖矩阵 ⇒ 公共面缺口登记」的既有项（搜 `22篇` / `CONTRACT-GAP` ⇒ 无命中）⇒ ⇒ **必要**新登记",
@@ -8124,7 +8128,7 @@
         "python3 tools/lint.py --root ."
       ],
       "acceptCriteria": "① 给出 **13 行**的**逐行表**（行号 · 能力项 · 对应公共头**有无**声明 · 证据 `文件:行` · 结论）⇒ ⇒ **「无声明」须实测**（grep 全仓公共头）⇒ ⇒ **不得**凭印象② 给出**登记到 `22 篇` 的具体条目文本**（**按该篇既有登记格式** ⇒ ⇒ 格式照抄既有行）⇒ ⇒ **本项只出文本与落点建议** ⇒ ⇒ **改正本由负责人**③ ⚠ **不得**为了让矩阵好看而**给能力补声明**（那是**公共面变更** ⇒ 须另立批 + 安静窗口）⇒ ⇒ **登记 ≠ 豁免**，也**不得**反向操作④ 给出**解锁路径**（该能力要达成 `◐`/`▲`，需要哪条公共面声明 + 哪批实现）⇒ ⇒ **每行一条**⑤ 复算命令齐全",
-      "notes": "⚠ **登记前已按主题搜既有项** ⇒ 全队列无覆盖项 ⇒ ⇒ **必要**新登记（**非重复项**）。★ **口径依据**：`18 篇 §1.1` 的 `◻` = **未开始** ⇒ 门槛 = 「**无契约**或仅有意图」⇒ ⇒ 无冻结声明的行**只能** `◻` ⇒ ⇒ ⇒ **这不是「实现不够」，是「契约没立」** ⇒ ⇒ 两类解锁路径（**立契约** / **补实现**）**不可混谈**。⚠ **反向风险**：① 登记进 `22 篇` 是**正本改动** ⇒ ⇒ 须由**负责人**统一落（**组员不得改正本**）⇒ ⇒ 本项只出文本；② ★ **反向操作风险**：「给能力补一个公共头声明」看起来能让矩阵变好看 ⇒ ⇒ 那是**凭空立契约** ⇒ ⇒ **禁止**（**本项判据③**已写死）⇒ ⇒ 真实路径是「先立契约（另立批）⇒ 再实现 ⇒ 才给 `◐`」；③ 13 行是**审计快照** ⇒ ⇒ 随公共头演化会**过期** ⇒ ⇒ 证据件须写**复算命令与口径**（**数字三件套**）⇒ ⇒ **不得**把「13」写进正本当长期事实。",
+      "notes": "⚠ **登记前已按主题搜既有项** ⇒ 全队列无覆盖项 ⇒ ⇒ **必要**新登记（**非重复项**）。★ **口径依据**：`18 篇 §1.1` 的 `◻` = **未开始** ⇒ 门槛 = 「**无契约**或仅有意图」⇒ ⇒ 无冻结声明的行**只能** `◻` ⇒ ⇒ ⇒ **这不是「实现不够」，是「契约没立」** ⇒ ⇒ 两类解锁路径（**立契约** / **补实现**）**不可混谈**。⚠ **反向风险**：① 登记进 `22 篇` 是**正本改动** ⇒ ⇒ 须由**负责人**统一落（**组员不得改正本**）⇒ ⇒ 本项只出文本；② ★ **反向操作风险**：「给能力补一个公共头声明」看起来能让矩阵变好看 ⇒ ⇒ 那是**凭空立契约** ⇒ ⇒ **禁止**（**本项判据③**已写死）⇒ ⇒ 真实路径是「先立契约（另立批）⇒ 再实现 ⇒ 才给 `◐`」；③ 13 行是**审计快照** ⇒ ⇒ 随公共头演化会**过期** ⇒ ⇒ 证据件须写**复算命令与口径**（**数字三件套**）⇒ ⇒ **不得**把「13」写进正本当长期事实。　**已关闭（2026-10-24，负责人复核 · 裁定 263 ⑩）**：交付 `docs/DEFECTS/evidence/cov_public_contract_gaps.md`（**293 行** · sha256 `0bd6e7a18a2a390f…`）⇒ ⇒ **13 行逐行实测表**（判据①）+ **登记到 `22 篇` 的待登记文本**（判据②）+ **解锁路径逐行**（判据④）+ **复算命令**（判据⑤）全部齐备 ⇒ ⇒ ★ **负责人已把 §5.3 落进正本**（`txt/XF/22_接口先行与头文件冻结计划.md` §5.3「契约缺口台账 · 覆盖矩阵公共面缺口」· `PG-01`~`PG-13` 十三条 · 404 → **451** 行 · 文本**逐字取自**本证据件 §4.2/§4.3 的 fenced block ⇒ 未手抄）⇒ ⇒ **编号 `PG-nn` 已裁定**（全仓 `PG-` 占用实测 **0** ⇒ 与 `A-1nn`/`B-nn` 均不冲突）⇒ ⇒ ★ **组员提出的 F4-10 改判 `◐` 予以驳回**：F4-10 的能力是「**周期扇区模型与完整模型在同一载荷下解 `BITWISE` 一致**」⇒ 属**求解一致性验证能力**；`XF_SYM_PERIODIC`（边界对称性种类）/ `XF_CON_MPC_LINEAR`（MPC 约束）对该能力是**同族变体/线索** ⇒ 依裁定 U5/U6（「同族变体只作线索、不得作依据」）⇒ ⇒ **不满足 `◐` 门槛** ⇒ ⇒ **维持 `◻`** ⇒ ★ 组员对**其余 12 行**正是用此规则判定的 ⇒ ⇒ **在 F4-10 上自相矛盾**（同一规则对自己不适用）⇒ ⇒ **驳回的是「改判」这一步，不是「载体补充」那一步** ⇒ ⇒ 后者已由 §5.3 的 PG-07「⚠️ **部分闭合**」+ 闭合证据列承载（变换描述与施加**已在位** ⇒ 但**扇区语义与插值权重未闭合** ⇒ ⇒ 该能力自身的契约**未冻结**）⇒ ⇒ ★ **登记 ≠ 豁免**：每条都写明解锁路径（立契约 / 补实现**两类分列**）。",
       "blockedBy": []
     },
     {
@@ -8248,6 +8252,126 @@
         "SOLVER-DOC-PATH-REWRITE",
         "DOC-LINE-REF-STALE"
       ]
+    },
+    {
+      "id": "TEST-TARGET-UNREGISTERED",
+      "title": "**`tests/` 下已写好但从未编译的测试文件**：全仓普查「写完却**没进任何 `CMakeLists.txt`**」⇒ ⇒ 它们的断言**一次都没跑过** ⇒ ⇒ 绿灯毫无信息量（★ 已确证实例：`tests/Unit/Math/TestTensor.cpp` —— **79** 断言点 / 独立运行 `asserts=169 failed=0` ⇒ **能力好、缺的只是接线** ⇒ 其锁 I2 口径的 canary **一次都没跑过**）",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "`ASSERT-VACUITY-CENSUS` 组员交卷的**最大新发现**（证据件 §·族② 的 79 条「写了但不执行」）· **登记前已按主题搜既有项**：既有 `GATE-ORPHAN-CPP-REPORT` / `GATE-ORPHAN-CPP-RED` 只管 **`src/` 下的 `.cpp`** （**不扫 `tests/`**）· `GATE-REGISTER-MISSING` 管的是**门禁**注册 ⇒ ⇒ **均不覆盖本形态** ⇒ ⇒ **必要**新登记（**非重复项**）",
+      "owns": [
+        "tests/CMakeLists.txt",
+        "tests/Unit/Math/TestTensor.cpp"
+      ],
+      "readScope": [
+        "tests/**（**只读** · 全量 `.cpp` 清单）",
+        "tests/CMakeLists.txt（**只读** · 现有测试目标与注册范式）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check",
+        "python3 tools/lint.py --root .",
+        "ctest --test-dir build/<任务号> --output-on-failure"
+      ],
+      "acceptCriteria": "① **普查**：`tests/` 下**每个** `.cpp` 是否**已被某个 `CMakeLists.txt` 登记** ⇒ ⇒ 给出**逐文件**清单（已注册 / 未注册）⇒ ⇒ **不得**只抽查 ② **接线**：把确认「可跑且通过」的未注册文件**接入构建**（`tests/CMakeLists.txt` 加 `add_executable` + `add_test`）⇒ ⇒ **必须实跑**给出 `asserts=N failed=0` ⇒ ⇒ **断言数写进交付报告** ③ **阳性对照**：故意把某个已注册目标从 `CMakeLists.txt` 移除 ⇒ ⇒ 普查器**必须报红** ⇒ ⇒ 证明它不是恒绿 ④ **落点纪律**：**只接**「独立运行通过」的测试文件 ⇒ ⇒ **跑不过的不许接**（否则是把红的引入 CI）⑤ **不得**顺手改测试内容（那是另一件事）",
+      "notes": "⚠ **登记前已按主题搜既有项** ⇒ 全队列无覆盖「`tests/` 侧未注册测试文件」的既有项 ⇒ ⇒ **必要**新登记（**非重复项**）。★ **为什么重要**：XF 的「全绿」目前掩盖着 **3 类静默缺口**（裁定 262 ⑭ 的量化形态）⇒ 「写了但不执行」是其中一类 ⇒ ⇒ **测试文件存在 ≠ 断言跑过** ⇒ ⇒ ★ 与既有 `GATE-ORPHAN-CPP-REPORT` 是**同一族的两个面**（`src/` 侧 vs `tests/` 侧）⇒ ⇒ **建议**：后续把普查器提到 `tools/` 并接进 ctest ⇒ ⇒ **本项先做**（把已知的那一个接上 + 给出全量清单）⇒ ⇒ ★ **反向风险**：把「跑不过」的测试接进 CI ⇒ ⇒ **把红引入门禁** ⇒ ⇒ **必须先独立跑通再接**（判据②）。",
+      "blockedBy": []
+    },
+    {
+      "id": "GATE-BENCHGATE-DIRTY-PATH-TRUNCATION",
+      "title": "**`tools/benchgate.py::collect_git` 路径截断缺陷**：`git status --porcelain` 的首行前导空格被 `.strip()` 吞掉 ⇒ ⇒ `ln[3:]` **少切一个字符** ⇒ ⇒ **首个脏文件的路径丢掉首字母** ⇒ ⇒ 若该文件在 `src/`/`include/` 下 ⇒ `env.dirty_measured` **误报 `clean`** ⇒ ⇒ 脏树归因失真",
+      "status": "ready",
+      "priority": 3,
+      "owner": null,
+      "source": "`BENCH-FLOPS-MODEL-FINALIZE` 组员交卷时的**自曝缺陷**（该组员明确「**只出建议不改工具** ⇒ 若必须改 ⇒ 另立批」）· **登记前已按主题搜既有项**：既有 `G6-BENCH-BASELINE-GENERATOR` / `G6-LOAD-CLASS-BASELINE` 是**功能项**（已 done）· `GATE-TOOL-PATH-DEPENDENCY` 是**门禁里的硬编码头路径**（不同形态）⇒ ⇒ **本项是工具自身的解析缺陷** ⇒ ⇒ **必要**新登记",
+      "owns": [
+        "tools/benchgate.py"
+      ],
+      "readScope": [
+        "tools/benchgate.py（**只读** · `collect_git` 与 `env.dirty*` 的生成段）",
+        "docs/BENCH/README.md（**只读** · `env.dirty*` 的口径说明）"
+      ],
+      "acceptance": [
+        "python3 tools/benchgate.py --selftest --tier ci --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① **复现**：构造「首个脏文件在 `src/` 下」的脏树 ⇒ ⇒ 打印 `env.dirty_measured` 的**实际值** ⇒ ⇒ 确认它**误报 `clean`**（修前）② **修法**：**不得**用 `.strip()` 吞前导空格 ⇒ ⇒ 改用只去**行尾**的裁剪（或 `lstrip()` 只去换行）⇒ ⇒ ⚠ **判据只许变严**：**不得**放松脏树的判定口径 ③ **阳性对照**：修后同一脏树 ⇒ ⇒ `env.dirty_measured` **必须**报出**含首字母**的完整路径（⇒ 证明首字母没被吃掉）④ **阴性对照**：干净树 ⇒ ⇒ 仍报 `clean` ⇒ ⇒ 证明不是「一律报 dirty」⑤ **回归**：既有自检断言**一条不减** ⇒ ⇒ 给出修前/修后断言数对比 ⑥ **复算命令**齐全",
+      "notes": "★ **本项与 `BENCH-FLOPS-MODEL-FINALIZE` 的关系**：后者**不得**改工具 ⇒ ⇒ **本项是其明确交办的「另立批」** ⇒ ⇒ **不是重复登记**。⚠ **本次未触发**：新采基线里唯一的脏文件在 `docs/` 下 ⇒ ⇒ `clean` 恰好为真 ⇒ ⇒ **该缺陷当前不产生错误读数**（但**机制**在 ⇒ 下次就可能误报）⇒ ⇒ **登记 ≠ 豁免** ⇒ ⇒ ★ 与已入册的「门禁工具的路径依赖」同族（都是**工具把路径读错**）⇒ ⇒ ★ **反向风险**：修 `.strip()` ⇒ ⇒ 可能让**此前被误判 clean 的脏树**开始判红 ⇒ ⇒ ⇒ **这是「变严」不是「放宽」** ⇒ ⇒ 修后须重采一次基线（否则旧基线的 `env.dirty_measured` 与新口径不可比）⇒ ⇒ **本项须与基线重采同批**。",
+      "blockedBy": []
+    },
+    {
+      "id": "ENC-C0-CONTROL-CHAR",
+      "title": "**编码门禁的判据缺口（C0 控制字符）**：既有 `ENC-GATE` 只查 **U+FFFD 与非 UTF-8** ⇒ ⇒ 但 **0x0B（垂直制表符）是合法 UTF-8** ⇒ ⇒ 落在既有判据**之外** ⇒ ⇒ ★ **已确证实例**：`src/Linalg/Ordering/Ordering.cpp:269` 的注释里含 **0x0B**（替换了 `void**` 的 `v`）⇒ ⇒ 该文件在 `splitlines()` 口径与 `grep` 口径下**行号不一致** ⇒ ⇒ ⇒ **行号引用、锚点、覆盖率统计**在该文件上全部错位",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "`BENCH-FLOPS-MODEL-FINALIZE` 组员交卷时的**自曝发现**（其行号核对首轮「`Ordering.cpp:2261` 是空行」⇒ ⇒ 实为 **0x0B 被 `splitlines()` 当行分隔** ⇒ 工具口径问题）· **登记前已按主题搜既有项**：`ENC-GATE`（done）管 **U+FFFD + 非 UTF-8** ⇒ ⇒ **0x0B 是新形态**（合法 UTF-8 里的 C0 控制字符）⇒ ⇒ **合并到该主题**（扩既有工具的判据）⇒ ⇒ **不另起工具**",
+      "owns": [
+        "tools/enccheck.py",
+        "src/Linalg/Ordering/Ordering.cpp"
+      ],
+      "readScope": [
+        "tools/enccheck.py（**只读** · 现有判据与自测）",
+        "src/**（**只读** · 全仓控制字符普查）",
+        "docs/**（**只读** · 同上）"
+      ],
+      "acceptance": [
+        "python3 tools/enccheck.py --root .",
+        "python3 tools/lint.py --root ."
+      ],
+      "acceptCriteria": "① **扩判据**（**只许变严**）：在 `enccheck` 里加「**C0 控制字符**（0x00–0x1F，排除 TAB/LF/CR）⇒ 文本文件不得含」⇒ ⇒ ⚠ **不得**放宽既有 U+FFFD / 非 UTF-8 判据 ② **阳性对照**：构造含 0x0B 的样本 ⇒ ⇒ 判据**必须报红** ⇒ ⇒ 证明它不是恒绿 ③ **阴性对照**：正常文本 ⇒ ⇒ 不报红 ⇒ ⇒ 证明不是「一律报红」④ **全仓普查**：给出**逐文件逐位置**的 C0 控制字符清单（位置 + 码位）⇒ ⇒ ⑤ **修复**：把 `0x0B` 还原为 `v`（`void**`）⇒ ⇒ **不得**改该行之外的任何字节 ⇒ ⇒ 用「修前/修后该行**逐字相同**」作证据 ⑥ **行号口径**：修复后 `grep -n` 与 `splitlines()` 两种口径的该文件行号**必须一致**（给出复算命令）",
+      "notes": "★ **与 `ENC-GATE` 的关系（合并而非重复）**：`ENC-GATE` 已建工具与门禁 ⇒ ⇒ 本项**只扩判据 + 修已确证的一处** ⇒ ⇒ **不另起工具** ⇒ ⇒ **同一主题的延续**（符合「登记前先搜、同一主题合并」的纪律）。★ **为什么重要**：0x0B 让**行号口径分裂** ⇒ ⇒ ⇒ 本仓大量判据用 `文件:行` ⇒ ⇒ **该文件上的每一个行号引用都可能是错的** ⇒ ⇒ 而**行号错位是静默失效**（不报错、只是指错）⇒ ⇒ ⇒ ★ 与已入册的「行号引用陈旧」族同源（但成因不同：那是**漂移**，这是**口径分裂**）⇒ ⇒ ★ **反向风险**：C0 控制字符**在某些场景是合法的**（如 `\f` 分页符用于打印）⇒ ⇒ 判据**只禁 C0 且排除 TAB/LF/CR** ⇒ ⇒ ⇒ **必要时须逐个显式豁免**，不得整类放行 ⇒ ⇒ **登记 ≠ 豁免**。",
+      "blockedBy": []
+    },
+    {
+      "id": "NV-UNIFY-APPLY-PLAN",
+      "title": "**NV 编号唯一化的正本侧落地**（承接 `NV-LEDGER-UNIFY` 的调研）：`16 篇` §4.1.1 增「**测试实现**」列 + 一句「**NV 编号唯一性声明**」+（可选）`AX-` 小表 + **变更记录** ⇒ ⇒ ⇒ `18 篇` 依赖 NV 锚的 **12 行**（8 硬撞号 + 4 无对应）符号据本项结论订正 ⇒ ⇒ ★ **`▲` 一律不可给**",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "`NV-LEDGER-UNIFY` 组员交卷（`docs/DEFECTS/evidence/nv_ledger_unify.md` · 391 行 · sha256 `f1860889…`）· **登记前已按主题搜既有项**：`NV-LEDGER-UNIFY` 自身是**只出对照表**的**调研项**（已 done）⇒ ⇒ **落地**是**不同写面**（正本 `txt/XF/**`）⇒ ⇒ **必要**新登记（**非重复项**）",
+      "owns": [
+        "txt/XF/16_测试与验证方法学.md",
+        "txt/XF/18_功能覆盖矩阵.md"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/nv_ledger_unify.md（**只读** · 对照表 + 唯一化方案 + 6 行处置）",
+        "txt/XF/16_测试与验证方法学.md（**只读** · §4.1.1 NV 台账本体）",
+        "txt/XF/18_功能覆盖矩阵.md（**只 grep** · 引用 NV 编号的行）",
+        "docs/DEFECTS/D-10-dense-rulings.md（**只 grep**「裁定 231」「裁定 263」，**不得通读**）"
+      ],
+      "acceptance": [
+        "python3 tools/dispatch.py --check",
+        "python3 tools/lint.py --root .",
+        "python3 docs/DEFECTS/evidence/nv_ledger_check.py --root ."
+      ],
+      "acceptCriteria": "① `16 篇` §4.1.1 的 NV 表**增「测试实现」列** ⇒ ⇒ 列内容**逐条**取自 `nv_ledger_unify.md` §2 的对照表 ⇒ ⇒ **不得**自行推断 ② 加一句「**NV 编号唯一性声明**」（写明：正本号空间只追加不复用 · 测试侧不得裸用正本号 · 旧号以**历史别名**留存）③ **变更记录**（**追加**，不改写既有行）④ `18 篇` 依赖 NV 锚的 **12 行**（8 硬撞号 + 4 无对应）符号据本项结论订正 ⇒ ⇒ ★ **`▲` 一律不可给** · ★ **F1-03 / F3-08 维持 `◻`**（裁定 263 ⑬）⑤ **判据②**：唯一化**不产生任何覆盖** ⇒ ⇒ **不得**因编号唯一化就把行标成 `▲` ⑥ **完成判据**：`nv_ledger_check.py --root .` 由 **rc=1（14 条违规）** ⇒ **rc=0** ⇒ ⇒ ★ **该脚本当前必红 ⇒ 顺序必须是「先落地、后注册进 ctest」**（顺序反了 ⇒ CI 假失败）",
+      "notes": "★ **前置**：`NV-TESTSIDE-RENAME`（测试侧 69 处改名 + 别名登记）**必须先落**，否则正本列的「测试实现」指向**尚不存在**的用例名 ⇒ ⇒ ⇒ **两项须同批或先后有序落地** ⇒ ⇒ **本项的 `blockedBy` 留空**（由负责人排期决定顺序），但**实施时必须测试侧先落**。★ **「6 行」不是全体**（组员自曝）：6 行是 S2（F1–F5）范围限定下的集合 ⇒ 全体 = 矩阵 **12 行** + `17 篇` **6 行** ⇒ ⇒ ★ **建议把 NV 唯一化排在 F6/F7 族刷新之前**（否则要刷两遍）。★ **ABI 零漂移**：`tools/`/`include/`/`src/` 内 NV 引用**各 0 处** ⇒ ⇒ ⇒ `docs/ABI/` **无需重基线** ⇒ ⇒ **本项只动 `txt/XF/**` 两篇正本 + 一份变更记录**。",
+      "blockedBy": []
+    },
+    {
+      "id": "NV-TESTSIDE-RENAME",
+      "title": "**NV 台账的测试侧重编号**：按 `nv_ledger_unify.md` §4 的清单，把 `tests/Numeric/**` 里的 **69 处** `NV-nn` 字面量与 `CaseNVxx` 用例名**重编号**（5 条**对齐正本号** + 3 条加 `AX-` 前缀）⇒ ⇒ ⇒ ★ **旧号 `NV-02`..`NV-08` 必须以「历史别名」留存（不得删号）** ⇒ ⇒ ⇒ **第 4 条历史证据件按符号名引用测试侧用例 ⇒ 改名后其锚变陈旧 ⇒ 默认不回改**",
+      "status": "ready",
+      "priority": 2,
+      "owner": null,
+      "source": "`NV-LEDGER-UNIFY` 组员交卷 · **改名清单全量 73 处**（须改 69 / 不动 4）· **登记前已按主题搜既有项**：`NV-LEDGER-UNIFY` 的 `owns` 是**正本** `txt/XF/16_*.md`（调研阶段）⇒ ⇒ **测试侧 `tests/Numeric/**` 是不同写面** ⇒ ⇒ **必要**新登记（**非重复项**）",
+      "owns": [
+        "tests/Numeric/"
+      ],
+      "readScope": [
+        "docs/DEFECTS/evidence/nv_ledger_unify.md（**只读** · §4 改名清单 73 处逐行）",
+        "tests/Numeric/Framework/Analytic.h（**只读** · 台账字段与别名机制）",
+        "tests/Numeric/TestNumericAnalytic.cpp（**只读** · 8 个 `CaseNVxx` 用例）"
+      ],
+      "acceptance": [
+        "python3 tools/lint.py --root .",
+        "ctest --test-dir build/<任务号> --output-on-failure -R \"^numeric_analytic$\" -V",
+        "python3 docs/DEFECTS/evidence/nv_ledger_check.py --root ."
+      ],
+      "acceptCriteria": "① **逐条按清单改名**（**69 处**）⇒ ⇒ ⚠ **不动那 4 处**（`16 篇 NV-06`×3 · `16 篇 NV-09`×1 是**正本引用** ⇒ 误改反而改错）② **旧号以历史别名留存**（注释 + `LedgerEntry` 别名字段）⇒ ⇒ **不得删号** ⇒ ⇒ **编号只追加不复用** ③ **别名登记表**：给出「旧号 → 新号」对照（逐条）⇒ ⇒ ④ **判别力**：`nv_ledger_check.py --root .` 的 **C4（退役号裸奔）** 违规数 ⇒ ⇒ **必须归零** ⇒ ⇒ 证明别名机制真的生效 ⑤ **回归**：ctest `numeric_analytic`（`tests/CMakeLists.txt:674`）⇒ ⇒ **必须实跑给出 `asserts=N failed=0`** ⇒ ⇒ **断言数写进交付报告** ⑥ **只碰 `tests/Numeric/**`** ⇒ ⇒ 越权即判失败",
+      "notes": "★ **登记前已按主题搜既有项** ⇒ `NV-LEDGER-UNIFY`（调研 · 正本写面）**不覆盖**本项（测试侧写面）⇒ ⇒ **非重复项**。★ **数量三件套**（来源：`nv_ledger_unify.md` §4 的全量普查；范围口径：`tests/Numeric/**` 全量字面量扫描；复算命令：该件 §9 的命令段）⇒ ⇒ **73 处**（须改 **69** / 不动 **4**）⇒ ⇒ ★ **不得**把「73」当长期事实。★ **两个数字的差异必须说清**：`tests/Numeric/Framework/Analytic.h` **25 处 / 25 行** + `tests/Numeric/TestNumericAnalytic.cpp` **48 处 / 46 行**（含 2 行含**双字面量**）⇒ ⇒ **处数 ≠ 行数** ⇒ ⇒ 报数时**两者都给**。★ **与 `NV-UNIFY-APPLY-PLAN` 的顺序**：**测试侧先落**（否则正本列指向尚不存在的用例名）⇒ ⇒ ★ **历史锚的处置**：4 份历史证据件按符号名引用测试侧用例 ⇒ ⇒ 改名后其锚变陈旧 ⇒ ⇒ **默认不回改**（历史记录不改写）⇒ ⇒ **解析器 = 本项的别名登记表** ⇒ ⇒ **登记 ≠ 豁免**（该 4 份件的锚陈旧问题**仍须另行处置**）。",
+      "blockedBy": []
     }
   ]
 }
