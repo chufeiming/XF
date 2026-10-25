@@ -3,7 +3,7 @@
  *------------------------------------------------------------------------------
  *  文件:   tests/Numeric/TestNumericAnalytic.cpp
  *  模块:   tests / numerical / 解析基准集
- *  职责:   逐个验证 NV-01..NV-08 基准的闭式解本身是对的，并打印基准台账
+ *  职责:   逐个验证 NV-01/NV-04/NV-06/NV-07/NV-08/AX-01/AX-02/AX-03 基准的闭式解本身是对的，并打印基准台账
  *          （`txt/XF/16_测试与验证方法学.md §4.1`）
  *  版权:   Copyright (c) 2026 XF Project, Apache-2.0
  *------------------------------------------------------------------------------
@@ -19,9 +19,9 @@
  *           构造时已知的谱；积分闭式 vs 求导闭式）；
  *        ② 守恒/平衡恒等式（能量、动量、应力平衡、本构关系）；
  *        ③ 边界条件逐条代入；
- *        ④ **可计算的离散截断常数**（NV-06），容差不是"实测差不多"。
+ *        ④ **可计算的离散截断常数**（NV-07），容差不是"实测差不多"。
  *
- *      NV-06 顺带给出**真收敛阶验证**：参考中心差分算子作用在解析模态上的特征
+ *      NV-07 顺带给出**真收敛阶验证**：参考中心差分算子作用在解析模态上的特征
  *      值有闭式，其误差是解析的 O(h²)，故可以用真实的离散算子跑真实的
  *      Richardson 阶验证，而不是拿人造误差序列自证。
  *------------------------------------------------------------------------------
@@ -32,6 +32,10 @@
  *------------------------------------------------------------------------------
  *  变更:
  *      2026-10-12  rev1  初版（裁定 D11）
+ *      2026-10-25  rev2  **NV 编号唯一化（测试侧）**：用例符号与断言文案编号对齐
+ *                   正本 `16 篇 §4.1.1`（5 条重编号 + 3 条加 `AX-` 辅助前缀）
+ *                   ⇒ 旧号以**历史别名**留存（映射见 `Framework/Analytic.h`
+ *                   的别名登记表 + `LedgerEntry::legacyId`）
  *============================================================================*/
 #include "Framework/Analytic.h"
 #include "Framework/Assert.h"
@@ -169,8 +173,8 @@ void CaseNV01Cantilever()
     }
 }
 
-// ── NV-02 闭合圆环拉伸 ───────────────────────────────────────────────────
-void CaseNV02Ring()
+// ── AX-01 闭合圆环拉伸 ───────────────────────────────────────────────────
+void CaseAX01Ring()
 {
     const XfNum::RingStretch r{ 1.0, 0.01, 100.0e6, 2.1e11, 0.30 };
     const double circumference = ringCircumference(r);
@@ -180,11 +184,11 @@ void CaseNV02Ring()
     const Tolerance tol = XfNum::roundoff(8.0, 1.0,
         "T2：∮(u_θ/R)dφ 与 σ·2πR/E，k=8·eps");
     ExpectNear(ringTangentDisplacement(r, 2.0 * XfNum::kPi), ringElongation(r),
-               tol, "NV-02 位移积分 vs σ·2πR/E");
+               tol, "AX-01 位移积分 vs σ·2πR/E");
 
     // 路线①：伸长 / 周长 == 环向应变（无量纲闭合式）
     ExpectNear(ringElongation(r) / circumference, ringHoopStrain(r), tol,
-               "NV-02 ΔL/2πR vs σ/E");
+               "AX-01 ΔL/2πR vs σ/E");
 
     // 路线③：应变场求导恒等式 ε_θ = (1/R)·du_θ/dφ
     {
@@ -192,7 +196,7 @@ void CaseNV02Ring()
         const double h = 1e-6;
         const double deriv = (ringTangentDisplacement(r, phi + h) -
                               ringTangentDisplacement(r, phi - h)) / (2.0 * h);
-        ExpectNear(deriv / r.R, ringHoopStrain(r), tol, "NV-02 du_θ/dφ 除以 R");
+        ExpectNear(deriv / r.R, ringHoopStrain(r), tol, "AX-01 du_θ/dφ 除以 R");
     }
 
     // **容差下界的元断言**：建模误差 ν·σ/E 是硬下界，任何更严的容差都是错的
@@ -200,11 +204,11 @@ void CaseNV02Ring()
     XF_ASSERT_TRUE(floorErr > 0.0);
     const Tolerance declared = XfNum::roundoff(8.0, 1.0, "T2 恒等式舍入");
     XF_ASSERT_TRUE(declared.value < floorErr * 1e3);   // 恒等式容差远严于建模下界
-    std::printf("       NV-02 建模误差下界 ν·σ/E = %.6g\n", floorErr);
+    std::printf("       AX-01 建模误差下界 ν·σ/E = %.6g\n", floorErr);
 }
 
-// ── NV-03 厚壁圆筒（Lamé）────────────────────────────────────────────────
-void CaseNV03Lame()
+// ── NV-04 厚壁圆筒（Lamé）────────────────────────────────────────────────
+void CaseNV04Lame()
 {
     // b/a = 2 ⇒ 放大因子 (b/a)² = 4；薄壁极限下该解条件数发散，故不做更薄。
     const XfNum::LameTube t{ 0.5, 1.0, 1.0e8, 2.1e11, 0.30 };
@@ -221,17 +225,17 @@ void CaseNV03Lame()
         const double amp = std::fabs(dterm) + std::fabs(cterm);
         const Tolerance tol{ 16.0 * XfNum::kEpsMach * amp,
             "T2 径向平衡：两个 O(MPa) 项相消，容差按项量级 |2B/r³|+|Δσ/r| 给出" };
-        ExpectNear(lameEquilibriumResidual(t, r), 0.0, tol, "NV-03 径向平衡");
+        ExpectNear(lameEquilibriumResidual(t, r), 0.0, tol, "NV-04 径向平衡");
     }
 
     // 路线③：边界条件 σ_rr(a) = −p，σ_rr(b) = 0
     {
         ExpectRel(lameRadialStress(t, t.a), -t.p,
                   XfNum::roundoffRel(16.0, lameAmplification(t, t.a)),
-                  std::fabs(t.p), "NV-03 σ_rr(a)=-p");
+                  std::fabs(t.p), "NV-04 σ_rr(a)=-p");
         ExpectRel(lameRadialStress(t, t.b), 0.0,
                   XfNum::roundoffRel(16.0, lameAmplification(t, t.b)),
-                  std::fabs(t.p), "NV-03 σ_rr(b)=0");
+                  std::fabs(t.p), "NV-04 σ_rr(b)=0");
     }
 
     // 路线②：本构关系 ε_θ = (σ_θθ − νσ_rr)/E
@@ -239,7 +243,7 @@ void CaseNV03Lame()
         const double r = t.a + (t.b - t.a) * (static_cast<double>(i) / 4.0);
         const Tolerance tol{ 16.0 * XfNum::kEpsMach * std::fabs(t.p),
             "T2 本构恒等式 ε_θ=(σ_θθ−νσ_rr)/E，容差按内压量级给" };
-        ExpectNear(lameConstitutiveResidual(t, r), 0.0, tol, "NV-03 本构");
+        ExpectNear(lameConstitutiveResidual(t, r), 0.0, tol, "NV-04 本构");
     }
 
     // 位移场的边界行为：内外壁都外扩，且**内壁位移更大**（厚壁管受内压的
@@ -249,8 +253,8 @@ void CaseNV03Lame()
     XF_ASSERT_TRUE(lameRadialDisplacement(t, t.a) > lameRadialDisplacement(t, t.b));
 }
 
-// ── NV-04 线性热传导半无限体 ─────────────────────────────────────────────
-void CaseNV04Heat()
+// ── NV-08 线性热传导半无限体 ─────────────────────────────────────────────
+void CaseNV08Heat()
 {
     const XfNum::SemiInfinite s{ 293.15, 373.15, 50.0, 7800.0, 470.0 };
     const double t = 1.0;
@@ -259,25 +263,25 @@ void CaseNV04Heat()
     ExpectResidual(XfNum::semiEnergyConservationResidual(s, t),
                    XfNum::roundoff(16.0, 1.0,
                        "T2 热学守恒：两条不同积分路径，k=16·eps"),
-                   "NV-04 能量守恒");
+                   "NV-08 能量守恒");
 
     // 路线①：表面热流的积分闭式与求导闭式相等（量级 10⁵ W/m² ⇒ 必须相对判）
     {
         const double qi = semiSurfaceFlux(s, t);
         ExpectRel(qi, XfNum::semiSurfaceFluxDerivative(s, t),
                   XfNum::roundoffRel(16.0, 1.0), std::fabs(qi),
-                  "NV-04 surface flux: integral vs derivative closed form");
+                  "NV-08 surface flux: integral vs derivative closed form");
     }
 
     // 路线③：边界条件 T(0,t) = Ts；x→∞ 时 T → Ti
     {
         ExpectRel(XfNum::semiTemperature(s, 0.0, t), s.Ts,
                   XfNum::roundoffRel(8.0, 1.0), s.Ts,
-                  "NV-04 T(0,t)=Ts");
+                  "NV-08 T(0,t)=Ts");
         const double deep = XfNum::semiTemperature(s, 20.0, t);
         const Tolerance far{ XfNum::roundoffRel(8.0, 1.0) * std::fabs(s.Ts),
             "T2 深部极限：erf(±∞)→1 的逼近残差按相对 8·eps·Ts 给出" };
-        ExpectNear(deep, s.Ti, far, "NV-04 x->inf: T->Ti");
+        ExpectNear(deep, s.Ti, far, "NV-08 x->inf: T->Ti");
     }
 
     // 单调性：温度沿深度单调下降（物理必要条件，容差取相对）
@@ -294,22 +298,22 @@ void CaseNV04Heat()
     XF_ASSERT_TRUE(XfNum::hasNonfinite(XfNum::semiTemperature(s, 0.1, -1.0)));
 }
 
-// ── NV-05 层流平板 Nusselt ───────────────────────────────────────────────
-void CaseNV05FlatPlate()
+// ── NV-06 层流平板 Nusselt ───────────────────────────────────────────────
+void CaseNV06FlatPlate()
 {
     const double reL = 5.0e5;
     const double pr = 0.71;
 
     // 路线①：平均与局部两条闭式的常数一致性 Nu_avg = 2·Nu_x(L)
     ExpectRel(plateAverageNu(reL, pr), 2.0 * plateLocalNu(reL, pr),
-              XfNum::roundoffRel(8.0, 1.0), 1.0, "NV-05 Nu_avg = 2*Nu_x");
+              XfNum::roundoffRel(8.0, 1.0), 1.0, "NV-06 Nu_avg = 2*Nu_x");
 
     // 路线①：√Re 律必须精确成立（这是网格加密要重现的收敛曲线）
     {
         const double re2 = 4.0 * reL;
         const double ratio = plateAverageNu(re2, pr) / plateAverageNu(reL, pr);
         ExpectRel(ratio, 2.0, XfNum::roundoffRel(16.0, 1.0), 1.0,
-                  "NV-05 sqrt(Re) law (Re*4 => Nu*2)");
+                  "NV-06 sqrt(Re) law (Re*4 => Nu*2)");
     }
 
     // Pr^(1/3) 律：Pr×8 ⇒ Nu×2
@@ -317,7 +321,7 @@ void CaseNV05FlatPlate()
         const double ratio = plateAverageNu(reL, 8.0 * pr) /
                              plateAverageNu(reL, pr);
         ExpectRel(ratio, 2.0, XfNum::roundoffRel(32.0, 1.0), 1.0,
-                  "NV-05 Pr^(1/3) law (Pr*8 => Nu*2)");
+                  "NV-06 Pr^(1/3) law (Pr*8 => Nu*2)");
     }
 
     // **容差来源是关联式适用域误差**（T4，2%），不是舍入——故这条基准的
@@ -333,8 +337,8 @@ void CaseNV05FlatPlate()
     XF_ASSERT_TRUE(engTol.value > 1.0e-3);   // 量级必须是"工程级"而非"舍入级"
 }
 
-// ── NV-06 声学箱体本征频率（附真实收敛阶验证）────────────────────────────
-void CaseNV06AcousticBox()
+// ── NV-07 声学箱体本征频率（附真实收敛阶验证）────────────────────────────
+void CaseNV07AcousticBox()
 {
     const double c = 343.0;
     const double lx = 1.0;
@@ -351,7 +355,7 @@ void CaseNV06AcousticBox()
         const Tolerance tol = XfNum::roundoff(8.0, 1.0,
             "T2：f 与 k² 两条闭式，k=8·eps");
         ExpectNear(XfNum::kPi * f / c * 2.0, std::sqrt(exact), tol,
-                   "NV-06 f=(c/2)·k");
+                   "NV-07 f=(c/2)·k");
     }
 
     // 路线④：离散算子的特征值有**闭式** ⇒ 截断误差的常数也是闭式
@@ -370,7 +374,7 @@ void CaseNV06AcousticBox()
                              64.0 * XfNum::kEpsMach * exact,
             "T3 离散截断：中心差分 O(h^2) 闭式项 -h^2/12*Σα^4，"
             "余项 O(h^4) 取 1.5 倍 |O(h^2) 项| + 64 ulp 地板" };
-        ExpectNear(e[i], trunc, tol, "NV-06 离散特征值残差 vs 闭式截断项");
+        ExpectNear(e[i], trunc, tol, "NV-07 离散特征值残差 vs 闭式截断项");
         XF_ASSERT_TRUE(e[i] < 0.0);   // 截断项符号：中心差分低估波数平方
     }
 
@@ -386,7 +390,7 @@ void CaseNV06AcousticBox()
         XF_ASSERT_TRUE(std::fabs(ord.pLast - 2.0) <= 0.3);
         XF_ASSERT_TRUE(ord.monotone);
         XF_ASSERT_TRUE(ord.withinTol);
-        std::printf("       NV-06 观测阶 p=%.4f（首对 %.4f），GCI=%.4f%%\n",
+        std::printf("       NV-07 观测阶 p=%.4f（首对 %.4f），GCI=%.4f%%\n",
                     ord.pLast, ord.pFirst,
                     XfNum::gciPercent(
                         XfNum::gci(ea[1], ea[2], h[1] / h[2], ord.pLast, 3),
@@ -394,8 +398,8 @@ void CaseNV06AcousticBox()
     }
 }
 
-// ── NV-07 膜/板纯弯曲 ───────────────────────────────────────────────────
-void CaseNV07PureBend()
+// ── AX-02 膜/板纯弯曲 ───────────────────────────────────────────────────
+void CaseAX02PureBend()
 {
     const XfNum::PureBendPlate p{ 1.0, 0.5, 0.01, 2.1e11, 0.30, 5.0 };
     const double d = plateRigidity(p);
@@ -418,7 +422,7 @@ void CaseNV07PureBend()
                              std::fabs(plateMomentX(p)) / (hh * hh),
             "T2：常弯矩场的二阶差分为 0；容差 = 16·eps·|M|/h^2，"
             "由差分探针的相消放大直接推出" };
-        ExpectNear(q0, 0.0, tol, "NV-07 constant moment => q=0");
+        ExpectNear(q0, 0.0, tol, "AX-02 constant moment => q=0");
 
         // 反向：M̃_x(x) = M_x·(1 + x²/L²) 对应真实分布载荷，q̃ ≫ 0。
         //   判据必须抓到它，否则上一条断言是恒绿的装饰。
@@ -439,8 +443,8 @@ void CaseNV07PureBend()
     {
         const Tolerance tol = XfNum::roundoff(8.0, 1.0,
             "T2：M_x=−D/R 与 D=Et³/(12(1−ν²)) 两条闭式，k=8·eps");
-        ExpectNear(plateMomentX(p), -d / p.R, tol, "NV-07 M_x");
-        ExpectNear(plateMomentY(p), -p.nu * d / p.R, tol, "NV-07 M_y");
+        ExpectNear(plateMomentX(p), -d / p.R, tol, "AX-02 M_x");
+        ExpectNear(plateMomentY(p), -p.nu * d / p.R, tol, "AX-02 M_y");
     }
 
     // 路线①：曲率必须与挠度闭式的二阶导一致（w=−x²/2R ⇒ w''=−1/R）
@@ -456,14 +460,14 @@ void CaseNV07PureBend()
         const Tolerance tol{ 16.0 * XfNum::kEpsMach * probeAmp,
             "T2：w 为二次多项式，二阶差分无截断项；容差 = 16·eps·|w|/h^2，"
             "由相消放大直接推出" };
-        ExpectNear(d2, -1.0 / p.R, tol, "NV-07 w'' = -1/R");
+        ExpectNear(d2, -1.0 / p.R, tol, "AX-02 w'' = -1/R");
     }
 
     // 路线①：应变能两条路径（弯矩-曲率积分 vs D·κ²·A/2）
     {
         const double want = -0.5 * d * (p.lx * p.ly) / (p.R * p.R);
         ExpectRel(plateStrainEnergy(p), want, XfNum::roundoffRel(16.0, 1.0),
-                  std::fabs(want), "NV-07 strain energy two routes");
+                  std::fabs(want), "AX-02 strain energy two routes");
     }
 
     // **patch test**：常弯矩状态的一致单元残差投影必须为空（理论零误差）
@@ -473,7 +477,7 @@ void CaseNV07PureBend()
             resid, 4, plateStrainEnergy(p),
             XfNum::roundoff(0.0, 1.0,
                 "T2 patch test：一致性使常弯矩残差理论为零 ⇒ tol=0"));
-        ExpectResidual(r.residual, r.bound, "NV-07 patch 残差");
+        ExpectResidual(r.residual, r.bound, "AX-02 patch 残差");
         // 反向：注入一个已知残差，判据必须抓到（否则这条断言恒绿）
         const double dirty[4] = { 0.0, 0.0, 1.0e-6, 0.0 };
         const XfNum::ConservationResult bad = XfNum::patchTest(
@@ -483,7 +487,7 @@ void CaseNV07PureBend()
     }
 }
 
-// ── NV-08 构造已知谱的对称矩阵 ───────────────────────────────────────────
+// ── AX-03 构造已知谱的对称矩阵 ───────────────────────────────────────────
 /// 对称 Jacobi 旋转法：每步消去一个最大非对角元。
 void JacobiSweep(double a[XfNum::kSpectrumN][XfNum::kSpectrumN], int maxSweeps,
                  double* offFrobenius)
@@ -535,7 +539,7 @@ void JacobiSweep(double a[XfNum::kSpectrumN][XfNum::kSpectrumN], int maxSweeps,
     *offFrobenius = std::sqrt(off);
 }
 
-void CaseNV08KnownSpectrum()
+void CaseAX03KnownSpectrum()
 {
     const int n = XfNum::kSpectrumN;
     double a[XfNum::kSpectrumN][XfNum::kSpectrumN];
@@ -561,7 +565,7 @@ void CaseNV08KnownSpectrum()
         const double scaled = a[0][1] * 8.0;
         const Tolerance tol = XfNum::roundoff(0.0, 1.0,
             "T0 精确：8·A_01 必须是整数（1/8 是 2 的幂，除法无舍入）");
-        ExpectNear(scaled - std::nearbyint(scaled), 0.0, tol, "NV-08 元素精确性");
+        ExpectNear(scaled - std::nearbyint(scaled), 0.0, tol, "AX-03 元素精确性");
     }
 
     // 判据③：Rayleigh 商在精确特征向量上给出**构造时已知的谱**
@@ -572,7 +576,7 @@ void CaseNV08KnownSpectrum()
         const double want = static_cast<double>(XfNum::kSpectrum[k]);
         const Tolerance tol = XfNum::roundoff(32.0, want,
             "T2 Rayleigh 商：x^T A x / x^T x，k=32·eps·λ（含 λ_max 量级放大）");
-        ExpectNear(XfNum::rayleighQuotient(v), want, tol, "NV-08 Rayleigh 商");
+        ExpectNear(XfNum::rayleighQuotient(v), want, tol, "AX-03 Rayleigh 商");
     }
 
     // 判据④：独立迭代路径（Jacobi）+ **Weyl 对证书**作为容差。
@@ -595,7 +599,7 @@ void CaseNV08KnownSpectrum()
         const Tolerance tol{ certificate,
             "残差对证书（Weyl）：A=D+E ⇒ 每个 λ_i(A) 距某个对角元不超过 "
             "‖E‖_F；证书在运行期由残差算出，非事先指定" };
-        ExpectNear(closest, 0.0, tol, "NV-08 Jacobi 特征值 vs 构造谱");
+        ExpectNear(closest, 0.0, tol, "AX-03 Jacobi 特征值 vs 构造谱");
     }
 
     // 判据⑤：假通过防线——把构造谱换成含 NaN 的输入，判据必须立刻拒绝。
@@ -621,7 +625,7 @@ void CaseNV08KnownSpectrum()
 
 int main()
 {
-    std::printf("=== XF 解析基准集 · NV-01..NV-08 ===\n");
+    std::printf("=== XF 解析基准集 · NV-01/NV-04/NV-06/NV-07/NV-08/AX-01/AX-02/AX-03 ===\n");
     std::printf("--- 基准台账（问题 → 解析解 → 归一化误差指标 → 容差来源）---\n");
     for (int i = 0; i < XfNum::kLedgerCount; ++i) {
         const XfNum::LedgerEntry& e = XfNum::kLedger[i];
@@ -630,24 +634,25 @@ int main()
                     e.id, e.problem, e.exact, e.metric, e.tolSource,
                     XfNum::tolKindText(e.tolKind));
     }
-    // 台账必须覆盖 8 条且每条都带齐四要素（否则台账本身就是"看起来齐全"）
+    // 台账必须覆盖 8 条且每条都带齐四要素**与历史别名**（旧编号不得删号，
+    // 否则台账本身就是"看起来齐全"——少了别名栏就查不出删号）
     XF_ASSERT_GE(XfNum::kLedgerCount, 8);
     for (int i = 0; i < XfNum::kLedgerCount; ++i) {
         const XfNum::LedgerEntry& e = XfNum::kLedger[i];
         XF_ASSERT_TRUE(e.id != nullptr && e.problem != nullptr &&
                        e.exact != nullptr && e.metric != nullptr &&
-                       e.tolSource != nullptr);
+                       e.tolSource != nullptr && e.legacyId != nullptr);
         XF_ASSERT_TRUE(std::strlen(e.tolSource) > 8);
     }
 
     CaseNV01Cantilever();
-    CaseNV02Ring();
-    CaseNV03Lame();
-    CaseNV04Heat();
-    CaseNV05FlatPlate();
-    CaseNV06AcousticBox();
-    CaseNV07PureBend();
-    CaseNV08KnownSpectrum();
+    CaseAX01Ring();
+    CaseNV04Lame();
+    CaseNV08Heat();
+    CaseNV06FlatPlate();
+    CaseNV07AcousticBox();
+    CaseAX02PureBend();
+    CaseAX03KnownSpectrum();
     XfTest::Report("Numeric/Analytic");
     return XfTest::FailCount() == 0 ? 0 : 1;
 }
