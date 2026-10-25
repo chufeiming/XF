@@ -266,7 +266,7 @@ XfStatus AllocT(size_t count, T** out)
     return st;
 }
 
-/// Arena 的类型化零初始化分配（XfArena_Calloc 同样是 oid** 形参）
+/// Arena 的类型化零初始化分配（XfArena_Calloc 同样是 void** 形参）
 template <typename T>
 XfStatus ArenaCallocT(XfArena* arena, size_t count, T** out)
 {
