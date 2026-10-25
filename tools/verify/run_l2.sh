@@ -18,9 +18,21 @@
 #   ⑥ 编译失败时完整打印诊断（不再被 head -6 截断）
 #   ⑦ 被测程序的 rc 先捕获再打印；脚本自身 rc = 被测程序 rc（失败 ⇒ 非 0 ⇒ 可作门禁）
 # ★ 旗串除新增 -Isrc/Linalg 外逐字不动 ⇒ 测的是「改指」而不是「换旗串」。
+#
+# 追加修正批（2026-10-24 · 裁定 252 ④ 收官批 · `CLEANUP-DEAD-VERIFY-SCRIPTS`）：
+#   ⑧ 仓库根**不再硬编码** `/mnt/e/MiniMax/XF` ⇒ 改为**从脚本自身位置推导**
+#      （`SCRIPT_DIR` + `REPO`，与兄弟脚本 hdrcheck.sh / syntaxcheck.sh 同一惯例）
+#      ⇒ ⇒ 脚本在**任意检出**（git worktree / CI / 复制件）里都复算**自己所在那棵树**
+#      ⇒ ⇒ 消除「在 worktree 里跑它 ⇒ 其实编译的是主树」的口径失真
+#      ⇒ ⇒ ★ **编译行与旗串逐字不动** ⇒ 输出 md5 保持
+#      `1155c1e67b721a7f9c3375b0d6689b6f`（1338 字节 · `asserts=1103 failed=0`）
+#      ⇒ ⇒ 复算口径**未变**（本批实测复现）⇒ 30 余处 `1103` 引用文本**无需改写**
 set -u
 set -o pipefail
-cd /mnt/e/MiniMax/XF || exit 2
+# ⑧ 仓库根 = 脚本所在仓（不再硬编码绝对路径 ⇒ worktree / CI / 复制件皆可复跑）
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd) || exit 2
+REPO=$(cd "$SCRIPT_DIR/../.." && pwd) || exit 2
+cd "$REPO" || exit 2
 FLAGS="-std=c++20 -Iinclude -Isrc -Isrc/Linalg -Itests/Framework -Wall -Wextra -Werror \
 -Wconversion -Wold-style-cast -Wcast-qual -Wdouble-promotion"
 BIN=/tmp/l2run

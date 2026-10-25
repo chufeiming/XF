@@ -1242,6 +1242,25 @@ if(Python3_FOUND)
         set_tests_properties(gate_verify_selftest PROPERTIES TIMEOUT 300)
     endif()
 
+    # ── 陈旧路径「残留引用」门禁（`tools/verify/residual_refs.sh` · 裁定 263 ⑦）───
+    # ⚠ **只增注册行，不改任何判据**：脚本的「活表述 / 留痕」分类面**原样不动**。
+    # ⚠ 脚本在 git 里是 **100644**（无执行位）⇒ 必须 `bash <脚本>` 调用。
+    # ⚠ **不设 `SKIP_RETURN_CODE`**：rc=2（门禁不可用：扫到 0 个 / 扫描面异常大）
+    #   与 rc=64（用法错）**都必须红** ⇒ 禁止静默跳过（对齐既有 gate_verify_* 纪律）。
+    # ⚠ **每条门禁规则必须有能触发它的反例测试**（`AGENTS.md §7` 第 4 条）⇒
+    #   `--selftest` 的**四向对照**（阳性 rc=1 · 阴性 rc=0 · 不可用 rc=2 ·
+    #   判据⑤ rc=1）**即该反例集** ⇒ ⇒ 注册即可标「已验证」（不是「未验证」）。
+    # ⚠ 实测耗时（WSL ⇒ /mnt/e NTFS 路径）：**2.3–5.7 s**（优化前逐文件循环
+    #   10.3–69.3 s ⇒ 提速 4.4×）⇒ TIMEOUT 给 **≥100× 余量**。
+    if(UNIX)
+        add_test(NAME gate_verify_residual_refs
+                 COMMAND bash ${CMAKE_SOURCE_DIR}/tools/verify/residual_refs.sh --root ${CMAKE_SOURCE_DIR})
+        set_tests_properties(gate_verify_residual_refs PROPERTIES TIMEOUT 300)
+        add_test(NAME gate_verify_residual_refs_selftest
+                 COMMAND bash ${CMAKE_SOURCE_DIR}/tools/verify/residual_refs.sh --root ${CMAKE_SOURCE_DIR} --selftest)
+        set_tests_properties(gate_verify_residual_refs_selftest PROPERTIES TIMEOUT 300)
+    endif()
+
     # ═══════════════════════════════════════════════════════════════════════
     # 补注册（队列项 `GATE-REGISTER-MISSING` · 裁定 213 ⑥ / 229 ⑤①）
     # ⚠ **本块只增注册行，不改任何门禁的判据**：
