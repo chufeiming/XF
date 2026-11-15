@@ -284,3 +284,31 @@ python3 tools/dispatch.py --next     # 取下一项 + 生成带读范围限制�
 
 ⚠ **并发上限 = `child_task_limit`（实测 10）**；唯一事实源 = `queue.json` 的 `policy.maxParallel`
 （`docs/BACKLOG/README.md` **§9 R5** 处的旧记 4 已于 2026-10-25 订正为 10）。
+
+### 10.4 2026-11-15 18:00 · **常驻开发恢复**（停机期结束 · 停机 20.75 天）
+
+**指令**：所有者 2026-11-15 指示「**继续开发**」⇒ ⇒ **新指令取代 2026-10-26 的停机令**
+（停机令的解除条件 = 所有者明确指示，此处已达成）⇒ ⇒ **恢复常驻开发**。
+
+**恢复前的盘上事实复核（负责人独立实测）**：
+- `HEAD` = `2230e06` · 工作树**干净** ⇒ **停机后无第三方改动** ⇒ 无分叉。
+- 排除批的 5 个未验收产出**仍在** ⇒ 但躺在 `build/` ⇒ **会被清理** ⇒ 已**受控化**：
+  转成受版本控制的取证快照区 `docs/DEFECTS/evidence/wave1-unverified-20261025/`。
+- ★ **族参数前置已兑现**（`src/Mesh/Mesh/MeshCore.cpp:231-234`）⇒ ⇒ 裁定 246/245 当初判定的
+  「**不可实现**」**前提已不存在** ⇒ ⇒ `S2-ELEM-EVAL-A` / `S2-MESH-SEW` / `S2-MESH-TOPOLOGY-B`
+  **由「不可派」改判为「可派」**（排期事实更新，**不是**判据变更）。
+
+**Wave 2 已开波（8 条 lane · `child_task_limit=10` 占用 8）**：
+`PUBLIC-FIELDSET-ENUM`（**公共面安静窗口 · 独占公共面**）· `BEAM-ELEM-MATRIX` ·
+`BEAM-MULTIELEM-SOLVE` · `S2-MESH-SEW` · `S2-ELEM-EVAL-A` · `S2-MESH-TOPOLOGY-B` ·
+`DOC-LINE-REF-STALE` · `COV-ANCHOR-APPLY`。
+⇒ **写面零重叠**（`dispatch --check` 通过）⇒ ⇒ **留待下一波**：`COV-ANNOTATION-CONVENTION`
+（与 `COV-ANCHOR-APPLY` **不同窗**）· `S2-MESH-RENUMBER-CONTRACT`（公共面窗口 ⇒ 不得与
+`PUBLIC-FIELDSET-ENUM` 同窗）。
+
+⚠ **集成批的顺序（不可颠倒）**：**先接实现**（拓扑/质量/重排/梁/缝合/求值）→ **再接公共面窗口**
+（版本三元组 + 4 份 ABI 基线重基线 + `include/XF/Mesh/Mesh.h` 枚举）→ **最后**复跑全量 ctest。
+⇒ ⇒ **不得**在公共面窗口落地前重基线。
+
+⚠ **「推上远程的树必须是绿的」这条红线继续成立**：快照区（5 个未验收文件）不在任何 CMake 目标内
+⇒ ⇒ 主树在开发期**保持绿**（快照落盘后实测 11 道门禁仍全 `rc=0`）。
